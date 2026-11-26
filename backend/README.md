@@ -8,7 +8,7 @@ From the repository root, supply `POSTGRES_PASSWORD` and `POSTGRES_APP_PASSWORD`
 
 In `backend/`, set `MIGRATION_DATABASE_URL` to the local database URL for the schema owner (default user `vms_owner`). Set `DATABASE_URL` to the URL for the `vms_app` login using its own password. Run `pnpm exec prisma migrate dev` for the local database.
 
-Set `SEED_ADMIN_USERNAME` and `SEED_ADMIN_PASSWORD` for the first seed. Use a temporary password of at least 12 characters. Run `pnpm run db:generate` and `pnpm run db:seed`. Seeding adds missing reference data and creates the first Admin when none exists. Later runs preserve existing accounts and settings.
+Set `SEED_ADMIN_USERNAME` and `SEED_ADMIN_PASSWORD` for the first seed. Use a temporary password of 10–64 characters that does not contain the username. Run `pnpm run db:generate` and `pnpm run db:seed`. Seeding adds missing reference data and creates the first Admin when none exists. Later runs preserve existing accounts and settings.
 
 ## Run the API
 

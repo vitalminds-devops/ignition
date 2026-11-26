@@ -173,7 +173,7 @@ Sign-in, sessions, own profile (F1).
 #### `POST /auth/logout`: Sign out
 - Permission: `any signed-in user`
 - Response 204: no body
-- Errors: 401
+- Errors: 401, 403
 - Stories: US-01
 
 #### `GET /auth/me`: Current user, rules, CSRF token, and header counts
@@ -246,7 +246,7 @@ Sign-in, sessions, own profile (F1).
   }
 }
 ```
-- Errors: 400, 401
+- Errors: 400, 401, 403
 - Stories: US-02
 
 #### `POST /auth/password`: Change own password

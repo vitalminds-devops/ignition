@@ -13,6 +13,7 @@ import { appConfig } from '#src/config/app-config.js';
 
 export function configureApp(app: NestExpressApplication): void {
   const config = app.get<ConfigType<typeof appConfig>>(appConfig.KEY);
+  app.set('trust proxy', config.trustProxyHops);
   app.useLogger(app.get(Logger));
   app.use((request: Request, response: Response, next: NextFunction) => {
     const requestId = getRequestId(request.headers);

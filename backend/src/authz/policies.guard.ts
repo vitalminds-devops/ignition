@@ -38,9 +38,7 @@ export class PoliciesGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const policy =
-      this.getPolicy(context.getHandler()) ??
-      this.getPolicy(context.getClass());
+    const policy = getRoutePolicy(this.reflector, context);
     if (policy === 'public') return true;
 
     const ability = this.cls.get<AppAbility | undefined>(REQUEST_ABILITY);
@@ -50,18 +48,28 @@ export class PoliciesGuard implements CanActivate {
     if (policy && ability.can(policy.action, policy.subject)) return true;
     throw new ForbiddenException();
   }
+}
 
-  private getPolicy(
-    target: ReturnType<ExecutionContext['getHandler']>,
-  ):
-    | { action: Action; subject: SubjectName }
-    | 'any-user'
-    | 'public'
-    | undefined {
-    const permission = this.reflector.get(RequirePermission, target);
-    if (permission) return permission;
-    if (this.reflector.get(AnyUser, target)) return 'any-user';
-    if (this.reflector.get(Public, target)) return 'public';
-    return undefined;
-  }
+type RoutePolicy =
+  { action: Action; subject: SubjectName } | 'any-user' | 'public';
+
+export function getRoutePolicy(
+  reflector: Reflector,
+  context: ExecutionContext,
+): RoutePolicy | undefined {
+  return (
+    getTargetPolicy(reflector, context.getHandler()) ??
+    getTargetPolicy(reflector, context.getClass())
+  );
+}
+
+function getTargetPolicy(
+  reflector: Reflector,
+  target: ReturnType<ExecutionContext['getHandler']>,
+): RoutePolicy | undefined {
+  const permission = reflector.get(RequirePermission, target);
+  if (permission) return permission;
+  if (reflector.get(AnyUser, target)) return 'any-user';
+  if (reflector.get(Public, target)) return 'public';
+  return undefined;
 }
