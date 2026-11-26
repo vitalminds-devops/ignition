@@ -1,0 +1,77 @@
+import type { IncomingMessage } from 'node:http';
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import type { ConfigType } from '@nestjs/config';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { TerminusModule } from '@nestjs/terminus';
+import { ClsModule } from 'nestjs-cls';
+import { LoggerModule } from 'nestjs-pino';
+import { ApiExceptionFilter } from '#src/common/api-exception.filter.js';
+import { PublicOnlyGuard } from '#src/common/public-only.guard.js';
+import { getRequestId } from '#src/common/request-id.js';
+import { ResponseInterceptor } from '#src/common/response.interceptor.js';
+import { appConfig, validateEnv } from '#src/config/app-config.js';
+import { HealthController } from '#src/health/health.controller.js';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateEnv,
+      load: [appConfig],
+    }),
+    ClsModule.forRoot({
+      global: true,
+      middleware: {
+        mount: true,
+        generateId: true,
+        idGenerator: (request: IncomingMessage) =>
+          getRequestId(request.headers),
+      },
+    }),
+    LoggerModule.forRootAsync({
+      inject: [appConfig.KEY],
+      useFactory: (config: ConfigType<typeof appConfig>) => ({
+        pinoHttp: {
+          level: config.logLevel,
+          genReqId: (request) => getRequestId(request.headers),
+          autoLogging: {
+            ignore: (request) =>
+              /^\/api\/health\/(live|ready)(\?|$)/.test(request.url ?? ''),
+          },
+          wrapSerializers: false,
+          serializers: {
+            req: (request: { method?: string; url?: string }) => ({
+              method: request.method,
+              path: request.url?.split('?')[0],
+            }),
+            res: (response: { statusCode: number }) => ({
+              statusCode: response.statusCode,
+            }),
+          },
+          redact: [
+            'req.headers.authorization',
+            'req.headers.cookie',
+            'req.headers["x-csrf-token"]',
+            'res.headers["set-cookie"]',
+            'password',
+            'token',
+            'req.body',
+            'res.body',
+          ],
+          customProps: (request) => ({
+            requestId: getRequestId(request.headers),
+          }),
+        },
+      }),
+    }),
+    TerminusModule.forRoot({ logger: false }),
+  ],
+  controllers: [HealthController],
+  providers: [
+    { provide: APP_GUARD, useClass: PublicOnlyGuard },
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+    { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
+  ],
+})
+export class AppModule {}
