@@ -291,6 +291,7 @@ Env vars (names only):
 | `SESSION_COOKIE_NAME` | api | Session cookie name (default `vms_session`) |
 | `SESSION_IDLE_HOURS` | api | Office idle timeout (default 12) |
 | `SESSION_MAX_DAYS` | api | Absolute session lifetime (default 7) |
+| `TRUST_PROXY_HOPS` | api | Use 1 when the private API sits directly behind Caddy. Direct API processes default to 0 |
 | `UPLOADS_DIR` | api | Mount path of the uploads volume |
 | `MAIL_TRANSPORT` | api | `smtp` (only implementation today); selects the `MailSender` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | api | SMTP connection |
