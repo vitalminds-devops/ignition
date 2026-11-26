@@ -99,22 +99,80 @@ jobs:
     name: Playwright
     uses: ./.github/workflows/playwright.yml
 
+  docker:
+    name: Docker smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DOMAIN: localhost
+      APP_ORIGIN: https://localhost
+      IMAGE_TAG: ci-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure the isolated Compose stack
+        shell: bash
+        run: |
+          owner_password="$(openssl rand -hex 24)"
+          runtime_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$owner_password"
+          echo "::add-mask::$runtime_password"
+          {
+            echo "POSTGRES_PASSWORD=$owner_password"
+            echo "POSTGRES_APP_PASSWORD=$runtime_password"
+            echo "DATABASE_URL=postgresql://vms_app:$runtime_password@postgres:5432/vms"
+            echo "MIGRATION_DATABASE_URL=postgresql://vms_owner:$owner_password@postgres:5432/vms"
+          } >> "$GITHUB_ENV"
+      - name: Start the Compose stack
+        shell: bash
+        run: |
+          docker compose --profile tools --profile dev config --quiet
+          docker compose --profile tools build api web migrate
+          docker compose --profile dev up -d --wait --wait-timeout 120
+      - name: Verify trusted HTTPS and the application images
+        shell: bash
+        run: |
+          root_ca="$RUNNER_TEMP/vms-caddy-root.crt"
+          docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$root_ca"
+          curl_flags=(--fail --silent --show-error --cacert "$root_ca")
+          curl "${curl_flags[@]}" --location https://localhost/ -o "$RUNNER_TEMP/vms-home.html"
+          grep -qi '<html' "$RUNNER_TEMP/vms-home.html"
+          for path in /healthz /api/health/live /api/health/ready; do
+            curl "${curl_flags[@]}" -D "$RUNNER_TEMP/vms-headers" "https://localhost$path" |
+              jq -e '.status == "ok"'
+            grep -iq '^strict-transport-security: max-age=31536000' "$RUNNER_TEMP/vms-headers"
+          done
+          for service in api web; do
+            test "$(docker compose exec -T "$service" id -u)" -ne 0
+            test -z "$(docker compose exec -T "$service" find /app -type f -name '.env' -print -quit)"
+          done
+          docker compose --profile tools run --rm --no-deps migrate pnpm exec prisma --version
+      - name: Compose diagnostics
+        if: ${{ failure() }}
+        run: docker compose --profile dev ps --all
+      - name: Stop the Compose stack
+        if: ${{ always() }}
+        run: docker compose --profile dev down
+
   required:
     name: VMS CI
     if: ${{ always() }}
-    needs: [backend, frontend, playwright]
+    needs: [backend, frontend, playwright, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       BACKEND_RESULT: ${{ needs.backend.result }}
       FRONTEND_RESULT: ${{ needs.frontend.result }}
       PLAYWRIGHT_RESULT: ${{ needs.playwright.result }}
+      DOCKER_RESULT: ${{ needs.docker.result }}
     steps:
       - name: Require successful verification
         shell: bash
         run: |
-          printf 'Backend: %s\nFrontend: %s\nPlaywright: %s\n' \
-            "$BACKEND_RESULT" "$FRONTEND_RESULT" "$PLAYWRIGHT_RESULT"
+          printf 'Backend: %s\nFrontend: %s\nPlaywright: %s\nDocker: %s\n' \
+            "$BACKEND_RESULT" "$FRONTEND_RESULT" "$PLAYWRIGHT_RESULT" "$DOCKER_RESULT"
           test "$BACKEND_RESULT" = success &&
             test "$FRONTEND_RESULT" = success &&
-            test "$PLAYWRIGHT_RESULT" = success
+            test "$PLAYWRIGHT_RESULT" = success &&
+            test "$DOCKER_RESULT" = success

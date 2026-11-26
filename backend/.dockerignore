@@ -1,0 +1,11 @@
+node_modules
+.pnpm-store
+dist
+coverage
+src/generated
+test
+**/*.spec.ts
+.env*
+**/.env*
+.git
+docs

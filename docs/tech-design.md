@@ -307,7 +307,7 @@ Env vars (names only):
 
 The PostgreSQL schema owner applies migrations. The API and seed connect as `vms_app`, which can insert and read audit rows. Local and CI API tests connect to an isolated PostgreSQL instance using `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`.
 
-Caddy is the public entry point. It terminates TLS, routes `/api` to the backend, and routes all other requests to the standalone frontend. The app and migration images run as the Node user. PostgreSQL data, uploads, and Caddy certificates use named volumes.
+Caddy is the public entry point. It terminates TLS, routes `/api` to the backend, and routes all other requests to the standalone frontend. The app and migration images run as the Node user. PostgreSQL data, uploads, and Caddy certificates use named volumes. The Compose API container mounts uploads at `/app/uploads`.
 
 ## 11. Observability
 - Business events at `info`: `auth.login_succeeded`, `auth.login_failed`, `job_order.transitioned`, `stock.moved`, `reminder.digest_sent`, `reminder.email_failed`, `vehicle.status_drift`, `report.exported`. IDs only, no personal data.
