@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { ForbiddenError, subject } from '@casl/ability';
 import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -9,6 +10,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { z } from 'zod';
 import { AppModule } from '#src/app.module.js';
+import { AbilityFactory } from '#src/authz/ability.factory.js';
 import { Public } from '#src/common/route-metadata.js';
 import { appConfig } from '#src/config/app-config.js';
 import { configureApp } from '#src/configure-app.js';
@@ -49,11 +51,40 @@ class FoundationController {
   getUndeclared(): object {
     return { protected: true };
   }
+
+  @Get('self-approval')
+  @Public()
+  getSelfApproval(): void {
+    const ability = new AbilityFactory().createForUser({
+      id: 'test-approver',
+      role: 'ADMIN',
+      canApproveJobOrders: true,
+      isActive: true,
+    });
+    ForbiddenError.from(ability).throwUnlessCan(
+      'approve',
+      subject('JobOrder', { submittedById: 'test-approver' }),
+    );
+  }
 }
 
 describe('backend foundation', () => {
   let app: NestExpressApplication;
   let uploads: string;
+
+  it('returns a forbidden envelope with the self-approval reason', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/test-foundation/self-approval')
+      .set('X-Request-Id', 'approval-test')
+      .expect(403, {
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Another approver must approve this job order',
+          details: [],
+          requestId: 'approval-test',
+        },
+      });
+  });
 
   beforeAll(async () => {
     uploads = await mkdtemp(join(tmpdir(), 'vms-health-'));

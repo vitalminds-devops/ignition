@@ -1,4 +1,5 @@
 import { PrismaPg } from '@prisma/adapter-pg';
+import { createCaslExtension } from '#src/authz/casl-prisma.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 
 export function createPrismaClient(url: string): PrismaClient {
@@ -6,7 +7,7 @@ export function createPrismaClient(url: string): PrismaClient {
   if (schema !== undefined && !/^[a-z_][a-z0-9_]*$/i.test(schema)) {
     throw new Error('Invalid PostgreSQL schema name');
   }
-  return new PrismaClient({
+  const client = new PrismaClient({
     adapter: new PrismaPg(
       {
         connectionString: url,
@@ -17,4 +18,5 @@ export function createPrismaClient(url: string): PrismaClient {
       { schema },
     ),
   });
+  return createCaslExtension()(client);
 }
