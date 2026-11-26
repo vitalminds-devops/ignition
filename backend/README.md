@@ -8,7 +8,7 @@ From the repository root, supply `POSTGRES_PASSWORD` and `POSTGRES_APP_PASSWORD`
 
 In `backend/`, set `MIGRATION_DATABASE_URL` to the local database URL for the schema owner (default user `vms_owner`). Set `DATABASE_URL` to the URL for the `vms_app` login using its own password. Run `pnpm exec prisma migrate dev` for the local database.
 
-Set `SEED_ADMIN_USERNAME` and `SEED_ADMIN_PASSWORD` for the first seed. Use a temporary password of at least 12 characters. Run `pnpm run db:generate` and `pnpm run db:seed`. Seeding adds missing reference data and creates the first Admin when none exists. Later runs preserve existing accounts and settings.
+Set `SEED_ADMIN_USERNAME` and `SEED_ADMIN_PASSWORD` for the first seed. Use a temporary password of 10–64 characters that does not contain the username. Run `pnpm run db:generate` and `pnpm run db:seed`. Seeding adds missing reference data and creates the first Admin when none exists. Later runs preserve existing accounts and settings.
 
 ## Run the API
 
@@ -25,6 +25,6 @@ Run `pnpm run start:dev` for the API on port 3001. Swagger opens at `/api/docs` 
 
 Set `TEST_POSTGRES_PASSWORD` and `TEST_POSTGRES_APP_PASSWORD` in the shell. From the repo root run `docker compose -f docker-compose.test.yml up -d`. It starts a separate Postgres instance with database `vms_test` on host port 55432.
 
-In `backend/`, supply `TEST_MIGRATION_DATABASE_URL` for `vms_owner` and `TEST_DATABASE_URL` for `vms_app`, both pointing to that local database. Run `pnpm run db:generate` and `pnpm run test:e2e`. The suite applies the checked-in SQL to a fresh schema and removes that schema after the tests.
+In `backend/`, supply `TEST_MIGRATION_DATABASE_URL` for `vms_owner` and `TEST_DATABASE_URL` for `vms_app`, both pointing to that local database. Run `pnpm run db:generate` and `pnpm run test:e2e`. Each test file gets a fresh schema from the checked-in SQL and removes it after its tests.
 
 See the [API contract](../docs/api/api-spec.md) and [technical design](../docs/tech-design.md).

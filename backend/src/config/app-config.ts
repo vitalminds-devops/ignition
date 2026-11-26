@@ -5,6 +5,13 @@ import { postgresUrlSchema } from './postgres-url.js';
 
 const envSchema = z.object({
   DATABASE_URL: postgresUrlSchema,
+  SESSION_COOKIE_NAME: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]+$/)
+    .default('vms_session'),
+  SESSION_IDLE_HOURS: z.coerce.number().int().positive().default(12),
+  SESSION_MAX_DAYS: z.coerce.number().int().positive().default(7),
+  TRUST_PROXY_HOPS: z.enum(['0', '1']).default('0').transform(Number),
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
     .default('development'),
@@ -42,6 +49,10 @@ export const appConfig = registerAs('app', () => {
   const env = validateEnv(process.env);
   return {
     databaseUrl: env.DATABASE_URL,
+    sessionCookieName: env.SESSION_COOKIE_NAME,
+    sessionIdleHours: env.SESSION_IDLE_HOURS,
+    sessionMaxDays: env.SESSION_MAX_DAYS,
+    trustProxyHops: env.TRUST_PROXY_HOPS,
     mode: env.NODE_ENV,
     origin: env.APP_ORIGIN,
     uploadsDir: env.UPLOADS_DIR,

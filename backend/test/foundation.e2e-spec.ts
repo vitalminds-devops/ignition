@@ -7,13 +7,14 @@ import { mkdir, mkdtemp, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { AppModule } from '#src/app.module.js';
 import { AbilityFactory } from '#src/authz/ability.factory.js';
 import { Public } from '#src/common/route-metadata.js';
 import { appConfig } from '#src/config/app-config.js';
 import { configureApp } from '#src/configure-app.js';
+import { getTestDatabaseUrl } from './setup-database.js';
 
 const bodySchema = z.strictObject({ name: z.string().min(1) });
 
@@ -94,7 +95,7 @@ describe('backend foundation', () => {
     })
       .overrideProvider(appConfig.KEY)
       .useValue({
-        databaseUrl: inject('databaseUrl'),
+        databaseUrl: getTestDatabaseUrl(),
         mode: 'test',
         origin: 'http://localhost:3000',
         uploadsDir: uploads,

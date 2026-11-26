@@ -61,7 +61,7 @@ paths:
       summary: "Sign in"
       tags:
         - "Auth"
-      description: "**Permission:** public. **Stories:** US-01.\n\nSets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Same message for unknown user and wrong password (INVALID_CREDENTIALS); ACCOUNT_INACTIVE for inactive users. 5 attempts per 15 minutes per username, 20 per IP."
+      description: "**Permission:** public. **Stories:** US-01.\n\nSets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Checks Origin. Unknown username and wrong password return INVALID_CREDENTIALS. An inactive account with a correct password returns ACCOUNT_INACTIVE. Limits are 5 attempts per 15 minutes per username and 20 per IP."
       x-permission: "public"
       security: []
       requestBody:
@@ -86,6 +86,8 @@ paths:
           "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
         "429":
           "$ref": "#/components/responses/RateLimited"
   "/auth/logout":
@@ -103,6 +105,8 @@ paths:
           description: "No content"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
   "/auth/me":
     get:
       operationId: "getMe"
@@ -157,13 +161,15 @@ paths:
           "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
   "/auth/password":
     post:
       operationId: "changePassword"
       summary: "Change own password"
       tags:
         - "Auth"
-      description: "**Permission:** any signed-in user. **Stories:** US-02, AC-02.3.\n\nRevokes the user's other sessions and clears mustChangePassword. WRONG_CURRENT_PASSWORD on a wrong current password."
+      description: "**Permission:** any signed-in user. **Stories:** US-02, AC-02.3.\n\nClears mustChangePassword, revokes all prior sessions, and sets a fresh session cookie. Fetch GET /auth/me for the new CSRF token. A wrong current password returns WRONG_CURRENT_PASSWORD."
       x-permission: "any signed-in user"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -176,10 +182,17 @@ paths:
       responses:
         "204":
           description: "No content"
+          headers:
+            Set-Cookie:
+              description: "The fresh HttpOnly, Secure, SameSite=Lax session cookie"
+              schema:
+                type: "string"
         "400":
           "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
   "/users":

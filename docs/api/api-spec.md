@@ -127,7 +127,7 @@ Sign-in, sessions, own profile (F1).
 
 #### `POST /auth/login`: Sign in
 - Permission: `public`
-- Notes: Sets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Same message for unknown user and wrong password (INVALID_CREDENTIALS); ACCOUNT_INACTIVE for inactive users. 5 attempts per 15 minutes per username, 20 per IP.
+- Notes: Sets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Sign-in checks `Origin` against the configured app origin. Unknown users and wrong passwords both return INVALID_CREDENTIALS. An inactive account with the correct password returns ACCOUNT_INACTIVE. Limits are 5 attempts per 15 minutes per username and 20 per IP.
 - Request:
 ```json
 {
@@ -167,13 +167,13 @@ Sign-in, sessions, own profile (F1).
   }
 }
 ```
-- Errors: 400, 401, 429
+- Errors: 400, 401, 403 for an invalid Origin, 429
 - Stories: US-01
 
 #### `POST /auth/logout`: Sign out
 - Permission: `any signed-in user`
 - Response 204: no body
-- Errors: 401
+- Errors: 401, 403
 - Stories: US-01
 
 #### `GET /auth/me`: Current user, rules, CSRF token, and header counts
@@ -246,12 +246,12 @@ Sign-in, sessions, own profile (F1).
   }
 }
 ```
-- Errors: 400, 401
+- Errors: 400, 401, 403
 - Stories: US-02
 
 #### `POST /auth/password`: Change own password
 - Permission: `any signed-in user`
-- Notes: Revokes the user's other sessions and clears mustChangePassword. WRONG_CURRENT_PASSWORD on a wrong current password.
+- Notes: Clears `mustChangePassword`, revokes all prior sessions, and sets a fresh session cookie for this browser. Fetch `GET /auth/me` for the new CSRF token. A wrong current password returns WRONG_CURRENT_PASSWORD.
 - Request:
 ```json
 {
@@ -260,7 +260,7 @@ Sign-in, sessions, own profile (F1).
 }
 ```
 - Response 204: no body
-- Errors: 400, 401, 422
+- Errors: 400, 401, 403, 422
 - Stories: US-02, AC-02.3
 
 ### Users

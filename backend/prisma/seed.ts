@@ -1,5 +1,6 @@
 import { hash, argon2id } from 'argon2';
 import { z } from 'zod';
+import { getNewPasswordSchema, usernameSchema } from '../src/auth/password.js';
 import { createPrismaClient } from '../src/prisma/prisma-client.js';
 import type { LookupType } from '../src/generated/prisma/enums.js';
 import { postgresUrlSchema } from '../src/config/postgres-url.js';
@@ -45,8 +46,8 @@ const referenceLists: Partial<Record<LookupType, string[]>> = {
 };
 
 const adminSettings = z.object({
-  SEED_ADMIN_USERNAME: z.string().trim().toLowerCase().min(1).max(50),
-  SEED_ADMIN_PASSWORD: z.string().min(12).max(128),
+  SEED_ADMIN_USERNAME: usernameSchema,
+  SEED_ADMIN_PASSWORD: z.string(),
 });
 
 const seedDatabase = postgresUrlSchema.safeParse(process.env.DATABASE_URL);
@@ -93,10 +94,16 @@ try {
       );
     }
 
+    const password = getNewPasswordSchema(
+      settings.data.SEED_ADMIN_USERNAME,
+    ).safeParse(settings.data.SEED_ADMIN_PASSWORD);
+    if (!password.success)
+      throw new Error('The first Admin password must follow BR-02.');
+
     await tx.user.create({
       data: {
         username: settings.data.SEED_ADMIN_USERNAME,
-        passwordHash: await hash(settings.data.SEED_ADMIN_PASSWORD, {
+        passwordHash: await hash(password.data, {
           type: argon2id,
         }),
         firstName: 'VMS',
