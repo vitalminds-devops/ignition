@@ -1,6 +1,6 @@
 # Build plan: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.1 · Updated 2026-11-26 · Based on PRD v0.1, tech design v0.3, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.1, test plan v0.1
+> Status: Approved · Version 0.2 · Updated 2026-11-26 · Based on PRD v0.1, tech design v0.3, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.2, test plan v0.1
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -85,7 +85,7 @@
 #### T-0.4: Scaffold the frontend with theme and API client
 - **What:**
   - `frontend/` with Next.js App Router per the pack: pnpm, ESLint and Prettier, Tailwind.
-  - shadcn/ui init with the theme tokens from UI flows §6: slate background, deep blue primary, status colors, Inter.
+  - Initialize shadcn/ui with the light grayscale theme from UI flows §6, using Geist Sans and status cues conveyed through labels, icons, and visual weight.
   - API client in `src/lib`: base URL, credentials, `X-Request-Id`, CSRF header, envelope unwrapping, typed `ApiError`.
   - TanStack Query provider, `src/lib/env.ts` with Zod, `/healthz`.
   - Vitest with Testing Library and MSW, excluding `e2e/`.
@@ -683,3 +683,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
+| 0.2 | 2026-11-26 | Align T-0.4 with the approved monochrome theme in UI flows §6. |
