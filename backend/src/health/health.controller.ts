@@ -11,9 +11,11 @@ import {
   HealthCheck,
   HealthCheckService,
   HealthIndicatorService,
+  PrismaHealthIndicator,
 } from '@nestjs/terminus';
 import { appConfig } from '#src/config/app-config.js';
 import { Public, RawResponse } from '#src/common/route-metadata.js';
+import { PrismaClient } from '#src/generated/prisma/client.js';
 
 interface Healthy {
   status: 'ok';
@@ -33,6 +35,8 @@ export class HealthController {
   constructor(
     private readonly health: HealthCheckService,
     private readonly indicators: HealthIndicatorService,
+    private readonly databaseHealth: PrismaHealthIndicator,
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
     @Inject(appConfig.KEY)
     private readonly config: ConfigType<typeof appConfig>,
   ) {}
@@ -53,6 +57,10 @@ export class HealthController {
   })
   async getReady(): Promise<Healthy> {
     await this.health.check([
+      () =>
+        this.databaseHealth.pingCheck('database', this.prisma, {
+          timeout: 2000,
+        }),
       async () => {
         const check = this.indicators.check('uploads');
         try {

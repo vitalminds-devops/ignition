@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "module": "NodeNext",
+    "paths": { "#src/*": ["./src/*"] },
     "target": "ES2023",
     "strict": true,
     "experimentalDecorators": true,

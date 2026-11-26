@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { z } from 'zod';
 import { AppModule } from '#src/app.module.js';
 import { Public } from '#src/common/route-metadata.js';
@@ -63,6 +63,7 @@ describe('backend foundation', () => {
     })
       .overrideProvider(appConfig.KEY)
       .useValue({
+        databaseUrl: inject('databaseUrl'),
         mode: 'test',
         origin: 'http://localhost:3000',
         uploadsDir: uploads,
