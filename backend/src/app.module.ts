@@ -2,12 +2,12 @@ import type { IncomingMessage } from 'node:http';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
-import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { TerminusModule } from '@nestjs/terminus';
 import { ClsModule } from 'nestjs-cls';
 import { LoggerModule } from 'nestjs-pino';
 import { ApiExceptionFilter } from '#src/common/api-exception.filter.js';
-import { PublicOnlyGuard } from '#src/common/public-only.guard.js';
+import { AuthzModule } from '#src/authz/authz.module.js';
 import { getRequestId } from '#src/common/request-id.js';
 import { ResponseInterceptor } from '#src/common/response.interceptor.js';
 import { appConfig, validateEnv } from '#src/config/app-config.js';
@@ -67,11 +67,11 @@ import { PrismaModule } from '#src/prisma/prisma.module.js';
       }),
     }),
     PrismaModule,
+    AuthzModule,
     TerminusModule.forRoot({ logger: false }),
   ],
   controllers: [HealthController],
   providers: [
-    { provide: APP_GUARD, useClass: PublicOnlyGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
   ],

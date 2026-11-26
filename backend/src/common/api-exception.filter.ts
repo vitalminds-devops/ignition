@@ -1,8 +1,10 @@
+import { ForbiddenError } from '@casl/ability';
 import { Catch, HttpException } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { Response } from 'express';
 import { ClsService } from 'nestjs-cls';
 import { PinoLogger } from 'nestjs-pino';
+import { SELF_APPROVAL_MESSAGE } from '#src/authz/role-permissions.js';
 import { ApiException } from './api-error.js';
 import { REQUEST_ID_HEADER } from './request-id.js';
 
@@ -47,15 +49,16 @@ export class ApiExceptionFilter implements ExceptionFilter {
   ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
+    const forbidden = exception instanceof ForbiddenError;
     const response = host.switchToHttp().getResponse<Response>();
     const requestId = this.cls.getId() ?? response.getHeader(REQUEST_ID_HEADER);
     const originalStatus =
       exception instanceof HttpException ? exception.getStatus() : 500;
-    const status =
+    const isKnownStatus =
       Object.hasOwn(SAFE_ERRORS, originalStatus) ||
-      exception instanceof ApiException
-        ? originalStatus
-        : 500;
+      exception instanceof ApiException;
+    let status = forbidden ? 403 : originalStatus;
+    if (!forbidden && !isKnownStatus) status = 500;
     const error =
       exception instanceof ApiException && status < 500
         ? {
@@ -64,6 +67,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
             details: exception.details,
           }
         : { ...SAFE_ERRORS[status], details: [] };
+
+    if (forbidden && exception.message === SELF_APPROVAL_MESSAGE) {
+      error.message = SELF_APPROVAL_MESSAGE;
+    }
 
     if (status === 500) {
       this.logger.error(
