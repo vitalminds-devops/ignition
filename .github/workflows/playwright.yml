@@ -19,7 +19,7 @@ jobs:
       API_INTERNAL_URL: http://127.0.0.1:3001/api/v1
       NEXT_PUBLIC_API_URL: http://127.0.0.1:3001/api/v1
       PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
-      PLAYWRIGHT_FULL: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '0' }}
+      PLAYWRIGHT_FULL: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.workflow == 'Playwright browsers')) && '1' || '0' }}
     services:
       postgres:
         image: postgres:17
