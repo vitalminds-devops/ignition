@@ -19,6 +19,7 @@ import { getRequestId } from '#src/common/request-id.js';
 import { ResponseInterceptor } from '#src/common/response.interceptor.js';
 import { appConfig, validateEnv } from '#src/config/app-config.js';
 import { HealthController } from '#src/health/health.controller.js';
+import { JobsModule } from '#src/jobs/jobs.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
 
 @Module({
@@ -76,6 +77,7 @@ import { PrismaModule } from '#src/prisma/prisma.module.js';
     PrismaModule,
     AuthzModule,
     AuthModule,
+    JobsModule,
     TerminusModule.forRoot({ logger: false }),
   ],
   controllers: [HealthController],
