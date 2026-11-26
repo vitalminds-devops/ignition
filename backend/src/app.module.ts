@@ -12,6 +12,7 @@ import { getRequestId } from '#src/common/request-id.js';
 import { ResponseInterceptor } from '#src/common/response.interceptor.js';
 import { appConfig, validateEnv } from '#src/config/app-config.js';
 import { HealthController } from '#src/health/health.controller.js';
+import { PrismaModule } from '#src/prisma/prisma.module.js';
 
 @Module({
   imports: [
@@ -65,6 +66,7 @@ import { HealthController } from '#src/health/health.controller.js';
         },
       }),
     }),
+    PrismaModule,
     TerminusModule.forRoot({ logger: false }),
   ],
   controllers: [HealthController],

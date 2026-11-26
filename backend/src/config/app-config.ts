@@ -1,8 +1,10 @@
 import { registerAs } from '@nestjs/config';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
+import { postgresUrlSchema } from './postgres-url.js';
 
 const envSchema = z.object({
+  DATABASE_URL: postgresUrlSchema,
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
     .default('development'),
@@ -39,6 +41,7 @@ export function validateEnv(
 export const appConfig = registerAs('app', () => {
   const env = validateEnv(process.env);
   return {
+    databaseUrl: env.DATABASE_URL,
     mode: env.NODE_ENV,
     origin: env.APP_ORIGIN,
     uploadsDir: env.UPLOADS_DIR,

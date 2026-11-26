@@ -283,7 +283,10 @@ Env vars (names only):
 | Name | App | Purpose |
 |---|---|---|
 | `NODE_ENV` | both | Runtime mode |
-| `DATABASE_URL` | api | PostgreSQL connection |
+| `DATABASE_URL` | api, seed | PostgreSQL connection as the restricted runtime role |
+| `MIGRATION_DATABASE_URL` | migrate | PostgreSQL connection as the schema owner |
+| `POSTGRES_APP_PASSWORD` | postgres | Bootstrap password for the `vms_app` role |
+| `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` | seed | Username and temporary password for the first Admin |
 | `APP_ORIGIN` | api | Public origin, for the sign-in Origin check and email links |
 | `SESSION_COOKIE_NAME` | api | Session cookie name (default `vms_session`) |
 | `SESSION_IDLE_HOURS` | api | Office idle timeout (default 12) |
@@ -299,6 +302,8 @@ Env vars (names only):
 | `NEXT_PUBLIC_API_URL` | web | Browser API base (`/api/v1`) |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | postgres | Database container setup |
 | `DOMAIN` | caddy | Site domain for TLS |
+
+The PostgreSQL schema owner applies migrations. The API and seed connect as `vms_app`, which can insert and read audit rows. Local and CI API tests connect to an isolated PostgreSQL instance using `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`.
 
 ## 11. Observability
 - Business events at `info`: `auth.login_succeeded`, `auth.login_failed`, `job_order.transitioned`, `stock.moved`, `reminder.digest_sent`, `reminder.email_failed`, `vehicle.status_drift`, `report.exported`. IDs only, no personal data.
