@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { verify } from 'argon2';
 import { afterAll, describe, expect, inject, it } from 'vitest';
+import { AbilityFactory } from '#src/authz/ability.factory.js';
+import { accessibleBy } from '#src/authz/casl-prisma.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
 import { createFile } from './factories/file.factory.js';
 import { createLookupValue } from './factories/lookup-value.factory.js';
@@ -48,6 +50,24 @@ describe('database foundation', () => {
     expect(
       await prisma.auditLog.findUnique({ where: { id: entry.id } }),
     ).toMatchObject({ action: 'test.insert' });
+  });
+
+  it('returns no audit records for a Viewer regardless of existing rows', async () => {
+    const entry = await prisma.auditLog.create({
+      data: { action: 'test.visibility', entityType: 'Example' },
+    });
+    const ability = new AbilityFactory().createForUser({
+      id: 'test-viewer',
+      role: 'VIEWER',
+      canApproveJobOrders: false,
+      isActive: true,
+    });
+    const rows = await prisma.auditLog.findMany({
+      where: {
+        AND: [{ id: entry.id }, accessibleBy(ability).ofType('AuditLog')],
+      },
+    });
+    expect(rows).toEqual([]);
   });
 
   it('denies updating audit rows as the runtime database role', async () => {
