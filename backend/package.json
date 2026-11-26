@@ -1,0 +1,58 @@
+{
+  "name": "vms-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": "^24.0.0"
+  },
+  "imports": {
+    "#src/*": {
+      "types": "./src/*",
+      "default": "./dist/*"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "start:dev": "tsc-watch -p tsconfig.build.json --onSuccess \"node dist/main.js\"",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts"
+  },
+  "dependencies": {
+    "@nestjs/common": "12.6.0",
+    "@nestjs/config": "^12.1.1",
+    "@nestjs/core": "12.6.0",
+    "@nestjs/platform-express": "12.6.0",
+    "@nestjs/swagger": "^12.1.2",
+    "@nestjs/terminus": "^12.2.0",
+    "helmet": "^8.1.0",
+    "nestjs-cls": "^6.0.0",
+    "nestjs-pino": "^5.3.2",
+    "pino": "^10.0.0",
+    "pino-http": "^11.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.0",
+    "zod": "^4.0.0",
+    "zod-openapi": "^6.0.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@nestjs/testing": "12.6.0",
+    "@swc/core": "^1.15.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/supertest": "^6.0.0",
+    "eslint": "^9.39.5",
+    "prettier": "^3.0.0",
+    "supertest": "^7.0.0",
+    "tsc-watch": "^7.2.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "5.1.1"
+  }
+}

@@ -3762,6 +3762,8 @@ paths:
         "403":
           "$ref": "#/components/responses/Forbidden"
   "/health/live":
+    servers:
+      - url: "/api"
     get:
       operationId: "getHealthLive"
       summary: "Liveness"
@@ -3778,6 +3780,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Health"
   "/health/ready":
+    servers:
+      - url: "/api"
     get:
       operationId: "getHealthReady"
       summary: "Readiness (database and uploads volume)"
