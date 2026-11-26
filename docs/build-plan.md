@@ -1,0 +1,685 @@
+# Build plan: VMS (Vehicle Management System)
+
+> Status: Approved · Version 0.1 · Updated 2026-11-26 · Based on PRD v0.1, tech design v0.3, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.1, test plan v0.1
+
+## 1. Approach
+- **Slicing:** priority modules first.
+  - M0 lays the foundation.
+  - M1 to M5 each deliver a usable vertical slice (backend, frontend, tests) that deploys to the dev server and can be shown on staging: vehicles and papers, then drivers and fuel, then maintenance, then the drivers' phone flows, then dashboard and reports.
+  - M6 hardens and releases. Go-live comes after M6. The legacy system keeps running until then, and stays read-only afterwards.
+- **Team:** one to three developers, varying over time. Tasks are listed in a workable order for one person. The "Depends on" column shows what can run in parallel when more people join; after M0, the backend and frontend tasks of a milestone can usually be split between people.
+- **Cadence:** no sprints and no fixed dates. Work goes milestone by milestone, and target dates are set at sprint planning if needed.
+- **Task size:** one PR each, half a day to two days. Every task:
+  - starts with `start-task` on its own branch;
+  - writes its tests (test plan case ids in Refs);
+  - runs `sync-docs` when its plan has a Docs impact.
+- **Playwright journeys** (test plan §5) are written inside the milestone that completes them, not saved for the end.
+
+## 2. Milestones
+| ID | Milestone | Goal | Target date | Exit criteria |
+|---|---|---|---|---|
+| M0 | Foundation | Running, secured skeleton on the dev server: sign-in, permissions, files, shell UI | TBD | CI green; health checks green on the dev server; an Admin can sign in, change password, and see the empty shell; J1 passes |
+| M1 | Vehicles and papers | Users and lookups managed; vehicles registered; registration and insurance tracked with reminders | TBD | US-03 to US-13 and US-37 accepted on the dev server; J5 passes; reminder email arrives in Mailpit |
+| M2 | Drivers and fuel | Drivers with licenses, assignments, fuel usage with km/L | TBD | US-14 to US-16, US-25, US-26 accepted; J4 and J7 pass |
+| M3 | Maintenance | Vendors, mechanics, spare parts with ledger, job orders with full lifecycle, receipts, PDF | TBD | US-17 to US-24, US-33 to US-36 accepted; J3 passes |
+| M4 | Drivers' phone flows | Driver logins, trip checklists, car washes, flagged checklist to job order | TBD | US-27 to US-32 and AC-03.3 accepted; J2, J6, J9 pass on phone profiles |
+| M5 | Insight | Dashboard, Excel reports, audit log, nightly consistency check | TBD | US-38 to US-40 accepted; J8 passes |
+| M6 | Hardening and release | NFRs verified, UAT signed off, production live | TBD | Test plan §6 targets met; UAT signed off by the dev; production smoke tests pass; go-live checklist done |
+
+## 3. Tasks
+
+### M0. Foundation
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-0.1 | Set up branches, protection rules, and `development` as default | infra | – | git conventions | |
+| T-0.2 | Scaffold the backend with its cross-cutting pieces | backend | T-0.1 | tech design §3–4, NestJS pack | |
+| T-0.3 | Prisma, PostgreSQL, foundation tables, seed, and test database | backend | T-0.2 | data model §3, §7 | |
+| T-0.4 | Scaffold the frontend with theme and API client | frontend | T-0.1 | UI flows §2, §6, Next.js pack | |
+| T-0.5 | Docker images, server Compose stack, and Caddy | infra | T-0.3, T-0.4 | tech design §10, Docker standards | |
+| T-0.6 | CI pipeline for both apps | infra | T-0.3, T-0.4 | test plan §1, §8 | |
+| T-0.7 | CASL authorization: ability factory, guards, role rules | backend | T-0.3 | tech design §5, ADR-0003 | |
+| T-0.8 | Authentication: sessions, sign-in, profile, password | backend | T-0.7 | US-01, US-02, ADR-0002 | |
+| T-0.9 | Audit service with masked before/after diffs | backend | T-0.3 | F14, NFR-07 | |
+| T-0.10 | Scheduler and job run log | backend | T-0.8 | ADR-0006 | |
+| T-0.11 | File uploads and protected downloads | backend | T-0.7, T-0.9, T-0.10 | ADR-0004 | |
+| T-0.12 | App shell: sign-in, layouts, navigation, route protection | frontend | T-0.4, T-0.8 | US-01, US-02, UI flows §1–3 | |
+| T-0.13 | Shared form kit: uploads, confirmations, money and date inputs | frontend | T-0.11, T-0.12 | UI flows §4 | |
+| T-0.14 | First deploy to the dev server and deploy runbook | infra | T-0.5, T-0.6, T-0.12 | Docker standards | |
+
+#### T-0.1: Set up branches, protection rules, and `development` as default
+- **What:** Create `development` and `staging` from `main`; protect all three (1 approval, passing CI, no force-push or deletion; `development` requires up-to-date branches); make `development` the default branch; add labels used by the issues.
+- **Acceptance criteria:**
+  - [ ] Three protected branches exist and `development` is the default.
+  - [ ] A test PR shows the required checks and approval.
+- **Refs:** `.claude/rules/git-conventions.md`
+
+#### T-0.2: Scaffold the backend with its cross-cutting pieces
+- **What:**
+  - `backend/` with NestJS 12 (ESM) per the pack: pnpm with a pinned `packageManager`, ESLint and Prettier (replacing oxlint), Vitest with `unplugin-swc`, and the `#src/` alias.
+  - Config module with a Zod env schema.
+  - Logging: `nestjs-pino` with redaction.
+  - Request context: `nestjs-cls` with request id.
+  - Global Zod validation pipe, response interceptor, and exception filter with the API error codes.
+  - Shared pagination, money, and id schemas.
+  - Health endpoints (`@nestjs/terminus`), Swagger in non-production only.
+  - `helmet`, body size limits, and shutdown hooks.
+- **Acceptance criteria:**
+  - [ ] `GET /api/health/live` and `/ready` respond, and are public.
+  - [ ] Missing env vars stop the app at startup.
+  - [ ] Validation, not-found, and unexpected errors render the error envelope with `requestId`.
+  - [ ] Typecheck, lint, and unit tests pass.
+- **Refs:** API spec §1, `getHealthLive`, `getHealthReady`, tech design §9 (NFR-04), logging standards
+
+#### T-0.3: Prisma, PostgreSQL, foundation tables, seed, and test database
+- **What:**
+  - Prisma 7 setup with `PrismaModule` (one client).
+  - `docker-compose.dev.yml` (PostgreSQL and Mailpit) and `docker-compose.test.yml`.
+  - The first migration: `users`, `sessions`, `lookup_values`, `system_settings`, `audit_logs` (with the INSERT/SELECT-only grant), `files`, `job_runs`.
+  - Idempotent seed: settings, lookups from data model §7, and the first Admin from env with `mustChangePassword`.
+  - A `test:e2e` script that resets the test database, plus test factories (user, lookup value, file).
+- **Acceptance criteria:**
+  - [ ] Migration SQL reviewed and committed. Seed runs twice without duplicates.
+  - [ ] `pnpm run test:e2e` runs against the isolated test database.
+- **Refs:** data model §3 (User, Session, LookupValue, SystemSettings, AuditLog, File, JobRun), §5, §7. Needs the dev's OK for the schema and migration.
+
+#### T-0.4: Scaffold the frontend with theme and API client
+- **What:**
+  - `frontend/` with Next.js App Router per the pack: pnpm, ESLint and Prettier, Tailwind.
+  - shadcn/ui init with the theme tokens from UI flows §6: slate background, deep blue primary, status colors, Inter.
+  - API client in `src/lib`: base URL, credentials, `X-Request-Id`, CSRF header, envelope unwrapping, typed `ApiError`.
+  - TanStack Query provider, `src/lib/env.ts` with Zod, `/healthz`.
+  - Vitest with Testing Library and MSW, excluding `e2e/`.
+  - Playwright config with desktop Chromium, Pixel 7, iPhone 14, and a full-browser project.
+- **Acceptance criteria:**
+  - [ ] Dev server runs. A sample component test and a sample Playwright test pass.
+  - [ ] The API client unit tests cover the data, list, and error envelopes.
+- **Refs:** UI flows §2, §6, frontend standards. Installing shadcn components needs the dev's OK.
+
+#### T-0.5: Docker images, server Compose stack, and Caddy
+- **What:** Multi-stage Dockerfiles for backend (with Prisma client and a migrate stage) and frontend (standalone); `docker-compose.yml` with `caddy`, `web`, `api`, `postgres` (named volumes for data and uploads, healthchecks, log rotation, memory limits); Caddyfile routing `/api` and `/`, TLS, HSTS; `.env.example` with every variable from tech design §10.
+- **Acceptance criteria:**
+  - [ ] `docker compose up` locally serves the web and API behind Caddy on one origin.
+  - [ ] Images run as non-root and contain no `.env`.
+- **Refs:** tech design §2, §10, Docker standards. Editing Compose, Dockerfiles, and `.env.example` needs the dev's OK.
+
+#### T-0.6: CI pipeline for both apps
+- **What:** GitHub Actions on PRs to `development`:
+  - Per app: frozen install, typecheck, lint, unit tests, and build.
+  - Backend API tests with a PostgreSQL service.
+  - Playwright against the built apps.
+  - `pnpm audit --prod`.
+  - A weekly full-browser Playwright workflow.
+- **Acceptance criteria:**
+  - [ ] Required checks are wired into branch protection.
+  - [ ] A failing test blocks merge.
+- **Refs:** test plan §1, §8. Editing CI workflows needs the dev's OK.
+
+#### T-0.7: CASL authorization: ability factory, guards, role rules
+- **What:**
+  - `src/authz/`: actions union, subjects, `casl-prisma.ts` wrapper, `AbilityFactory`.
+  - `role-permissions.ts` for all five roles and every subject in tech design §5, including the approval flag (approve, return, and read of `JobOrder`), driver ownership conditions, field rules on `Driver`, and the self-approval `cannot`.
+  - `PoliciesGuard` with `@Can`, `@AnyUser`, `@Public`, failing closed.
+  - CASL extension on the Prisma client.
+- **Acceptance criteria:**
+  - [ ] Unit permission matrix per role and subject: allowed, denied, conditions, fields.
+  - [ ] A route without a declared permission is rejected.
+- **Refs:** tech design §5, ADR-0003, test plan §4, TC-03.5, TC-20.4, TC-20.5, TC-25.4, TC-30.2, TC-30.3, TC-39.4 (unit parts)
+
+#### T-0.8: Authentication: sessions, sign-in, profile, password
+- **What:**
+  - Endpoints: `POST /auth/login`, `/auth/logout`, `GET /auth/me` (user, packed rules, CSRF token, counts as zero placeholders), `PATCH /auth/profile`, `POST /auth/password`.
+  - argon2id hashing.
+  - Session table logic: idle and absolute expiry, Driver lifetime, revocation.
+  - CSRF guard, `mustChangePassword` guard, Origin check, and the throttler on login.
+- **Acceptance criteria:**
+  - [ ] TC-01.1 to TC-01.5, TC-02.1 to TC-02.3, TC-SESS-01, TC-CSRF-01, TC-MUST-01 pass.
+- **Refs:** US-01, US-02, BR-02, BR-03, ADR-0002, `login`, `logout`, `getMe`, `updateProfile`, `changePassword`
+
+#### T-0.9: Audit service with masked before/after diffs
+- **What:** `AuditService.record(tx, …)` writing in the caller's transaction; field diff builder; masking of personal fields (last 4 characters); `@Audit` decorator for simple routes; a formatter that turns entries into plain-word `HistoryEntry` items.
+- **Acceptance criteria:**
+  - [ ] Unit tests for diffing and masking (TC-40.4).
+  - [ ] A rolled-back transaction leaves no audit row.
+  - [ ] The app role can't update or delete audit rows (TC-AUD-01).
+- **Refs:** F14, AC-40.1, AC-40.4, AC-40.5, NFR-07
+
+#### T-0.10: Scheduler and job run log
+- **What:** `@nestjs/schedule` with the Asia/Manila time zone; a `JobRunsService` (one row per job and date, statuses, attempts) with an idempotent `runOnce` helper; the first job is session cleanup at 03:00.
+- **Acceptance criteria:**
+  - [ ] Two parallel triggers of the same daily job run it once (unit and API).
+  - [ ] Session cleanup deletes only sessions expired more than 7 days ago.
+- **Refs:** ADR-0006, tech design §8, TC-JOB-01 (infra part)
+
+#### T-0.11: File uploads and protected downloads
+- **What:**
+  - `POST /files` with Multer: per-category size limits and real type check via `file-type` (needs the dev's OK to install). SVG and HTML are refused.
+  - Random storage keys on `UPLOADS_DIR` and `sharp` thumbnails (approve its install script).
+  - `GET /files/{id}` and `/thumbnail`, served through an owning-record resolver registry that modules register into, with Content-Disposition and nosniff.
+  - Category check on create rights.
+  - Orphan cleanup job at 03:30.
+- **Acceptance criteria:**
+  - [ ] TC-FILE-01 and TC-FILE-02 pass (a renamed executable is refused; an unowned file returns 404).
+  - [ ] Files a record doesn't reference are deleted after 24 h.
+- **Refs:** ADR-0004, NFR-03, `uploadFile`, `downloadFile`, `downloadFileThumbnail`
+
+#### T-0.12: App shell: sign-in, layouts, navigation, route protection
+- **What:**
+  - Pages: `/login`, `/change-password`, `/profile`.
+  - Route protection in middleware and server layouts (redirects, safe `next` parameter).
+  - Office layout: grouped sidebar from the CASL rules, header with search placeholder, bell, and user menu.
+  - Driver layout: bottom tab bar under `/m`.
+  - Ability provider from `/auth/me`.
+  - Standard state components: EmptyState, ErrorState, ForbiddenState, not-found.
+  - DataTable, FilterBar with URL state, Pagination, and sonner toasts.
+- **Acceptance criteria:**
+  - [ ] Office and Driver sign-in land on their homes. Forced password change blocks navigation.
+  - [ ] J1 (`e2e/auth.spec.ts`) passes with axe.
+  - [ ] Component tests cover navigation filtering per role.
+- **Refs:** US-01, US-02, AC-01.1, AC-02.3, UI flows §1–3, flow 1, TC-01.1, TC-02.3
+
+#### T-0.13: Shared form kit: uploads, confirmations, money and date inputs
+- **What:**
+  - FileUploadField and CameraField: resize to 1600 px JPEG in the browser, upload through `POST /files`, show progress, retry.
+  - ConfirmWarningsDialog, which resends with `confirmWarnings`.
+  - Idempotency-key hook.
+  - Money and decimal inputs, Combobox picker, Date picker.
+  - Formatters for dates, money, liters, and odometer in Asia/Manila and en-PH.
+  - Form error mapping from `error.details`.
+- **Acceptance criteria:**
+  - [ ] Component tests for each part, including a failed upload keeping the other form values (NFR-11) and the formatting cases from test plan §6 (NFR-12).
+- **Refs:** UI flows §4 (shared behaviors), API spec §1 (uploads, confirmations, idempotency)
+
+#### T-0.14: First deploy to the dev server and deploy runbook
+- **What:** Write `docs/runbooks/deploy.md` per the Docker standards (backup, tag, migrate, up, smoke, rollback). The dev provisions the dev/staging VPS, DNS, and `.env`, and deploys `development`. Uptime Kuma watches the dev health endpoints.
+- **Acceptance criteria:**
+  - [ ] Health endpoints are green on the dev URL. The seeded Admin can sign in.
+- **Refs:** tech design §10, §11, Docker standards. Claude writes the runbook; the dev deploys.
+
+### M1. Vehicles and papers
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-1.1 | Users API | backend | T-0.9 | US-03 | |
+| T-1.2 | User administration pages | frontend | T-1.1, T-0.13 | US-03 | |
+| T-1.3 | Lookups and settings API | backend | T-0.9 | US-37, BR-09 | |
+| T-1.4 | Lookups and settings pages | frontend | T-1.3, T-0.13 | US-37 | |
+| T-1.5 | Vehicles API with derived and manual status | backend | T-1.3 | US-04, US-05, US-07, US-08 | |
+| T-1.6 | Vehicle list and form pages | frontend | T-1.5, T-1.4 | US-04, US-05, US-08 | |
+| T-1.7 | Compliance periods API and compliance status | backend | T-1.5, T-0.11 | US-09 to US-12 | |
+| T-1.8 | Vehicle profile, compliance tab, and compliance board | frontend | T-1.6, T-1.7 | US-06, US-09 to US-12 | |
+| T-1.9 | Reminders API, mail module, and daily digest | backend | T-1.7, T-0.10 | US-13 | |
+| T-1.10 | Expiring page, reminder bell, and settings run status | frontend | T-1.9, T-1.8 | US-13 | |
+
+#### T-1.1: Users API
+- **What:** `/users` list, create, get, update; deactivate and activate; reset password. Covers unique username (lowercased), the last-Admin guard, and the approval flag rules (BR-04). Session revocation on deactivation and reset. Audited. Driver linking (AC-03.3) comes in T-4.1.
+- **Acceptance criteria:**
+  - [ ] TC-03.1, TC-03.2, TC-03.4 to TC-03.6, TC-01.4, TC-BR-01, TC-BR-04 pass.
+  - [ ] Access matrix rows for `/users*` pass.
+- **Refs:** US-03, BR-01, BR-03, BR-04, `listUsers`, `createUser`, `getUser`, `updateUser`, `deactivateUser`, `activateUser`, `resetUserPassword`
+
+#### T-1.2: User administration pages
+- **What:** `/admin/users`, `/admin/users/new`, `/admin/users/{id}`, with the user form (UI flows §4.2, without the driver link yet), deactivate and activate dialogs, and the reset-password dialog that shows the temporary password once.
+- **Acceptance criteria:**
+  - [ ] Component tests for the form validation and the LAST_ADMIN error.
+  - [ ] Empty, error, and forbidden states.
+- **Refs:** US-03, UI flows `/admin/users*`, §4.2
+
+#### T-1.3: Lookups and settings API
+- **What:** `/lookups` (list for all roles; create and update for Admin, with `nameKey` uniqueness per type and deactivate) and `/settings` (get and update the reminder window and send time; last run included once T-1.9 lands). A shared lookup-reference validator (type match, active) for other modules.
+- **Acceptance criteria:**
+  - [ ] TC-37.1, TC-37.2, TC-BR-34 pass.
+  - [ ] Settings validation 1–180 days.
+- **Refs:** US-37, BR-09, BR-33 to BR-35, `listLookups`, `createLookup`, `updateLookup`, `getSettings`, `updateSettings`
+
+#### T-1.4: Lookups and settings pages
+- **What:** `/admin/lookups`, with tabs per type, inline add, rename, reorder, and deactivate. `/admin/settings` with the settings form.
+- **Acceptance criteria:**
+  - [ ] A duplicate name shows on the field.
+  - [ ] Deactivated values are hidden from pickers but shown on records.
+- **Refs:** US-37, UI flows `/admin/lookups`, `/admin/settings`, §4.15
+
+#### T-1.5: Vehicles API with derived and manual status
+- **What:**
+  - Migration for `vehicles` with the ownership CHECKs.
+  - Endpoints: create (company and personal), list (filters), get (header data), update; set and clear manual status; history.
+  - `plateKey` uniqueness on create and edit.
+  - `VehiclesService.recalculateStatus(vehicleId, tx)`, with manual status now and hooks ready for assignments and job orders.
+  - Effective status, `getLatestOdometer` (sources added later), and the Disposed guard helper.
+- **Acceptance criteria:**
+  - [ ] TC-04.1 to TC-04.3, TC-05.1, TC-05.2, TC-07.4, TC-07.5, TC-08.1, TC-BR-05, TC-BR-07 (unit), TC-DB-02 (vehicle part) pass.
+  - [ ] Disposing a vehicle with open work is refused (TC for the BR-07 edge case).
+- **Refs:** US-04, US-05, US-07, US-08, BR-05 to BR-07a, data model Vehicle, `listVehicles`, `createVehicle`, `getVehicle`, `updateVehicle`, `setVehicleManualStatus`, `clearVehicleManualStatus`, `getVehicleHistory`
+
+#### T-1.6: Vehicle list and form pages
+- **What:** `/vehicles` (Company and Personal tabs, filters in the URL, status badge, compliance column placeholder), `/vehicles/new`, and `/vehicles/{id}/edit`, with the vehicle form (§4.3) that switches field sets by ownership and locks ownership on edit.
+- **Acceptance criteria:**
+  - [ ] Component tests: field sets per ownership, plate conflict error on its field, ownership locked on edit (TC-05.2).
+- **Refs:** US-04, US-05, US-08, UI flows `/vehicles`, §4.3
+
+#### T-1.7: Compliance periods API and compliance status
+- **What:**
+  - Migration for `compliance_periods` with the `btree_gist` exclusion constraint.
+  - Endpoints: list, create, update, and void periods, plus `/compliance`.
+  - BR-08 compliance calculator as a pure unit with an injectable clock.
+  - Compliance in vehicle responses and list filters.
+  - Vehicle create with `initialPeriods` in one transaction.
+  - Document file access registered with the files resolver.
+- **Acceptance criteria:**
+  - [ ] TC-04.4, TC-09.1 to TC-09.4, TC-10.1, TC-10.2, TC-11.1, TC-11.2, TC-12.1, TC-12.2, TC-08.2 (API part), TC-BR-08, TC-BR-10, TC-DB-01 pass.
+- **Refs:** US-09 to US-12, BR-08 to BR-11, `listCompliance`, `listVehiclePeriods`, `createVehiclePeriod`, `updatePeriod`, `voidPeriod`
+
+#### T-1.8: Vehicle profile, compliance tab, and compliance board
+- **What:**
+  - `/vehicles/{id}`: header, actions (edit, manual status dialog), tab framework with `?tab=`, Compliance tab (timelines, period dialog §4.6 with renewal defaults, void dialog), History tab (HistoryList).
+  - `/compliance` board.
+  - ComplianceBadge and VehicleStatusBadge.
+  - Disposed banner.
+- **Acceptance criteria:**
+  - [ ] J5 (`e2e/compliance-renewal.spec.ts`) passes.
+  - [ ] Component tests for the badges (TC-08.2) and the period form.
+- **Refs:** US-06, US-07, US-09 to US-12, UI flows `/vehicles/{id}`, `/compliance`, flows 2 and 3
+
+#### T-1.9: Reminders API, mail module, and daily digest
+- **What:**
+  - `/reminders` and `/reminders/summary` (registration and insurance now, licenses added in T-2.1).
+  - `mail` module: `MailSender` interface, `SmtpMailSender`, MJML templates, `MAIL_REDIRECT_TO`.
+  - Reminder digest job: 07:00, then every 30 minutes until 18:00, idempotent, with retries.
+  - Reminder count in `/auth/me` counts.
+  - Last run in `/settings`.
+- **Acceptance criteria:**
+  - [ ] TC-13.1 to TC-13.4 and TC-JOB-01 pass. The email lands in Mailpit in the API test.
+  - [ ] Digest content has no personal data beyond names and plates (BR-13).
+- **Refs:** US-13, BR-12, BR-13, ADR-0005, ADR-0006, `listReminders`, `getReminderSummary`
+
+#### T-1.10: Expiring page, reminder bell, and settings run status
+- **What:** `/expiring` with kind tabs; header bell with the count; settings page shows the last reminder run and its failure alert.
+- **Acceptance criteria:**
+  - [ ] Component test for the bell (TC-13.1). Empty state shows the reminder window.
+- **Refs:** US-13, UI flows `/expiring`, `/admin/settings`
+
+### M2. Drivers and fuel
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-2.1 | Drivers API with licenses and field rules | backend | T-1.9, T-0.11 | US-25 | |
+| T-2.2 | Driver pages | frontend | T-2.1, T-1.8 | US-25 | |
+| T-2.3 | Assignments API | backend | T-2.1, T-1.5 | US-26 | |
+| T-2.4 | Assignment dialog, page, and history tabs | frontend | T-2.3, T-2.2 | US-26 | |
+| T-2.5 | Fuel API with odometer rules and idempotency keys | backend | T-2.1, T-1.3 | US-14 to US-16 | |
+| T-2.6 | Fuel pages | frontend | T-2.5, T-1.8 | US-14 to US-16 | |
+| T-2.7 | Vehicle summary (km/L) and profile Overview and Fuel tabs | fullstack | T-2.5, T-2.6 | AC-06.2 | |
+
+#### T-2.1: Drivers API with licenses and field rules
+- **What:**
+  - Migration for `drivers`, plus the `users.driverId` FK and the role/driver CHECK.
+  - Endpoints: list, create, get, update; activate; anonymize (Admin, inactive only); history.
+  - `licenseKey` uniqueness and E.164 contact numbers.
+  - License image file access (Admin and Fleet Officer only) and field-level read rules.
+  - License items in reminders and the digest.
+  - Deactivation: revokes the linked user's sessions here. Ending the current assignment is added in T-2.3.
+- **Acceptance criteria:**
+  - [ ] TC-25.1 to TC-25.4, NFR-08 anonymize test, and the driver field rows of the access matrix pass.
+- **Refs:** US-25, BR-25, NFR-08, `listDrivers`, `createDriver`, `getDriver`, `updateDriver`, `deactivateDriver`, `activateDriver`, `anonymizeDriver`, `getDriverHistory`
+
+#### T-2.2: Driver pages
+- **What:** `/drivers`, `/drivers/new`, `/drivers/{id}` (masked fields per role, license images for allowed roles, deactivate, activate, and anonymize dialogs), `/drivers/{id}/edit`, with the driver form (§4.7).
+- **Acceptance criteria:**
+  - [ ] Component tests: masked view for a Maintenance Officer, contact number format, license date order.
+- **Refs:** US-25, UI flows `/drivers*`, §4.7
+
+#### T-2.3: Assignments API
+- **What:**
+  - Migration with partial unique indexes.
+  - `GET /assignments`, `POST /assignments` (assign or transfer with the expected ids, LICENSE_EXPIRED confirmation), `POST /assignments/{id}/end`.
+  - Derived status hook (Assigned or Available).
+  - Driver deactivation ends the assignment (AC-25.5).
+  - Current driver and vehicle in the vehicle and driver responses.
+- **Acceptance criteria:**
+  - [ ] TC-25.5, TC-26.1 to TC-26.6, TC-07.2, TC-07.3, TC-BR-24 (including racing requests), TC-CONF-01 (LICENSE_EXPIRED) pass.
+- **Refs:** US-26, AC-25.5, BR-24, BR-25, `listAssignments`, `createAssignment`, `endAssignment`
+
+#### T-2.4: Assignment dialog, page, and history tabs
+- **What:** The assign/transfer dialog (§4.8) on the driver page and the vehicle profile, the release dialog, `/assignments` history, the vehicle Assignments tab, and the driver assignment history.
+- **Acceptance criteria:**
+  - [ ] J7 (`e2e/assignments.spec.ts`) passes.
+  - [ ] ASSIGNMENT_CHANGED shows the refresh message.
+- **Refs:** US-26, UI flows `/assignments`, §4.8, flow 9
+
+#### T-2.5: Fuel API with odometer rules and idempotency keys
+- **What:**
+  - Migration for `fuel_entries` with the consumer CHECKs.
+  - Endpoints: create, list (filters and `meta.totals`), get, update.
+  - Odometer order against both neighbors, ODOMETER_JUMP confirmation, and price per liter.
+  - Fuel readings feed `getLatestOdometer`.
+  - **Idempotency-Key support:** an `idempotency_keys` table (user, key, method, path, status, response, 24 h expiry) and an interceptor, used here first.
+- **Docs impact:** the data model adds `IdempotencyKey`, via `sync-docs`.
+- **Acceptance criteria:**
+  - [ ] TC-14.1 to TC-14.6, TC-15.1, TC-15.2, TC-16.1, TC-BR-16 (fuel), TC-BR-17, TC-IDEM-01 (fuel), TC-CONF-01 (ODOMETER_JUMP) pass.
+- **Refs:** US-14 to US-16, BR-14 to BR-17, `listFuelEntries`, `createFuelEntry`, `getFuelEntry`, `updateFuelEntry`. Schema change needs the dev's OK.
+
+#### T-2.6: Fuel pages
+- **What:** `/fuel` (filters, totals strip, Missing invoice badge and quick "Add invoice"), `/fuel/new`, and `/fuel/{id}` (view and edit), with the fuel form (§4.9: live price per liter, last odometer hint).
+- **Acceptance criteria:**
+  - [ ] J4 (`e2e/fuel-entry.spec.ts`) passes with axe.
+  - [ ] Component tests for consumer switching and decimal inputs.
+- **Refs:** US-14 to US-16, UI flows `/fuel*`, §4.9, flow 4
+
+#### T-2.7: Vehicle summary (km/L) and profile Overview and Fuel tabs
+- **What:** `GET /vehicles/{id}/summary`, with the BR-15 km/L calculator as a unit (maintenance totals return zero until M3), plus the profile Overview tab (range picker, fuel-by-month chart) and the Fuel tab. Personal vehicles show only Overview, Fuel, and History.
+- **Acceptance criteria:**
+  - [ ] TC-06.1, TC-06.2, TC-BR-15 pass.
+- **Refs:** AC-06.1, AC-06.2, BR-15, `getVehicleSummary`
+
+### M3. Maintenance
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-3.1 | Vendors and mechanics API | backend | T-0.9 | US-36 | |
+| T-3.2 | Vendors and mechanics pages | frontend | T-3.1, T-0.13 | US-36 | |
+| T-3.3 | Spare parts and stock ledger API | backend | T-3.1, T-2.5 | US-33, US-34 | |
+| T-3.4 | Spare parts pages and stock movement dialog | frontend | T-3.3, T-3.2 | US-33 to US-35 | |
+| T-3.5 | Job orders API: numbering, create, edit, materials, lists | backend | T-3.3, T-2.3 | US-17, US-18, US-24 | |
+| T-3.6 | Job order lifecycle and approval API | backend | T-3.5 | US-19 to US-21 | |
+| T-3.7 | Job order receipts and PDF | backend | T-3.6, T-0.11 | US-22, US-23 | |
+| T-3.8 | Job order list and form pages | frontend | T-3.5, T-3.4 | US-17, US-18, US-24 | |
+| T-3.9 | Job order detail page, actions, receipts, and approvals | frontend | T-3.7, T-3.8 | US-19 to US-23 | |
+
+#### T-3.1: Vendors and mechanics API
+- **What:** Migrations with the `vendor_code_seq` sequence default; `/vendors` and `/mechanics` list, create, get, update (deactivate through `isActive`); `nameKey` uniqueness that doesn't fail on unchanged edits.
+- **Acceptance criteria:**
+  - [ ] TC-36.1 to TC-36.3 pass, plus their access matrix rows.
+- **Refs:** US-36, BR-33, `listVendors`, `createVendor`, `getVendor`, `updateVendor`, `listMechanics`, `createMechanic`, `getMechanic`, `updateMechanic`
+
+#### T-3.2: Vendors and mechanics pages
+- **What:** `/vendors` and `/mechanics` lists with create and edit dialogs (§4.15).
+- **Acceptance criteria:**
+  - [ ] Duplicate vendor name shown on its field; inactive entries filtered.
+- **Refs:** US-36, UI flows `/vendors`, `/mechanics`
+
+#### T-3.3: Spare parts and stock ledger API
+- **What:**
+  - Migrations for `spare_parts` (`spare_part_code_seq`, `current_stock` CHECK) and `stock_movements` (sign CHECKs).
+  - Parts: list, create, get, update, history.
+  - `POST /stock-movements` (receive, issue, return, adjust) with a row lock and stock-after, plus `GET /stock-movements`.
+  - Return limit per vehicle, low stock, idempotency keys.
+  - `SparePartsService.issueForJobOrder(lines, tx)` for T-3.6.
+- **Acceptance criteria:**
+  - [ ] TC-33.1, TC-33.2, TC-34.1 to TC-34.6, TC-35.1 to TC-35.3, TC-BR-31 (parallel issues), TC-IDEM-01 (stock) pass.
+- **Refs:** US-33 to US-35, BR-31, BR-32, `listSpareParts`, `createSparePart`, `getSparePart`, `updateSparePart`, `getSparePartHistory`, `listStockMovements`, `createStockMovement`
+
+#### T-3.4: Spare parts pages and stock movement dialog
+- **What:** `/spare-parts` (low-stock toggle), `/spare-parts/new`, `/spare-parts/{id}` (part card, ledger, movement dialog with Receive, Issue, Return, Adjust tabs, §4.14), and the vehicle profile Parts tab.
+- **Acceptance criteria:**
+  - [ ] Component tests for each movement type's validation and the INSUFFICIENT_STOCK message.
+- **Refs:** US-33 to US-35, UI flows `/spare-parts*`, §4.13, §4.14, flow 10
+
+#### T-3.5: Job orders API: numbering, create, edit, materials, lists
+- **What:**
+  - Migrations for `job_orders`, `job_order_materials`, `job_order_events`, `document_counters`.
+  - Per-year numbering with `UPDATE … RETURNING`.
+  - Create (Draft), get (with `allowedActions`), update with material replace in one transaction, Decimal totals.
+  - List filters including `awaitingMyApproval`.
+  - ODOMETER_BELOW_LATEST confirmation and company-only, non-disposed vehicle checks.
+- **Acceptance criteria:**
+  - [ ] TC-17.1 to TC-17.3, TC-18.1 to TC-18.3, TC-24.1, TC-BR-19, TC-NUM-01 (20 parallel creates) pass.
+- **Refs:** US-17, US-18, US-24, BR-18, BR-19, `listJobOrders`, `createJobOrder`, `getJobOrder`, `updateJobOrder`
+
+#### T-3.6: Job order lifecycle and approval API
+- **What:**
+  - The transition table as a pure unit, with conditional updates (409 JOB_ORDER_STATE_CHANGED).
+  - Endpoints for submit, return, approve, start, hold, resume, complete, cancel, plus `/events`.
+  - Self-approval refusal.
+  - Approval reset on scope or cost changes (APPROVAL_WILL_RESET).
+  - Events written on every change.
+  - Derived status hook (Under repair or Under maintenance).
+  - Stock issue at completion in the same transaction.
+  - Lock after Completed or Cancelled.
+  - The awaiting-approval count in `/auth/me`.
+- **Acceptance criteria:**
+  - [ ] TC-19.1, TC-19.2, TC-20.1 to TC-20.5, TC-21.1 to TC-21.7, TC-07.1, TC-BR-21 to TC-BR-23 pass.
+- **Refs:** US-19 to US-21, BR-20 to BR-23, `submitJobOrder`, `returnJobOrder`, `approveJobOrder`, `startJobOrder`, `holdJobOrder`, `resumeJobOrder`, `completeJobOrder`, `cancelJobOrder`, `listJobOrderEvents`, `getJobOrderHistory`
+
+#### T-3.7: Job order receipts and PDF
+- **What:** Receipts list, attach (1–10, all or nothing, category check), and remove (blocked on Completed and Cancelled), with receipt file access registered with the files resolver. `GET /job-orders/{id}/pdf` with pdfmake: one A4 page with details, materials, totals, approval, and signature lines. Maintenance totals added to the vehicle summary.
+- **Acceptance criteria:**
+  - [ ] TC-22.1 to TC-22.3, TC-23.1, TC-06.3, TC-PDF-01 pass.
+- **Refs:** US-22, US-23, AC-06.3, `listJobOrderReceipts`, `attachJobOrderReceipts`, `removeJobOrderReceipt`, `getJobOrderPdf`
+
+#### T-3.8: Job order list and form pages
+- **What:** `/job-orders` (status chips, "Awaiting my approval" tab), `/job-orders/new` (`?vehicleId` prefill), and `/job-orders/{id}/edit`, with the MaterialsEditor (part picker fills name, unit, and price; live totals).
+- **Acceptance criteria:**
+  - [ ] Component tests for the MaterialsEditor totals and the APPROVAL_WILL_RESET confirmation.
+- **Refs:** US-17, US-18, US-24, UI flows `/job-orders*`, §4.10
+
+#### T-3.9: Job order detail page, actions, receipts, and approvals
+- **What:**
+  - `/job-orders/{id}`: stepper, return-note alert, materials table, actions driven by `allowedActions`, and the dialogs for return, start, hold, complete (listing the parts to be issued), and cancel.
+  - Receipts grid with multi-upload and remove. Timeline and History tab. Print.
+  - The approval badge and dashboard banner placeholder.
+  - The vehicle profile Job orders tab.
+- **Acceptance criteria:**
+  - [ ] J3 (`e2e/job-order-lifecycle.spec.ts`) passes.
+  - [ ] Component tests for the 409 and INSUFFICIENT_STOCK handling and the approval badge (TC-19.2).
+- **Refs:** US-19 to US-23, UI flows `/job-orders/{id}`, flow 5
+
+### M4. Drivers' phone flows
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-4.1 | Driver logins linked to driver records | fullstack | T-2.1, T-1.2 | AC-03.3 | |
+| T-4.2 | Checklists API: new trip context, create, list | backend | T-4.1, T-2.3, T-0.11 | US-27, US-30 | |
+| T-4.3 | Checklists API: end trip, corrections, issues, overdue | backend | T-4.2 | US-28 to US-30 | |
+| T-4.4 | Driver home and trip pages | frontend | T-4.3, T-0.13 | US-27, US-28 | |
+| T-4.5 | Office checklist pages and job order from checklist | frontend | T-4.3, T-3.8 | US-29, US-30 | |
+| T-4.6 | Car washes API | backend | T-4.1, T-0.11 | US-31, US-32 | |
+| T-4.7 | Car wash pages and My vehicle | frontend | T-4.6, T-4.4 | US-31, US-32, AC-06.4 | |
+
+#### T-4.1: Driver logins linked to driver records
+- **What:**
+  - API: the Driver role requires `driverId` (DRIVER_LINK_REQUIRED, DRIVER_ALREADY_LINKED).
+  - `/auth/me` includes `driverId` and `assignedVehicleId`.
+  - The user form gets the linked-driver picker and disables the approval switch for Drivers.
+  - Driver-only redirect behavior is checked end to end.
+- **Acceptance criteria:**
+  - [ ] TC-03.3 passes.
+  - [ ] J9 (`e2e/admin-driver-login.spec.ts`) passes on desktop and then Pixel 7.
+- **Refs:** AC-03.3, BR-26, UI flows §4.2, flow 12
+
+#### T-4.2: Checklists API: new trip context, create, list
+- **What:**
+  - Migrations for `checklists` (11 inspection columns, partial unique OPEN index, completion CHECK) and `checklist_tools`.
+  - `GET /checklists/new-context`, `POST /checklists` (vehicle allowed for the driver, odometer ≥ last out, photo category, idempotency key), `GET /checklists`, `GET /checklists/{id}`.
+  - Driver ownership filtering.
+  - Odometer photo access registered with the files resolver.
+  - Checklist readings feed `getLatestOdometer`.
+- **Acceptance criteria:**
+  - [ ] TC-27.1, TC-27.1a, TC-27.2 to TC-27.4, TC-30.2, TC-BR-27 (parallel creates), TC-IDEM-01 (checklists) pass.
+- **Refs:** US-27, US-30, BR-26 to BR-28, `getNewChecklistContext`, `createChecklist`, `listChecklists`, `getChecklist`
+
+#### T-4.3: Checklists API: end trip, corrections, issues, overdue
+- **What:** `POST /checklists/{id}/complete` (odometer out ≥ in, photo, TRIP_DISTANCE_HIGH confirmation, distance) and `PATCH /checklists/{id}` (office corrections need a new photo for a changed reading; Drivers may edit only their own Open checklist). Also `hasIssues`, the overdue flag (over 24 h), `allowedActions`, and the flagged and overdue filters.
+- **Acceptance criteria:**
+  - [ ] TC-28.1 to TC-28.3, TC-29.1, TC-30.1, TC-30.3, TC-CONF-01 (TRIP_DISTANCE_HIGH) pass.
+- **Refs:** US-28 to US-30, BR-28, BR-29, `completeChecklist`, `updateChecklist`
+
+#### T-4.4: Driver home and trip pages
+- **What:** `/m` home (assigned vehicle card, Start trip or End trip button, recent trips), `/m/trips`, `/m/trips/new` (the six-step form, §4.11), and `/m/trips/{id}` (view, edit while open, end trip). Mobile-first: 44 px targets, sticky buttons, keep values on network errors and retry with the same idempotency key.
+- **Acceptance criteria:**
+  - [ ] J2 (`e2e/driver-trip.spec.ts`) passes on Pixel 7 and iPhone 14 with axe.
+  - [ ] Component tests for the inspection ToggleGroup's accessibility labels.
+- **Refs:** US-27, US-28, UI flows `/m`, `/m/trips*`, §4.11, flow 6, NFR-02, NFR-11
+
+#### T-4.5: Office checklist pages and job order from checklist
+- **What:** `/checklists` (issue and overdue badges, filters), `/checklists/{id}` (inspection grid, photo viewer, edit and complete for office roles, "Create job order"), `/job-orders/new?fromChecklist=` prefill and link, and the vehicle profile Trips tab.
+- **Acceptance criteria:**
+  - [ ] TC-29.2 passes (API test of the link plus a component test of the prefill).
+- **Refs:** US-29, US-30, UI flows `/checklists*`, flow 7
+
+#### T-4.6: Car washes API
+- **What:** Migration for `car_washes`; list (own only for Drivers), create (idempotency key; driver is self for Drivers), get, update; photo access registered with the files resolver.
+- **Acceptance criteria:**
+  - [ ] TC-31.1, TC-31.2, TC-32.1, TC-BR-16 (car wash), TC-IDEM-01 (car washes) pass, plus the car wash rows of the access matrix.
+  - [ ] TC-BR-07a passes across every company-only module (assignments, compliance, job orders, checklists, car washes, stock issue), since this is the last of them to land.
+- **Refs:** US-31, US-32, BR-30, `listCarWashes`, `createCarWash`, `getCarWash`, `updateCarWash`
+
+#### T-4.7: Car wash pages and My vehicle
+- **What:** `/m/wash` and `/m/wash/new` (camera photo), `/m/vehicle` (assigned vehicle details and compliance), office `/car-washes`, `/car-washes/new`, `/car-washes/{id}`, and the vehicle profile Car washes tab.
+- **Acceptance criteria:**
+  - [ ] J6 (`e2e/driver-car-wash.spec.ts`) passes on Pixel 7 and iPhone 14 with axe.
+  - [ ] Component test for My vehicle (TC-06.4).
+- **Refs:** US-31, US-32, AC-06.4, UI flows `/m/wash*`, `/m/vehicle`, `/car-washes*`, §4.12, flow 8
+
+### M5. Insight
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-5.1 | Dashboard API | backend | T-4.3, T-3.6 | US-38 | |
+| T-5.2 | Dashboard page | frontend | T-5.1 | US-38 | |
+| T-5.3 | Reports API, part 1: fleet, drivers, fuel, vehicle summary | backend | T-2.5, T-1.7 | US-39 | |
+| T-5.4 | Reports API, part 2: maintenance, stock, trips, washes | backend | T-5.3, T-4.6, T-3.7 | US-39 | |
+| T-5.5 | Reports page | frontend | T-5.4 | US-39 | |
+| T-5.6 | Audit log API and page | fullstack | T-0.9, T-1.2 | US-40 | |
+| T-5.7 | Nightly vehicle status consistency check | backend | T-3.6, T-2.3 | tech design §8 | |
+
+#### T-5.1: Dashboard API
+- **What:** `GET /dashboard` with grouped SQL: fleet by status, compliance counts and the next 10 expiries, job order counts (including awaiting my approval), flagged and overdue checklists, fuel for the range (vehicles vs containers, average price per liter, fleet km/L, top 10), low-stock parts, and recent activity. Sections the user can't read come back null.
+- **Acceptance criteria:**
+  - [ ] TC-38.1 to TC-38.6 pass, plus the dashboard row of the access matrix per role.
+- **Refs:** US-38, `getDashboard`
+
+#### T-5.2: Dashboard page
+- **What:** `/dashboard`: stat cards that link to filtered lists, approval banner, renewals list, fuel chart (shadcn chart), low stock, and activity. Per-section loading and error states, and a date range picker.
+- **Acceptance criteria:**
+  - [ ] Component tests for missing sections and the approver banner (TC-38.6).
+- **Refs:** US-38, UI flows `/dashboard`
+
+#### T-5.3: Reports API, part 1: fleet, drivers, fuel, vehicle summary
+- **What:** Report framework: `GET /reports/{type}`, exceljs streaming writer, filters printed at the top, masking per role, REPORT_TOO_LARGE above 50,000 rows, export audited. Report types: vehicles, compliance, drivers, assignments, fuel entries (with price per liter and km/L), vehicle summary.
+- **Acceptance criteria:**
+  - [ ] TC-39.1 to TC-39.3 and TC-RPT-01 pass for these types.
+- **Refs:** US-39, `exportReport`
+
+#### T-5.4: Reports API, part 2: maintenance, stock, trips, washes
+- **What:** Report types: job orders (with approval status, approver, and receipt count), job orders with materials, spare parts, stock ledger, checklists, car washes. Maintenance Officer limited to these six types.
+- **Acceptance criteria:**
+  - [ ] TC-39.2, TC-39.4, TC-RPT-01 pass for these types.
+- **Refs:** US-39, AC-39.4, `exportReport`
+
+#### T-5.5: Reports page
+- **What:** `/reports`: types filtered by role, date range, vehicle picker (required for the vehicle summary), download with progress, REPORT_TOO_LARGE message.
+- **Acceptance criteria:**
+  - [ ] J8 (`e2e/reports.spec.ts`) passes.
+- **Refs:** US-39, UI flows `/reports`, flow 11
+
+#### T-5.6: Audit log API and page
+- **What:** `GET /audit-logs` with filters, plus `/admin/audit-log` with expandable masked before/after values.
+- **Acceptance criteria:**
+  - [ ] TC-40.1 to TC-40.3 and TC-40.5 pass, plus the access matrix row (Admin only).
+- **Refs:** US-40, `listAuditLogs`, UI flows `/admin/audit-log`
+
+#### T-5.7: Nightly vehicle status consistency check
+- **What:** A 02:00 job that recalculates every vehicle's derived status and logs `vehicle.status_drift` for any change.
+- **Acceptance criteria:**
+  - [ ] TC-JOB-02 passes.
+- **Refs:** tech design §4, §8
+
+### M6. Hardening and release
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-6.1 | Cross-browser and mobile performance checks | frontend | T-5.5, T-4.7 | NFR-02, NFR-09 | |
+| T-6.2 | Load test with a volume dataset | infra | T-5.4, T-5.1 | NFR-01, NFR-13 | |
+| T-6.3 | Security and privacy review pass | backend | T-5.6 | NFR-03, NFR-04 | |
+| T-6.4 | Backups, restore drill, and runbooks | infra | T-0.14 | NFR-06 | |
+| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4 | test plan §8 | |
+| T-6.6 | Production go-live | infra | T-6.5 | tech design §10 | |
+
+#### T-6.1: Cross-browser and mobile performance checks
+- **What:** Get the weekly three-browser Playwright run green. Add a throttled Pixel 7 test (Fast 3G, 4× CPU) that measures `/m/trips/new` time to interactive and the uploaded photo size. Fix what fails.
+- **Acceptance criteria:**
+  - [ ] All 9 journeys pass on Chromium, Firefox, and WebKit.
+  - [ ] Checklist form usable in under 3 s; photos at most 1600 px and about 400 KB or less.
+- **Refs:** NFR-02, NFR-09, NFR-10, test plan §5, §6
+
+#### T-6.2: Load test with a volume dataset
+- **What:** A volume seed script (300 vehicles, 100 users, 5 years of records) and a k6 scenario (run with Docker) for 50 virtual users over a mixed workload, plus report exports. Run on staging, fix slow queries with index migrations, and record the results in the test plan's run notes.
+- **Acceptance criteria:**
+  - [ ] p95 under 500 ms for API calls; each one-year report under 10 s.
+- **Refs:** NFR-01, NFR-13, test plan §6
+
+#### T-6.3: Security and privacy review pass
+- **What:** Run `/security-review` over the codebase. Check:
+  - helmet headers and HSTS on staging;
+  - pino redaction (TC-LOG-01);
+  - Caddy never serves the uploads volume;
+  - `pnpm audit --prod` is clean;
+  - masking in reports and audit entries.
+- **Acceptance criteria:**
+  - [ ] No high or critical findings open. TC-LOG-01 passes.
+- **Refs:** NFR-03, NFR-04, security standards
+
+#### T-6.4: Backups, restore drill, and runbooks
+- **What:** Nightly `pg_dump` and an uploads archive kept 30 days, copied off-site (the target is decided by the dev here). Write `docs/runbooks/backup-restore.md` and `docs/runbooks/incidents.md`. Run the restore drill on a scratch server.
+- **Acceptance criteria:**
+  - [ ] Restore completed within 4 hours with data at most 24 hours old; drill notes recorded.
+- **Refs:** NFR-06, tech design §9, §13 (off-site target open)
+
+#### T-6.5: Staging setup and UAT
+- **What:**
+  - Provision staging: env, Brevo SMTP with `MAIL_REDIRECT_TO`, seeded test accounts.
+  - Deploy the release candidate.
+  - Run the UAT script (test plan §8) with the dev and one user per role, drivers on their own phones.
+  - Log defects as issues and fix the blockers.
+- **Acceptance criteria:**
+  - [ ] UAT script passed. No open blocker or major defect. The dev signs off.
+- **Refs:** test plan §8, NFR-05, NFR-11
+
+#### T-6.6: Production go-live
+- **What:**
+  - Provision the production VPS, DNS on the company subdomain, and Brevo SPF/DKIM.
+  - Set up Uptime Kuma monitors.
+  - Deploy the release tag (`release` skill) and run the smoke tests.
+  - First Admin signs in and changes password.
+  - Go-live checklist (PRD risks): enter current registration and insurance periods, a first fuel odometer per vehicle, a stock count as adjustments, and user accounts.
+  - Set the legacy system to read-only.
+- **Acceptance criteria:**
+  - [ ] Production smoke tests pass, monitors are green, and the go-live checklist is done.
+- **Refs:** tech design §10, §11, PRD §9 risks, deploy runbook. The dev deploys; Claude never touches servers.
+
+## 4. Definition of done (every task)
+- Code follows the team standards. Typecheck, lint, tests, and build pass.
+- New logic has tests, including the test plan cases listed in its Refs. Affected Playwright specs pass.
+- Permissions declared on every new route, with access tests for each role.
+- Docs updated if behavior or contracts changed (`sync-docs` check mode before the PR; change note in `docs/changes/`).
+- Schema changes, packages, Compose, CI, and `.env.example` edits approved by the dev first.
+- PR reviewed and squash-merged into `development`.
+
+## 5. Critical path
+```mermaid
+flowchart LR
+  t01["T-0.1 Branches"] --> t02["T-0.2 Backend scaffold"] --> t03["T-0.3 Prisma and DB"] --> t07["T-0.7 CASL"] --> t08["T-0.8 Auth"]
+  t08 --> t10["T-0.10 Scheduler"] --> t11["T-0.11 Files"]
+  t03 --> t09["T-0.9 Audit"] --> t13a["T-1.3 Lookups API"] --> t15["T-1.5 Vehicles API"] --> t17["T-1.7 Compliance API"]
+  t11 --> t17
+  t17 --> t19["T-1.9 Reminders"] --> t21["T-2.1 Drivers API"] --> t23["T-2.3 Assignments API"]
+  t21 --> t25["T-2.5 Fuel API"] --> t33["T-3.3 Stock API"] --> t35["T-3.5 Job orders API"]
+  t23 --> t35
+  t35 --> t36["T-3.6 Lifecycle"] --> t37["T-3.7 Receipts and PDF"]
+  t21 --> t41["T-4.1 Driver logins"] --> t42["T-4.2 Checklists API"] --> t43["T-4.3 End trip"]
+  t43 --> t51["T-5.1 Dashboard API"]
+  t36 --> t51
+  t37 --> t54["T-5.4 Reports part 2"]
+  t51 --> t62["T-6.2 Load test"]
+  t54 --> t62
+  t62 --> t65["T-6.5 UAT"] --> t66["T-6.6 Go-live"]
+```
+The backend chain from T-0.2 to T-3.6 is the longest path. With more than one developer, the frontend tasks of each milestone (and M3's vendors and parts work, which only needs T-2.5) run alongside it.
+
+## 6. Risks
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Team size changes between one and three | Milestones slip unevenly | Tasks are small and ordered for one person; dependencies mark what can run in parallel when others join |
+| Cross-cutting services (status recalculation, latest odometer, file resolvers) touched by many tasks | Merge conflicts and regressions | Each lands with its interface in its first task (T-1.5, T-0.11), and later tasks only register into it; the access and status unit tests catch regressions |
+| Concurrency rules (numbering, stock, open checklist, assignments) are easy to get subtly wrong | Duplicates or negative stock in production | Database constraints plus parallel API tests in the owning tasks (TC-NUM-01, TC-BR-24, TC-BR-27, TC-BR-31) |
+| Phone camera and upload behavior differs across real devices | Driver flows fail in the field | Mobile Playwright profiles from M4, and real-device checks in UAT |
+| Empty data at go-live (fresh start) | Dashboards and km/L thin at first | Go-live checklist in T-6.6 |
+| Idempotency storage wasn't in the approved data model | Docs drift | Added in T-2.5 with its Docs impact applied through `sync-docs` |
+
+## Change log
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-11-26 | First draft |

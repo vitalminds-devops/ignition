@@ -1,0 +1,337 @@
+# Technical design: VMS (Vehicle Management System)
+
+> Status: Approved · Version 0.3 · Updated 2026-11-26 · Owner: nodexmon · Based on PRD v0.1
+
+## 1. Summary
+VMS is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds all data. Uploaded files sit on a private Docker volume and are served only through the API, after a permission check. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
+
+## 2. Architecture
+```mermaid
+flowchart LR
+  office[Office browser] --> proxy[Caddy: TLS, HSTS]
+  phone[Driver phone browser] --> proxy
+  proxy -->|"/"| web[Next.js frontend]
+  proxy -->|"/api"| api[NestJS API]
+  web -->|server-side calls, internal URL| api
+  api --> db[(PostgreSQL)]
+  api --> files[(Uploads volume)]
+  api -->|SMTP| mail[Email provider]
+  backup[Nightly backup job] --> db
+  backup --> files
+  backup -->|off-server copy| offsite[(Off-site storage)]
+```
+
+- **Caddy:** the only public service. It handles TLS with Let's Encrypt and HSTS, routes `/api/*` to the API and everything else to the frontend, and sets `X-Request-Id`. Browser and API share one origin, so the session cookie is first-party and CORS isn't needed in production.
+- **Next.js frontend:** server-rendered pages for the office (desktop-first) and driver pages for phones (mobile-first). Server Components load initial data through the internal API URL, forwarding the session cookie. Client components use TanStack Query for interactive data and all changes. It has no business logic and no secrets.
+- **NestJS API:** all business rules, validation, permissions, audit, file access, exports, PDFs, email, and the scheduled reminder job.
+- **PostgreSQL:** all records, sessions, the audit log, counters for generated numbers, and the job run log.
+- **Uploads volume:** license images, registration and insurance documents, receipts, odometer and car wash photos. Files are stored under random names and never served by Caddy directly.
+
+## 3. Stack
+- Core (every project): TypeScript · pnpm · PostgreSQL + Prisma · REST · Zod · CASL · Tailwind · Vitest · Playwright · Docker Compose on Ubuntu.
+- Backend: NestJS 12 (ESM) · pack `nestjs` (Ready) · [ADR-0001](adr/0001-stack-nestjs-nextjs.md)
+- Frontend: Next.js App Router · shadcn/ui · pack `nextjs` (Ready) · [ADR-0001](adr/0001-stack-nestjs-nextjs.md)
+
+### Project libraries
+| Need (from the PRD) | Library | From | ADR |
+|---|---|---|---|
+| Excel reports (F13, US-39) | `exceljs` streaming writer | Approved list | – |
+| Printable job order, A4 (US-23) | `pdfmake` | Approved list | – |
+| Expiry reminder email (F4) | `nodemailer` over SMTP, MJML templates (`mjml`) | Approved list | [ADR-0005](adr/0005-email-swappable-sender.md) |
+| Password hashing (F1) | `argon2` (argon2id) | Approved list | – |
+| Session tokens (F1) | Built-in `crypto` (random bytes, SHA-256) | Platform | [ADR-0002](adr/0002-auth-server-sessions.md) |
+| Daily reminder job (F4) | `@nestjs/schedule` | NestJS pack | [ADR-0006](adr/0006-in-process-jobs.md) |
+| Sign-in rate limit (AC-01.5) | `@nestjs/throttler` | NestJS pack | – |
+| File uploads (F3, F6, F7, F8, F9) | Multer through `FileInterceptor` | NestJS pack | [ADR-0004](adr/0004-private-file-storage.md) |
+| Real file type check, "isn't really a PDF" (AC-09.4) | `file-type` (reads magic bytes; MIT) | New pick, approved by the dev 2026-11-24 | – |
+| Thumbnails of photos and documents for lists (F8, F9) | `sharp` (install script needs `allowBuilds` approval) | Approved list | – |
+| Photo resizing on the phone before upload (NFR-02) | Built-in `createImageBitmap` + canvas `toBlob` | Platform | – |
+| Contact numbers `09…` / `+639…` (AC-25.1, AC-36.1) | `libphonenumber-js`, stored as E.164 | Approved list | – |
+| Dates in Asia/Manila (BR-08, NFR-12) | `date-fns` + `@date-fns/tz` | Approved list | – |
+| Money (BR-14) | `Prisma.Decimal` in the API; `Intl.NumberFormat('en-PH')` in the browser | Approved list | – |
+| Data tables (lists everywhere) | TanStack Table | Approved list | – |
+| Dashboard charts (F12) | shadcn/ui charts (Recharts) | Next.js pack | – |
+| Forms, server-state cache, UI permissions | React Hook Form + Zod, TanStack Query, `@casl/react` | Next.js pack | – |
+| Icons | `lucide-react` | Approved list | – |
+
+## 4. Backend modules
+One Nest module per capability under `backend/src/modules/`. A module owns its tables. Other modules call its exported service instead of querying them.
+
+| Module | Responsibility | PRD features | Depends on |
+|---|---|---|---|
+| `auth` (in `src/auth/`) | Sign-in, sign-out, sessions, `/auth/me`, password change, forced change after reset, CSRF token, sign-in rate limit | F1 | users, audit |
+| `authz` (in `src/authz/`) | CASL `AbilityFactory`, role rules, `PoliciesGuard`, `@Can` | F1, all | – |
+| `users` | Users, roles, approval permission, deactivation, password reset, link to driver | F1 | drivers, audit |
+| `settings` | System settings: reminder window (BR-09), reminder email time | F3, F4 | audit |
+| `lookups` | Departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations | F11 | audit |
+| `vendors` | Vendors with generated codes | F11 | audit |
+| `mechanics` | Mechanics | F11 | audit |
+| `files` | Store, read, and thumbnail uploads; type and size checks; the private volume | F3, F6, F7, F8, F9 | – |
+| `vehicles` | Company and personal vehicles, plate uniqueness, manual status, derived status (BR-07), vehicle profile summary | F2 | lookups, audit |
+| `compliance` | Registration and insurance periods, overlap and void rules, compliance status (BR-08) | F3 | vehicles, files, settings, audit |
+| `drivers` | Driver records, licenses, deactivation | F7 | lookups, files, assignments, audit |
+| `assignments` | Assign, transfer, release, history, one current per driver and per vehicle | F7 | drivers, vehicles, audit |
+| `fuel` | Fuel entries, odometer order, price per liter, km per liter (BR-15) | F5 | vehicles, lookups, drivers, audit |
+| `job-orders` | Job orders, lifecycle state machine, approval, numbering, materials, receipts, PDF | F6 | vehicles, drivers, mechanics, spare-parts, files, audit |
+| `checklists` | Trip checklists, odometer rules, inspection flags, create job order from checklist | F8 | vehicles, drivers, assignments, files, job-orders, audit |
+| `car-washes` | Car wash records | F9 | vehicles, drivers, files, audit |
+| `spare-parts` | Parts catalog, stock ledger (received, issued, returned, adjusted), low stock | F10 | vendors, vehicles, audit |
+| `reminders` | Expiring items list, header counts, daily email digest job | F4 | compliance, drivers, users, settings, mail |
+| `mail` | `MailSender` interface, SMTP implementation, MJML templates | F4 | – |
+| `dashboard` | Read-only aggregates for the dashboard widgets | F12 | vehicles, compliance, job-orders, checklists, fuel, spare-parts, audit |
+| `reports` | Excel exports, one builder per report, streamed | F13 | every domain module's read services, audit |
+| `audit` | Append-only audit log, before/after diffs with masking, audit log queries, per-record history | F14 | – |
+
+**Rules that cross modules**
+- **Derived vehicle status (BR-07)** is stored on the vehicle (`derivedStatus`) and recalculated by `VehiclesService.recalculateStatus(vehicleId, tx)` inside the same transaction as every change that affects it: assignment start or end, job order approval, start, hold, complete, cancel, and return to approval, plus manual status set or cleared. A stored value keeps vehicle lists filterable and dashboard counts cheap. A nightly consistency check recalculates all vehicles and logs any drift.
+- **Compliance status (BR-08)** depends on today's date, so it's computed at query time from the periods and the reminder window, never stored. At under 300 vehicles a single grouped query is fast.
+- **Odometer readings** come from fuel entries, checklists, and job orders. `VehiclesService.getLatestOdometer(vehicleId)` returns the highest of the three, for warnings and the profile (AC-06.1, AC-17.3).
+- **Generated numbers:**
+  - Job order numbers (BR-19) use a `document_counters` row per (type, year), incremented with `UPDATE … RETURNING` inside the create transaction. The row lock serializes concurrent creates, so there are no retries (AC-17.2).
+  - Part codes `SP-{NNNNN}` and vendor codes use PostgreSQL sequences (AC-33.2).
+- **Stock (BR-31):**
+  - Each part keeps a `currentStock` column alongside the ledger. Every movement locks the part row (`SELECT … FOR UPDATE` via `$queryRaw`), checks availability, inserts the ledger entry with `stockAfter`, and updates `currentStock` in one transaction.
+  - A `CHECK (current_stock >= 0)` constraint is the last guard (AC-34.6).
+  - Job order completion issues all linked lines in the same transaction as the status change (BR-22).
+- **Job order lifecycle (F6):**
+  - One transition table in `job-orders` defines the allowed (from, action) → to pairs, who may do each, and which fields reset approval (AC-21.5).
+  - Every transition is a conditional update (`where: { id, status: expectedFrom }`). Zero rows updated means someone else acted first, which returns 409 `JOB_ORDER_STATE_CHANGED` (AC-20.3).
+- **Assignments (BR-24):**
+  - Partial unique indexes on `(driver_id) WHERE ended_at IS NULL` and `(vehicle_id) WHERE ended_at IS NULL` guarantee one current assignment per driver and per vehicle.
+  - The form sends the version it saw. A mismatch returns 409 `ASSIGNMENT_CHANGED` (AC-26.4).
+- **Open checklist (BR-27):** a partial unique index on `(vehicle_id) WHERE status = 'OPEN'`.
+- **Period overlap (AC-09.3):** a PostgreSQL exclusion constraint on `(vehicle_id, type, daterange(start, end, '[]'))` for non-voided periods, plus a service check that returns a friendly message.
+
+## 5. Authentication and authorization
+- **Authentication:** username and password, verified with argon2id. On success, the API creates a random 32-byte session token, stores its SHA-256 hash in `sessions`, and sets the token in a cookie `vms_session`: HttpOnly, Secure, SameSite=Lax, Path=/. See [ADR-0002](adr/0002-auth-server-sessions.md).
+- **Every request:**
+  - The auth guard hashes the cookie and loads the session with the user.
+  - It refuses missing, expired, or revoked sessions and inactive users.
+  - It slides the idle expiry and puts the user and ability in the request context (`nestjs-cls`).
+  - Changes to role, approval permission, or status apply on the user's next request (AC-01.4).
+- **Session lifetime:** office roles expire after 12 hours idle, 7 days at most. Driver sessions last 7 days from sign-in with no idle timeout, so drivers aren't signed out between the morning checklist and the evening odometer. Deactivation, password change, and password reset revoke all of that user's sessions.
+- **CSRF:**
+  - Each session has a random CSRF token, returned by `GET /auth/me`.
+  - The frontend sends it as `X-CSRF-Token` on POST, PATCH, PUT, and DELETE, and the API compares it in constant time.
+  - SameSite=Lax is a second layer.
+  - Sign-in also checks the `Origin` header against `APP_ORIGIN`.
+- **Passwords (BR-02, BR-03):**
+  - At least 10 and at most 64 characters, and must not contain the username.
+  - A password set by an Admin sets `mustChangePassword`. Until the user changes it, only `/auth/me`, `/auth/password`, and `/auth/logout` are allowed.
+- **Rate limit (AC-01.5):** `@nestjs/throttler` on `POST /auth/login` allows 5 attempts per 15 minutes per username and 20 per IP. Over the limit returns 429 `RATE_LIMITED`. One API container, so the in-memory store is enough.
+- **Permissions:** CASL rules in code, one function per role in `src/authz/role-permissions.ts`. `canApproveJobOrders` on the user adds `approve` and `return` on `JobOrder`, plus `read` on `JobOrder` and its receipts, for anyone but a Driver. See [ADR-0003](adr/0003-permissions-in-code.md).
+
+| Permission (action subject) | Admin | Fleet Officer | Maintenance Officer | Viewer | Driver |
+|---|---|---|---|---|---|
+| manage User, Setting, Lookup; read AuditLog | ✓ | – | – | – | – |
+| read Vehicle, Driver, Assignment | ✓ | ✓ | ✓ | ✓ | own vehicle (AC-06.4) |
+| create/update Vehicle, Driver, Assignment | ✓ | ✓ | – | – | – |
+| read/create/update/void CompliancePeriod | ✓ | ✓ | read | read | – |
+| read/create/update FuelEntry | ✓ | ✓ | – | read | – |
+| read/create/update JobOrder, Receipt, transitions | ✓ | – | ✓ | read | – |
+| approve/return JobOrder, plus read JobOrder and receipts | if flagged | if flagged | if flagged | if flagged | – |
+| read/create/update SparePart, StockMovement | ✓ | – | ✓ | read | – |
+| manage Vendor, Mechanic | ✓ | – | ✓ | read | – |
+| read/create/update Checklist, CarWash | ✓ | read | ✓ | read | own (see below) |
+| read Dashboard | ✓ | ✓ | ✓ | ✓ | – |
+| export Report | all | all | JO, parts, checklists, car wash (AC-39.4) | all | – |
+| read license images and full license numbers | ✓ | ✓ | – | – | – |
+
+- **Ownership rules (conditions, not `if`s):**
+  - Driver: `read Checklist { driverId: user.driverId }`, `create Checklist { driverId: user.driverId }`, `update Checklist { driverId: user.driverId, status: 'OPEN' }` (AC-30.3); the same for `CarWash` without the status condition; `read Vehicle { id: currentAssignmentVehicleId }`.
+  - `user.driverId` comes from the user row on the server.
+  - Self-approval (BR-20) is `cannot('approve', 'JobOrder', { submittedById: user.id }).because('Another approver must approve this job order')`.
+- **Field rules:** `licenseNumber`, `birthdate`, `contactNumber`, and the license image ids on `Driver` are readable only by Admin and Fleet Officer. Other roles get them masked (last 4 characters) or omitted, as the API spec marks.
+- **Tenancy:** single tenant.
+
+## 6. Integrations
+| System | Purpose | Protocol | Auth | Timeouts and retries | When it's down |
+|---|---|---|---|---|---|
+| Email provider: Brevo SMTP (free tier, 300 emails a day) on staging and production; swappable per ADR-0005 | Daily expiry digest (F4) | SMTP with STARTTLS, port 587, through the `MailSender` interface ([ADR-0005](adr/0005-email-swappable-sender.md)) | SMTP username and password from env | 10 s connection and 30 s send timeout; 3 attempts with 1 min / 5 min backoff inside the job; the job reruns every 30 min until that day's digest is sent (§8) | Logged as `reminder.email_failed`, shown on the Admin's settings page; in-app reminders keep working (AC-13.4) |
+
+No other external systems.
+
+## 7. Key flows
+### Job order approval and completion (US-19 to US-21, BR-22)
+```mermaid
+sequenceDiagram
+  actor M as Maintenance Officer
+  actor A as Approver
+  participant W as Frontend
+  participant API as API (job-orders)
+  participant V as VehiclesService
+  participant S as SparePartsService
+  participant D as PostgreSQL
+  M->>W: Submit job order
+  W->>API: POST /job-orders/{id}/submit
+  API->>D: UPDATE status=FOR_APPROVAL WHERE id AND status=DRAFT
+  API-->>W: 200 (For approval)
+  A->>W: Approve
+  W->>API: POST /job-orders/{id}/approve
+  API->>API: CASL: approve JobOrder (not own submission)
+  API->>D: BEGIN; UPDATE status=APPROVED WHERE id AND status=FOR_APPROVAL
+  alt 0 rows updated
+    API-->>W: 409 JOB_ORDER_STATE_CHANGED
+  else updated
+    API->>V: recalculateStatus(vehicleId, tx)
+    API->>D: INSERT audit log; COMMIT
+    API-->>W: 200 (Approved)
+  end
+  M->>W: Complete (after start)
+  W->>API: POST /job-orders/{id}/complete
+  API->>D: BEGIN; UPDATE status=COMPLETED WHERE id AND status=IN_PROGRESS
+  API->>S: issueForJobOrder(lines, tx): lock parts, check stock, insert ledger
+  alt not enough stock
+    API->>D: ROLLBACK
+    API-->>W: 422 INSUFFICIENT_STOCK with short parts
+  else ok
+    API->>V: recalculateStatus(vehicleId, tx)
+    API->>D: INSERT audit log; COMMIT
+    API-->>W: 200 (Completed)
+  end
+```
+
+### Driver files a checklist with an odometer photo (US-27, US-28)
+```mermaid
+sequenceDiagram
+  actor Dr as Driver (phone)
+  participant W as Frontend
+  participant API as API (checklists)
+  participant F as FilesService
+  participant D as PostgreSQL
+  Dr->>W: Open "New trip"
+  W->>API: GET /checklists/new-context
+  API-->>W: Assigned vehicle (or available list), last odometer out, open checklist if any
+  Dr->>W: Take odometer photo, fill inspection
+  W->>W: Resize photo on the phone (max 1600 px, JPEG)
+  W->>API: POST /files (multipart: photo, category ODOMETER_PHOTO)
+  API->>F: Check size and real type, store under random name
+  API-->>W: 201 file id
+  W->>API: POST /checklists (JSON with odometerInPhotoId, Idempotency-Key)
+  API->>API: CASL create Checklist {driverId}; Zod; vehicle allowed for driver; file category matches
+  API->>D: BEGIN; check odometer ≥ last out; INSERT checklist (OPEN), tools; COMMIT
+  alt unique (vehicle, OPEN) violated or odometer too low
+    API-->>W: 422 CHECKLIST_OPEN_EXISTS / ODOMETER_BELOW_PREVIOUS
+  else ok
+    API-->>W: 201 checklist
+  end
+  Note over W: On failure the form keeps values and the uploaded file id for retry; unused uploads are removed by the nightly cleanup
+```
+
+### Daily expiry reminder (US-13)
+```mermaid
+sequenceDiagram
+  participant C as Scheduler (07:00 Asia/Manila, then every 30 min)
+  participant R as RemindersService
+  participant D as PostgreSQL
+  participant M as MailSender (SMTP)
+  C->>R: runDailyDigest(today)
+  R->>D: INSERT job_runs (reminder-digest, date) ON CONFLICT DO NOTHING
+  R->>D: Skip if today's run is SENT or NOTHING_TO_SEND
+  R->>D: Expiring and expired periods and licenses (window from settings)
+  alt nothing due
+    R->>D: Mark run NOTHING_TO_SEND
+  else items due
+    R->>M: Send digest to active Admins and Fleet Officers (3 tries)
+    alt sent
+      R->>D: Mark run SENT
+    else failed
+      R->>D: Mark run FAILED with error; next tick retries
+    end
+  end
+```
+
+## 8. Background jobs
+All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr/0006-in-process-jobs.md)), log start, end, and outcome, and record runs in `job_runs`.
+
+| Job | Trigger or schedule | What it does | Idempotency |
+|---|---|---|---|
+| Reminder digest | 07:00 Asia/Manila, then every 30 min until 18:00 if not yet sent | Builds and emails the expiry digest (F4) | One `job_runs` row per (job, date); skips once SENT or NOTHING_TO_SEND |
+| Vehicle status check | 02:00 daily | Recalculates every vehicle's derived status; logs `vehicle.status_drift` for any change | Pure recalculation |
+| Session cleanup | 03:00 daily | Deletes sessions expired more than 7 days ago | Delete by date |
+| Orphan upload cleanup | 03:30 daily | Deletes files on the volume older than 24 h that no record references (left by failed saves) | Delete by reference check |
+
+## 9. Non-functional requirements
+| NFR | How we meet it |
+|---|---|
+| NFR-01 Performance | Indexes on every foreign key and list filter; paginated lists (20 by default, at most 100); Prisma `select` of needed fields only; dashboard aggregates in grouped SQL; reports streamed with the exceljs writer. Checked with a seeded dataset of 300 vehicles and 5 years of data before go-live. |
+| NFR-02 Mobile performance | Driver pages are small client components; photos resized on the phone to at most 1600 px JPEG (~300 KB) before upload; no charts on driver pages; static assets cached by Caddy. |
+| NFR-03 Privacy | Uploads on a private volume, served only through `GET /files/{id}` after a CASL check on the owning record; field rules hide license numbers, birthdates, and contact numbers from roles that don't need them; pino `redact` on cookies, headers, and personal fields; masked values in audit diffs and exports. |
+| NFR-04 Security | Global auth guard plus `PoliciesGuard` (routes without a declared permission fail closed); CSRF token; sign-in rate limit; `helmet`; body size limit of 1 MB for JSON and 12 MB for multipart; HTTPS with HSTS at Caddy. |
+| NFR-05 Availability | Docker `restart: unless-stopped` with health checks; Uptime Kuma checks `/api/health/ready` and the web URL every minute with alerts to the team channel; deploys outside business hours. |
+| NFR-06 Backup and recovery | Nightly `pg_dump` and a tar of the uploads volume, kept 30 days and copied off the server (S3-compatible bucket or another host); restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
+| NFR-07 Audit | `audit_logs` table, append-only (no update or delete grants for the app's database role on it); written in the same transaction as the change by `AuditService.record(tx, …)` with a field-level before/after diff; masking of personal fields at write time. |
+| NFR-08 Retention | Records kept indefinitely within the 5-year minimum. An Admin report lists drivers inactive for more than 5 years; anonymizing a driver replaces personal fields and deletes their license images, audited. |
+| NFR-09 Compatibility | Next.js supported browsers; Playwright runs on Chromium, Firefox, and WebKit, with a mobile viewport (Pixel 7, iPhone 14) for driver flows. |
+| NFR-10 Accessibility | shadcn/ui (Radix) components with labels and focus states; Playwright with `@axe-core/playwright` on the five key flows. |
+| NFR-11 Usability | Forms keep values on failed saves; API validation details shown on fields; one-screen driver checklist with large tap targets; plain error messages from `api-spec.md` codes. |
+| NFR-12 Localization | Dates stored as `timestamptz` (UTC) or `date` for date-only fields; all "today" logic (compliance, reminders, numbering year) uses Asia/Manila via `@date-fns/tz`; display via `Intl` with `en-PH`. |
+| NFR-13 Scale | Stateless API apart from in-memory rate limits; single container is enough. Moving to two API containers would need Redis for rate limits and a leader for jobs (new ADR). |
+
+## 10. Environments and deployment
+| Environment | Branch | Host or URL | Notes |
+|---|---|---|---|
+| Local | – | `localhost` | `docker-compose.dev.yml` for PostgreSQL and Mailpit; apps run with pnpm |
+| Development | `development` | `dev.vms.{company-domain}` (to confirm) | Small VPS shared with staging; Mailpit, no real email |
+| Staging | `staging` | `staging.vms.{company-domain}` (to confirm) | UAT; real SMTP to an allowlisted test address only |
+| Production | `main` | `vms.{company-domain}` (to confirm) | Own VPS (2 vCPU, 4 GB RAM, 80 GB disk is ample), nightly off-site backups |
+
+Compose services per server: `caddy`, `web`, `api`, `postgres`, plus `mailpit` on development. A one-off `migrate` container runs `prisma migrate deploy` during deploys (`docker-deployment.md`).
+
+Env vars (names only):
+
+| Name | App | Purpose |
+|---|---|---|
+| `NODE_ENV` | both | Runtime mode |
+| `DATABASE_URL` | api | PostgreSQL connection |
+| `APP_ORIGIN` | api | Public origin, for the sign-in Origin check and email links |
+| `SESSION_COOKIE_NAME` | api | Session cookie name (default `vms_session`) |
+| `SESSION_IDLE_HOURS` | api | Office idle timeout (default 12) |
+| `SESSION_MAX_DAYS` | api | Absolute session lifetime (default 7) |
+| `UPLOADS_DIR` | api | Mount path of the uploads volume |
+| `MAIL_TRANSPORT` | api | `smtp` (only implementation today); selects the `MailSender` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | api | SMTP connection |
+| `MAIL_FROM` | api | Sender address for reminders |
+| `MAIL_REDIRECT_TO` | api | Optional: on dev and staging, send every email to this address instead |
+| `TZ_DISPLAY` | both | `Asia/Manila` |
+| `LOG_LEVEL` | api | pino level (`info` in production) |
+| `API_INTERNAL_URL` | web | API URL for server-side calls inside Docker |
+| `NEXT_PUBLIC_API_URL` | web | Browser API base (`/api/v1`) |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | postgres | Database container setup |
+| `DOMAIN` | caddy | Site domain for TLS |
+
+## 11. Observability
+- Business events at `info`: `auth.login_succeeded`, `auth.login_failed`, `job_order.transitioned`, `stock.moved`, `reminder.digest_sent`, `reminder.email_failed`, `vehicle.status_drift`, `report.exported`. IDs only, no personal data.
+- Health: `/api/health/live` and `/api/health/ready` (database and uploads volume writable); the frontend has `/healthz`.
+- Uptime Kuma (self-hosted on the dev/staging VPS) watches all environments and alerts the team channel.
+- The Admin settings page shows the last reminder run and its outcome.
+
+## 12. Security and privacy
+- **Personal data:** driver names, birthdates, contact numbers, license numbers and images, personal-vehicle owner names, and user names. Handled per RA 10173: role-restricted reads, field rules, masking in lists, exports, and audit diffs, never logged, and retention review (NFR-08).
+- **Uploads:**
+  - Checked by size and by real type (magic bytes via `file-type`, not the extension or the browser's MIME type).
+  - Stored under random UUID names outside any web root.
+  - Served with `Content-Disposition` and `X-Content-Type-Options: nosniff`, never inline as HTML.
+  - SVG and HTML are always refused.
+- **Broken access control:**
+  - Every record read goes through `accessibleBy`, so another driver's checklist returns 404.
+  - API tests cover every role per endpoint (`authorization.md` Tests).
+- **Account takeover:** argon2id, rate-limited sign-in, a generic error message, session revocation on password change, and forced change of Admin-set passwords.
+- **Financial data:** fuel and job order amounts stored as `Decimal(18,2)` in PHP; every change audited with before/after values.
+- **Secrets:** only in server `.env` files; `.env.example` lists names.
+
+## 13. Risks and open questions
+- [x] Domain: subdomains of the company domain (`vms.`, `staging.vms.`, `dev.vms.`); exact domain to fill in at deployment setup. (Answered 2026-11-24)
+- [ ] Off-site backup target: decided at deployment setup (an S3-compatible bucket or another company server). Requirement fixed now: a copy of the database and uploads leaves the server every night (NFR-06). (Dev)
+- [x] SMTP: Brevo free tier for staging and production, with SPF/DKIM on the company domain. (Answered 2026-11-24)
+- [x] `file-type` approved. `sharp`'s install script is approved when it's installed. (Answered 2026-11-24)
+- Risk: a single VPS is a single point of failure. Mitigated by nightly off-site backups, a 4-hour restore target, and an Uptime Kuma alert. Acceptable for an internal tool at this scale.
+- Risk: in-process jobs stop if the API container is down at 07:00. Mitigated by the 30-minute retry ticks until 18:00.
+- Risk: phone photo uploads over weak signal. Mitigated by resizing before upload, keeping form data on failure, and a 12 MB upload cap.
+
+## Change log
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-11-24 | First draft |
+| 0.2 | 2026-11-26 | Checklist flow uses two-step uploads (POST /files, then JSON with the file id), as decided in the API spec |
+| 0.3 | 2026-11-26 | Approvers also get read access to job orders and receipts, as in the legacy system (found in the UI flows step) |

@@ -1,0 +1,5098 @@
+# API specification: VMS (Vehicle Management System)
+
+> Status: Approved · Version 0.1 · Updated 2026-11-26 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v0.1, tech design v0.2, data model v0.1
+
+## 1. Conventions
+- Base URL `/api/v1`. JSON with camelCase fields, UUID ids, ISO 8601 UTC timestamps, date-only values as `YYYY-MM-DD` (Asia/Manila calendar dates), money as `{ "amount": "1250.00", "currency": "PHP" }`. Other decimals (liters, odometer, stock quantities) are decimal strings, e.g. `"38.250"`.
+- One item: `{ "data": { … } }`. Lists: `{ "data": [ … ], "meta": { "page", "pageSize", "totalItems", "totalPages" } }`. Every list is paginated (`page` from 1, `pageSize` 20 by default and at most 100) and sorted only on the fields listed for it. Two small child lists (job order events and receipts) return `{ "data": [ … ] }` without paging.
+- Errors: `{ "error": { "code", "message", "details", "requestId" } }`. `message` is safe to show users.
+- **Auth:** server-side session in the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax), set by `POST /auth/login` ([ADR-0002](../adr/0002-auth-server-sessions.md)). Every POST, PATCH, PUT, and DELETE except sign-in sends `X-CSRF-Token` from `GET /auth/me`. A user with `mustChangePassword` gets 403 `PASSWORD_CHANGE_REQUIRED` on everything except `/auth/me`, `/auth/password`, and `/auth/logout`.
+- **Permissions:** CASL ([ADR-0003](../adr/0003-permissions-in-code.md)). Each endpoint lists its action and subject. `GET /auth/me` returns the packed rules for show/hide; records that need per-record decisions (job orders, checklists) include `allowedActions`. A record the caller can't see returns 404.
+- **Field-level permissions:** on `Driver`, `birthdate`, `contactNumber`, `licenseFront`, and `licenseBack` are present only for Admin and Fleet Officer, and `licenseNumber` is masked (`••••6789`) for other roles. Reports mask the same fields.
+- **Uploads:** two steps. `POST /files` (multipart, with a `category`) returns a file id; the record's JSON request then references that id. Unreferenced uploads are deleted after 24 hours. A record only accepts files of its own category (`FILE_CATEGORY_MISMATCH`).
+- **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order).
+- **Idempotency:** `POST /fuel-entries`, `/checklists`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 24 hours returns the first response instead of creating a duplicate. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
+- **Rate limits:** `POST /auth/login`: 5 attempts per 15 minutes per username and 20 per IP, then 429 `RATE_LIMITED`.
+- **Request ids:** send `X-Request-Id` or one is generated; it's echoed on every response and in error bodies.
+
+## 2. Endpoint summary
+
+| Method | Path | Purpose | Permission | Stories |
+|---|---|---|---|---|
+| POST | `/auth/login` | Sign in | `public` | US-01 |
+| POST | `/auth/logout` | Sign out | `any signed-in user` | US-01 |
+| GET | `/auth/me` | Current user, rules, CSRF token, and header counts | `any signed-in user` | US-01, AC-06.4, AC-13.1, AC-19.2 |
+| PATCH | `/auth/profile` | Edit own profile | `any signed-in user` | US-02 |
+| POST | `/auth/password` | Change own password | `any signed-in user` | US-02, AC-02.3 |
+| GET | `/users` | List users | `manage User` | US-03 |
+| POST | `/users` | Create a user | `manage User` | US-03 |
+| GET | `/users/{userId}` | Get a user | `manage User` | US-03 |
+| PATCH | `/users/{userId}` | Edit a user | `manage User` | US-03, AC-03.5 |
+| POST | `/users/{userId}/deactivate` | Deactivate a user | `manage User` | AC-03.4 |
+| POST | `/users/{userId}/activate` | Reactivate a user | `manage User` | AC-03.4 |
+| POST | `/users/{userId}/reset-password` | Set a temporary password | `manage User` | AC-03.6, BR-03 |
+| GET | `/settings` | Get system settings | `manage Setting` | BR-09, AC-13.4 |
+| PATCH | `/settings` | Update system settings | `manage Setting` | BR-09 |
+| GET | `/lookups` | List lookup values | `read Lookup (all roles)` | US-37 |
+| POST | `/lookups` | Add a lookup value | `manage Lookup` | US-37 |
+| PATCH | `/lookups/{lookupId}` | Rename, reorder, or deactivate a lookup value | `manage Lookup` | US-37 |
+| GET | `/vendors` | List vendors | `read Vendor` | US-36 |
+| POST | `/vendors` | Create a vendor | `manage Vendor` | US-36 |
+| GET | `/vendors/{vendorId}` | Get a vendor | `read Vendor` | US-36 |
+| PATCH | `/vendors/{vendorId}` | Edit or deactivate a vendor | `manage Vendor` | US-36, AC-36.3 |
+| GET | `/mechanics` | List mechanics | `read Mechanic` | US-36 |
+| POST | `/mechanics` | Create a mechanic | `manage Mechanic` | US-36 |
+| GET | `/mechanics/{mechanicId}` | Get a mechanic | `read Mechanic` | US-36 |
+| PATCH | `/mechanics/{mechanicId}` | Edit or deactivate a mechanic | `manage Mechanic` | US-36, AC-36.3 |
+| POST | `/files` | Upload a file | `create File (the category must match a create or update right, e.g. ODOMETER_PHOTO needs create Checklist)` | US-09, US-22, US-25, US-27, US-28, US-31 |
+| GET | `/files/{fileId}` | Download a file | `read on the record that references it` | AC-12.2, AC-22.2, AC-25.4 |
+| GET | `/files/{fileId}/thumbnail` | Download a thumbnail | `read on the record that references it` | US-27, US-31 |
+| GET | `/vehicles` | List vehicles | `read Vehicle` | US-08 |
+| POST | `/vehicles` | Register a vehicle | `create Vehicle` | US-04 |
+| GET | `/vehicles/{vehicleId}` | Get a vehicle profile header | `read Vehicle` | US-06, AC-06.4 |
+| PATCH | `/vehicles/{vehicleId}` | Edit a vehicle | `update Vehicle` | US-05 |
+| PUT | `/vehicles/{vehicleId}/manual-status` | Set a manual status | `update Vehicle` | AC-07.4, AC-07.5 |
+| DELETE | `/vehicles/{vehicleId}/manual-status` | Clear the manual status | `update Vehicle` | AC-07.4 |
+| GET | `/vehicles/{vehicleId}/summary` | Fuel and maintenance totals for a range | `read Vehicle` | AC-06.2, AC-06.3 |
+| GET | `/vehicles/{vehicleId}/history` | Change history | `read Vehicle (office roles)` | AC-40.3 |
+| GET | `/compliance` | Compliance status per company vehicle | `read CompliancePeriod` | US-12 |
+| GET | `/vehicles/{vehicleId}/compliance-periods` | List a vehicle's periods | `read CompliancePeriod` | US-09, US-11 |
+| POST | `/vehicles/{vehicleId}/compliance-periods` | Add a period or renewal | `create CompliancePeriod` | US-09, US-10 |
+| PATCH | `/compliance-periods/{periodId}` | Correct a period | `update CompliancePeriod` | AC-11.1 |
+| POST | `/compliance-periods/{periodId}/void` | Void a period | `void CompliancePeriod` | AC-11.2, BR-10 |
+| GET | `/reminders` | Expiring and expired items | `read Reminder (office roles)` | US-13 |
+| GET | `/reminders/summary` | Reminder counts | `read Reminder (office roles)` | AC-13.1 |
+| GET | `/drivers` | List drivers | `read Driver` | US-25 |
+| POST | `/drivers` | Create a driver | `create Driver` | US-25 |
+| GET | `/drivers/{driverId}` | Get a driver | `read Driver` | US-25 |
+| PATCH | `/drivers/{driverId}` | Edit a driver | `update Driver` | US-25 |
+| POST | `/drivers/{driverId}/deactivate` | Deactivate a driver | `update Driver` | AC-25.5 |
+| POST | `/drivers/{driverId}/activate` | Reactivate a driver | `update Driver` | BR-25 |
+| POST | `/drivers/{driverId}/anonymize` | Anonymize an inactive driver | `manage Driver (Admin)` | NFR-08 |
+| GET | `/drivers/{driverId}/history` | Change history | `read Driver (office roles)` | AC-40.3 |
+| GET | `/assignments` | Assignment history | `read Assignment` | AC-26.6 |
+| POST | `/assignments` | Assign or transfer a driver | `create Assignment` | AC-26.1, AC-26.2, AC-26.4, AC-26.5 |
+| POST | `/assignments/{assignmentId}/end` | Release a driver | `update Assignment` | AC-26.3 |
+| GET | `/fuel-entries` | List fuel entries with totals | `read FuelEntry` | US-16, AC-06.2 |
+| POST | `/fuel-entries` | Record a fuel purchase | `create FuelEntry` | US-14 |
+| GET | `/fuel-entries/{fuelEntryId}` | Get a fuel entry | `read FuelEntry` | US-15 |
+| PATCH | `/fuel-entries/{fuelEntryId}` | Edit a fuel entry or add its invoice | `update FuelEntry` | US-15 |
+| GET | `/job-orders` | List job orders | `read JobOrder` | US-24, AC-19.2, AC-06.3 |
+| POST | `/job-orders` | Create a job order (Draft) | `create JobOrder` | US-17, US-18, AC-29.2 |
+| GET | `/job-orders/{jobOrderId}` | Get a job order | `read JobOrder` | US-18, US-24 |
+| PATCH | `/job-orders/{jobOrderId}` | Edit a job order | `update JobOrder` | US-18, AC-21.5, AC-21.6 |
+| POST | `/job-orders/{jobOrderId}/submit` | Submit for approval | `update JobOrder` | US-19 |
+| POST | `/job-orders/{jobOrderId}/return` | Return to Draft with a note | `return JobOrder` | AC-20.2 |
+| POST | `/job-orders/{jobOrderId}/approve` | Approve | `approve JobOrder` | AC-20.1, AC-20.3, AC-20.4 |
+| POST | `/job-orders/{jobOrderId}/start` | Start work | `update JobOrder` | AC-21.1 |
+| POST | `/job-orders/{jobOrderId}/hold` | Put on hold | `update JobOrder` | AC-21.2 |
+| POST | `/job-orders/{jobOrderId}/resume` | Resume work | `update JobOrder` | AC-21.2 |
+| POST | `/job-orders/{jobOrderId}/complete` | Complete | `update JobOrder` | AC-21.3, BR-22 |
+| POST | `/job-orders/{jobOrderId}/cancel` | Cancel | `update JobOrder` | AC-21.7 |
+| GET | `/job-orders/{jobOrderId}/events` | Lifecycle timeline | `read JobOrder` | BR-23 |
+| GET | `/job-orders/{jobOrderId}/history` | Change history | `read JobOrder (office roles)` | AC-40.3 |
+| GET | `/job-orders/{jobOrderId}/pdf` | Printable A4 job order | `read JobOrder` | US-23 |
+| GET | `/job-orders/{jobOrderId}/receipts` | List receipts | `read JobOrder` | US-22 |
+| POST | `/job-orders/{jobOrderId}/receipts` | Attach 1–10 uploaded receipts | `update JobOrder` | AC-22.1 |
+| DELETE | `/job-orders/{jobOrderId}/receipts/{receiptId}` | Remove a receipt | `update JobOrder` | AC-22.3 |
+| GET | `/checklists/new-context` | Vehicle choices and blockers for a new checklist | `create Checklist` | AC-27.1, AC-27.1a, AC-27.3 |
+| GET | `/checklists` | List checklists | `read Checklist` | AC-29.1, AC-30.2 |
+| POST | `/checklists` | File a pre-trip checklist | `create Checklist` | US-27 |
+| GET | `/checklists/{checklistId}` | Get a checklist | `read Checklist` | US-27, US-30 |
+| PATCH | `/checklists/{checklistId}` | Edit a checklist | `update Checklist` | AC-30.1, AC-30.3 |
+| POST | `/checklists/{checklistId}/complete` | Record odometer out | `update Checklist` | US-28 |
+| GET | `/car-washes` | List car washes | `read CarWash` | AC-31.2, AC-32.1 |
+| POST | `/car-washes` | Record a car wash | `create CarWash` | US-31, US-32 |
+| GET | `/car-washes/{carWashId}` | Get a car wash | `read CarWash` | US-31 |
+| PATCH | `/car-washes/{carWashId}` | Edit a car wash | `update CarWash` | AC-32.1, BR-30 |
+| GET | `/spare-parts` | List spare parts | `read SparePart` | AC-35.1 |
+| POST | `/spare-parts` | Add a part | `create SparePart` | US-33 |
+| GET | `/spare-parts/{sparePartId}` | Get a part | `read SparePart` | US-33, US-35 |
+| PATCH | `/spare-parts/{sparePartId}` | Edit a part | `update SparePart` | US-33 |
+| GET | `/spare-parts/{sparePartId}/history` | Change history | `read SparePart (office roles)` | AC-40.3 |
+| GET | `/stock-movements` | Stock ledger | `read StockMovement` | AC-35.2, AC-35.3 |
+| POST | `/stock-movements` | Record stock received, issued, returned, or adjusted | `create StockMovement` | US-34 |
+| GET | `/dashboard` | Dashboard widgets | `read Dashboard` | US-38 |
+| GET | `/reports/{reportType}` | Export a report as .xlsx | `export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)` | US-39 |
+| GET | `/audit-logs` | Audit log | `read AuditLog` | US-40 |
+| GET | `/health/live` | Liveness | `public` | NFR-05 |
+| GET | `/health/ready` | Readiness (database and uploads volume) | `public` | NFR-05 |
+
+98 operations.
+
+## 3. Endpoints
+
+### Auth
+Sign-in, sessions, own profile (F1).
+
+#### `POST /auth/login`: Sign in
+- Permission: `public`
+- Notes: Sets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Same message for unknown user and wrong password (INVALID_CREDENTIALS); ACCOUNT_INACTIVE for inactive users. 5 attempts per 15 minutes per username, 20 per IP.
+- Request:
+```json
+{
+  "username": "jcruz",
+  "password": "correct horse battery"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "user": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "username": "jcruz",
+      "firstName": "Juan",
+      "middleName": "Juan",
+      "lastName": "Juan",
+      "jobTitle": "…",
+      "department": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "role": "ADMIN",
+      "canApproveJobOrders": true,
+      "mustChangePassword": false,
+      "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "assignedVehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+    },
+    "rules": [
+      []
+    ],
+    "csrfToken": "b1f4…",
+    "counts": {
+      "awaitingMyApproval": 0,
+      "expiringItems": 0
+    }
+  }
+}
+```
+- Errors: 400, 401, 429
+- Stories: US-01
+
+#### `POST /auth/logout`: Sign out
+- Permission: `any signed-in user`
+- Response 204: no body
+- Errors: 401
+- Stories: US-01
+
+#### `GET /auth/me`: Current user, rules, CSRF token, and header counts
+- Permission: `any signed-in user`
+- Response 200:
+```json
+{
+  "data": {
+    "user": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "username": "jcruz",
+      "firstName": "Juan",
+      "middleName": "Juan",
+      "lastName": "Juan",
+      "jobTitle": "…",
+      "department": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "role": "ADMIN",
+      "canApproveJobOrders": true,
+      "mustChangePassword": false,
+      "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "assignedVehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+    },
+    "rules": [
+      []
+    ],
+    "csrfToken": "b1f4…",
+    "counts": {
+      "awaitingMyApproval": 0,
+      "expiringItems": 0
+    }
+  }
+}
+```
+- Errors: 401
+- Stories: US-01, AC-06.4, AC-13.1, AC-19.2
+
+#### `PATCH /auth/profile`: Edit own profile
+- Permission: `any signed-in user`
+- Request:
+```json
+{
+  "firstName": "Juan",
+  "middleName": "Juan",
+  "lastName": "Juan",
+  "jobTitle": "…"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "username": "jcruz",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "jobTitle": "…",
+    "department": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "role": "ADMIN",
+    "canApproveJobOrders": true,
+    "mustChangePassword": false,
+    "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "assignedVehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+  }
+}
+```
+- Errors: 400, 401
+- Stories: US-02
+
+#### `POST /auth/password`: Change own password
+- Permission: `any signed-in user`
+- Notes: Revokes the user's other sessions and clears mustChangePassword. WRONG_CURRENT_PASSWORD on a wrong current password.
+- Request:
+```json
+{
+  "currentPassword": "…",
+  "newPassword": "…"
+}
+```
+- Response 204: no body
+- Errors: 400, 401, 422
+- Stories: US-02, AC-02.3
+
+### Users
+User administration (F1).
+
+#### `GET /users`: List users
+- Permission: `manage User`
+- Query: `role`, `isActive`, `canApproveJobOrders`, `page`, `pageSize`, `sort`, `q`
+- Notes: Sort: lastName, username, createdAt.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "username": "jcruz",
+      "firstName": "Juan",
+      "middleName": "Juan",
+      "lastName": "Juan",
+      "jobTitle": "…",
+      "department": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "role": "ADMIN",
+      "isActive": true,
+      "canApproveJobOrders": true,
+      "mustChangePassword": false,
+      "driver": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "lastLoginAt": null,
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-03
+
+#### `POST /users`: Create a user
+- Permission: `manage User`
+- Notes: 409 CONFLICT for a taken username. 422 DRIVER_LINK_REQUIRED, DRIVER_ALREADY_LINKED, APPROVER_NOT_ALLOWED_FOR_DRIVER.
+- Request:
+```json
+{
+  "username": "…",
+  "firstName": "Juan",
+  "middleName": "Juan",
+  "lastName": "Juan",
+  "jobTitle": "…",
+  "departmentId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "role": "ADMIN",
+  "canApproveJobOrders": true,
+  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "temporaryPassword": "…"
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "username": "jcruz",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "jobTitle": "…",
+    "department": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "role": "ADMIN",
+    "isActive": true,
+    "canApproveJobOrders": true,
+    "mustChangePassword": false,
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "lastLoginAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 409, 422
+- Stories: US-03
+
+#### `GET /users/{userId}`: Get a user
+- Permission: `manage User`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "username": "jcruz",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "jobTitle": "…",
+    "department": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "role": "ADMIN",
+    "isActive": true,
+    "canApproveJobOrders": true,
+    "mustChangePassword": false,
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "lastLoginAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-03
+
+#### `PATCH /users/{userId}`: Edit a user
+- Permission: `manage User`
+- Notes: 422 LAST_ADMIN when demoting the last active Admin.
+- Request:
+```json
+{
+  "username": "…",
+  "firstName": "Juan",
+  "middleName": "Juan",
+  "lastName": "Juan",
+  "jobTitle": "…",
+  "departmentId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "role": "ADMIN",
+  "canApproveJobOrders": true,
+  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "username": "jcruz",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "jobTitle": "…",
+    "department": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "role": "ADMIN",
+    "isActive": true,
+    "canApproveJobOrders": true,
+    "mustChangePassword": false,
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "lastLoginAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: US-03, AC-03.5
+
+#### `POST /users/{userId}/deactivate`: Deactivate a user
+- Permission: `manage User`
+- Notes: Revokes all sessions. 422 LAST_ADMIN.
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "username": "jcruz",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "jobTitle": "…",
+    "department": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "role": "ADMIN",
+    "isActive": true,
+    "canApproveJobOrders": true,
+    "mustChangePassword": false,
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "lastLoginAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404, 422
+- Stories: AC-03.4
+
+#### `POST /users/{userId}/activate`: Reactivate a user
+- Permission: `manage User`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "username": "jcruz",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "jobTitle": "…",
+    "department": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "role": "ADMIN",
+    "isActive": true,
+    "canApproveJobOrders": true,
+    "mustChangePassword": false,
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "lastLoginAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: AC-03.4
+
+#### `POST /users/{userId}/reset-password`: Set a temporary password
+- Permission: `manage User`
+- Notes: Sets mustChangePassword and revokes the user's sessions.
+- Request:
+```json
+{
+  "temporaryPassword": "…"
+}
+```
+- Response 204: no body
+- Errors: 400, 401, 403, 404
+- Stories: AC-03.6, BR-03
+
+### Settings
+System settings (F3, F4).
+
+#### `GET /settings`: Get system settings
+- Permission: `manage Setting`
+- Response 200:
+```json
+{
+  "data": {
+    "reminderWindowDays": 30,
+    "reminderSendTime": "07:00",
+    "lastReminderRun": {
+      "runDate": "2026-11-24",
+      "status": "RUNNING",
+      "attempts": 1,
+      "lastError": null,
+      "finishedAt": "2026-11-24T01:30:00.000Z"
+    }
+  }
+}
+```
+- Errors: 401, 403
+- Stories: BR-09, AC-13.4
+
+#### `PATCH /settings`: Update system settings
+- Permission: `manage Setting`
+- Request:
+```json
+{
+  "reminderWindowDays": 1,
+  "reminderSendTime": "…"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "reminderWindowDays": 30,
+    "reminderSendTime": "07:00",
+    "lastReminderRun": {
+      "runDate": "2026-11-24",
+      "status": "RUNNING",
+      "attempts": 1,
+      "lastError": null,
+      "finishedAt": "2026-11-24T01:30:00.000Z"
+    }
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: BR-09
+
+### Lookups
+Admin-managed lists (F11).
+
+#### `GET /lookups`: List lookup values
+- Permission: `read Lookup (all roles)`
+- Query: `type`, `isActive`, `page`, `pageSize`, `sort`, `q`
+- Notes: Sort: sortOrder (default), name.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "type": "DEPARTMENT",
+      "name": "Calapan",
+      "isActive": true,
+      "sortOrder": 1
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401
+- Stories: US-37
+
+#### `POST /lookups`: Add a lookup value
+- Permission: `manage Lookup`
+- Request:
+```json
+{
+  "type": "DEPARTMENT",
+  "name": "Calapan",
+  "sortOrder": 1
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "type": "DEPARTMENT",
+    "name": "Calapan",
+    "isActive": true,
+    "sortOrder": 1
+  }
+}
+```
+- Errors: 400, 401, 403, 409
+- Stories: US-37
+
+#### `PATCH /lookups/{lookupId}`: Rename, reorder, or deactivate a lookup value
+- Permission: `manage Lookup`
+- Request:
+```json
+{
+  "name": "Calapan",
+  "sortOrder": 1,
+  "isActive": true
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "type": "DEPARTMENT",
+    "name": "Calapan",
+    "isActive": true,
+    "sortOrder": 1
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409
+- Stories: US-37
+
+### Vendors
+Vendors (F11).
+
+#### `GET /vendors`: List vendors
+- Permission: `read Vendor`
+- Query: `isActive`, `page`, `pageSize`, `sort`, `q`
+- Notes: Sort: name, code.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "code": "V-0007",
+      "name": "Calapan Auto Supply",
+      "contactNumber": "+639171234567",
+      "address": "…",
+      "isActive": true,
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-36
+
+#### `POST /vendors`: Create a vendor
+- Permission: `manage Vendor`
+- Request:
+```json
+{
+  "name": "Calapan",
+  "contactNumber": "+639171234567",
+  "address": "…"
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "code": "V-0007",
+    "name": "Calapan Auto Supply",
+    "contactNumber": "+639171234567",
+    "address": "…",
+    "isActive": true,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 409
+- Stories: US-36
+
+#### `GET /vendors/{vendorId}`: Get a vendor
+- Permission: `read Vendor`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "code": "V-0007",
+    "name": "Calapan Auto Supply",
+    "contactNumber": "+639171234567",
+    "address": "…",
+    "isActive": true,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-36
+
+#### `PATCH /vendors/{vendorId}`: Edit or deactivate a vendor
+- Permission: `manage Vendor`
+- Request:
+```json
+{
+  "name": "Calapan",
+  "contactNumber": "+639171234567",
+  "address": "…",
+  "isActive": true
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "code": "V-0007",
+    "name": "Calapan Auto Supply",
+    "contactNumber": "+639171234567",
+    "address": "…",
+    "isActive": true,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409
+- Stories: US-36, AC-36.3
+
+### Mechanics
+Mechanics (F11).
+
+#### `GET /mechanics`: List mechanics
+- Permission: `read Mechanic`
+- Query: `isActive`, `page`, `pageSize`, `sort`, `q`
+- Notes: Sort: lastName.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "firstName": "Juan",
+      "middleName": "Juan",
+      "lastName": "Juan",
+      "contactNumber": "+639171234567",
+      "address": "…",
+      "isActive": true,
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-36
+
+#### `POST /mechanics`: Create a mechanic
+- Permission: `manage Mechanic`
+- Request:
+```json
+{
+  "firstName": "Juan",
+  "middleName": "Juan",
+  "lastName": "Juan",
+  "contactNumber": "+639171234567",
+  "address": "…"
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "contactNumber": "+639171234567",
+    "address": "…",
+    "isActive": true,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-36
+
+#### `GET /mechanics/{mechanicId}`: Get a mechanic
+- Permission: `read Mechanic`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "contactNumber": "+639171234567",
+    "address": "…",
+    "isActive": true,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-36
+
+#### `PATCH /mechanics/{mechanicId}`: Edit or deactivate a mechanic
+- Permission: `manage Mechanic`
+- Request:
+```json
+{
+  "firstName": "Juan",
+  "middleName": "Juan",
+  "lastName": "Juan",
+  "contactNumber": "+639171234567",
+  "address": "…",
+  "isActive": true
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "contactNumber": "+639171234567",
+    "address": "…",
+    "isActive": true,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404
+- Stories: US-36, AC-36.3
+
+### Files
+Uploads and downloads (ADR-0004).
+
+#### `POST /files`: Upload a file
+- Permission: `create File (the category must match a create or update right, e.g. ODOMETER_PHOTO needs create Checklist)`
+- Notes: Returns a file id that a record then references. Unreferenced files are deleted after 24 h. 422 FILE_TOO_LARGE, FILE_TYPE_NOT_ALLOWED.
+- Request: `multipart/form-data` with `file` and `category` (e.g. `ODOMETER_PHOTO`)
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "category": "LICENSE_IMAGE",
+    "originalName": "or-cr-2026.pdf",
+    "mimeType": "application/pdf",
+    "sizeBytes": 482133,
+    "hasThumbnail": true
+  }
+}
+```
+- Errors: 400, 401, 403, 422
+- Stories: US-09, US-22, US-25, US-27, US-28, US-31
+
+#### `GET /files/{fileId}`: Download a file
+- Permission: `read on the record that references it`
+- Notes: Streams the file with Content-Disposition and nosniff. 404 when the caller can't read the owning record.
+- Response 200: file stream (`application/octet-stream`)
+- Errors: 401, 404
+- Stories: AC-12.2, AC-22.2, AC-25.4
+
+#### `GET /files/{fileId}/thumbnail`: Download a thumbnail
+- Permission: `read on the record that references it`
+- Response 200: file stream (`image/jpeg`)
+- Errors: 401, 404
+- Stories: US-27, US-31
+
+### Vehicles
+Vehicles and the vehicle profile (F2).
+
+#### `GET /vehicles`: List vehicles
+- Permission: `read Vehicle`
+- Query: `ownership`, `status`, `categoryId`, `companyId`, `partnerId`, `compliance`, `page`, `pageSize`, `sort`, `q`
+- Notes: Sort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "ownership": "COMPANY",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300",
+      "company": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "category": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "partner": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "mvNumber": "…",
+      "orNumber": "…",
+      "hasTopLoad": true,
+      "owner": null,
+      "status": "AVAILABLE",
+      "manualStatusReason": null,
+      "currentDriver": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "compliance": {
+        "overall": "COMPLIANT",
+        "registration": {
+          "status": "MISSING",
+          "endDate": "2026-11-24",
+          "daysLeft": 42
+        },
+        "insurance": {
+          "status": "MISSING",
+          "endDate": "2026-11-24",
+          "daysLeft": 42
+        }
+      },
+      "latestOdometer": "48231.5",
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-08
+
+#### `POST /vehicles`: Register a vehicle
+- Permission: `create Vehicle`
+- Notes: 409 CONFLICT when the plate is taken (BR-05). 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together.
+- Request:
+```json
+{
+  "ownership": "COMPANY",
+  "plateNumber": "…",
+  "brand": "…",
+  "model": "…",
+  "companyId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "categoryId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "partnerId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "mvNumber": "…",
+  "orNumber": "…",
+  "hasTopLoad": true,
+  "initialPeriods": [
+    {
+      "type": "REGISTRATION",
+      "referenceNumber": "…",
+      "startDate": "2026-11-24",
+      "endDate": "2026-11-24",
+      "documentFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+    }
+  ]
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "ownership": "COMPANY",
+    "plateNumber": "NBC 1234",
+    "brand": "Mitsubishi",
+    "model": "L300",
+    "company": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "category": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "mvNumber": "…",
+    "orNumber": "…",
+    "hasTopLoad": true,
+    "owner": null,
+    "status": "AVAILABLE",
+    "manualStatusReason": null,
+    "currentDriver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "compliance": {
+      "overall": "COMPLIANT",
+      "registration": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      },
+      "insurance": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      }
+    },
+    "latestOdometer": "48231.5",
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 409, 422
+- Stories: US-04
+
+#### `GET /vehicles/{vehicleId}`: Get a vehicle profile header
+- Permission: `read Vehicle`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "ownership": "COMPANY",
+    "plateNumber": "NBC 1234",
+    "brand": "Mitsubishi",
+    "model": "L300",
+    "company": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "category": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "mvNumber": "…",
+    "orNumber": "…",
+    "hasTopLoad": true,
+    "owner": null,
+    "status": "AVAILABLE",
+    "manualStatusReason": null,
+    "currentDriver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "compliance": {
+      "overall": "COMPLIANT",
+      "registration": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      },
+      "insurance": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      }
+    },
+    "latestOdometer": "48231.5",
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-06, AC-06.4
+
+#### `PATCH /vehicles/{vehicleId}`: Edit a vehicle
+- Permission: `update Vehicle`
+- Request:
+```json
+{
+  "plateNumber": "…",
+  "brand": "…",
+  "model": "…",
+  "companyId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "categoryId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "partnerId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "mvNumber": "…",
+  "orNumber": "…",
+  "hasTopLoad": true,
+  "ownerFirstName": "Juan",
+  "ownerMiddleName": "Juan",
+  "ownerLastName": "Juan",
+  "ownerDepartmentId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "ownership": "COMPANY",
+    "plateNumber": "NBC 1234",
+    "brand": "Mitsubishi",
+    "model": "L300",
+    "company": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "category": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "mvNumber": "…",
+    "orNumber": "…",
+    "hasTopLoad": true,
+    "owner": null,
+    "status": "AVAILABLE",
+    "manualStatusReason": null,
+    "currentDriver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "compliance": {
+      "overall": "COMPLIANT",
+      "registration": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      },
+      "insurance": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      }
+    },
+    "latestOdometer": "48231.5",
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: US-05
+
+#### `PUT /vehicles/{vehicleId}/manual-status`: Set a manual status
+- Permission: `update Vehicle`
+- Notes: 422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver or open job order. 422 VEHICLE_NOT_COMPANY for personal vehicles.
+- Request:
+```json
+{
+  "status": "OUT_OF_SERVICE",
+  "reason": "Waiting for parts"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "ownership": "COMPANY",
+    "plateNumber": "NBC 1234",
+    "brand": "Mitsubishi",
+    "model": "L300",
+    "company": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "category": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "mvNumber": "…",
+    "orNumber": "…",
+    "hasTopLoad": true,
+    "owner": null,
+    "status": "AVAILABLE",
+    "manualStatusReason": null,
+    "currentDriver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "compliance": {
+      "overall": "COMPLIANT",
+      "registration": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      },
+      "insurance": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      }
+    },
+    "latestOdometer": "48231.5",
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: AC-07.4, AC-07.5
+
+#### `DELETE /vehicles/{vehicleId}/manual-status`: Clear the manual status
+- Permission: `update Vehicle`
+- Notes: Returns 200 with the vehicle (its status falls back to the derived one).
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "ownership": "COMPANY",
+    "plateNumber": "NBC 1234",
+    "brand": "Mitsubishi",
+    "model": "L300",
+    "company": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "category": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "mvNumber": "…",
+    "orNumber": "…",
+    "hasTopLoad": true,
+    "owner": null,
+    "status": "AVAILABLE",
+    "manualStatusReason": null,
+    "currentDriver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "compliance": {
+      "overall": "COMPLIANT",
+      "registration": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      },
+      "insurance": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      }
+    },
+    "latestOdometer": "48231.5",
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: AC-07.4
+
+#### `GET /vehicles/{vehicleId}/summary`: Fuel and maintenance totals for a range
+- Permission: `read Vehicle`
+- Query: `from`, `to`
+- Notes: Default range: current month.
+- Response 200:
+```json
+{
+  "data": {
+    "from": "2026-11-24",
+    "to": "2026-11-24",
+    "fuel": {
+      "entries": 1,
+      "liters": "412.350",
+      "spend": {
+        "amount": "1250.00",
+        "currency": "PHP"
+      },
+      "distance": "3120.0",
+      "kmPerLiter": "8.42"
+    },
+    "maintenance": {
+      "jobOrders": 1,
+      "totalCost": {
+        "amount": "1250.00",
+        "currency": "PHP"
+      }
+    }
+  }
+}
+```
+- Errors: 400, 401, 403, 404
+- Stories: AC-06.2, AC-06.3
+
+#### `GET /vehicles/{vehicleId}/history`: Change history
+- Permission: `read Vehicle (office roles)`
+- Query: `page`, `pageSize`
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "action": "vehicle.updated",
+      "actor": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "description": "Changed model from L300 to L300 FB",
+      "changes": [
+        {
+          "field": "model",
+          "from": "L300",
+          "to": "L300 FB"
+        }
+      ],
+      "createdAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: AC-40.3
+
+### Compliance
+Registration and insurance (F3).
+
+#### `GET /compliance`: Compliance status per company vehicle
+- Permission: `read CompliancePeriod`
+- Query: `overall`, `type`, `status`, `page`, `pageSize`, `sort`, `q`
+- Notes: Default sort: most urgent first (daysLeft:asc). Disposed vehicles excluded.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "vehicle": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "plateNumber": "NBC 1234",
+        "brand": "Mitsubishi",
+        "model": "L300"
+      },
+      "overall": "COMPLIANT",
+      "registration": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      },
+      "insurance": {
+        "status": "MISSING",
+        "endDate": "2026-11-24",
+        "daysLeft": 42
+      }
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-12
+
+#### `GET /vehicles/{vehicleId}/compliance-periods`: List a vehicle's periods
+- Permission: `read CompliancePeriod`
+- Query: `type`, `status`, `page`, `pageSize`, `sort`
+- Notes: Sort: startDate:desc (default).
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "type": "REGISTRATION",
+      "referenceNumber": "REG-2026-00123",
+      "startDate": "2026-11-24",
+      "endDate": "2026-11-24",
+      "status": "ACTIVE",
+      "coverage": "UPCOMING",
+      "document": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "category": "LICENSE_IMAGE",
+        "originalName": "or-cr-2026.pdf",
+        "mimeType": "application/pdf",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "voidReason": null,
+      "voidedAt": null,
+      "voidedBy": null,
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403, 404
+- Stories: US-09, US-11
+
+#### `POST /vehicles/{vehicleId}/compliance-periods`: Add a period or renewal
+- Permission: `create CompliancePeriod`
+- Notes: 422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate.
+- Request:
+```json
+{
+  "type": "REGISTRATION",
+  "referenceNumber": "…",
+  "startDate": "2026-11-24",
+  "endDate": "2026-11-24",
+  "documentFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "type": "REGISTRATION",
+    "referenceNumber": "REG-2026-00123",
+    "startDate": "2026-11-24",
+    "endDate": "2026-11-24",
+    "status": "ACTIVE",
+    "coverage": "UPCOMING",
+    "document": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "voidReason": null,
+    "voidedAt": null,
+    "voidedBy": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: US-09, US-10
+
+#### `PATCH /compliance-periods/{periodId}`: Correct a period
+- Permission: `update CompliancePeriod`
+- Notes: 422 PERIOD_VOIDED, PERIOD_OVERLAP.
+- Request:
+```json
+{
+  "referenceNumber": "…",
+  "startDate": "2026-11-24",
+  "endDate": "2026-11-24",
+  "documentFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "type": "REGISTRATION",
+    "referenceNumber": "REG-2026-00123",
+    "startDate": "2026-11-24",
+    "endDate": "2026-11-24",
+    "status": "ACTIVE",
+    "coverage": "UPCOMING",
+    "document": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "voidReason": null,
+    "voidedAt": null,
+    "voidedBy": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: AC-11.1
+
+#### `POST /compliance-periods/{periodId}/void`: Void a period
+- Permission: `void CompliancePeriod`
+- Notes: 422 PERIOD_VOIDED when already voided.
+- Request:
+```json
+{
+  "reason": "Waiting for parts"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "type": "REGISTRATION",
+    "referenceNumber": "REG-2026-00123",
+    "startDate": "2026-11-24",
+    "endDate": "2026-11-24",
+    "status": "ACTIVE",
+    "coverage": "UPCOMING",
+    "document": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "voidReason": null,
+    "voidedAt": null,
+    "voidedBy": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: AC-11.2, BR-10
+
+### Reminders
+Expiry reminders (F4).
+
+#### `GET /reminders`: Expiring and expired items
+- Permission: `read Reminder (office roles)`
+- Query: `kind`, `status`, `page`, `pageSize`, `sort`
+- Notes: Sort: dueDate:asc (default).
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "kind": "REGISTRATION",
+      "status": "EXPIRING_SOON",
+      "dueDate": "2026-11-24",
+      "daysLeft": 12,
+      "vehicle": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "plateNumber": "NBC 1234",
+        "brand": "Mitsubishi",
+        "model": "L300"
+      },
+      "driver": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "recordId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-13
+
+#### `GET /reminders/summary`: Reminder counts
+- Permission: `read Reminder (office roles)`
+- Response 200:
+```json
+{
+  "data": {
+    "expiringSoon": 0,
+    "expired": 0,
+    "total": 0
+  }
+}
+```
+- Errors: 401, 403
+- Stories: AC-13.1
+
+### Drivers
+Drivers and licenses (F7).
+
+#### `GET /drivers`: List drivers
+- Permission: `read Driver`
+- Query: `isActive`, `partnerId`, `licenseStatus`, `hasVehicle`, `page`, `pageSize`, `sort`, `q`
+- Notes: Sort: lastName (default), licenseExpiresOn. Field rules apply.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "firstName": "Juan",
+      "middleName": "Juan",
+      "lastName": "Juan",
+      "birthdate": "2026-11-24",
+      "contactNumber": "+639171234567",
+      "partner": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "licenseNumber": "N01-23-456789",
+      "licenseType": "PROFESSIONAL",
+      "licenseIssuedOn": "2026-11-24",
+      "licenseExpiresOn": "2026-11-24",
+      "licenseStatus": "VALID",
+      "licenseFront": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "category": "LICENSE_IMAGE",
+        "originalName": "or-cr-2026.pdf",
+        "mimeType": "application/pdf",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "licenseBack": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "category": "LICENSE_IMAGE",
+        "originalName": "or-cr-2026.pdf",
+        "mimeType": "application/pdf",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "isActive": true,
+      "currentVehicle": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "plateNumber": "NBC 1234",
+        "brand": "Mitsubishi",
+        "model": "L300"
+      },
+      "linkedUserId": null,
+      "anonymizedAt": null,
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-25
+
+#### `POST /drivers`: Create a driver
+- Permission: `create Driver`
+- Notes: 409 CONFLICT for a license number in use (AC-25.2). 400 when licenseExpiresOn ≤ licenseIssuedOn.
+- Request:
+```json
+{
+  "firstName": "Juan",
+  "middleName": "Juan",
+  "lastName": "Juan",
+  "birthdate": "2026-11-24",
+  "contactNumber": "+639171234567",
+  "partnerId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "licenseNumber": "…",
+  "licenseType": "PROFESSIONAL",
+  "licenseIssuedOn": "2026-11-24",
+  "licenseExpiresOn": "2026-11-24",
+  "licenseFrontFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "licenseBackFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "birthdate": "2026-11-24",
+    "contactNumber": "+639171234567",
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "licenseNumber": "N01-23-456789",
+    "licenseType": "PROFESSIONAL",
+    "licenseIssuedOn": "2026-11-24",
+    "licenseExpiresOn": "2026-11-24",
+    "licenseStatus": "VALID",
+    "licenseFront": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "licenseBack": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "isActive": true,
+    "currentVehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "linkedUserId": null,
+    "anonymizedAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 409, 422
+- Stories: US-25
+
+#### `GET /drivers/{driverId}`: Get a driver
+- Permission: `read Driver`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "birthdate": "2026-11-24",
+    "contactNumber": "+639171234567",
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "licenseNumber": "N01-23-456789",
+    "licenseType": "PROFESSIONAL",
+    "licenseIssuedOn": "2026-11-24",
+    "licenseExpiresOn": "2026-11-24",
+    "licenseStatus": "VALID",
+    "licenseFront": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "licenseBack": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "isActive": true,
+    "currentVehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "linkedUserId": null,
+    "anonymizedAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-25
+
+#### `PATCH /drivers/{driverId}`: Edit a driver
+- Permission: `update Driver`
+- Request:
+```json
+{
+  "firstName": "Juan",
+  "middleName": "Juan",
+  "lastName": "Juan",
+  "birthdate": "2026-11-24",
+  "contactNumber": "+639171234567",
+  "partnerId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "licenseNumber": "…",
+  "licenseType": "PROFESSIONAL",
+  "licenseIssuedOn": "2026-11-24",
+  "licenseExpiresOn": "2026-11-24",
+  "licenseFrontFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "licenseBackFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "birthdate": "2026-11-24",
+    "contactNumber": "+639171234567",
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "licenseNumber": "N01-23-456789",
+    "licenseType": "PROFESSIONAL",
+    "licenseIssuedOn": "2026-11-24",
+    "licenseExpiresOn": "2026-11-24",
+    "licenseStatus": "VALID",
+    "licenseFront": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "licenseBack": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "isActive": true,
+    "currentVehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "linkedUserId": null,
+    "anonymizedAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: US-25
+
+#### `POST /drivers/{driverId}/deactivate`: Deactivate a driver
+- Permission: `update Driver`
+- Notes: Ends the current assignment (reason "Driver deactivated") and revokes the linked user's sessions.
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "birthdate": "2026-11-24",
+    "contactNumber": "+639171234567",
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "licenseNumber": "N01-23-456789",
+    "licenseType": "PROFESSIONAL",
+    "licenseIssuedOn": "2026-11-24",
+    "licenseExpiresOn": "2026-11-24",
+    "licenseStatus": "VALID",
+    "licenseFront": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "licenseBack": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "isActive": true,
+    "currentVehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "linkedUserId": null,
+    "anonymizedAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: AC-25.5
+
+#### `POST /drivers/{driverId}/activate`: Reactivate a driver
+- Permission: `update Driver`
+- Notes: 422 DRIVER_ANONYMIZED.
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "birthdate": "2026-11-24",
+    "contactNumber": "+639171234567",
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "licenseNumber": "N01-23-456789",
+    "licenseType": "PROFESSIONAL",
+    "licenseIssuedOn": "2026-11-24",
+    "licenseExpiresOn": "2026-11-24",
+    "licenseStatus": "VALID",
+    "licenseFront": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "licenseBack": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "isActive": true,
+    "currentVehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "linkedUserId": null,
+    "anonymizedAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404, 422
+- Stories: BR-25
+
+#### `POST /drivers/{driverId}/anonymize`: Anonymize an inactive driver
+- Permission: `manage Driver (Admin)`
+- Notes: 422 DRIVER_ACTIVE unless inactive; deletes license images.
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "firstName": "Juan",
+    "middleName": "Juan",
+    "lastName": "Juan",
+    "birthdate": "2026-11-24",
+    "contactNumber": "+639171234567",
+    "partner": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "licenseNumber": "N01-23-456789",
+    "licenseType": "PROFESSIONAL",
+    "licenseIssuedOn": "2026-11-24",
+    "licenseExpiresOn": "2026-11-24",
+    "licenseStatus": "VALID",
+    "licenseFront": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "licenseBack": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "isActive": true,
+    "currentVehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "linkedUserId": null,
+    "anonymizedAt": null,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404, 422
+- Stories: NFR-08
+
+#### `GET /drivers/{driverId}/history`: Change history
+- Permission: `read Driver (office roles)`
+- Query: `page`, `pageSize`
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "action": "vehicle.updated",
+      "actor": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "description": "Changed model from L300 to L300 FB",
+      "changes": [
+        {
+          "field": "model",
+          "from": "L300",
+          "to": "L300 FB"
+        }
+      ],
+      "createdAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: AC-40.3
+
+### Assignments
+Driver–vehicle assignments (F7).
+
+#### `GET /assignments`: Assignment history
+- Permission: `read Assignment`
+- Query: `driverId`, `vehicleId`, `current`, `page`, `pageSize`, `sort`, `from`, `to`
+- Notes: Sort: startedAt:desc (default). from/to filter startedAt.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "driver": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "vehicle": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "plateNumber": "NBC 1234",
+        "brand": "Mitsubishi",
+        "model": "L300"
+      },
+      "startedAt": "2026-11-24T01:30:00.000Z",
+      "startedBy": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "endedAt": null,
+      "endedBy": null,
+      "endReason": null
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: AC-26.6
+
+#### `POST /assignments`: Assign or transfer a driver
+- Permission: `create Assignment`
+- Notes: 409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED).
+- Request:
+```json
+{
+  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "expectedDriverAssignmentId": null,
+  "expectedVehicleAssignmentId": null,
+  "note": "Full tank before the Bongabong trip",
+  "confirmWarnings": [
+    "ODOMETER_JUMP"
+  ]
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "startedAt": "2026-11-24T01:30:00.000Z",
+    "startedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "endedAt": null,
+    "endedBy": null,
+    "endReason": null
+  }
+}
+```
+- Errors: 400, 401, 403, 409, 422
+- Stories: AC-26.1, AC-26.2, AC-26.4, AC-26.5
+
+#### `POST /assignments/{assignmentId}/end`: Release a driver
+- Permission: `update Assignment`
+- Notes: 409 ASSIGNMENT_CHANGED when already ended.
+- Request:
+```json
+{
+  "note": "Full tank before the Bongabong trip"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "startedAt": "2026-11-24T01:30:00.000Z",
+    "startedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "endedAt": null,
+    "endedBy": null,
+    "endReason": null
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409
+- Stories: AC-26.3
+
+### Fuel
+Fuel usage (F5).
+
+#### `GET /fuel-entries`: List fuel entries with totals
+- Permission: `read FuelEntry`
+- Query: `consumerType`, `vehicleId`, `containerId`, `departmentId`, `siteAreaId`, `fuelStationId`, `driverId`, `missingInvoice`, `page`, `pageSize`, `sort`, `from`, `to`, `q`
+- Notes: Default range: current month. q searches PO number and sales invoice. Sort: purchaseDate:desc (default), actualAmount, liters.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "purchaseDate": "2026-11-24",
+      "consumerType": "VEHICLE",
+      "vehicle": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "plateNumber": "NBC 1234",
+        "brand": "Mitsubishi",
+        "model": "L300"
+      },
+      "container": null,
+      "odometer": "48231.5",
+      "poNumber": "PO-26-1182",
+      "poAmount": {
+        "amount": "1250.00",
+        "currency": "PHP"
+      },
+      "actualAmount": {
+        "amount": "1250.00",
+        "currency": "PHP"
+      },
+      "liters": "38.250",
+      "pricePerLiter": {
+        "amount": "1250.00",
+        "currency": "PHP"
+      },
+      "salesInvoice": "…",
+      "fuelStation": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "department": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "siteArea": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "driver": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "note": "Full tank before the Bongabong trip",
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7,
+    "totals": {
+      "liters": "1820.500",
+      "poAmount": {
+        "amount": "1250.00",
+        "currency": "PHP"
+      },
+      "actualAmount": {
+        "amount": "1250.00",
+        "currency": "PHP"
+      }
+    }
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-16, AC-06.2
+
+#### `POST /fuel-entries`: Record a fuel purchase
+- Permission: `create FuelEntry` · Headers: `Idempotency-Key` (optional)
+- Notes: 422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH.
+- Request:
+```json
+{
+  "purchaseDate": "2026-11-24",
+  "consumerType": "VEHICLE",
+  "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "containerId": null,
+  "odometer": "48231.5",
+  "poNumber": "…",
+  "poAmount": "2000.00",
+  "actualAmount": "1985.40",
+  "liters": "38.250",
+  "salesInvoice": "…",
+  "fuelStationId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "departmentId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "siteAreaId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "note": "Full tank before the Bongabong trip",
+  "confirmWarnings": [
+    "ODOMETER_JUMP"
+  ]
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "purchaseDate": "2026-11-24",
+    "consumerType": "VEHICLE",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "container": null,
+    "odometer": "48231.5",
+    "poNumber": "PO-26-1182",
+    "poAmount": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "actualAmount": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "liters": "38.250",
+    "pricePerLiter": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "salesInvoice": "…",
+    "fuelStation": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "department": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "siteArea": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "note": "Full tank before the Bongabong trip",
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 422
+- Stories: US-14
+
+#### `GET /fuel-entries/{fuelEntryId}`: Get a fuel entry
+- Permission: `read FuelEntry`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "purchaseDate": "2026-11-24",
+    "consumerType": "VEHICLE",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "container": null,
+    "odometer": "48231.5",
+    "poNumber": "PO-26-1182",
+    "poAmount": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "actualAmount": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "liters": "38.250",
+    "pricePerLiter": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "salesInvoice": "…",
+    "fuelStation": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "department": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "siteArea": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "note": "Full tank before the Bongabong trip",
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-15
+
+#### `PATCH /fuel-entries/{fuelEntryId}`: Edit a fuel entry or add its invoice
+- Permission: `update FuelEntry`
+- Notes: Same odometer rules as create, against both neighbors.
+- Request:
+```json
+{
+  "purchaseDate": "2026-11-24",
+  "consumerType": "VEHICLE",
+  "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "containerId": null,
+  "odometer": "48231.5",
+  "poNumber": "…",
+  "poAmount": "2000.00",
+  "actualAmount": "1985.40",
+  "liters": "38.250",
+  "salesInvoice": "…",
+  "fuelStationId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "departmentId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "siteAreaId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "note": "Full tank before the Bongabong trip",
+  "confirmWarnings": [
+    "ODOMETER_JUMP"
+  ]
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "purchaseDate": "2026-11-24",
+    "consumerType": "VEHICLE",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "container": null,
+    "odometer": "48231.5",
+    "poNumber": "PO-26-1182",
+    "poAmount": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "actualAmount": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "liters": "38.250",
+    "pricePerLiter": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "salesInvoice": "…",
+    "fuelStation": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "department": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "siteArea": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "note": "Full tank before the Bongabong trip",
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: US-15
+
+### JobOrders
+Job orders (F6).
+
+#### `GET /job-orders`: List job orders
+- Permission: `read JobOrder`
+- Query: `status`, `serviceType`, `vehicleId`, `mechanicId`, `awaitingMyApproval`, `page`, `pageSize`, `sort`, `q`, `from`, `to`
+- Notes: from/to filter dateRequested. q searches number and complaint. Sort: dateRequested:desc (default), number, totalCost, submittedAt.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "number": "JO-2026-0042",
+      "serviceType": "REPAIR",
+      "status": "DRAFT",
+      "vehicle": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "plateNumber": "NBC 1234",
+        "brand": "Mitsubishi",
+        "model": "L300"
+      },
+      "mechanic": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "dateRequested": "2026-11-24",
+      "complaint": "Brakes squeal when stopping",
+      "totalCost": {
+        "amount": "1250.00",
+        "currency": "PHP"
+      },
+      "submittedAt": "2026-11-24T01:30:00.000Z",
+      "createdAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-24, AC-19.2, AC-06.3
+
+#### `POST /job-orders`: Create a job order (Draft)
+- Permission: `create JobOrder`
+- Notes: Number assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST).
+- Request:
+```json
+{
+  "serviceType": "REPAIR",
+  "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "mechanicId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "sourceChecklistId": null,
+  "dateRequested": "2026-11-24",
+  "odometer": "48231.5",
+  "complaint": "Brakes squeal when stopping",
+  "diagnosis": "…",
+  "workDescription": "…",
+  "otherCost": "500.00",
+  "remarks": "All good",
+  "materials": [
+    {
+      "description": "Changed model",
+      "quantity": "2.00",
+      "unit": "…",
+      "unitPrice": "850.00",
+      "sparePartId": null,
+      "remarks": "All good"
+    }
+  ],
+  "confirmWarnings": [
+    "ODOMETER_JUMP"
+  ]
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 422
+- Stories: US-17, US-18, AC-29.2
+
+#### `GET /job-orders/{jobOrderId}`: Get a job order
+- Permission: `read JobOrder`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-18, US-24
+
+#### `PATCH /job-orders/{jobOrderId}`: Edit a job order
+- Permission: `update JobOrder`
+- Notes: 422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL.
+- Request:
+```json
+{
+  "serviceType": "REPAIR",
+  "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "mechanicId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "dateRequested": "2026-11-24",
+  "odometer": "48231.5",
+  "complaint": "Brakes squeal when stopping",
+  "diagnosis": "…",
+  "workDescription": "…",
+  "otherCost": "500.00",
+  "remarks": "All good",
+  "materials": [
+    {
+      "description": "Changed model",
+      "quantity": "2.00",
+      "unit": "…",
+      "unitPrice": "850.00",
+      "sparePartId": null,
+      "remarks": "All good"
+    }
+  ],
+  "confirmWarnings": [
+    "ODOMETER_JUMP"
+  ],
+  "dateStarted": null,
+  "dateCompleted": null
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: US-18, AC-21.5, AC-21.6
+
+#### `POST /job-orders/{jobOrderId}/submit`: Submit for approval
+- Permission: `update JobOrder`
+- Notes: DRAFT → FOR_APPROVAL. 422 JOB_ORDER_INCOMPLETE. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: US-19
+
+#### `POST /job-orders/{jobOrderId}/return`: Return to Draft with a note
+- Permission: `return JobOrder`
+- Notes: FOR_APPROVAL → DRAFT. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Request:
+```json
+{
+  "note": "Full tank before the Bongabong trip"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: AC-20.2
+
+#### `POST /job-orders/{jobOrderId}/approve`: Approve
+- Permission: `approve JobOrder`
+- Notes: FOR_APPROVAL → APPROVED. 403 FORBIDDEN "Another approver must approve this job order" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: AC-20.1, AC-20.3, AC-20.4
+
+#### `POST /job-orders/{jobOrderId}/start`: Start work
+- Permission: `update JobOrder`
+- Notes: APPROVED → IN_PROGRESS. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Request:
+```json
+{
+  "dateStarted": "2026-11-24"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: AC-21.1
+
+#### `POST /job-orders/{jobOrderId}/hold`: Put on hold
+- Permission: `update JobOrder`
+- Notes: IN_PROGRESS → ON_HOLD. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Request:
+```json
+{
+  "reason": "Waiting for parts"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: AC-21.2
+
+#### `POST /job-orders/{jobOrderId}/resume`: Resume work
+- Permission: `update JobOrder`
+- Notes: ON_HOLD → IN_PROGRESS. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: AC-21.2
+
+#### `POST /job-orders/{jobOrderId}/complete`: Complete
+- Permission: `update JobOrder`
+- Notes: IN_PROGRESS → COMPLETED. Issues linked stock parts in the same transaction; 422 INSUFFICIENT_STOCK lists the short parts. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Request:
+```json
+{
+  "dateCompleted": "2026-11-24"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: AC-21.3, BR-22
+
+#### `POST /job-orders/{jobOrderId}/cancel`: Cancel
+- Permission: `update JobOrder`
+- Notes: Any state before COMPLETED → CANCELLED. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Request:
+```json
+{
+  "reason": "Waiting for parts"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "number": "JO-2026-0042",
+    "serviceType": "REPAIR",
+    "status": "DRAFT",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "mechanic": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "sourceChecklistId": null,
+    "dateRequested": "2026-11-24",
+    "dateStarted": null,
+    "dateCompleted": null,
+    "odometer": "48231.5",
+    "complaint": "Brakes squeal when stopping",
+    "diagnosis": "…",
+    "workDescription": "…",
+    "materials": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "lineNo": 1,
+        "description": "Brake pad set",
+        "quantity": "2.00",
+        "unit": "set",
+        "unitPrice": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "lineTotal": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        },
+        "sparePart": null,
+        "remarks": "All good"
+      }
+    ],
+    "materialsCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "otherCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "totalCost": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "remarks": "All good",
+    "returnNote": null,
+    "holdReason": null,
+    "cancelReason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "submittedAt": "2026-11-24T01:30:00.000Z",
+    "approvedBy": null,
+    "approvedAt": null,
+    "completedBy": null,
+    "completedAt": null,
+    "receiptCount": 0,
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 409, 422
+- Stories: AC-21.7
+
+#### `GET /job-orders/{jobOrderId}/events`: Lifecycle timeline
+- Permission: `read JobOrder`
+- Notes: Not paginated: a job order has few events (oldest first).
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "action": "CREATE",
+      "fromStatus": "DRAFT",
+      "toStatus": "DRAFT",
+      "note": "Full tank before the Bongabong trip",
+      "actor": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "createdAt": "2026-11-24T01:30:00.000Z"
+    }
+  ]
+}
+```
+- Errors: 401, 403, 404
+- Stories: BR-23
+
+#### `GET /job-orders/{jobOrderId}/history`: Change history
+- Permission: `read JobOrder (office roles)`
+- Query: `page`, `pageSize`
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "action": "vehicle.updated",
+      "actor": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "description": "Changed model from L300 to L300 FB",
+      "changes": [
+        {
+          "field": "model",
+          "from": "L300",
+          "to": "L300 FB"
+        }
+      ],
+      "createdAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: AC-40.3
+
+#### `GET /job-orders/{jobOrderId}/pdf`: Printable A4 job order
+- Permission: `read JobOrder`
+- Response 200: file stream (`application/pdf`)
+- Errors: 401, 403, 404
+- Stories: US-23
+
+#### `GET /job-orders/{jobOrderId}/receipts`: List receipts
+- Permission: `read JobOrder`
+- Notes: Not paginated: at most a few dozen per job order.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "file": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "category": "LICENSE_IMAGE",
+        "originalName": "or-cr-2026.pdf",
+        "mimeType": "application/pdf",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "uploadedBy": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "createdAt": "2026-11-24T01:30:00.000Z"
+    }
+  ]
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-22
+
+#### `POST /job-orders/{jobOrderId}/receipts`: Attach 1–10 uploaded receipts
+- Permission: `update JobOrder`
+- Notes: All or nothing. 422 JOB_ORDER_LOCKED (Cancelled), FILE_CATEGORY_MISMATCH.
+- Request:
+```json
+{
+  "fileIds": [
+    "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+  ]
+}
+```
+- Response 201:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "file": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "category": "LICENSE_IMAGE",
+        "originalName": "or-cr-2026.pdf",
+        "mimeType": "application/pdf",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "uploadedBy": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "createdAt": "2026-11-24T01:30:00.000Z"
+    }
+  ]
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: AC-22.1
+
+#### `DELETE /job-orders/{jobOrderId}/receipts/{receiptId}`: Remove a receipt
+- Permission: `update JobOrder`
+- Notes: 422 JOB_ORDER_LOCKED on Completed or Cancelled job orders.
+- Response 204: no body
+- Errors: 401, 403, 404, 422
+- Stories: AC-22.3
+
+### Checklists
+Daily trip checklists (F8).
+
+#### `GET /checklists/new-context`: Vehicle choices and blockers for a new checklist
+- Permission: `create Checklist`
+- Response 200:
+```json
+{
+  "data": {
+    "assignedVehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "…",
+      "model": "…",
+      "lastOdometerOut": "48231.5"
+    },
+    "availableVehicles": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "plateNumber": "NBC 1234",
+        "brand": "…",
+        "model": "…",
+        "lastOdometerOut": "48231.5"
+      }
+    ],
+    "openChecklist": null
+  }
+}
+```
+- Errors: 401, 403
+- Stories: AC-27.1, AC-27.1a, AC-27.3
+
+#### `GET /checklists`: List checklists
+- Permission: `read Checklist`
+- Query: `vehicleId`, `driverId`, `status`, `hasIssues`, `overdue`, `page`, `pageSize`, `sort`, `from`, `to`
+- Notes: Drivers see only their own. from/to filter startedAt. Sort: startedAt:desc (default).
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "vehicle": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "plateNumber": "NBC 1234",
+        "brand": "Mitsubishi",
+        "model": "L300"
+      },
+      "driver": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "startedAt": "2026-11-24T01:30:00.000Z",
+      "status": "OPEN",
+      "isOverdue": false,
+      "hasIssues": false,
+      "origin": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "destination": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "odometerIn": "48231.5",
+      "odometerOut": "48302.0",
+      "distance": "70.5"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: AC-29.1, AC-30.2
+
+#### `POST /checklists`: File a pre-trip checklist
+- Permission: `create Checklist` · Headers: `Idempotency-Key` (optional)
+- Notes: 422 CHECKLIST_OPEN_EXISTS (with the open checklist id), ODOMETER_BELOW_PREVIOUS, VEHICLE_NOT_ALLOWED_FOR_DRIVER, FILE_CATEGORY_MISMATCH.
+- Request:
+```json
+{
+  "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "startedAt": "2026-11-24T01:30:00.000Z",
+  "originSiteId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "destinationSiteId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "odometerIn": "48231.5",
+  "odometerInPhotoId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "inspection": {
+    "brakes": "GOOD",
+    "lights": "GOOD",
+    "oil": "GOOD",
+    "water": "GOOD",
+    "battery": "GOOD",
+    "air": "GOOD",
+    "gas": "GOOD",
+    "engine": "GOOD",
+    "tires": "GOOD",
+    "tools": "GOOD",
+    "self": "GOOD"
+  },
+  "tools": [
+    {
+      "name": "Calapan",
+      "quantity": 1,
+      "condition": "GOOD",
+      "notes": "…"
+    }
+  ],
+  "remarks": "All good",
+  "comments": null
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "startedAt": "2026-11-24T01:30:00.000Z",
+    "origin": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "destination": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "status": "OPEN",
+    "isOverdue": false,
+    "odometerIn": "48231.5",
+    "odometerInPhoto": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "odometerOut": "48302.0",
+    "odometerOutPhoto": null,
+    "distance": "70.5",
+    "completedAt": null,
+    "inspection": {
+      "brakes": "GOOD",
+      "lights": "GOOD",
+      "oil": "GOOD",
+      "water": "GOOD",
+      "battery": "GOOD",
+      "air": "GOOD",
+      "gas": "GOOD",
+      "engine": "GOOD",
+      "tires": "GOOD",
+      "tools": "GOOD",
+      "self": "GOOD"
+    },
+    "hasIssues": false,
+    "tools": [
+      {
+        "lineNo": 1,
+        "name": "Tire wrench",
+        "quantity": 1,
+        "condition": "GOOD",
+        "notes": "…"
+      }
+    ],
+    "remarks": "All good",
+    "comments": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "jobOrderIds": [
+      "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+    ],
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 422
+- Stories: US-27
+
+#### `GET /checklists/{checklistId}`: Get a checklist
+- Permission: `read Checklist`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "startedAt": "2026-11-24T01:30:00.000Z",
+    "origin": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "destination": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "status": "OPEN",
+    "isOverdue": false,
+    "odometerIn": "48231.5",
+    "odometerInPhoto": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "odometerOut": "48302.0",
+    "odometerOutPhoto": null,
+    "distance": "70.5",
+    "completedAt": null,
+    "inspection": {
+      "brakes": "GOOD",
+      "lights": "GOOD",
+      "oil": "GOOD",
+      "water": "GOOD",
+      "battery": "GOOD",
+      "air": "GOOD",
+      "gas": "GOOD",
+      "engine": "GOOD",
+      "tires": "GOOD",
+      "tools": "GOOD",
+      "self": "GOOD"
+    },
+    "hasIssues": false,
+    "tools": [
+      {
+        "lineNo": 1,
+        "name": "Tire wrench",
+        "quantity": 1,
+        "condition": "GOOD",
+        "notes": "…"
+      }
+    ],
+    "remarks": "All good",
+    "comments": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "jobOrderIds": [
+      "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+    ],
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-27, US-30
+
+#### `PATCH /checklists/{checklistId}`: Edit a checklist
+- Permission: `update Checklist`
+- Notes: 403 for a Driver on a Completed checklist. 422 PHOTO_REQUIRED_FOR_READING, ODOMETER_BELOW_PREVIOUS, CONFIRMATION_REQUIRED.
+- Request:
+```json
+{
+  "startedAt": "2026-11-24T01:30:00.000Z",
+  "originSiteId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "destinationSiteId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "odometerIn": "48231.5",
+  "odometerInPhotoId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "odometerOut": "48302.0",
+  "odometerOutPhotoId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "inspection": {
+    "brakes": "GOOD",
+    "lights": "GOOD",
+    "oil": "GOOD",
+    "water": "GOOD",
+    "battery": "GOOD",
+    "air": "GOOD",
+    "gas": "GOOD",
+    "engine": "GOOD",
+    "tires": "GOOD",
+    "tools": "GOOD",
+    "self": "GOOD"
+  },
+  "tools": [
+    {
+      "name": "Calapan",
+      "quantity": 1,
+      "condition": "GOOD",
+      "notes": "…"
+    }
+  ],
+  "remarks": "All good",
+  "comments": null,
+  "confirmWarnings": [
+    "ODOMETER_JUMP"
+  ]
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "startedAt": "2026-11-24T01:30:00.000Z",
+    "origin": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "destination": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "status": "OPEN",
+    "isOverdue": false,
+    "odometerIn": "48231.5",
+    "odometerInPhoto": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "odometerOut": "48302.0",
+    "odometerOutPhoto": null,
+    "distance": "70.5",
+    "completedAt": null,
+    "inspection": {
+      "brakes": "GOOD",
+      "lights": "GOOD",
+      "oil": "GOOD",
+      "water": "GOOD",
+      "battery": "GOOD",
+      "air": "GOOD",
+      "gas": "GOOD",
+      "engine": "GOOD",
+      "tires": "GOOD",
+      "tools": "GOOD",
+      "self": "GOOD"
+    },
+    "hasIssues": false,
+    "tools": [
+      {
+        "lineNo": 1,
+        "name": "Tire wrench",
+        "quantity": 1,
+        "condition": "GOOD",
+        "notes": "…"
+      }
+    ],
+    "remarks": "All good",
+    "comments": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "jobOrderIds": [
+      "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+    ],
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: AC-30.1, AC-30.3
+
+#### `POST /checklists/{checklistId}/complete`: Record odometer out
+- Permission: `update Checklist`
+- Notes: 422 CHECKLIST_COMPLETED, ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km).
+- Request:
+```json
+{
+  "odometerOut": "48302.0",
+  "odometerOutPhotoId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "confirmWarnings": [
+    "ODOMETER_JUMP"
+  ]
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "startedAt": "2026-11-24T01:30:00.000Z",
+    "origin": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "destination": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "status": "OPEN",
+    "isOverdue": false,
+    "odometerIn": "48231.5",
+    "odometerInPhoto": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "odometerOut": "48302.0",
+    "odometerOutPhoto": null,
+    "distance": "70.5",
+    "completedAt": null,
+    "inspection": {
+      "brakes": "GOOD",
+      "lights": "GOOD",
+      "oil": "GOOD",
+      "water": "GOOD",
+      "battery": "GOOD",
+      "air": "GOOD",
+      "gas": "GOOD",
+      "engine": "GOOD",
+      "tires": "GOOD",
+      "tools": "GOOD",
+      "self": "GOOD"
+    },
+    "hasIssues": false,
+    "tools": [
+      {
+        "lineNo": 1,
+        "name": "Tire wrench",
+        "quantity": 1,
+        "condition": "GOOD",
+        "notes": "…"
+      }
+    ],
+    "remarks": "All good",
+    "comments": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "jobOrderIds": [
+      "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+    ],
+    "allowedActions": [
+      "update"
+    ],
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: US-28
+
+### CarWashes
+Car washes (F9).
+
+#### `GET /car-washes`: List car washes
+- Permission: `read CarWash`
+- Query: `vehicleId`, `driverId`, `page`, `pageSize`, `sort`, `from`, `to`
+- Notes: Drivers see only their own. Sort: washDate:desc (default).
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "vehicle": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "plateNumber": "NBC 1234",
+        "brand": "Mitsubishi",
+        "model": "L300"
+      },
+      "driver": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "washDate": "2026-11-24",
+      "location": "Calapan Shell",
+      "notes": "…",
+      "photo": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "category": "LICENSE_IMAGE",
+        "originalName": "or-cr-2026.pdf",
+        "mimeType": "application/pdf",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "createdBy": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: AC-31.2, AC-32.1
+
+#### `POST /car-washes`: Record a car wash
+- Permission: `create CarWash` · Headers: `Idempotency-Key` (optional)
+- Notes: 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, DRIVER_INACTIVE, FILE_CATEGORY_MISMATCH.
+- Request:
+```json
+{
+  "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "washDate": "2026-11-24",
+  "location": "Calapan Shell",
+  "notes": "…",
+  "photoFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "washDate": "2026-11-24",
+    "location": "Calapan Shell",
+    "notes": "…",
+    "photo": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 422
+- Stories: US-31, US-32
+
+#### `GET /car-washes/{carWashId}`: Get a car wash
+- Permission: `read CarWash`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "washDate": "2026-11-24",
+    "location": "Calapan Shell",
+    "notes": "…",
+    "photo": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-31
+
+#### `PATCH /car-washes/{carWashId}`: Edit a car wash
+- Permission: `update CarWash`
+- Request:
+```json
+{
+  "vehicleId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "washDate": "2026-11-24",
+  "location": "Calapan Shell",
+  "notes": "…",
+  "photoFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "driver": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "washDate": "2026-11-24",
+    "location": "Calapan Shell",
+    "notes": "…",
+    "photo": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "or-cr-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: AC-32.1, BR-30
+
+### SpareParts
+Spare parts and the stock ledger (F10).
+
+#### `GET /spare-parts`: List spare parts
+- Permission: `read SparePart`
+- Query: `lowStock`, `isActive`, `defaultVendorId`, `page`, `pageSize`, `sort`, `q`
+- Notes: q searches code and name. Sort: name (default), code, currentStock.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "code": "SP-00012",
+      "name": "Brake pad set (L300)",
+      "unit": "PIECES",
+      "source": "IN_HOUSE",
+      "condition": "NEW",
+      "minimumStock": "4.00",
+      "currentStock": "10.00",
+      "isLowStock": false,
+      "lastUnitPrice": {
+        "amount": "1250.00",
+        "currency": "PHP"
+      },
+      "defaultVendor": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Motorpool"
+      },
+      "remarks": "All good",
+      "isActive": true,
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: AC-35.1
+
+#### `POST /spare-parts`: Add a part
+- Permission: `create SparePart`
+- Request:
+```json
+{
+  "name": "Calapan",
+  "unit": "PIECES",
+  "source": "IN_HOUSE",
+  "condition": "NEW",
+  "minimumStock": "4.00",
+  "defaultVendorId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "remarks": "All good"
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "code": "SP-00012",
+    "name": "Brake pad set (L300)",
+    "unit": "PIECES",
+    "source": "IN_HOUSE",
+    "condition": "NEW",
+    "minimumStock": "4.00",
+    "currentStock": "10.00",
+    "isLowStock": false,
+    "lastUnitPrice": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "defaultVendor": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "remarks": "All good",
+    "isActive": true,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 422
+- Stories: US-33
+
+#### `GET /spare-parts/{sparePartId}`: Get a part
+- Permission: `read SparePart`
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "code": "SP-00012",
+    "name": "Brake pad set (L300)",
+    "unit": "PIECES",
+    "source": "IN_HOUSE",
+    "condition": "NEW",
+    "minimumStock": "4.00",
+    "currentStock": "10.00",
+    "isLowStock": false,
+    "lastUnitPrice": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "defaultVendor": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "remarks": "All good",
+    "isActive": true,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: US-33, US-35
+
+#### `PATCH /spare-parts/{sparePartId}`: Edit a part
+- Permission: `update SparePart`
+- Request:
+```json
+{
+  "name": "Calapan",
+  "unit": "PIECES",
+  "source": "IN_HOUSE",
+  "condition": "NEW",
+  "minimumStock": "4.00",
+  "defaultVendorId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "remarks": "All good",
+  "isActive": true
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "code": "SP-00012",
+    "name": "Brake pad set (L300)",
+    "unit": "PIECES",
+    "source": "IN_HOUSE",
+    "condition": "NEW",
+    "minimumStock": "4.00",
+    "currentStock": "10.00",
+    "isLowStock": false,
+    "lastUnitPrice": {
+      "amount": "1250.00",
+      "currency": "PHP"
+    },
+    "defaultVendor": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Motorpool"
+    },
+    "remarks": "All good",
+    "isActive": true,
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: US-33
+
+#### `GET /spare-parts/{sparePartId}/history`: Change history
+- Permission: `read SparePart (office roles)`
+- Query: `page`, `pageSize`
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "action": "vehicle.updated",
+      "actor": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "description": "Changed model from L300 to L300 FB",
+      "changes": [
+        {
+          "field": "model",
+          "from": "L300",
+          "to": "L300 FB"
+        }
+      ],
+      "createdAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 401, 403, 404
+- Stories: AC-40.3
+
+#### `GET /stock-movements`: Stock ledger
+- Permission: `read StockMovement`
+- Query: `sparePartId`, `vehicleId`, `jobOrderId`, `type`, `page`, `pageSize`, `sort`, `from`, `to`
+- Notes: Sort: createdAt:desc (default), movementDate.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "sparePart": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "code": "SP-00012",
+        "name": "Calapan"
+      },
+      "type": "RECEIVED",
+      "quantityChange": "-2.00",
+      "stockAfter": "8.00",
+      "movementDate": "2026-11-24",
+      "unitPrice": null,
+      "vendor": null,
+      "vehicle": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "plateNumber": "NBC 1234",
+        "brand": "Mitsubishi",
+        "model": "L300"
+      },
+      "jobOrder": null,
+      "reference": "…",
+      "reason": null,
+      "createdBy": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "createdAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: AC-35.2, AC-35.3
+
+#### `POST /stock-movements`: Record stock received, issued, returned, or adjusted
+- Permission: `create StockMovement` · Headers: `Idempotency-Key` (optional)
+- Notes: 422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6).
+- Request:
+```json
+{
+  "type": "RECEIVED",
+  "sparePartId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "quantity": "2.00",
+  "unitPrice": "850.00",
+  "vendorId": null,
+  "movementDate": "2026-11-24",
+  "reference": "…"
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "sparePart": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "code": "SP-00012",
+      "name": "Calapan"
+    },
+    "type": "RECEIVED",
+    "quantityChange": "-2.00",
+    "stockAfter": "8.00",
+    "movementDate": "2026-11-24",
+    "unitPrice": null,
+    "vendor": null,
+    "vehicle": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    },
+    "jobOrder": null,
+    "reference": "…",
+    "reason": null,
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "createdAt": "2026-11-24T01:30:00.000Z"
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: US-34
+
+### Dashboard
+Dashboard (F12).
+
+#### `GET /dashboard`: Dashboard widgets
+- Permission: `read Dashboard`
+- Query: `from`, `to`
+- Notes: Default range: current month.
+- Response 200:
+```json
+{
+  "data": {
+    "from": "2026-11-24",
+    "to": "2026-11-24",
+    "fleet": {
+      "byStatus": {
+        "AVAILABLE": 0,
+        "ASSIGNED": 0,
+        "UNDER_REPAIR": 0,
+        "UNDER_MAINTENANCE": 0,
+        "OUT_OF_SERVICE": 0,
+        "FOR_DISPOSAL": 0,
+        "DISPOSED": 0
+      },
+      "total": 0
+    },
+    "compliance": {
+      "counts": {
+        "COMPLIANT": 0,
+        "EXPIRING_SOON": 0,
+        "EXPIRED": 0,
+        "MISSING": 0
+      },
+      "upcoming": [
+        {
+          "kind": "REGISTRATION",
+          "status": "EXPIRING_SOON",
+          "dueDate": "2026-11-24",
+          "daysLeft": 12,
+          "vehicle": {
+            "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+            "plateNumber": "NBC 1234",
+            "brand": "Mitsubishi",
+            "model": "L300"
+          },
+          "driver": {
+            "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+            "name": "Juan D. Cruz"
+          },
+          "recordId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+        }
+      ]
+    },
+    "jobOrders": {
+      "awaitingApproval": 0,
+      "awaitingMyApproval": 0,
+      "inProgress": 0,
+      "onHold": 0
+    },
+    "checklists": {
+      "flagged": 0,
+      "overdue": 0
+    },
+    "fuel": {
+      "vehicles": {
+        "liters": "1820.500",
+        "spend": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        }
+      },
+      "containers": {
+        "liters": "240.000",
+        "spend": {
+          "amount": "1250.00",
+          "currency": "PHP"
+        }
+      },
+      "averagePricePerLiter": {
+        "amount": "1250.00",
+        "currency": "PHP"
+      },
+      "fleetKmPerLiter": "8.10",
+      "topVehicles": [
+        {
+          "vehicle": {
+            "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+            "plateNumber": "NBC 1234",
+            "brand": "Mitsubishi",
+            "model": "L300"
+          },
+          "liters": "210.000",
+          "spend": {
+            "amount": "1250.00",
+            "currency": "PHP"
+          }
+        }
+      ]
+    },
+    "lowStockParts": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "code": "…",
+        "name": "Calapan",
+        "currentStock": "1.00",
+        "minimumStock": "4.00"
+      }
+    ],
+    "recentActivity": [
+      {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "action": "vehicle.updated",
+        "actor": {
+          "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+          "name": "Juan D. Cruz"
+        },
+        "description": "Changed model from L300 to L300 FB",
+        "changes": [
+          {
+            "field": "model",
+            "from": "L300",
+            "to": "L300 FB"
+          }
+        ],
+        "createdAt": "2026-11-24T01:30:00.000Z"
+      }
+    ]
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-38
+
+### Reports
+Excel exports (F13).
+
+#### `GET /reports/{reportType}`: Export a report as .xlsx
+- Permission: `export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)`
+- Query: `vehicleId`, `from`, `to`
+- Notes: Streamed. Filters are printed at the top of the sheet. Personal fields masked except for Admin and Fleet Officer. 422 REPORT_TOO_LARGE above 50,000 rows: narrow the range.
+- Response 200: file stream (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`)
+- Errors: 400, 401, 403, 422
+- Stories: US-39
+
+### Audit
+Audit trail (F14).
+
+#### `GET /audit-logs`: Audit log
+- Permission: `read AuditLog`
+- Query: `actorId`, `entityType`, `entityId`, `action`, `page`, `pageSize`, `sort`, `from`, `to`
+- Notes: Sort: createdAt:desc (fixed).
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "action": "job_order.approved",
+      "entityType": "JobOrder",
+      "entityId": null,
+      "actor": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "changes": {},
+      "metadata": null,
+      "requestId": "…",
+      "createdAt": "2026-11-24T01:30:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 134,
+    "totalPages": 7
+  }
+}
+```
+- Errors: 400, 401, 403
+- Stories: US-40
+
+### Health
+Health checks.
+
+#### `GET /health/live`: Liveness
+- Permission: `public`
+- Response 200: `{ "status": "ok" }`
+- Stories: NFR-05
+
+#### `GET /health/ready`: Readiness (database and uploads volume)
+- Permission: `public`
+- Response 200: `{ "status": "ok" }`
+- Errors: 503
+- Stories: NFR-05
+
+## 4. Error codes
+| Code | HTTP | Meaning |
+|---|---|---|
+| `VALIDATION_FAILED` | 400 | Invalid input; `details` lists fields (includes bad date ranges and password rule failures) |
+| `UNAUTHENTICATED` | 401 | No valid session |
+| `INVALID_CREDENTIALS` | 401 | Unknown username or wrong password (same message for both) |
+| `ACCOUNT_INACTIVE` | 401 | The account is inactive |
+| `FORBIDDEN` | 403 | Not allowed; CASL's reason in `message` (e.g. "Another approver must approve this job order") |
+| `PASSWORD_CHANGE_REQUIRED` | 403 | Temporary password must be changed first (BR-03) |
+| `CSRF_TOKEN_INVALID` | 403 | Missing or wrong `X-CSRF-Token` |
+| `NOT_FOUND` | 404 | Not found or not visible to the caller |
+| `CONFLICT` | 409 | Duplicate value (username, plate number, license number, vendor or lookup name) |
+| `JOB_ORDER_STATE_CHANGED` | 409 | Someone else changed the job order's status first (AC-20.3) |
+| `ASSIGNMENT_CHANGED` | 409 | The driver's or vehicle's assignment changed since the form opened (AC-26.4) |
+| `CONFIRMATION_REQUIRED` | 422 | A warning needs the user's confirmation; resend with `confirmWarnings` |
+| `WRONG_CURRENT_PASSWORD` | 422 | Current password doesn't match |
+| `LAST_ADMIN` | 422 | Can't deactivate or demote the last active Admin (BR-01) |
+| `DRIVER_LINK_REQUIRED` | 422 | A Driver user must link a driver record (AC-03.3) |
+| `DRIVER_ALREADY_LINKED` | 422 | That driver record is linked to another user |
+| `APPROVER_NOT_ALLOWED_FOR_DRIVER` | 422 | Drivers can't have the approval permission (BR-04) |
+| `LOOKUP_TYPE_MISMATCH` | 422 | A referenced lookup value has the wrong type |
+| `INACTIVE_REFERENCE` | 422 | A referenced lookup, vendor, mechanic, driver, or part is inactive |
+| `FILE_TOO_LARGE` | 422 | Over the category's size limit |
+| `FILE_TYPE_NOT_ALLOWED` | 422 | The file's real type isn't allowed for the category |
+| `FILE_CATEGORY_MISMATCH` | 422 | The referenced file belongs to another category, or was already used |
+| `VEHICLE_NOT_COMPANY` | 422 | The action needs a Company vehicle (BR-07a, BR-11, BR-18) |
+| `VEHICLE_DISPOSED` | 422 | The vehicle is Disposed (AC-07.5) |
+| `VEHICLE_HAS_OPEN_WORK` | 422 | Can't dispose a vehicle with a current driver or open job order |
+| `PERIOD_OVERLAP` | 422 | The period overlaps another active period (AC-09.3) |
+| `PERIOD_VOIDED` | 422 | The period is voided and can't change |
+| `DRIVER_INACTIVE` | 422 | The driver is inactive |
+| `DRIVER_ACTIVE` | 422 | Only inactive drivers can be anonymized |
+| `DRIVER_ANONYMIZED` | 422 | An anonymized driver can't be reactivated |
+| `VEHICLE_ALREADY_ASSIGNED` | 422 | The vehicle has another current driver |
+| `ODOMETER_BELOW_PREVIOUS` | 422 | Reading is below the previous reading for that vehicle (AC-14.3, AC-27.4) |
+| `ODOMETER_OUT_BELOW_IN` | 422 | Odometer out is below odometer in (AC-28.2) |
+| `PHOTO_REQUIRED_FOR_READING` | 422 | A changed odometer reading needs a new photo (BR-28) |
+| `INVALID_TRANSITION` | 422 | The lifecycle doesn't allow that move (AC-21.4) |
+| `JOB_ORDER_INCOMPLETE` | 422 | Missing fields needed to submit |
+| `JOB_ORDER_LOCKED` | 422 | Completed or Cancelled job orders can't change (BR-21) |
+| `INSUFFICIENT_STOCK` | 422 | Not enough stock; `details` lists parts and available quantity |
+| `RETURN_EXCEEDS_ISSUED` | 422 | Returning more than was issued to that vehicle (AC-34.4) |
+| `PART_INACTIVE` | 422 | The part is inactive |
+| `CHECKLIST_OPEN_EXISTS` | 422 | The vehicle already has an open checklist (BR-27) |
+| `CHECKLIST_COMPLETED` | 422 | The checklist is already completed |
+| `VEHICLE_NOT_ALLOWED_FOR_DRIVER` | 422 | The driver may not file for that vehicle (AC-27.1, AC-27.1a) |
+| `REPORT_TOO_LARGE` | 422 | Over 50,000 rows; narrow the date range (AC-39.3) |
+| `RATE_LIMITED` | 429 | Too many requests |
+| `INTERNAL_ERROR` | 500 | Unexpected error |
+| `NOT_READY` | 503 | Readiness check failed |
+
+## 5. Webhooks and callbacks
+None. The only outbound integration is SMTP email (tech design §6).
+
+## 6. Open questions
+None.
+
+## Change log
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-11-26 | First draft |

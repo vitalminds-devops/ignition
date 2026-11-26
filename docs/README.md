@@ -1,0 +1,64 @@
+# VMS (Vehicle Management System): project docs
+
+A rebuild of the company's fleet management system in Oriental Mindoro, on a new stack with a new data model and a new interface. It tracks vehicles and their registration and insurance compliance, fuel usage, job orders (repairs and maintenance), drivers and their assignments, daily trip checklists, car washes, and spare parts, with a dashboard and Excel reports. The legacy PHP/CodeIgniter system is the behavioral reference, not the spec: its known quirks are fixed instead of copied.
+
+## Project brief
+- **Problem:** The current system has grown hard to maintain (an old PHP framework that breaks on newer PHP, inconsistent rules, public uploads, no real audit trail, manual vehicle status, no stock ledger). The team wants a clean, scalable, maintainable system that's easy for office staff and drivers to use.
+- **Users and roles:**
+  - Admin: users, lookups, settings, full access.
+  - Fleet Officer: vehicles, registration and insurance, drivers, assignments, fuel usage, reports.
+  - Maintenance Officer: job orders, spare parts, vendors, mechanics, car wash, and daily checklists (all records).
+  - Viewer: read-only dashboard and reports (management).
+  - Driver: their own daily checklists and car washes; read-only view of their assigned vehicle.
+  - "Can approve job orders" is a permission an Admin grants per user, to any role except Driver.
+- **Stakeholders and approvers:** the dev approves the planning docs and signs off UAT.
+- **First-release must-haves:** everything below goes into release 1; the first three are the priority.
+  1. Fuel usage (vehicles and containers)
+  2. Vehicle registration and insurance, with expiry tracking
+  3. Job orders with approval, materials, costs, receipts, and a printable PDF
+  4. Vehicles, drivers, and driver–vehicle assignments
+  5. Daily checklists with odometer readings and photos, and car wash records
+  6. Spare parts with a stock movement ledger, vendors, and mechanics
+  7. Dashboard, Excel reports, users and roles, and a structured audit trail
+- **Vehicle-centered design:** the vehicle is the system's core record.
+  - A vehicle profile page brings together its details, current driver, compliance, fuel, job orders, checklists and odometer, car washes, and parts.
+  - Vehicle status is derived from what happens (assignments, open job orders, compliance) instead of being set by hand.
+  - The dashboard opens on fleet readiness: available, in service, and non-compliant vehicles, plus upcoming renewals.
+  - Odometer, fuel, and job orders combine into per-vehicle distance, fuel efficiency, and cost.
+- **Constraints:**
+  - Deadline: no fixed date; milestones are set at sprint planning.
+  - Data: start fresh. Nothing is migrated from the old MySQL database.
+  - Integrations: email for expiry reminders (registration, insurance, driver license), shown in-app as well. Needs an SMTP provider. No SMS, no payments.
+  - Personal data (RA 10173): driver names, birthdates, contact numbers, license numbers and license images, personal-vehicle owner names. Financial data: fuel PO and invoice amounts, job order costs, spare part prices (money as decimals).
+  - Scale: under 100 vehicles and under 50 users. One server is enough.
+  - Time zone: Asia/Manila for display. Dates are stored in UTC.
+- **Sources:** [inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md), the legacy system reference
+
+## Documents
+| Document | Path | Status | Version | Updated |
+|---|---|---|---|---|
+| PRD | [prd.md](prd.md) | Approved | 0.1 | 2026-11-24 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.3 | 2026-11-26 |
+| Data model | [data-model.md](data-model.md) | Approved | 0.1 | 2026-11-26 |
+| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.1 | 2026-11-26 |
+| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.1 | 2026-11-26 |
+| Test plan | [test-plan.md](test-plan.md) | Approved | 0.1 | 2026-11-26 |
+| Build plan | [build-plan.md](build-plan.md) | Approved | 0.1 | 2026-11-26 |
+
+Statuses: Not started → Draft → Approved. Changing an Approved doc bumps its version and sets it back to Draft until it's approved again.
+
+## Decisions (ADRs)
+| ADR | Title | Status |
+|---|---|---|
+| [0001](adr/0001-stack-nestjs-nextjs.md) | Stack: NestJS backend and Next.js frontend | Accepted |
+| [0002](adr/0002-auth-server-sessions.md) | Authentication: server-side sessions in an HttpOnly cookie | Accepted |
+| [0003](adr/0003-permissions-in-code.md) | Permission source: CASL rules in code, plus the per-user approval flag | Accepted |
+| [0004](adr/0004-private-file-storage.md) | File storage: private Docker volume served through the API | Accepted |
+| [0005](adr/0005-email-swappable-sender.md) | Email: nodemailer over SMTP behind a swappable MailSender interface | Accepted |
+| [0006](adr/0006-in-process-jobs.md) | Background jobs: in-process scheduler with a run log, no Redis | Accepted |
+
+## Change requests
+Client requests made after planning, one row each, logged by `/change-request`. Decisions: Already covered, Accepted, Later, Declined, Ask the client.
+
+| Date | Request | Decision | IDs | Tasks |
+|---|---|---|---|---|
