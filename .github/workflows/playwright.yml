@@ -1,0 +1,119 @@
+name: Playwright browsers
+
+on:
+  workflow_call:
+  schedule:
+    - cron: '23 17 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  built-apps:
+    name: Test built apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      APP_ORIGIN: http://127.0.0.1:3000
+      API_INTERNAL_URL: http://127.0.0.1:3001/api/v1
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:3001/api/v1
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+      PLAYWRIGHT_FULL: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '0' }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: vms_owner
+          POSTGRES_DB: vms_test
+          POSTGRES_PASSWORD: vms-ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - '127.0.0.1:55432:5432'
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U vms_owner -d vms_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: backend/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: |
+            backend/pnpm-lock.yaml
+            frontend/pnpm-lock.yaml
+      - name: Install and build both apps
+        shell: bash
+        run: |
+          pnpm --dir backend install --frozen-lockfile
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir backend run build
+          pnpm --dir frontend run build
+      - name: Initialize the browser test database
+        shell: bash
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          export POSTGRES_APP_PASSWORD
+          POSTGRES_APP_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_APP_PASSWORD"
+          docker exec -i --env POSTGRES_APP_PASSWORD "$POSTGRES_CONTAINER" \
+            psql --username vms_owner --dbname vms_test --set ON_ERROR_STOP=1 \
+            < deploy/postgres/init-app-role.sql
+          for migration in backend/prisma/migrations/*/migration.sql; do
+            docker exec -i "$POSTGRES_CONTAINER" \
+              psql --username vms_owner --dbname vms_test --set ON_ERROR_STOP=1 --single-transaction --file - \
+              < "$migration"
+          done
+          export DATABASE_URL="postgresql://vms_app:$POSTGRES_APP_PASSWORD@127.0.0.1:55432/vms_test"
+          export SEED_ADMIN_USERNAME=admin.test
+          export SEED_ADMIN_PASSWORD
+          SEED_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$SEED_ADMIN_PASSWORD"
+          pnpm --dir backend run db:seed
+          {
+            echo "DATABASE_URL=$DATABASE_URL"
+            echo "SEED_ADMIN_USERNAME=$SEED_ADMIN_USERNAME"
+            echo "SEED_ADMIN_PASSWORD=$SEED_ADMIN_PASSWORD"
+          } >> "$GITHUB_ENV"
+      - name: Install Playwright browsers
+        working-directory: frontend
+        shell: bash
+        run: |
+          browsers=(chromium webkit)
+          if [[ "$PLAYWRIGHT_FULL" = 1 ]]; then browsers+=(firefox); fi
+          pnpm exec playwright install --with-deps "${browsers[@]}"
+      - name: Run Playwright against the built apps
+        shell: bash
+        run: |
+          export UPLOADS_DIR="$RUNNER_TEMP/vms-uploads"
+          mkdir -p "$UPLOADS_DIR"
+          cp -R frontend/.next/static frontend/.next/standalone/.next/static
+          if [[ -d frontend/public ]]; then
+            cp -R frontend/public frontend/.next/standalone/public
+          fi
+
+          NODE_ENV=production node backend/dist/main.js > "$RUNNER_TEMP/vms-api.log" 2>&1 &
+          api_pid=$!
+          HOSTNAME=127.0.0.1 PORT=3000 node frontend/.next/standalone/server.js > "$RUNNER_TEMP/vms-web.log" 2>&1 &
+          web_pid=$!
+          cleanup() {
+            status=$?
+            kill "$api_pid" "$web_pid" 2>/dev/null || true
+            if [[ "$status" != 0 ]]; then
+              tail -n 60 "$RUNNER_TEMP/vms-api.log" "$RUNNER_TEMP/vms-web.log"
+            fi
+          }
+          trap cleanup EXIT
+
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 \
+            http://127.0.0.1:3001/api/health/ready > /dev/null
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 \
+            "$PLAYWRIGHT_BASE_URL/healthz" > /dev/null
+          pnpm --dir frontend exec playwright test --workers=2

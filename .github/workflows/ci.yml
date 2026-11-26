@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [development, staging, main]
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: vms_owner
+          POSTGRES_DB: vms_test
+          POSTGRES_PASSWORD: vms-ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - '127.0.0.1:55432:5432'
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U vms_owner -d vms_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: backend/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run db:generate
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm run lint
+      - run: pnpm exec vitest run
+      - name: Create the test runtime database role
+        shell: bash
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          export POSTGRES_APP_PASSWORD
+          POSTGRES_APP_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_APP_PASSWORD"
+          docker exec -i --env POSTGRES_APP_PASSWORD "$POSTGRES_CONTAINER" \
+            psql --username vms_owner --dbname vms_test --set ON_ERROR_STOP=1 \
+            < ../deploy/postgres/init-app-role.sql
+          echo "TEST_DATABASE_URL=postgresql://vms_app:$POSTGRES_APP_PASSWORD@127.0.0.1:55432/vms_test" >> "$GITHUB_ENV"
+      - run: pnpm run test:e2e
+        env:
+          TEST_MIGRATION_DATABASE_URL: postgresql://vms_owner:vms-ci-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55432/vms_test
+      - run: pnpm run build
+      - run: pnpm audit --prod --audit-level high
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      API_INTERNAL_URL: http://127.0.0.1:3001/api/v1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm run lint
+      - run: pnpm exec vitest run
+      - run: pnpm run build
+      - run: pnpm audit --prod --audit-level high
+
+  playwright:
+    name: Playwright
+    uses: ./.github/workflows/playwright.yml
+
+  required:
+    name: VMS CI
+    if: ${{ always() }}
+    needs: [backend, frontend, playwright]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BACKEND_RESULT: ${{ needs.backend.result }}
+      FRONTEND_RESULT: ${{ needs.frontend.result }}
+      PLAYWRIGHT_RESULT: ${{ needs.playwright.result }}
+    steps:
+      - name: Require successful verification
+        shell: bash
+        run: |
+          printf 'Backend: %s\nFrontend: %s\nPlaywright: %s\n' \
+            "$BACKEND_RESULT" "$FRONTEND_RESULT" "$PLAYWRIGHT_RESULT"
+          test "$BACKEND_RESULT" = success &&
+            test "$FRONTEND_RESULT" = success &&
+            test "$PLAYWRIGHT_RESULT" = success
