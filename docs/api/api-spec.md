@@ -5024,6 +5024,8 @@ Audit trail (F14).
 ### Health
 Health checks.
 
+The health routes use the `/api` base URL.
+
 #### `GET /health/live`: Liveness
 - Permission: `public`
 - Response 200: `{ "status": "ok" }`
