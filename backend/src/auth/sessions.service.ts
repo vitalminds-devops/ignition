@@ -95,6 +95,13 @@ export class SessionsService {
     });
   }
 
+  async deleteExpiredBefore(cutoff: Date): Promise<number> {
+    const { count } = await this.prisma.session.deleteMany({
+      where: { expiresAt: { lt: cutoff } },
+    });
+    return count;
+  }
+
   async revokeUserSessions(
     tx: Prisma.TransactionClient,
     userId: string,

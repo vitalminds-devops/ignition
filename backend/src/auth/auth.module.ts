@@ -38,7 +38,7 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1_000;
     TemporaryPasswordGuard,
     LoginOriginGuard,
   ],
-  exports: [SessionGuard, CsrfGuard, TemporaryPasswordGuard],
+  exports: [SessionsService, SessionGuard, CsrfGuard, TemporaryPasswordGuard],
 })
 export class AuthModule {}
 
