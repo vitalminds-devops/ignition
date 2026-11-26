@@ -1,6 +1,6 @@
 # UI pages and flows: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.1 · Updated 2026-11-26 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
+> Status: Approved · Version 0.2 · Updated 2026-11-26 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
@@ -213,7 +213,7 @@ app/
 ### `/fuel`, `/fuel/new`, `/fuel/{id}`
 - Roles: Admin and Fleet Officer (create and edit), Viewer (read)
 - List data: `GET /fuel-entries`: date range (default current month), consumer type, vehicle, container, department, site area, station, driver, "Missing invoice" toggle, and search on PO or invoice. A totals strip shows liters, PO amount, and actual amount from `meta.totals` (AC-16.1).
-- Columns: date, consumer, odometer, liters, actual amount, price/L, PO no., invoice (an amber "Missing" badge when empty), department
+- Columns: date, consumer, odometer, liters, actual amount, price/L, PO no., invoice (a "Missing" warning badge when empty), department
 - Actions: New entry → `/fuel/new` (§4.9); row → `/fuel/{id}`, which shows the details with an Edit mode. A quick "Add invoice" action sits on rows that lack one.
 - Empty: "No fuel entries this month."
 - Components: DataTable, FilterBar, Switch, Badge, *app* MoneyText
@@ -272,7 +272,7 @@ app/
 
 ### `/checklists` and `/checklists/{id}`
 - Roles: office roles (Admin and Maintenance Officer edit)
-- List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Flagged rows show a red "Issues" badge, and overdue rows an amber "Overdue" badge.
+- List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
 - Detail: trip info, inspection grid (11 items, colored by result), tools, odometer in and out with photo thumbnails (Dialog to enlarge), distance, filed by.
 - Detail actions:
   - Edit (Admin and Maintenance Officer): the same fields as §4.11, and a changed reading needs a new photo.
@@ -742,29 +742,83 @@ flowchart TD
 ```
 
 ## 6. Design notes
-- **Look: calm and practical.**
-  - Light neutral background (slate-50), white cards, and one deep blue accent (primary, around blue-700) for actions and the active nav item.
-  - Status colors only carry meaning: green (Compliant, Available, Good), amber (Expiring soon, On hold, Missing invoice, Overdue), red (Expired, Under repair, Bad, Low stock), blue (Assigned, In progress), gray (Draft, Cancelled, Disposed).
-  - Badges always pair color with text, never color alone.
-  - Inter via `next/font`, 14 px base for office tables, 16 px base on driver pages.
-  - Light mode only for now. Colors live in shadcn/ui theme tokens, so dark mode is a later token addition.
-  - No logo yet: the wordmark is "VMS" in the sidebar and on sign-in.
+- **Light monochrome theme.**
+  - Use shadcn/ui theme tokens. The canvas and sidebar use `#F5F5F5`, content surfaces use `#FFFFFF`, primary text and buttons use `#171717`, and secondary text uses `#525252`. Primary buttons use white text.
+  - Use `#D4D4D4` for dividers and `#737373` for control boundaries where the outline identifies the control. Use a charcoal focus ring with an offset. Keep content surfaces flat and reserve elevation for menus and dialogs.
+  - Use Geist Sans via `next/font`, with a 14 px office base and a 16 px driver base. Use tabular figures for counts, dates, money, and odometer readings. The wordmark is "VMS" in the sidebar and on sign-in.
+- **Status and feedback.**
+  - Use shared grayscale Badge and Alert variants. Routine states use a light fill and an explicit label. Warnings such as Expiring soon, On hold, Missing invoice, and Overdue use an outline and a warning icon. Urgent states such as Expired, Issues, and Low stock use a stronger border, bold text, and an alert icon.
+  - Keep the status wording visible. Express focus, selection, disabled controls, and errors through styling and accessible semantics. Label chart series and values so they can be read in grayscale.
 - **Office pages:**
-  - Desktop-first from 1280 px and still usable on phones: the sidebar becomes a Sheet, and tables scroll horizontally with the first column pinned.
-  - Dense rows (40 px).
+  - Design for 1280 px and wider, with a Sheet for office navigation on phones. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
+  - Make the plate the strongest identifier on vehicle records and keep it visible in the profile header across tabs.
   - The global search in the header jumps to a vehicle by plate.
 - **Driver pages:**
-  - Mobile-first, one column, bottom tab bar, at least 44 px tap targets, and a sticky primary button at the bottom of forms.
-  - No charts, and nothing heavier than a list on Home (NFR-02).
-  - Each step of the trip form fits one screen.
+  - Use one column, at least 44 px tap targets, and bottom tabs on browse screens. Reserve the bottom of forms for a sticky action bar. Keep the actions clear of the phone safe area and on-screen keyboard.
+  - Put Start trip or End trip immediately below the assigned vehicle area. Keep Home to the vehicle summary, the trip action, and recent trips (NFR-02).
+  - Show a title and progress label on each trip step. Let longer steps scroll, including the full 11-item inspection.
 - **Accessibility (NFR-10):**
   - Every input has a visible label, and errors are tied to their field with `aria-describedby` and announced.
   - Focus is visible and dialogs trap focus. The inspection ToggleGroups work by keyboard and screen reader ("Brakes: Good, selected").
   - Contrast meets WCAG 2.1 AA.
   - Playwright with axe runs on sign-in, checklist, car wash, fuel entry, and job order flows.
+  - Review the office layouts at 1280 px and narrower widths. Review the driver layouts at 320 px and on the planned Android and iPhone viewports, including upload failure, save retry, and the sticky action bar with the keyboard open.
 - **Formatting (NFR-12):** dates like "24 Nov 2026" (Asia/Manila), money as "₱1,234.50", liters to 3 decimals, odometer as "48,231.5 km".
 - **Feedback:** sonner toasts for success (short) and unexpected errors (with the request id). Destructive or irreversible actions (deactivate, void, cancel, anonymize, remove receipt) use AlertDialog with a clear verb on the button.
 - **Permission-aware UI:** menus and buttons use the `/auth/me` rules (`<Can>`). Record-level buttons on job orders and checklists use `allowedActions`. The API still checks every request.
+
+### Reference layouts
+
+These sketches use synthetic records and counts. Page behavior and access are defined in §3.
+
+**Fleet Readiness**
+
+```text
+Office sidebar      Search by plate                           User menu
+                    Fleet readiness                         This month
+                    Awaiting my approval · 3          When applicable
+                    Available · 24   Assigned · 18   Under repair · 4
+
+                    Upcoming renewals          Maintenance and trips
+                    VMS 0142 · Registration    4 job orders in progress
+                    Expired · 24 Nov 2026       2 flagged checklists
+
+                    Fuel use and spend
+                    Low stock and recent activity
+```
+
+Keep fleet counts linked to their filtered lists. Place the urgency-ordered renewals beside maintenance and trip summaries at desktop widths and stack them when space is limited.
+
+**Vehicle Profile**
+
+```text
+Vehicles / VMS 0142                              Edit   Actions
+VMS 0142                          Registration · Expired
+Toyota Hilux · Assigned           Insurance · Active
+Current driver                    Latest odometer · 48,231.5 km
+
+Overview   Compliance   Job orders   Fuel   Trips   Car washes   …
+Fuel and distance for the period                 Maintenance cost
+```
+
+Keep vehicle status, registration, and insurance individually labeled. Show the tabs and actions available for the vehicle type and role.
+
+**Driver Home and trip checklist**
+
+```text
+Driver Home                    Start trip
+Your assigned vehicle          Step 3 of 6 · Inspection
+VMS 0142                       Brakes
+Toyota Hilux                   [Good] [Bad] [For repair]
+Registration · Expired
+Insurance · Active             Lights
+                               [Good] [Bad] [For repair]
+[       Start trip       ]     …
+Recent trips                   [Back]         [Continue]
+Home   Trips   Wash   My vehicle
+```
+
+Home shows End trip while a trip is open and labels it Overdue after 24 hours. If the driver has no assigned vehicle, Start trip lets them select an available vehicle.
 
 ## 7. Open questions
 None.
@@ -773,3 +827,4 @@ None.
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
+| 0.2 | 2026-11-26 | Record the approved light monochrome design, status cues, and reference layouts. |
