@@ -489,7 +489,7 @@ Each journey seeds its own data through the API (or uses the seeded role account
 | Staging (UAT) | `staging` | Release candidate deployed with migrations; staging seeded; full Playwright run on three browsers green; load test done (first release) | UAT script passed by the dev and one user per role (fleet office, motorpool, one or two drivers on their own phones); no open blocker or major defect; the dev signs off |
 | Production | `main` | UAT signed off; backup taken before migrations | Smoke tests pass: health endpoints, Admin sign-in, dashboard loads, one read per module, driver sign-in on a phone; Uptime Kuma green |
 
-Require the `VMS CI` GitHub Actions check on PRs to `development`, `staging`, and `main`. It reports the result of backend, frontend, and built-app Playwright jobs. The standard run uses desktop Chromium, Pixel 7, and iPhone 14. The weekly run on `development` adds desktop Firefox and WebKit.
+Require the `VMS CI` GitHub Actions check on PRs to `development`, `staging`, and `main`. It reports the result of backend, frontend, built-app Playwright, and Docker smoke jobs. The standard browser run uses desktop Chromium, Pixel 7, and iPhone 14. The weekly run on `development` adds desktop Firefox and WebKit.
 
 **UAT script** (run on staging, each step recorded pass or fail with notes):
 1. Admin: create users for each role, including a Driver linked to a driver record and one approver per role; set the reminder window.
