@@ -31,20 +31,20 @@
 ### M0. Foundation
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
-| T-0.1 | Set up branches, protection rules, and `development` as default | infra | – | git conventions | |
-| T-0.2 | Scaffold the backend with its cross-cutting pieces | backend | T-0.1 | tech design §3–4, NestJS pack | |
-| T-0.3 | Prisma, PostgreSQL, foundation tables, seed, and test database | backend | T-0.2 | data model §3, §7 | |
-| T-0.4 | Scaffold the frontend with theme and API client | frontend | T-0.1 | UI flows §2, §6, Next.js pack | |
-| T-0.5 | Docker images, server Compose stack, and Caddy | infra | T-0.3, T-0.4 | tech design §10, Docker standards | |
-| T-0.6 | CI pipeline for both apps | infra | T-0.3, T-0.4 | test plan §1, §8 | |
-| T-0.7 | CASL authorization: ability factory, guards, role rules | backend | T-0.3 | tech design §5, ADR-0003 | |
-| T-0.8 | Authentication: sessions, sign-in, profile, password | backend | T-0.7 | US-01, US-02, ADR-0002 | |
-| T-0.9 | Audit service with masked before/after diffs | backend | T-0.3 | F14, NFR-07 | |
-| T-0.10 | Scheduler and job run log | backend | T-0.8 | ADR-0006 | |
-| T-0.11 | File uploads and protected downloads | backend | T-0.7, T-0.9, T-0.10 | ADR-0004 | |
-| T-0.12 | App shell: sign-in, layouts, navigation, route protection | frontend | T-0.4, T-0.8 | US-01, US-02, UI flows §1–3 | |
-| T-0.13 | Shared form kit: uploads, confirmations, money and date inputs | frontend | T-0.11, T-0.12 | UI flows §4 | |
-| T-0.14 | First deploy to the dev server and deploy runbook | infra | T-0.5, T-0.6, T-0.12 | Docker standards | |
+| T-0.1 | Set up branches, protection rules, and `development` as default | infra | – | git conventions | #2 |
+| T-0.2 | Scaffold the backend with its cross-cutting pieces | backend | T-0.1 | tech design §3–4, NestJS pack | #3 |
+| T-0.3 | Prisma, PostgreSQL, foundation tables, seed, and test database | backend | T-0.2 | data model §3, §7 | #4 |
+| T-0.4 | Scaffold the frontend with theme and API client | frontend | T-0.1 | UI flows §2, §6, Next.js pack | #5 |
+| T-0.5 | Docker images, server Compose stack, and Caddy | infra | T-0.3, T-0.4 | tech design §10, Docker standards | #6 |
+| T-0.6 | CI pipeline for both apps | infra | T-0.3, T-0.4 | test plan §1, §8 | #7 |
+| T-0.7 | CASL authorization: ability factory, guards, role rules | backend | T-0.3 | tech design §5, ADR-0003 | #8 |
+| T-0.8 | Authentication: sessions, sign-in, profile, password | backend | T-0.7 | US-01, US-02, ADR-0002 | #9 |
+| T-0.9 | Audit service with masked before/after diffs | backend | T-0.3 | F14, NFR-07 | #10 |
+| T-0.10 | Scheduler and job run log | backend | T-0.8 | ADR-0006 | #11 |
+| T-0.11 | File uploads and protected downloads | backend | T-0.7, T-0.9, T-0.10 | ADR-0004 | #12 |
+| T-0.12 | App shell: sign-in, layouts, navigation, route protection | frontend | T-0.4, T-0.8 | US-01, US-02, UI flows §1–3 | #13 |
+| T-0.13 | Shared form kit: uploads, confirmations, money and date inputs | frontend | T-0.11, T-0.12 | UI flows §4 | #14 |
+| T-0.14 | First deploy to the dev server and deploy runbook | infra | T-0.5, T-0.6, T-0.12 | Docker standards | #15 |
 
 #### T-0.1: Set up branches, protection rules, and `development` as default
 - **What:** Create `development` and `staging` from `main`; protect all three (1 approval, passing CI, no force-push or deletion; `development` requires up-to-date branches); make `development` the default branch; add labels used by the issues.
@@ -198,16 +198,16 @@
 ### M1. Vehicles and papers
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
-| T-1.1 | Users API | backend | T-0.9 | US-03 | |
-| T-1.2 | User administration pages | frontend | T-1.1, T-0.13 | US-03 | |
-| T-1.3 | Lookups and settings API | backend | T-0.9 | US-37, BR-09 | |
-| T-1.4 | Lookups and settings pages | frontend | T-1.3, T-0.13 | US-37 | |
-| T-1.5 | Vehicles API with derived and manual status | backend | T-1.3 | US-04, US-05, US-07, US-08 | |
-| T-1.6 | Vehicle list and form pages | frontend | T-1.5, T-1.4 | US-04, US-05, US-08 | |
-| T-1.7 | Compliance periods API and compliance status | backend | T-1.5, T-0.11 | US-09 to US-12 | |
-| T-1.8 | Vehicle profile, compliance tab, and compliance board | frontend | T-1.6, T-1.7 | US-06, US-09 to US-12 | |
-| T-1.9 | Reminders API, mail module, and daily digest | backend | T-1.7, T-0.10 | US-13 | |
-| T-1.10 | Expiring page, reminder bell, and settings run status | frontend | T-1.9, T-1.8 | US-13 | |
+| T-1.1 | Users API | backend | T-0.9 | US-03 | #16 |
+| T-1.2 | User administration pages | frontend | T-1.1, T-0.13 | US-03 | #17 |
+| T-1.3 | Lookups and settings API | backend | T-0.9 | US-37, BR-09 | #18 |
+| T-1.4 | Lookups and settings pages | frontend | T-1.3, T-0.13 | US-37 | #19 |
+| T-1.5 | Vehicles API with derived and manual status | backend | T-1.3 | US-04, US-05, US-07, US-08 | #20 |
+| T-1.6 | Vehicle list and form pages | frontend | T-1.5, T-1.4 | US-04, US-05, US-08 | #21 |
+| T-1.7 | Compliance periods API and compliance status | backend | T-1.5, T-0.11 | US-09 to US-12 | #22 |
+| T-1.8 | Vehicle profile, compliance tab, and compliance board | frontend | T-1.6, T-1.7 | US-06, US-09 to US-12 | #23 |
+| T-1.9 | Reminders API, mail module, and daily digest | backend | T-1.7, T-0.10 | US-13 | #24 |
+| T-1.10 | Expiring page, reminder bell, and settings run status | frontend | T-1.9, T-1.8 | US-13 | #25 |
 
 #### T-1.1: Users API
 - **What:** `/users` list, create, get, update; deactivate and activate; reset password. Covers unique username (lowercased), the last-Admin guard, and the approval flag rules (BR-04). Session revocation on deactivation and reset. Audited. Driver linking (AC-03.3) comes in T-4.1.
@@ -299,13 +299,13 @@
 ### M2. Drivers and fuel
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
-| T-2.1 | Drivers API with licenses and field rules | backend | T-1.9, T-0.11 | US-25 | |
-| T-2.2 | Driver pages | frontend | T-2.1, T-1.8 | US-25 | |
-| T-2.3 | Assignments API | backend | T-2.1, T-1.5 | US-26 | |
-| T-2.4 | Assignment dialog, page, and history tabs | frontend | T-2.3, T-2.2 | US-26 | |
-| T-2.5 | Fuel API with odometer rules and idempotency keys | backend | T-2.1, T-1.3 | US-14 to US-16 | |
-| T-2.6 | Fuel pages | frontend | T-2.5, T-1.8 | US-14 to US-16 | |
-| T-2.7 | Vehicle summary (km/L) and profile Overview and Fuel tabs | fullstack | T-2.5, T-2.6 | AC-06.2 | |
+| T-2.1 | Drivers API with licenses and field rules | backend | T-1.9, T-0.11 | US-25 | #26 |
+| T-2.2 | Driver pages | frontend | T-2.1, T-1.8 | US-25 | #27 |
+| T-2.3 | Assignments API | backend | T-2.1, T-1.5 | US-26 | #28 |
+| T-2.4 | Assignment dialog, page, and history tabs | frontend | T-2.3, T-2.2 | US-26 | #29 |
+| T-2.5 | Fuel API with odometer rules and idempotency keys | backend | T-2.1, T-1.3 | US-14 to US-16 | #30 |
+| T-2.6 | Fuel pages | frontend | T-2.5, T-1.8 | US-14 to US-16 | #31 |
+| T-2.7 | Vehicle summary (km/L) and profile Overview and Fuel tabs | fullstack | T-2.5, T-2.6 | AC-06.2 | #32 |
 
 #### T-2.1: Drivers API with licenses and field rules
 - **What:**
@@ -371,15 +371,15 @@
 ### M3. Maintenance
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
-| T-3.1 | Vendors and mechanics API | backend | T-0.9 | US-36 | |
-| T-3.2 | Vendors and mechanics pages | frontend | T-3.1, T-0.13 | US-36 | |
-| T-3.3 | Spare parts and stock ledger API | backend | T-3.1, T-2.5 | US-33, US-34 | |
-| T-3.4 | Spare parts pages and stock movement dialog | frontend | T-3.3, T-3.2 | US-33 to US-35 | |
-| T-3.5 | Job orders API: numbering, create, edit, materials, lists | backend | T-3.3, T-2.3 | US-17, US-18, US-24 | |
-| T-3.6 | Job order lifecycle and approval API | backend | T-3.5 | US-19 to US-21 | |
-| T-3.7 | Job order receipts and PDF | backend | T-3.6, T-0.11 | US-22, US-23 | |
-| T-3.8 | Job order list and form pages | frontend | T-3.5, T-3.4 | US-17, US-18, US-24 | |
-| T-3.9 | Job order detail page, actions, receipts, and approvals | frontend | T-3.7, T-3.8 | US-19 to US-23 | |
+| T-3.1 | Vendors and mechanics API | backend | T-0.9 | US-36 | #33 |
+| T-3.2 | Vendors and mechanics pages | frontend | T-3.1, T-0.13 | US-36 | #34 |
+| T-3.3 | Spare parts and stock ledger API | backend | T-3.1, T-2.5 | US-33, US-34 | #35 |
+| T-3.4 | Spare parts pages and stock movement dialog | frontend | T-3.3, T-3.2 | US-33 to US-35 | #36 |
+| T-3.5 | Job orders API: numbering, create, edit, materials, lists | backend | T-3.3, T-2.3 | US-17, US-18, US-24 | #37 |
+| T-3.6 | Job order lifecycle and approval API | backend | T-3.5 | US-19 to US-21 | #38 |
+| T-3.7 | Job order receipts and PDF | backend | T-3.6, T-0.11 | US-22, US-23 | #39 |
+| T-3.8 | Job order list and form pages | frontend | T-3.5, T-3.4 | US-17, US-18, US-24 | #40 |
+| T-3.9 | Job order detail page, actions, receipts, and approvals | frontend | T-3.7, T-3.8 | US-19 to US-23 | #41 |
 
 #### T-3.1: Vendors and mechanics API
 - **What:** Migrations with the `vendor_code_seq` sequence default; `/vendors` and `/mechanics` list, create, get, update (deactivate through `isActive`); `nameKey` uniqueness that doesn't fail on unchanged edits.
@@ -462,13 +462,13 @@
 ### M4. Drivers' phone flows
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
-| T-4.1 | Driver logins linked to driver records | fullstack | T-2.1, T-1.2 | AC-03.3 | |
-| T-4.2 | Checklists API: new trip context, create, list | backend | T-4.1, T-2.3, T-0.11 | US-27, US-30 | |
-| T-4.3 | Checklists API: end trip, corrections, issues, overdue | backend | T-4.2 | US-28 to US-30 | |
-| T-4.4 | Driver home and trip pages | frontend | T-4.3, T-0.13 | US-27, US-28 | |
-| T-4.5 | Office checklist pages and job order from checklist | frontend | T-4.3, T-3.8 | US-29, US-30 | |
-| T-4.6 | Car washes API | backend | T-4.1, T-0.11 | US-31, US-32 | |
-| T-4.7 | Car wash pages and My vehicle | frontend | T-4.6, T-4.4 | US-31, US-32, AC-06.4 | |
+| T-4.1 | Driver logins linked to driver records | fullstack | T-2.1, T-1.2 | AC-03.3 | #42 |
+| T-4.2 | Checklists API: new trip context, create, list | backend | T-4.1, T-2.3, T-0.11 | US-27, US-30 | #43 |
+| T-4.3 | Checklists API: end trip, corrections, issues, overdue | backend | T-4.2 | US-28 to US-30 | #44 |
+| T-4.4 | Driver home and trip pages | frontend | T-4.3, T-0.13 | US-27, US-28 | #45 |
+| T-4.5 | Office checklist pages and job order from checklist | frontend | T-4.3, T-3.8 | US-29, US-30 | #46 |
+| T-4.6 | Car washes API | backend | T-4.1, T-0.11 | US-31, US-32 | #47 |
+| T-4.7 | Car wash pages and My vehicle | frontend | T-4.6, T-4.4 | US-31, US-32, AC-06.4 | #48 |
 
 #### T-4.1: Driver logins linked to driver records
 - **What:**
@@ -528,13 +528,13 @@
 ### M5. Insight
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
-| T-5.1 | Dashboard API | backend | T-4.3, T-3.6 | US-38 | |
-| T-5.2 | Dashboard page | frontend | T-5.1 | US-38 | |
-| T-5.3 | Reports API, part 1: fleet, drivers, fuel, vehicle summary | backend | T-2.5, T-1.7 | US-39 | |
-| T-5.4 | Reports API, part 2: maintenance, stock, trips, washes | backend | T-5.3, T-4.6, T-3.7 | US-39 | |
-| T-5.5 | Reports page | frontend | T-5.4 | US-39 | |
-| T-5.6 | Audit log API and page | fullstack | T-0.9, T-1.2 | US-40 | |
-| T-5.7 | Nightly vehicle status consistency check | backend | T-3.6, T-2.3 | tech design §8 | |
+| T-5.1 | Dashboard API | backend | T-4.3, T-3.6 | US-38 | #49 |
+| T-5.2 | Dashboard page | frontend | T-5.1 | US-38 | #50 |
+| T-5.3 | Reports API, part 1: fleet, drivers, fuel, vehicle summary | backend | T-2.5, T-1.7 | US-39 | #51 |
+| T-5.4 | Reports API, part 2: maintenance, stock, trips, washes | backend | T-5.3, T-4.6, T-3.7 | US-39 | #52 |
+| T-5.5 | Reports page | frontend | T-5.4 | US-39 | #53 |
+| T-5.6 | Audit log API and page | fullstack | T-0.9, T-1.2 | US-40 | #54 |
+| T-5.7 | Nightly vehicle status consistency check | backend | T-3.6, T-2.3 | tech design §8 | #55 |
 
 #### T-5.1: Dashboard API
 - **What:** `GET /dashboard` with grouped SQL: fleet by status, compliance counts and the next 10 expiries, job order counts (including awaiting my approval), flagged and overdue checklists, fuel for the range (vehicles vs containers, average price per liter, fleet km/L, top 10), low-stock parts, and recent activity. Sections the user can't read come back null.
@@ -581,12 +581,12 @@
 ### M6. Hardening and release
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
-| T-6.1 | Cross-browser and mobile performance checks | frontend | T-5.5, T-4.7 | NFR-02, NFR-09 | |
-| T-6.2 | Load test with a volume dataset | infra | T-5.4, T-5.1 | NFR-01, NFR-13 | |
-| T-6.3 | Security and privacy review pass | backend | T-5.6 | NFR-03, NFR-04 | |
-| T-6.4 | Backups, restore drill, and runbooks | infra | T-0.14 | NFR-06 | |
-| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4 | test plan §8 | |
-| T-6.6 | Production go-live | infra | T-6.5 | tech design §10 | |
+| T-6.1 | Cross-browser and mobile performance checks | frontend | T-5.5, T-4.7 | NFR-02, NFR-09 | #56 |
+| T-6.2 | Load test with a volume dataset | infra | T-5.4, T-5.1 | NFR-01, NFR-13 | #57 |
+| T-6.3 | Security and privacy review pass | backend | T-5.6 | NFR-03, NFR-04 | #58 |
+| T-6.4 | Backups, restore drill, and runbooks | infra | T-0.14 | NFR-06 | #59 |
+| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4 | test plan §8 | #60 |
+| T-6.6 | Production go-live | infra | T-6.5 | tech design §10 | #61 |
 
 #### T-6.1: Cross-browser and mobile performance checks
 - **What:** Get the weekly three-browser Playwright run green. Add a throttled Pixel 7 test (Fast 3G, 4× CPU) that measures `/m/trips/new` time to interactive and the uploaded photo size. Fix what fails.
