@@ -1,0 +1,511 @@
+# Test plan: VMS (Vehicle Management System)
+
+> Status: Approved · Version 0.1 · Updated 2026-11-26 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.1
+
+## 1. Strategy
+| Level | Tool | Scope | When it runs |
+|---|---|---|---|
+| Backend unit | Vitest | Pure rules and services with Prisma mocked: compliance status (BR-08), derived vehicle status (BR-07), km/L (BR-15), job order transition table, approval-reset fields, money and stock math, odometer rules, audit diff masking, digest builder, `AbilityFactory` permission matrix per role | Every commit, CI |
+| Backend API | Vitest + Supertest + test PostgreSQL (`docker-compose.test.yml`) | Every endpoint in `openapi.yaml`: success, 400, 401, 403, 404, each business rule and domain error code; database constraints (partial unique indexes, exclusion constraint, CHECKs); concurrency cases | Before push, CI |
+| Frontend unit | Vitest + Testing Library + MSW | Components and hooks with logic: forms (validation, API error mapping, confirm-warnings dialog, upload field), permission-aware navigation, badges, filter bars, money and date formatting | Every commit, CI |
+| E2E | Playwright | 9 critical journeys (§5) on desktop Chromium, with driver journeys also on Pixel 7 (Chromium) and iPhone 14 (WebKit) viewports; axe accessibility checks on key flows | Before push when a flow changes, CI on PRs to `development`, staging after deploy |
+| Full browser run | Playwright | The E2E suite on Chromium, Firefox, and WebKit | Weekly on `development`, and before each release |
+| Load | k6 (Docker image, nothing installed in the apps) | NFR-01 targets on staging with seeded volume data | Once before go-live, then before releases that touch heavy queries |
+| UAT | Manual script (§8) | Acceptance on staging by the dev plus one user per role (fleet office, motorpool, one or two drivers on their own phones); the dev signs off | Before `staging` → `main` |
+
+Rules from `.claude/rules/testing.md` apply: factories and fake data, deterministic time (fake timers fixed to Asia/Manila dates), no real network or email (Mailpit in tests), and no `.skip` or `.only`.
+
+## 2. Coverage matrix
+Every acceptance criterion maps to a test case with the same number (AC-14.3 → TC-14.3). Levels list every level that covers it.
+
+| AC | Story | Summary | Test case | Level |
+|---|---|---|---|---|
+| AC-01.1 | US-01 | they land on their role's home page: the dashboard for office roles, "My trips" for Drivers | TC-01.1 | API, E2E |
+| AC-01.2 | US-01 | they see the same "Invalid username or password" message in both cases | TC-01.2 | API |
+| AC-01.3 | US-01 | sign-in is refused with "Your account is inactive. Contact the administrator." | TC-01.3 | API |
+| AC-01.4 | US-01 | their next action uses the new state, and a deactivated user is signed out | TC-01.4 | API |
+| AC-01.5 | US-01 | further attempts are blocked for a while and the user is told to wait | TC-01.5 | API |
+| AC-02.1 | US-02 | the changes are saved | TC-02.1 | API |
+| AC-02.2 | US-02 | the change is refused with the reason | TC-02.2 | Unit, API |
+| AC-02.3 | US-02 | they must set a new password before doing anything else | TC-02.3 | API, E2E |
+| AC-03.1 | US-03 | the user is created as Active | TC-03.1 | API |
+| AC-03.2 | US-03 | the save is refused with "Username already taken" | TC-03.2 | API |
+| AC-03.3 | US-03 | they must be linked to exactly one driver record that isn't linked to another user | TC-03.3 | API, E2E |
+| AC-03.4 | US-03 | they can't sign in, and their past records still show their name | TC-03.4 | API |
+| AC-03.5 | US-03 | the change takes effect on that user's next action | TC-03.5 | Unit, API |
+| AC-03.6 | US-03 | a new temporary password is set and BR-03 applies | TC-03.6 | API |
+| AC-04.1 | US-04 | the vehicle is created with status Available | TC-04.1 | API |
+| AC-04.2 | US-04 | it's created and appears only under Personal vehicles | TC-04.2 | API |
+| AC-04.3 | US-04 | the save is refused with "Plate number already registered to {vehicle}" | TC-04.3 | API |
+| AC-04.4 | US-04 | they're saved together with the vehicle, or nothing is saved | TC-04.4 | API, E2E |
+| AC-05.1 | US-05 | the change is saved and recorded in the audit trail with before and after values | TC-05.1 | API |
+| AC-05.2 | US-05 | the option isn't offered | TC-05.2 | FE unit |
+| AC-06.1 | US-06 | it shows its details, current status, current driver, registration and insurance status with days left,… | TC-06.1 | API |
+| AC-06.2 | US-06 | it shows liters, spend, distance, and km per liter for that range (BR-15) | TC-06.2 | Unit, API |
+| AC-06.3 | US-06 | it shows each job order's number, type, status, and total cost, plus the vehicle's total maintenance cost… | TC-06.3 | API |
+| AC-06.4 | US-06 | they see its details, compliance status, and their own recent trips, and nothing else | TC-06.4 | FE unit, API |
+| AC-07.1 | US-07 | it reads "Under repair" or "Under maintenance", depending on the job order's service type | TC-07.1 | Unit, API |
+| AC-07.2 | US-07 | it reads "Assigned" | TC-07.2 | Unit, API |
+| AC-07.3 | US-07 | it reads "Available" | TC-07.3 | Unit, API |
+| AC-07.4 | US-07 | that status overrides the derived one until they clear it | TC-07.4 | Unit, API |
+| AC-07.5 | US-07 | it isn't offered | TC-07.5 | API |
+| AC-08.1 | US-08 | the list updates and stays paginated | TC-08.1 | FE unit, API |
+| AC-08.2 | US-08 | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) | TC-08.2 | FE unit |
+| AC-09.1 | US-09 | the period is saved and the vehicle's compliance updates | TC-09.1 | API, E2E |
+| AC-09.2 | US-09 | the save is refused with "End date must be after the start date" | TC-09.2 | API |
+| AC-09.3 | US-09 | the save is refused with the conflicting dates shown | TC-09.3 | API |
+| AC-09.4 | US-09 | the save is refused with the reason | TC-09.4 | API |
+| AC-10.1 | US-10 | it's saved and shown as Upcoming until it starts | TC-10.1 | API |
+| AC-10.2 | US-10 | the vehicle isn't flagged as Expiring | TC-10.2 | Unit, API, E2E |
+| AC-11.1 | US-11 | the change is saved, the old document is kept in the history, and the audit trail records the change | TC-11.1 | API |
+| AC-11.2 | US-11 | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited | TC-11.2 | API |
+| AC-12.1 | US-12 | it lists every active Company vehicle with registration and insurance status and days left, sorted by most… | TC-12.1 | Unit, API |
+| AC-12.2 | US-12 | it's served only to signed-in users allowed to see the vehicle | TC-12.2 | API |
+| AC-13.1 | US-13 | a reminder count shows in the header and links to the "Expiring" page | TC-13.1 | FE unit, API |
+| AC-13.2 | US-13 | every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links… | TC-13.2 | Unit, API (job run against Mailpit) |
+| AC-13.3 | US-13 | no email is sent | TC-13.3 | Unit, API (job run against Mailpit) |
+| AC-13.4 | US-13 | the failure is logged and retried, and the in-app reminders still work | TC-13.4 | Unit, API (job run against Mailpit) |
+| AC-14.1 | US-14 | the entry is saved | TC-14.1 | API, E2E |
+| AC-14.2 | US-14 | the odometer reading at fill-up is required | TC-14.2 | API |
+| AC-14.3 | US-14 | the save is refused, and the previous reading and date are shown | TC-14.3 | API |
+| AC-14.4 | US-14 | they're asked to confirm the reading before it's saved | TC-14.4 | Unit, API, E2E |
+| AC-14.5 | US-14 | the save is refused | TC-14.5 | API |
+| AC-14.6 | US-14 | its price per liter (actual amount ÷ liters) is shown | TC-14.6 | Unit, API |
+| AC-15.1 | US-15 | it's saved, and the entry leaves the "Missing invoice" filter | TC-15.1 | API |
+| AC-15.2 | US-15 | the change is saved and the audit trail records before and after values | TC-15.2 | API |
+| AC-16.1 | US-16 | matching entries show with totals for liters and actual amount | TC-16.1 | API |
+| AC-17.1 | US-17 | a Draft job order is created with the next number `JO-{YYYY}-{NNNN}` for the year requested | TC-17.1 | API |
+| AC-17.2 | US-17 | each gets a different number without the user having to resubmit | TC-17.2 | API |
+| AC-17.3 | US-17 | they're warned and asked to confirm | TC-17.3 | API |
+| AC-18.1 | US-18 | each line's total and the materials subtotal are computed. The total cost is materials plus other cost | TC-18.1 | Unit, API |
+| AC-18.2 | US-18 | the line takes the part's name, unit, and current unit price, and the line is linked to that part | TC-18.2 | API |
+| AC-18.3 | US-18 | all changes are saved together, or none are | TC-18.3 | API |
+| AC-19.1 | US-19 | its status becomes For approval and the submitter and time are recorded | TC-19.1 | API, E2E |
+| AC-19.2 | US-19 | users with the approval permission see it in their "Awaiting my approval" list and as a count in the header | TC-19.2 | FE unit, API |
+| AC-20.1 | US-20 | it becomes Approved, the approver and time are recorded, and the vehicle shows Under repair or Under… | TC-20.1 | API, E2E |
+| AC-20.2 | US-20 | it goes back to Draft and the note is shown on it | TC-20.2 | API |
+| AC-20.3 | US-20 | only the first action takes effect, and the second approver sees "This job order was already… | TC-20.3 | API |
+| AC-20.4 | US-20 | approval is refused with "Another approver must approve this job order" (BR-20) | TC-20.4 | Unit, API |
+| AC-20.5 | US-20 | approve and return aren't available and are refused on the server | TC-20.5 | Unit, API |
+| AC-21.1 | US-21 | it becomes In progress and the start date is recorded (default today) | TC-21.1 | API, E2E |
+| AC-21.2 | US-21 | it becomes On hold. When they resume, it returns to In progress | TC-21.2 | API |
+| AC-21.3 | US-21 | it becomes Completed, the completing user is recorded, and it's locked against edits | TC-21.3 | API, E2E |
+| AC-21.4 | US-21 | it's refused | TC-21.4 | Unit, API |
+| AC-21.5 | US-21 | it returns to approval: Approved goes to Draft, and In progress or On hold goes to For approval. The user… | TC-21.5 | Unit, API |
+| AC-21.6 | US-21 | the approval stays | TC-21.6 | Unit, API |
+| AC-21.7 | US-21 | it becomes Cancelled and is locked | TC-21.7 | API |
+| AC-22.1 | US-22 | all of them are attached, or none are if any file fails | TC-22.1 | API, E2E |
+| AC-22.2 | US-22 | it downloads. Users not allowed get "not found" | TC-22.2 | API |
+| AC-22.3 | US-22 | it's removed and the removal is audited. Receipts on Completed job orders can't be removed | TC-22.3 | API |
+| AC-23.1 | US-23 | they get an A4 page with the job order details, materials, totals, approval status, approver, and… | TC-23.1 | API |
+| AC-24.1 | US-24 | matching job orders show with their total cost | TC-24.1 | FE unit, API |
+| AC-25.1 | US-25 | the driver is created as Active | TC-25.1 | API |
+| AC-25.2 | US-25 | the save is refused | TC-25.2 | API |
+| AC-25.3 | US-25 | the save is refused | TC-25.3 | API |
+| AC-25.4 | US-25 | they're served only to Admins and Fleet Officers | TC-25.4 | Unit, API |
+| AC-25.5 | US-25 | their current assignment ends automatically, recorded as ended by the officer with reason "Driver… | TC-25.5 | API |
+| AC-26.1 | US-26 | the assignment starts now and records who made it | TC-26.1 | API, E2E |
+| AC-26.2 | US-26 | the old assignment ends and the new one starts in one step | TC-26.2 | API, E2E |
+| AC-26.3 | US-26 | it ends and records who ended it and when | TC-26.3 | API, E2E |
+| AC-26.4 | US-26 | the save is refused with "This assignment changed. Refresh and try again." | TC-26.4 | API |
+| AC-26.5 | US-26 | they're warned and must confirm | TC-26.5 | API |
+| AC-26.6 | US-26 | it lists every assignment with driver, vehicle, start, end, and who assigned and ended it, filterable by… | TC-26.6 | API |
+| AC-27.1 | US-27 | that vehicle and the current date and time are filled in, and the vehicle can't be changed | TC-27.1 | API |
+| AC-27.1a | US-27 | they pick from Company vehicles that aren't Disposed, out of service, or under an open job order | TC-27.1a | API |
+| AC-27.2 | US-27 | the checklist is saved as Open | TC-27.2 | API, E2E |
+| AC-27.3 | US-27 | it's refused with a link to complete the open one | TC-27.3 | API |
+| AC-27.4 | US-27 | the save is refused, and the last reading is shown | TC-27.4 | API |
+| AC-28.1 | US-28 | the checklist becomes Completed and the distance (out minus in) is shown | TC-28.1 | API, E2E |
+| AC-28.2 | US-28 | the save is refused | TC-28.2 | API |
+| AC-28.3 | US-28 | I'm asked to confirm the reading | TC-28.3 | Unit, API |
+| AC-29.1 | US-29 | it's flagged in the checklist list, on the vehicle profile, and on the dashboard | TC-29.1 | Unit, API |
+| AC-29.2 | US-29 | the job order starts as a Draft with the vehicle, driver, odometer, and the flagged items as the… | TC-29.2 | API |
+| AC-30.1 | US-30 | the change is saved and audited. A new or changed odometer reading requires a new photo | TC-30.1 | API |
+| AC-30.2 | US-30 | they see only checklists where they are the driver | TC-30.2 | Unit, API |
+| AC-30.3 | US-30 | it's refused. They can edit their own Open checklist | TC-30.3 | Unit, API |
+| AC-31.1 | US-31 | the record is saved with the driver set to them | TC-31.1 | API, E2E |
+| AC-31.2 | US-31 | they see only their own | TC-31.2 | API |
+| AC-32.1 | US-32 | matching records show, and they can create or edit records for any active driver | TC-32.1 | API |
+| AC-33.1 | US-33 | the part is created with a generated code `SP-{NNNNN}` and zero stock | TC-33.1 | API |
+| AC-33.2 | US-33 | their codes never collide | TC-33.2 | API |
+| AC-34.1 | US-34 | stock goes up and a ledger entry is added | TC-34.1 | API |
+| AC-34.2 | US-34 | stock goes down and a ledger entry records the vehicle, job order, user, and date | TC-34.2 | API |
+| AC-34.3 | US-34 | it's refused, and the available stock is shown | TC-34.3 | API |
+| AC-34.4 | US-34 | stock goes up, up to the quantity issued to that vehicle and not yet returned | TC-34.4 | API |
+| AC-34.5 | US-34 | stock is corrected and the adjustment shows in the ledger | TC-34.5 | API |
+| AC-34.6 | US-34 | stock never goes below zero | TC-34.6 | API |
+| AC-35.1 | US-35 | each part shows current stock, and parts at or below minimum stock are flagged "Low stock" | TC-35.1 | API |
+| AC-35.2 | US-35 | every movement shows type, quantity, stock after the movement, vehicle or vendor, job order, user, and date | TC-35.2 | API |
+| AC-35.3 | US-35 | its parts tab lists every issue and return for that vehicle | TC-35.3 | API |
+| AC-36.1 | US-36 | the vendor is created with a generated code. Saving an unchanged vendor never fails the uniqueness check | TC-36.1 | API |
+| AC-36.2 | US-36 | the mechanic is created | TC-36.2 | API |
+| AC-36.3 | US-36 | they're no longer offered on forms but stay on past records | TC-36.3 | API |
+| AC-37.1 | US-37 | forms offer only active entries and past records keep their values | TC-37.1 | API |
+| AC-37.2 | US-37 | it's refused | TC-37.2 | API |
+| AC-38.1 | US-38 | it shows Company vehicle counts by status (Available, Assigned, Under repair, Under maintenance, Out of… | TC-38.1 | API |
+| AC-38.2 | US-38 | it shows compliance counts (Compliant, Expiring soon, Expired, Missing) and the next 10 renewals and… | TC-38.2 | API |
+| AC-38.3 | US-38 | it shows job orders awaiting approval, In progress, and On hold, and checklists flagged with problems or… | TC-38.3 | API |
+| AC-38.4 | US-38 | it shows fuel liters and spend for vehicles and for containers, average price per liter, the top 10… | TC-38.4 | API |
+| AC-38.5 | US-38 | it shows parts at low stock and the 10 latest audit entries in plain words | TC-38.5 | API |
+| AC-38.6 | US-38 | "Awaiting my approval" appears at the top | TC-38.6 | FE unit, API |
+| AC-39.1 | US-39 | an `.xlsx` file downloads with the filters applied and printed at the top | TC-39.1 | API, E2E |
+| AC-39.2 | US-39 | The reports are: Vehicles master list (with latest registration, insurance, and current driver);… | TC-39.2 | API |
+| AC-39.3 | US-39 | it still completes, or the user is asked to narrow the date range | TC-39.3 | API |
+| AC-39.4 | US-39 | they can export Job orders, Spare parts, Daily checklists, and Car washes only | TC-39.4 | Unit, API |
+| AC-40.1 | US-40 | an audit entry records the user, time, action, record type and id, and changed fields with before and… | TC-40.1 | API |
+| AC-40.2 | US-40 | matching entries show, newest first | TC-40.2 | API |
+| AC-40.3 | US-40 | it shows that record's audit entries in plain words | TC-40.3 | API |
+| AC-40.4 | US-40 | audit entries mask them except for the last 4 characters | TC-40.4 | Unit, API |
+| AC-40.5 | US-40 | no user can edit or delete them | TC-40.5 | API |
+
+137 acceptance criteria, 137 covered.
+
+## 3. Test cases
+### 3.1 Acceptance test cases
+Each test case follows its AC's Given/When/Then. Preconditions are created with factories (§7). API cases assert the HTTP status, the response body, and the database state; error cases assert the error `code`.
+
+
+#### F1. Sign-in, users, and roles
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-01.1 | AC-01.1 | API, E2E | an active user with the right password | they land on their role's home page: the dashboard for office roles, "My trips" for Drivers |
+| TC-01.2 | AC-01.2 | API | an unknown username or a wrong password | they see the same "Invalid username or password" message in both cases |
+| TC-01.3 | AC-01.3 | API | an inactive user | sign-in is refused with "Your account is inactive. Contact the administrator." |
+| TC-01.4 | AC-01.4 | API | a signed-in user | their next action uses the new state, and a deactivated user is signed out |
+| TC-01.5 | AC-01.5 | API | repeated failed sign-ins for one username or address | further attempts are blocked for a while and the user is told to wait |
+| TC-02.1 | AC-02.1 | API | a signed-in user of any role | the changes are saved |
+| TC-02.2 | AC-02.2 | Unit, API | a user changing their password | the change is refused with the reason (unit: Password rule (BR-02)) |
+| TC-02.3 | AC-02.3 | API, E2E | a user whose password was reset by an Admin | they must set a new password before doing anything else |
+| TC-03.1 | AC-03.1 | API | the new-user form | the user is created as Active |
+| TC-03.2 | AC-03.2 | API | an existing username (compared case-insensitively) | the save is refused with "Username already taken" |
+| TC-03.3 | AC-03.3 | API, E2E | a user with the Driver role | they must be linked to exactly one driver record that isn't linked to another user |
+| TC-03.4 | AC-03.4 | API | a user | they can't sign in, and their past records still show their name |
+| TC-03.5 | AC-03.5 | Unit, API | a user other than a Driver | the change takes effect on that user's next action (unit: AbilityFactory approval flag) |
+| TC-03.6 | AC-03.6 | API | the user list | a new temporary password is set and BR-03 applies |
+
+#### F2. Vehicles
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-04.1 | AC-04.1 | API | the new-vehicle form | the vehicle is created with status Available |
+| TC-04.2 | AC-04.2 | API | a Personal vehicle | it's created and appears only under Personal vehicles |
+| TC-04.3 | AC-04.3 | API | a plate number already in use (ignoring case, spaces, and dashes) | the save is refused with "Plate number already registered to {vehicle}" |
+| TC-04.4 | AC-04.4 | API, E2E | a Company vehicle being created | they're saved together with the vehicle, or nothing is saved |
+| TC-05.1 | AC-05.1 | API | an existing vehicle | the change is saved and recorded in the audit trail with before and after values |
+| TC-05.2 | AC-05.2 | FE unit | an existing vehicle | the option isn't offered |
+| TC-06.1 | AC-06.1 | API | a Company vehicle | it shows its details, current status, current driver, registration and insurance status with days left, latest known odometer, and tabs for job orders, fuel, trips, car washes, parts issued, assignment history, and change history |
+| TC-06.2 | AC-06.2 | Unit, API | the profile's fuel tab | it shows liters, spend, distance, and km per liter for that range (BR-15) (unit: BR-15 km/L calculator) |
+| TC-06.3 | AC-06.3 | API | the profile's job orders tab | it shows each job order's number, type, status, and total cost, plus the vehicle's total maintenance cost for the selected range |
+| TC-06.4 | AC-06.4 | FE unit, API | a Driver assigned to the vehicle | they see its details, compliance status, and their own recent trips, and nothing else |
+| TC-07.1 | AC-07.1 | Unit, API | a vehicle with a job order that is Approved, In progress, or On hold | it reads "Under repair" or "Under maintenance", depending on the job order's service type (unit: Derived status calculator) |
+| TC-07.2 | AC-07.2 | Unit, API | a vehicle with no open job order and a current driver | it reads "Assigned" (unit: Derived status calculator) |
+| TC-07.3 | AC-07.3 | Unit, API | a vehicle with no open job order and no driver | it reads "Available" (unit: Derived status calculator) |
+| TC-07.4 | AC-07.4 | Unit, API | a Fleet Officer | that status overrides the derived one until they clear it (unit: Effective status (manual beats derived)) |
+| TC-07.5 | AC-07.5 | API | a Disposed vehicle | it isn't offered |
+| TC-08.1 | AC-08.1 | FE unit, API | the vehicle list | the list updates and stays paginated |
+| TC-08.2 | AC-08.2 | FE unit | any Company vehicle in the list | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) |
+
+#### F3. Registration and insurance
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-09.1 | AC-09.1 | API, E2E | a Company vehicle | the period is saved and the vehicle's compliance updates |
+| TC-09.2 | AC-09.2 | API | an end date on or before the start date | the save is refused with "End date must be after the start date" |
+| TC-09.3 | AC-09.3 | API | a period that would overlap an existing period of the same type for the vehicle | the save is refused with the conflicting dates shown |
+| TC-09.4 | AC-09.4 | API | a missing document, a file over 5 MB, or a file that isn't really a PDF, JPG, or PNG | the save is refused with the reason |
+| TC-10.1 | AC-10.1 | API | a current period that hasn't ended yet | it's saved and shown as Upcoming until it starts |
+| TC-10.2 | AC-10.2 | Unit, API, E2E | a vehicle whose current period expires within the reminder window but which has an Upcoming period covering the day after the current end date | the vehicle isn't flagged as Expiring (unit: BR-08 continuous coverage) |
+| TC-11.1 | AC-11.1 | API | a period | the change is saved, the old document is kept in the history, and the audit trail records the change |
+| TC-11.2 | AC-11.2 | API | a period entered by mistake | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited |
+| TC-12.1 | AC-12.1 | Unit, API | the compliance page | it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type (unit: BR-08 compliance status calculator) |
+| TC-12.2 | AC-12.2 | API | a period's document | it's served only to signed-in users allowed to see the vehicle |
+
+#### F4. Expiry reminders
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-13.1 | AC-13.1 | FE unit, API | periods or licenses that are Expiring soon or Expired | a reminder count shows in the header and links to the "Expiring" page |
+| TC-13.2 | AC-13.2 | Unit, API (job run against Mailpit) | at least one item Expiring soon or Expired | every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links to the records (unit: Digest builder groups items) |
+| TC-13.3 | AC-13.3 | Unit, API (job run against Mailpit) | nothing Expiring soon or Expired | no email is sent (unit: Digest skips when nothing is due) |
+| TC-13.4 | AC-13.4 | Unit, API (job run against Mailpit) | the email service is down | the failure is logged and retried, and the in-app reminders still work (unit: Digest retry and run log) |
+
+#### F5. Fuel usage
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-14.1 | AC-14.1 | API, E2E | the fuel form | the entry is saved |
+| TC-14.2 | AC-14.2 | API | a vehicle consumer | the odometer reading at fill-up is required |
+| TC-14.3 | AC-14.3 | API | a vehicle odometer lower than that vehicle's previous fuel entry by date | the save is refused, and the previous reading and date are shown |
+| TC-14.4 | AC-14.4 | Unit, API, E2E | a vehicle odometer more than 2,000 km above the previous fuel entry | they're asked to confirm the reading before it's saved (unit: Odometer jump threshold) |
+| TC-14.5 | AC-14.5 | API | liters or an amount that is zero or negative | the save is refused |
+| TC-14.6 | AC-14.6 | Unit, API | a saved entry | its price per liter (actual amount ÷ liters) is shown (unit: Price per liter) |
+| TC-15.1 | AC-15.1 | API | an entry without a sales invoice | it's saved, and the entry leaves the "Missing invoice" filter |
+| TC-15.2 | AC-15.2 | API | any entry | the change is saved and the audit trail records before and after values |
+| TC-16.1 | AC-16.1 | API | the fuel list | matching entries show with totals for liters and actual amount |
+
+#### F6. Job orders
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-17.1 | AC-17.1 | API | the job order form | a Draft job order is created with the next number `JO-{YYYY}-{NNNN}` for the year requested |
+| TC-17.2 | AC-17.2 | API | two job orders saved at the same moment | each gets a different number without the user having to resubmit |
+| TC-17.3 | AC-17.3 | API | an odometer reading lower than the vehicle's latest known odometer | they're warned and asked to confirm |
+| TC-18.1 | AC-18.1 | Unit, API | a job order in Draft | each line's total and the materials subtotal are computed. The total cost is materials plus other cost (unit: Material and total cost math (Decimal)) |
+| TC-18.2 | AC-18.2 | API | a material line | the line takes the part's name, unit, and current unit price, and the line is linked to that part |
+| TC-18.3 | AC-18.3 | API | the materials list | all changes are saved together, or none are |
+| TC-19.1 | AC-19.1 | API, E2E | a Draft with at least a complaint and a service type | its status becomes For approval and the submitter and time are recorded |
+| TC-19.2 | AC-19.2 | FE unit, API | a job order For approval | users with the approval permission see it in their "Awaiting my approval" list and as a count in the header |
+| TC-20.1 | AC-20.1 | API, E2E | a job order For approval and a user with the approval permission | it becomes Approved, the approver and time are recorded, and the vehicle shows Under repair or Under maintenance |
+| TC-20.2 | AC-20.2 | API | a job order For approval | it goes back to Draft and the note is shown on it |
+| TC-20.3 | AC-20.3 | API | two approvers acting on the same job order at once | only the first action takes effect, and the second approver sees "This job order was already {approved/returned/cancelled}" |
+| TC-20.4 | AC-20.4 | Unit, API | a job order the approver submitted themselves | approval is refused with "Another approver must approve this job order" (BR-20) (unit: AbilityFactory self-approval rule) |
+| TC-20.5 | AC-20.5 | Unit, API | a user without the approval permission | approve and return aren't available and are refused on the server (unit: AbilityFactory: no approval flag) |
+| TC-21.1 | AC-21.1 | API, E2E | an Approved job order | it becomes In progress and the start date is recorded (default today) |
+| TC-21.2 | AC-21.2 | API | a job order In progress | it becomes On hold. When they resume, it returns to In progress |
+| TC-21.3 | AC-21.3 | API, E2E | a job order In progress | it becomes Completed, the completing user is recorded, and it's locked against edits |
+| TC-21.4 | AC-21.4 | Unit, API | a status change not shown in the lifecycle diagram (e.g. Draft to In progress) | it's refused (unit: Job order transition table) |
+| TC-21.5 | AC-21.5 | Unit, API | an Approved, In progress, or On hold job order | it returns to approval: Approved goes to Draft, and In progress or On hold goes to For approval. The user is warned before saving (unit: Approval-reset field list) |
+| TC-21.6 | AC-21.6 | Unit, API | changes to only the mechanic, diagnosis, remarks, or dates on an approved job order | the approval stays (unit: Approval-reset field list) |
+| TC-21.7 | AC-21.7 | API | any job order before Completed | it becomes Cancelled and is locked |
+| TC-22.1 | AC-22.1 | API, E2E | a job order that isn't Cancelled | all of them are attached, or none are if any file fails |
+| TC-22.2 | AC-22.2 | API | an attached receipt | it downloads. Users not allowed get "not found" |
+| TC-22.3 | AC-22.3 | API | a job order that isn't Completed | it's removed and the removal is audited. Receipts on Completed job orders can't be removed |
+| TC-23.1 | AC-23.1 | API | any job order | they get an A4 page with the job order details, materials, totals, approval status, approver, and signature lines for requested by, approved by, and completed by |
+| TC-24.1 | AC-24.1 | FE unit, API | the job order list | matching job orders show with their total cost |
+
+#### F7. Drivers and assignments
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-25.1 | AC-25.1 | API | the driver form | the driver is created as Active |
+| TC-25.2 | AC-25.2 | API | a license number already used by another driver (ignoring case and spaces) | the save is refused |
+| TC-25.3 | AC-25.3 | API | a license expiry date on or before the issue date | the save is refused |
+| TC-25.4 | AC-25.4 | Unit, API | license images | they're served only to Admins and Fleet Officers (unit: AbilityFactory field rules (Driver)) |
+| TC-25.5 | AC-25.5 | API | a driver | their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in |
+| TC-26.1 | AC-26.1 | API, E2E | an active driver with no vehicle and a Company vehicle with no driver that isn't Disposed | the assignment starts now and records who made it |
+| TC-26.2 | AC-26.2 | API, E2E | a driver with a current vehicle | the old assignment ends and the new one starts in one step |
+| TC-26.3 | AC-26.3 | API, E2E | a current assignment | it ends and records who ended it and when |
+| TC-26.4 | AC-26.4 | API | someone else changed the driver's or vehicle's assignment after the form was opened | the save is refused with "This assignment changed. Refresh and try again." |
+| TC-26.5 | AC-26.5 | API | a driver whose license has expired | they're warned and must confirm |
+| TC-26.6 | AC-26.6 | API | the assignment history page | it lists every assignment with driver, vehicle, start, end, and who assigned and ended it, filterable by driver, vehicle, and date |
+
+#### F8. Daily checklists
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-27.1 | AC-27.1 | API | a signed-in Driver with an assigned vehicle | that vehicle and the current date and time are filled in, and the vehicle can't be changed |
+| TC-27.1a | AC-27.1a | API | a signed-in Driver with no assigned vehicle | they pick from Company vehicles that aren't Disposed, out of service, or under an open job order |
+| TC-27.2 | AC-27.2 | API, E2E | the checklist | the checklist is saved as Open |
+| TC-27.3 | AC-27.3 | API | a vehicle whose latest checklist is still Open | it's refused with a link to complete the open one |
+| TC-27.4 | AC-27.4 | API | an odometer in lower than the vehicle's last odometer out | the save is refused, and the last reading is shown |
+| TC-28.1 | AC-28.1 | API, E2E | my Open checklist | the checklist becomes Completed and the distance (out minus in) is shown |
+| TC-28.2 | AC-28.2 | API | an odometer out lower than the odometer in | the save is refused |
+| TC-28.3 | AC-28.3 | Unit, API | a trip distance over 1,000 km | I'm asked to confirm the reading (unit: Trip distance warning threshold) |
+| TC-29.1 | AC-29.1 | Unit, API | a checklist with any item marked Bad or For repair | it's flagged in the checklist list, on the vehicle profile, and on the dashboard (unit: hasIssues from inspection items) |
+| TC-29.2 | AC-29.2 | API | a flagged checklist | the job order starts as a Draft with the vehicle, driver, odometer, and the flagged items as the complaint, and it links back to the checklist |
+| TC-30.1 | AC-30.1 | API | any checklist | the change is saved and audited. A new or changed odometer reading requires a new photo |
+| TC-30.2 | AC-30.2 | Unit, API | a Driver | they see only checklists where they are the driver (unit: AbilityFactory Driver ownership) |
+| TC-30.3 | AC-30.3 | Unit, API | a Driver | it's refused. They can edit their own Open checklist (unit: AbilityFactory Driver open-only update) |
+
+#### F9. Car wash
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-31.1 | AC-31.1 | API, E2E | the car wash form | the record is saved with the driver set to them |
+| TC-31.2 | AC-31.2 | API | a Driver | they see only their own |
+| TC-32.1 | AC-32.1 | API | the car wash list | matching records show, and they can create or edit records for any active driver |
+
+#### F10. Spare parts and stock
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-33.1 | AC-33.1 | API | the part form | the part is created with a generated code `SP-{NNNNN}` and zero stock |
+| TC-33.2 | AC-33.2 | API | two parts created at the same moment | their codes never collide |
+| TC-34.1 | AC-34.1 | API | a part | stock goes up and a ledger entry is added |
+| TC-34.2 | AC-34.2 | API | a part | stock goes down and a ledger entry records the vehicle, job order, user, and date |
+| TC-34.3 | AC-34.3 | API | an issue of more than the current stock | it's refused, and the available stock is shown |
+| TC-34.4 | AC-34.4 | API | a part previously issued to a vehicle | stock goes up, up to the quantity issued to that vehicle and not yet returned |
+| TC-34.5 | AC-34.5 | API | a stock count that doesn't match | stock is corrected and the adjustment shows in the ledger |
+| TC-34.6 | AC-34.6 | API | two issues of the same part at once | stock never goes below zero |
+| TC-35.1 | AC-35.1 | API | the parts list | each part shows current stock, and parts at or below minimum stock are flagged "Low stock" |
+| TC-35.2 | AC-35.2 | API | a part | every movement shows type, quantity, stock after the movement, vehicle or vendor, job order, user, and date |
+| TC-35.3 | AC-35.3 | API | a vehicle profile | its parts tab lists every issue and return for that vehicle |
+
+#### F11. Master data
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-36.1 | AC-36.1 | API | the vendor form | the vendor is created with a generated code. Saving an unchanged vendor never fails the uniqueness check |
+| TC-36.2 | AC-36.2 | API | the mechanic form | the mechanic is created |
+| TC-36.3 | AC-36.3 | API | a vendor or mechanic no longer used | they're no longer offered on forms but stay on past records |
+| TC-37.1 | AC-37.1 | API | the lookups page | forms offer only active entries and past records keep their values |
+| TC-37.2 | AC-37.2 | API | a duplicate name within a list (ignoring case) | it's refused |
+
+#### F12. Dashboard
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-38.1 | AC-38.1 | API | the dashboard | it shows Company vehicle counts by status (Available, Assigned, Under repair, Under maintenance, Out of service), each count opening the filtered vehicle list |
+| TC-38.2 | AC-38.2 | API | the dashboard | it shows compliance counts (Compliant, Expiring soon, Expired, Missing) and the next 10 renewals and license expiries |
+| TC-38.3 | AC-38.3 | API | the dashboard | it shows job orders awaiting approval, In progress, and On hold, and checklists flagged with problems or Overdue |
+| TC-38.4 | AC-38.4 | API | a date range (default: current month) | it shows fuel liters and spend for vehicles and for containers, average price per liter, the top 10 vehicles by spend, and fleet km per liter |
+| TC-38.5 | AC-38.5 | API | the dashboard | it shows parts at low stock and the 10 latest audit entries in plain words |
+| TC-38.6 | AC-38.6 | FE unit, API | a user with the approval permission | "Awaiting my approval" appears at the top |
+
+#### F13. Reports
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-39.1 | AC-39.1 | API, E2E | the reports page | an `.xlsx` file downloads with the filters applied and printed at the top |
+| TC-39.2 | AC-39.2 | API | – | The reports are: Vehicles master list (with latest registration, insurance, and current driver); Compliance status; Drivers master list (no license images, license numbers masked except for Admins and Fleet Officers); Driver assignments; Fuel usage (with price per liter and km per liter per vehicle); Job orders list (with approval status, approver, and receipt count); Job orders with materials; Spare parts inventory and stock ledger; Daily checklists; Car washes; and Vehicle summary (all of the above for one vehicle) |
+| TC-39.3 | AC-39.3 | API | a report with more than 10,000 rows | it still completes, or the user is asked to narrow the date range |
+| TC-39.4 | AC-39.4 | Unit, API | a Maintenance Officer | they can export Job orders, Spare parts, Daily checklists, and Car washes only (unit: AbilityFactory report types) |
+
+#### F14. Audit trail
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-40.1 | AC-40.1 | API | any create, edit, status change, void, deactivation, approval, stock movement, permission change, or report export | an audit entry records the user, time, action, record type and id, and changed fields with before and after values |
+| TC-40.2 | AC-40.2 | API | the audit log page | matching entries show, newest first |
+| TC-40.3 | AC-40.3 | API | a vehicle, job order, driver, or part | it shows that record's audit entries in plain words |
+| TC-40.4 | AC-40.4 | Unit, API | personal data fields (birthdate, contact number, license number) | audit entries mask them except for the last 4 characters (unit: Audit diff masking) |
+| TC-40.5 | AC-40.5 | API | audit entries | no user can edit or delete them |
+
+### 3.2 Business-rule and constraint test cases
+| Test case | Covers | Level | Expected |
+|---|---|---|---|
+| TC-BR-01 | BR-01 | API | Deactivating or demoting the last active Admin returns 422 LAST_ADMIN; users have no delete endpoint |
+| TC-BR-04 | BR-04 | API, DB | Granting approval to a Driver returns 422; the CHECK constraint rejects it at the database too |
+| TC-BR-05 | BR-05 | Unit, API | `plateKey` normalization: "nbc-1234", "NBC 1234", "NBC1234" collide; check runs on create and edit |
+| TC-BR-07 | BR-07 | Unit | Status priority table: manual > repair > maintenance > assigned > available; repair beats maintenance with two open job orders |
+| TC-BR-07a | BR-07a | API | Personal vehicles are refused by assignments, job orders, checklists, car washes, compliance, and stock issue (422 VEHICLE_NOT_COMPANY) |
+| TC-BR-08 | BR-08, BR-09 | Unit | Table-driven: Missing, Upcoming, Active, Expiring (30 days, and a changed window), Expired; end date today is Active and tomorrow Expired; continuous coverage across an Upcoming period |
+| TC-BR-10 | BR-10 | API, DB | Voided periods stay listed, can't be edited (422 PERIOD_VOIDED), and their document stays downloadable |
+| TC-BR-15 | BR-15 | Unit | km/L with readings before and inside the range, with only in-range readings, and with fewer than two readings (null) |
+| TC-BR-16 | BR-16, BR-25, BR-30, BR-33 | API | No delete endpoints exist for fuel entries, drivers, assignments, car washes, vendors, mechanics, lookups (405/404 on DELETE) |
+| TC-BR-17 | BR-17 | API | Fuel for a Disposed vehicle or an inactive container returns 422 |
+| TC-BR-19 | BR-19 | API | Numbers restart at 0001 per year of dateRequested; number isn't accepted in create or update bodies |
+| TC-BR-21 | BR-21 | API | Completed and Cancelled job orders reject PATCH and material changes (422 JOB_ORDER_LOCKED); receipts can still be attached to Completed |
+| TC-BR-22 | BR-22 | API | Completing issues every linked line in one transaction; one short part rolls back the status change and every issue |
+| TC-BR-23 | BR-23 | API | Each transition writes one event with actor, from, to, and note |
+| TC-BR-24 | BR-24 | API, DB | Partial unique indexes reject a second current assignment per driver and per vehicle even when two requests race |
+| TC-BR-27 | BR-27 | API, DB | Two simultaneous checklist creates for one vehicle: one 201, one 422 CHECKLIST_OPEN_EXISTS |
+| TC-BR-31 | BR-31, AC-34.6 | API, DB | `currentStock` always equals the ledger sum; 10 parallel issues never take stock below zero (CHECK and row lock) |
+| TC-BR-34 | BR-34, BR-35 | API | A lookup of the wrong type is refused (422 LOOKUP_TYPE_MISMATCH); deactivated values aren't accepted (422 INACTIVE_REFERENCE) but stay on past records |
+| TC-DB-01 | Data model §5 | DB | Exclusion constraint rejects overlapping ACTIVE periods per vehicle and type; voided periods don't block |
+| TC-DB-02 | Data model §5 | DB | Vehicle ownership CHECKs reject company fields on personal vehicles and vice versa; fuel consumer CHECK rejects both or neither of vehicle and container |
+| TC-NUM-01 | AC-17.2 | API | 20 parallel job order creates get 20 distinct consecutive numbers, with no retries |
+| TC-IDEM-01 | API conventions | API | Repeating POST /fuel-entries, /checklists, /car-washes, /stock-movements with the same Idempotency-Key returns the first response and creates one row |
+| TC-CONF-01 | API conventions | API | Each warning code returns 422 CONFIRMATION_REQUIRED first and succeeds when resent with that code in `confirmWarnings`; an unrelated code doesn't satisfy it |
+| TC-FILE-01 | ADR-0004 | API | Uploads: over-size and wrong real type (renamed .exe as .pdf, SVG, HTML) rejected; a file of another category or already used is refused by the record (422 FILE_CATEGORY_MISMATCH); unreferenced uploads are removed by the cleanup job after 24 h |
+| TC-FILE-02 | NFR-03 | API | `GET /files/{id}` returns 404 when the caller can't read the owning record (another driver's odometer photo, license images for a Viewer) and sets Content-Disposition and nosniff |
+| TC-SESS-01 | ADR-0002 | API | Session cookie is HttpOnly, Secure, SameSite=Lax; office idle timeout after 12 h and absolute 7 days; driver session survives 12 h idle; logout, deactivation, and password change revoke sessions |
+| TC-CSRF-01 | ADR-0002 | API | State-changing requests without or with a wrong `X-CSRF-Token` return 403 CSRF_TOKEN_INVALID; login checks Origin |
+| TC-MUST-01 | BR-03 | API | With mustChangePassword, every endpoint except /auth/me, /auth/password, /auth/logout returns 403 PASSWORD_CHANGE_REQUIRED |
+| TC-AUD-01 | AC-40.1, AC-40.5 | API, DB | Each audited action writes one entry in the same transaction (rolled-back actions write none); the app's database role can't UPDATE or DELETE audit rows |
+| TC-JOB-01 | ADR-0006 | Unit, API | Reminder digest runs once per day even when triggered twice in parallel; FAILED runs retry on the next tick; the run log shows status and attempts |
+| TC-JOB-02 | Tech design §8 | Unit | Nightly status check repairs a drifted `derivedStatus` and logs `vehicle.status_drift` |
+| TC-RPT-01 | AC-39.2 | API | Every report type returns a valid .xlsx (opened with exceljs in the test) with the expected sheets and headers; personal fields masked for Viewer and Maintenance Officer |
+| TC-PDF-01 | AC-23.1 | API | The job order PDF is a valid one-page A4 PDF containing the number, materials, totals, approval status, and signature labels |
+| TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |
+
+## 4. Access control matrix
+Expected status per role for a valid request. "own" means filtered to the user's own records by CASL conditions; a record outside the filter returns 404. Anonymous gets 401 everywhere except the public endpoints. Every row is an API test (TC-AC-*), and the `AbilityFactory` unit matrix covers the same rules per subject.
+
+| Endpoint or page | Admin | Fleet Officer | Maintenance Officer | Viewer | Driver | Anonymous |
+|---|---|---|---|---|---|---|
+| `POST /auth/login`, `GET /health/*` | 200 | 200 | 200 | 200 | 200 | 200 |
+| `GET /auth/me`, `PATCH /auth/profile`, `POST /auth/password`, `POST /auth/logout` | 200 | 200 | 200 | 200 | 200 | 401 |
+| `/users*`, `/settings`, `POST`/`PATCH /lookups`, `GET /audit-logs`, `POST /drivers/{id}/anonymize` | 200 | 403 | 403 | 403 | 403 | 401 |
+| `GET /lookups` | 200 | 200 | 200 | 200 | 200 | 401 |
+| `GET /vehicles`, `GET /vehicles/{id}` | 200 | 200 | 200 | 200 | 200, assigned vehicle only (others 404) | 401 |
+| `POST`/`PATCH /vehicles`, manual status | 200/201 | 200/201 | 403 | 403 | 403 | 401 |
+| `GET /vehicles/{id}/summary`, `/history` | 200 | 200 | 200 | 200 | 403 | 401 |
+| `GET /compliance`, periods list, `GET /reminders*` | 200 | 200 | 200 | 200 | 403 | 401 |
+| Create, update, void period | 200/201 | 200/201 | 403 | 403 | 403 | 401 |
+| `GET /drivers`, `GET /drivers/{id}` | 200, all fields | 200, all fields | 200, masked license, no birthdate, contact, images | 200, masked as Maintenance Officer | 403 | 401 |
+| Create, update, deactivate, activate driver | 200/201 | 200/201 | 403 | 403 | 403 | 401 |
+| `GET /assignments` | 200 | 200 | 200 | 200 | 403 | 401 |
+| `POST /assignments`, end assignment | 201/200 | 201/200 | 403 | 403 | 403 | 401 |
+| `GET /fuel-entries*` | 200 | 200 | 403 | 200 | 403 | 401 |
+| Create, update fuel entry | 201/200 | 201/200 | 403 | 403 | 403 | 401 |
+| `GET /job-orders*` (list, detail, events, receipts, PDF) | 200 | 403, or 200 with the approval permission | 200 | 200 | 403 | 401 |
+| Create, update job order; submit, start, hold, resume, complete, cancel; attach or remove receipts | 200/201 | 403 | 200/201 | 403 | 403 | 401 |
+| Approve, return job order | 200 with the flag, else 403; 403 on own submission | same | same | same (only change a Viewer can make) | 403 | 401 |
+| `GET /spare-parts*`, `GET /stock-movements` | 200 | 403 | 200 | 200 | 403 | 401 |
+| Create, update part; create stock movement | 201/200 | 403 | 201/200 | 403 | 403 | 401 |
+| `GET /vendors*`, `GET /mechanics*` | 200 | 403 | 200 | 200 | 403 | 401 |
+| Create, update vendor or mechanic | 201/200 | 403 | 201/200 | 403 | 403 | 401 |
+| `GET /checklists*`, `GET /car-washes*` | 200 | 200 | 200 | 200 | 200, own only (others 404) | 401 |
+| `GET /checklists/new-context`, `POST /checklists` | 200/201 | 403 | 200/201 | 403 | 200/201 for self; `driverId` of someone else ignored | 401 |
+| `PATCH /checklists/{id}`, complete | 200 | 403 | 200 | 403 | 200 own OPEN; 403 own COMPLETED; 404 others | 401 |
+| `POST`/`PATCH /car-washes` | 201/200 | 403 | 201/200 | 403 | 201/200 own; 404 others | 401 |
+| `POST /files` by category | all | LICENSE_IMAGE, COMPLIANCE_DOCUMENT | JOB_ORDER_RECEIPT, ODOMETER_PHOTO, CAR_WASH_PHOTO | 403 | ODOMETER_PHOTO, CAR_WASH_PHOTO | 401 |
+| `GET /files/{id}` | owning record readable | same | same | same, never license images | own checklist and car wash files only | 401 |
+| `GET /dashboard` | 200, all sections | 200, no job order or parts sections | 200, no fuel section | 200, all sections | 403 | 401 |
+| `GET /reports/{type}` | 200 all | 200 all | 200 for the 6 maintenance types, 403 others | 200 all | 403 | 401 |
+| Pages: `/m/*` | redirect to /dashboard | same | same | same | 200 | redirect to /login |
+| Pages: office routes | per the rows above | per rows | per rows | per rows | redirect to /m | redirect to /login |
+
+**Ownership and field cases** (API, plus `AbilityFactory` units):
+- Driver A can't read, update, or complete driver B's checklist or car wash (404), and can't download B's odometer photo (404).
+- A Driver can't change the vehicle of a checklist when assigned (422 VEHICLE_NOT_ALLOWED_FOR_DRIVER), and without an assignment can only pick eligible vehicles.
+- An approver can't approve their own submission (403 with the reason); a Fleet Officer approver can read the job order they approve.
+- Field writes: a Maintenance Officer sending driver fields gets 403; nobody can set `currentStock`, `number`, `derivedStatus`, or `status` directly (400 VALIDATION_FAILED for unknown fields).
+- Role or flag changes apply on the next request (AC-01.4); deactivated users get 401 on their next request.
+- Tenancy: single tenant, no tenant cases.
+
+## 5. Critical journeys (Playwright)
+| # | Journey | Stories | Spec file | Projects |
+|---|---|---|---|---|
+| J1 | Sign in, forced password change for an Admin-created user, role-based landing | US-01, US-02 | `e2e/auth.spec.ts` | desktop Chromium |
+| J2 | Driver trip: start trip (vehicle, odometer photo, 11 items, tools, remarks), then end trip with odometer out | US-27, US-28 | `e2e/driver-trip.spec.ts` | Pixel 7, iPhone 14 |
+| J3 | Job order: create with a stock part, submit, approve as a second user, start, complete (stock issued, vehicle status changes), attach receipt, print PDF | US-17 to US-23 | `e2e/job-order-lifecycle.spec.ts` | desktop Chromium |
+| J4 | Fuel entry with an odometer jump confirmation, then add the sales invoice | US-14, US-15 | `e2e/fuel-entry.spec.ts` | desktop Chromium |
+| J5 | Registration renewal: expiring vehicle on the dashboard, add the next period, badge returns to Compliant | US-09, US-10, US-12 | `e2e/compliance-renewal.spec.ts` | desktop Chromium |
+| J6 | Driver car wash with a photo | US-31 | `e2e/driver-car-wash.spec.ts` | Pixel 7, iPhone 14 |
+| J7 | Assign, transfer, and release a driver; vehicle status follows | US-26 | `e2e/assignments.spec.ts` | desktop Chromium |
+| J8 | Download each report type the role may use; file is a valid .xlsx | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
+| J9 | Admin creates a Driver login linked to a driver record; the driver signs in, changes password, lands on /m | US-03 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
+
+Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6 run `@axe-core/playwright` on each step (NFR-10). Photos come from fixture files with `setInputFiles`.
+
+## 6. Non-functional tests
+| NFR | Method | Target | When |
+|---|---|---|---|
+| NFR-01 Performance | k6 on staging seeded with 300 vehicles, 100 users, and 5 years of fuel, job orders, checklists; 50 virtual users over a mixed scenario (lists, profiles, dashboard, creates) for 10 minutes, plus a one-year report export per type | p95 < 500 ms for API calls; each report < 10 s | Once before go-live; before releases touching heavy queries |
+| NFR-02 Mobile performance | Playwright on the Pixel 7 profile with network throttled to Fast 3G and 4× CPU slowdown; measure time to interactive on `/m/trips/new`; check uploaded photo size | Checklist form usable < 3 s; uploaded photo ≤ 1600 px and about ≤ 400 KB | Each release |
+| NFR-03 Privacy | API tests TC-FILE-02, TC-LOG-01, field-rule rows in §4; manual check that no upload path is reachable through Caddy | All pass; no file served without the API | CI; at each release on staging |
+| NFR-04 Security | API tests TC-SESS-01, TC-CSRF-01, rate limit (TC-01.5), 401/403 matrix; `pnpm audit --prod` in CI; header check (helmet, HSTS) on staging with `curl -I` | No high or critical findings; headers present | CI; each release |
+| NFR-05 Availability | Uptime Kuma monitors on the web URL and `/api/health/ready` with alerts | Alert reaches the team within 2 minutes of an outage; 99.5% monthly in business hours | Set up before go-live; reviewed monthly |
+| NFR-06 Backup and recovery | Restore drill: restore the latest nightly database dump and uploads archive to a scratch server, run the smoke tests | Restore within 4 hours, data at most 24 hours old | Before go-live, then quarterly |
+| NFR-07 Audit | TC-AUD-01 plus spot checks of the audit log after the UAT script | Every audited action present, append-only | CI; UAT |
+| NFR-08 Retention | API test of anonymize (personal fields replaced, license files deleted, audit entry written) | Pass | CI |
+| NFR-09 Compatibility | Weekly full Playwright run on Chromium, Firefox, WebKit; manual UAT on drivers' real Android and iPhone devices | All journeys pass | Weekly; UAT |
+| NFR-10 Accessibility | axe in J1, J2, J4, J6 and on the job order detail; keyboard-only walk-through of the five key flows in UAT | No serious or critical axe violations; all key flows usable by keyboard | CI; UAT |
+| NFR-11 Usability | UAT: a driver who hasn't seen the app files a checklist unaided, timed; failed-save cases keep form values (frontend unit tests) | Under 3 minutes; no data lost on failed saves | UAT; CI |
+| NFR-12 Localization | Unit tests for date, money, and odometer formatting and for Asia/Manila "today" around midnight UTC+8 | "24 Nov 2026", "₱1,234.50"; compliance flips at Manila midnight | CI |
+| NFR-13 Scale | Covered by the NFR-01 load test at 300 vehicles and 100 users | Same targets | Before go-live |
+
+## 7. Test data
+- **Factories** (`backend/test/factories/`, `@faker-js/faker` with a fixed seed): user (per role, with or without the approval flag), driver (with license dates relative to a fixed "today"), lookup value per type, company and personal vehicle, compliance period (by coverage state), assignment, fuel entry (with an odometer sequence helper), job order (by status, with materials, optionally linked to parts), checklist (open, completed, flagged, overdue), car wash, spare part with a stock helper that writes ledger rows, vendor, mechanic, uploaded file (small generated PNG and PDF fixtures).
+- **Seeded test accounts** (development, CI, and staging only; passwords from the environment, never committed): `admin.test`, `fleet.test`, `maint.test`, `maint.approver.test`, `fleet.approver.test`, `viewer.test`, `viewer.approver.test`, `driver.assigned.test` (linked to a driver with a vehicle), `driver.pool.test` (linked to a driver without a vehicle), `inactive.test`.
+- **Seed scenarios:** development seed (data model §7) covers every status. Staging for UAT gets the same seed; the load-test dataset (300 vehicles, 5 years) is generated by a separate script and wiped after the run.
+- **Time:** unit and API tests fix "today" (fake timers and an injectable clock) so compliance and expiry tests don't depend on the run date.
+- **Fake data only.** No production data in any environment below production. No real names, plate numbers, or license numbers in fixtures.
+
+## 8. Environments and criteria
+| Environment | Branch | Entry criteria | Exit criteria |
+|---|---|---|---|
+| Local and CI | task branch → `development` | Code complete; migrations reviewed | Typecheck, lint, unit and API tests green for changed apps; Playwright specs for changed flows green; coverage ≥ 80% on backend services and shared utils; `pnpm audit --prod` with no high or critical findings |
+| Development server | `development` | PR merged | Smoke: sign in per role, health endpoints green |
+| Staging (UAT) | `staging` | Release candidate deployed with migrations; staging seeded; full Playwright run on three browsers green; load test done (first release) | UAT script passed by the dev and one user per role (fleet office, motorpool, one or two drivers on their own phones); no open blocker or major defect; the dev signs off |
+| Production | `main` | UAT signed off; backup taken before migrations | Smoke tests pass: health endpoints, Admin sign-in, dashboard loads, one read per module, driver sign-in on a phone; Uptime Kuma green |
+
+**UAT script** (run on staging, each step recorded pass or fail with notes):
+1. Admin: create users for each role, including a Driver linked to a driver record and one approver per role; set the reminder window.
+2. Fleet Officer: register company and personal vehicles with first papers; add drivers with license images; assign, transfer, release; record fuel for a vehicle and a container, trigger the odometer warning, add an invoice later; renew a registration early; open the expiring list and confirm the reminder email arrives at the staging inbox.
+3. Driver (own phone): sign in, change password, start a trip with an odometer photo and one item marked For repair, end the trip; record a car wash.
+4. Maintenance Officer: open the flagged checklist and create a job order; add materials with a stock part; submit; receive stock for the part.
+5. Approver (a different user): return once with a note, then approve after resubmission; confirm self-approval is refused.
+6. Maintenance Officer: start, hold, resume, complete (stock issued); attach receipts; print the PDF.
+7. Viewer: browse the dashboard and vehicle profiles; confirm nothing can be changed and license details are masked.
+8. Everyone: export the reports their role allows and open them in Excel; check the audit log as Admin.
+
+## 9. Risks and open questions
+- Risk: E2E flakiness on WebKit phone profiles with camera inputs. Mitigation: photo steps use `setInputFiles` with fixtures; real camera capture is checked in UAT on real phones.
+- Risk: time-dependent rules (compliance, overdue trips, numbering per year) failing around midnight or year end. Mitigation: injectable clock and table tests at boundaries (Manila midnight, 31 Dec → 1 Jan).
+- Risk: the load-test dataset differs from real usage. Mitigation: repeat the load test after the first month using real volumes as a guide.
+- No open questions.
+
+## Change log
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-11-26 | First draft |

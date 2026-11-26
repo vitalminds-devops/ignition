@@ -1,0 +1,775 @@
+# UI pages and flows: VMS (Vehicle Management System)
+
+> Status: Approved · Version 0.1 · Updated 2026-11-26 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
+
+Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
+
+## 1. Navigation
+Office roles get a **grouped, collapsible left sidebar** (a Sheet menu on phones) with a header bar holding global plate search, the reminder bell, the approval badge, and the user menu. Drivers get a **phone layout with a bottom tab bar** and no sidebar. Items a role can't use are hidden, using the CASL rules from `GET /auth/me`.
+
+| Group | Item | Admin | Fleet Officer | Maintenance Officer | Viewer | Driver |
+|---|---|:-:|:-:|:-:|:-:|:-:|
+| Overview | Dashboard | ✓ | ✓ | ✓ | ✓ | |
+| Overview | Expiring (count) | ✓ | ✓ | ✓ | ✓ | |
+| Overview | Awaiting my approval (count) | approvers | approvers | approvers | approvers | |
+| Fleet | Vehicles | ✓ | ✓ | ✓ | ✓ | |
+| Fleet | Compliance | ✓ | ✓ | ✓ | ✓ | |
+| Fleet | Drivers | ✓ | ✓ | ✓ | ✓ | |
+| Fleet | Assignments | ✓ | ✓ | ✓ | ✓ | |
+| Fleet | Fuel | ✓ | ✓ | | ✓ | |
+| Maintenance | Job orders | ✓ | approvers only | ✓ | ✓ | |
+| Maintenance | Spare parts | ✓ | | ✓ | ✓ | |
+| Maintenance | Vendors · Mechanics | ✓ | | ✓ | ✓ | |
+| Records | Checklists | ✓ | ✓ | ✓ | ✓ | |
+| Records | Car washes | ✓ | ✓ | ✓ | ✓ | |
+| Records | Reports | ✓ | ✓ | ✓ (4 types) | ✓ | |
+| Admin | Users · Lookups · Settings · Audit log | ✓ | | | | |
+| User menu | Profile · Change password · Sign out | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Driver tabs | Home · Trips · Wash · My vehicle | | | | | ✓ |
+
+Fleet Officers have no job order access (tech design §5). Only those with the approval permission see Job orders, through "Awaiting my approval" and the job orders it links to.
+
+## 2. Sitemap
+```text
+app/
+├── (public)/
+│   └── login/                          /login
+└── (app)/                              signed in (session cookie); layout loads /auth/me
+    ├── change-password/                /change-password          forced when mustChangePassword
+    ├── profile/                        /profile
+    ├── (office)/                       Admin, Fleet Officer, Maintenance Officer, Viewer; sidebar layout
+    │   ├── dashboard/                  /dashboard
+    │   ├── expiring/                   /expiring
+    │   ├── vehicles/                   /vehicles
+    │   │   ├── new/                    /vehicles/new
+    │   │   └── [vehicleId]/            /vehicles/{id}            profile with tabs (?tab=)
+    │   │       └── edit/               /vehicles/{id}/edit
+    │   ├── compliance/                 /compliance
+    │   ├── drivers/                    /drivers
+    │   │   ├── new/                    /drivers/new
+    │   │   └── [driverId]/             /drivers/{id}
+    │   │       └── edit/               /drivers/{id}/edit
+    │   ├── assignments/                /assignments
+    │   ├── fuel/                       /fuel
+    │   │   ├── new/                    /fuel/new
+    │   │   └── [fuelEntryId]/          /fuel/{id}                view and edit
+    │   ├── job-orders/                 /job-orders               (?awaitingMyApproval=true)
+    │   │   ├── new/                    /job-orders/new           (?fromChecklist={id})
+    │   │   └── [jobOrderId]/           /job-orders/{id}
+    │   │       └── edit/               /job-orders/{id}/edit
+    │   ├── checklists/                 /checklists
+    │   │   └── [checklistId]/          /checklists/{id}
+    │   ├── car-washes/                 /car-washes
+    │   │   ├── new/                    /car-washes/new
+    │   │   └── [carWashId]/            /car-washes/{id}
+    │   ├── spare-parts/                /spare-parts
+    │   │   ├── new/                    /spare-parts/new
+    │   │   └── [sparePartId]/          /spare-parts/{id}         details and ledger
+    │   ├── vendors/                    /vendors                  list with create/edit dialogs
+    │   ├── mechanics/                  /mechanics                list with create/edit dialogs
+    │   ├── reports/                    /reports
+    │   └── admin/
+    │       ├── users/                  /admin/users
+    │       │   ├── new/                /admin/users/new
+    │       │   └── [userId]/           /admin/users/{id}
+    │       ├── lookups/                /admin/lookups            tabs per type (?type=)
+    │       ├── settings/               /admin/settings
+    │       └── audit-log/              /admin/audit-log
+    └── (driver)/                       Driver only; phone layout with bottom tabs
+        └── m/                          /m                        Home
+            ├── trips/                  /m/trips
+            │   ├── new/                /m/trips/new
+            │   └── [checklistId]/      /m/trips/{id}             view, edit open trip, end trip
+            ├── wash/                   /m/wash
+            │   └── new/                /m/wash/new
+            └── vehicle/                /m/vehicle
+```
+
+**Route protection** (pack: middleware plus server layout checks):
+- No session → `/login?next={path}`. `next` must be a relative in-app path (no open redirect).
+- `mustChangePassword` → `/change-password` for every route except sign-out.
+- Driver opening an office route → `/m`. Office role opening `/m/*` → `/dashboard`.
+- A route the role can't use → the forbidden state, inside the layout.
+- After sign-in: Drivers go to `/m`, everyone else to `/dashboard` (AC-01.1).
+
+## 3. Pages
+**Standard states**, used by every page unless noted:
+- **Loading:** skeletons shaped like the content (Skeleton). Tables show 8 skeleton rows.
+- **Empty:** *app* EmptyState with a one-line message and the page's main action, if the user may do it.
+- **Error:** *app* ErrorState with the API `message`, the request id in small text, and a Retry button.
+- **Forbidden:** *app* ForbiddenState: "You don't have access to this page" and a link home (PRD F1 edge case).
+- **Not found:** a 404 from the API (missing or hidden record) → `not-found.tsx`: "This record doesn't exist or you can't see it."
+- **Lists:** filters, sort, and page live in URL query parameters, so links can be shared and Back works. Tables are built on TanStack Table with *app* DataTable, Pagination, and a FilterBar.
+
+### `/login`: Sign in
+- Roles: public
+- Data: none · Action: `POST /auth/login`, then `GET /auth/me`
+- States: submitting (button spinner, fields disabled) · INVALID_CREDENTIALS and ACCOUNT_INACTIVE shown as an Alert above the form · RATE_LIMITED shows "Too many attempts. Try again in a few minutes."
+- Components: Card, Form, Input, Button, Alert
+- Stories: US-01
+
+### `/change-password` and `/profile`
+- Roles: any signed-in user
+- Data: `GET /auth/me` · Actions: `POST /auth/password`; profile also `PATCH /auth/profile`
+- States: change-password, when forced, shows "Set a new password to continue" and has no navigation. WRONG_CURRENT_PASSWORD shows on its field.
+- Components: Card, Form, Input (password with show/hide), Button
+- Stories: US-02, AC-02.3
+
+### `/dashboard`: Fleet readiness
+- Roles: office roles
+- Data: `GET /dashboard?from&to`. Sections that come back null are not rendered.
+- Layout, top to bottom:
+  - "Awaiting my approval" banner (approvers, AC-38.6).
+  - Fleet status counts as stat cards, each linking to `/vehicles?status=` (AC-38.1).
+  - Compliance counts plus a list of the next 10 renewals and license expiries (AC-38.2).
+  - Job orders: for approval, in progress, on hold. Checklists: flagged, overdue (AC-38.3).
+  - Fuel for the range: liters and spend for vehicles vs containers, average price per liter, fleet km/L, and a bar chart of the top 10 vehicles by spend (AC-38.4).
+  - Low-stock parts and the 10 latest activity entries (AC-38.5).
+- Actions: date range picker (default: current month); every count is a link to its filtered list.
+- States: per-card skeletons. A failed section shows an inline error with retry, without breaking the whole page.
+- Components: Card, Chart (bar), Badge, Table, Popover + Calendar (range), Alert
+- Stories: US-38
+
+### `/expiring`: Expiring and expired
+- Roles: office roles
+- Data: `GET /reminders` (kind, status; most urgent first)
+- Actions: open the vehicle's compliance tab, or the driver page
+- Empty: "Nothing is expiring in the next {window} days."
+- Components: DataTable, *app* ComplianceBadge, Tabs (All · Registration · Insurance · Licenses)
+- Stories: US-13, AC-13.1
+
+### `/vehicles`: Vehicles
+- Roles: office roles
+- Data: `GET /vehicles` (q, ownership tabs Company/Personal, status, category, company, partner, compliance; plate ascending)
+- Actions: New vehicle → `/vehicles/new` (create Vehicle); row → profile
+- Columns: plate, brand and model, category, status (*app* VehicleStatusBadge), current driver, compliance (*app* ComplianceBadge), latest odometer
+- Empty: "No vehicles yet. Register the first one." Filtered empty: "No vehicles match these filters" plus Clear filters.
+- Components: Tabs, DataTable, FilterBar, Badge, Input (search)
+- Stories: US-08
+
+### `/vehicles/new` and `/vehicles/{id}/edit`: Vehicle form
+- Roles: Admin, Fleet Officer
+- Data: `GET /lookups` (VEHICLE_COMPANY, VEHICLE_CATEGORY, PARTNER, DEPARTMENT); edit also `GET /vehicles/{id}`
+- Actions: `POST /vehicles` / `PATCH /vehicles/{id}`. Form: §4.3.
+- Stories: US-04, US-05
+
+### `/vehicles/{id}`: Vehicle profile (the hub)
+- Roles: office roles
+- **Header:** `GET /vehicles/{id}`: plate, brand and model, status badge, manual-status reason, current driver (link), compliance badges with days left, latest odometer.
+- **Header actions:**
+  - Edit (update Vehicle).
+  - Set or clear manual status: Dialog → `PUT` / `DELETE /vehicles/{id}/manual-status`.
+  - Assign or transfer a driver: Dialog, §4.8.
+  - New job order: `/job-orders/new?vehicleId=`.
+  - Record fuel: `/fuel/new?vehicleId=`.
+- **Tabs** (`?tab=`); each loads its own data:
+
+  | Tab | Data | Notes |
+  |---|---|---|
+  | Overview | `GET /vehicles/{id}/summary?from&to` | Fuel liters, spend, distance, km/L; maintenance cost (AC-06.2, AC-06.3) |
+  | Compliance | `GET /vehicles/{id}/compliance-periods` | Two sections, Registration and Insurance, each with a timeline of periods (Upcoming, Active, Expiring, Expired, Voided); add, edit, void, view document (§4.6) |
+  | Job orders | `GET /job-orders?vehicleId=` | Number, type, status, total; total cost for the range |
+  | Fuel | `GET /fuel-entries?vehicleId=` | With totals from `meta.totals` |
+  | Trips | `GET /checklists?vehicleId=` | Flagged and overdue badges |
+  | Car washes | `GET /car-washes?vehicleId=` | Photo thumbnails |
+  | Parts | `GET /stock-movements?vehicleId=` | Issued and returned parts (AC-35.3) |
+  | Assignments | `GET /assignments?vehicleId=` | Driver history |
+  | History | `GET /vehicles/{id}/history` | Plain-word change log (AC-40.3) |
+
+- Personal vehicles show only Overview (fuel only), Fuel, and History, with no status or compliance (BR-07a).
+- States: tab-level loading, empty ("No fuel entries for this vehicle in this range"), and error. A Disposed vehicle gets a banner, and the create actions are hidden (AC-07.5).
+- Components: Card, Tabs, Badge, DataTable, Dialog, AlertDialog, Chart (fuel by month), DropdownMenu (actions), *app* HistoryList, *app* FileLink
+- Stories: US-06, US-07, US-09 to US-11, AC-35.3, AC-40.3
+
+### `/compliance`: Compliance board
+- Roles: office roles
+- Data: `GET /compliance` (overall, type, status, q; most urgent first)
+- Actions: row → vehicle Compliance tab; "Add period" opens the period Dialog for that vehicle (create CompliancePeriod)
+- Empty: "No company vehicles yet."
+- Components: DataTable, ComplianceBadge, Tabs (All · Expired · Expiring soon · Missing)
+- Stories: US-12
+
+### `/drivers`, `/drivers/new`, `/drivers/{id}`, `/drivers/{id}/edit`
+- Roles: office roles read; Admin and Fleet Officer create and edit
+- Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
+- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images (front and back, through `GET /files/{id}`).
+- Actions:
+  - Edit (§4.7).
+  - Deactivate: AlertDialog warns "This also ends the current assignment" → `POST /drivers/{id}/deactivate`.
+  - Activate.
+  - Anonymize (Admin, inactive only): AlertDialog asking to type the driver's last name → `POST /drivers/{id}/anonymize`.
+  - Assign vehicle: Dialog, §4.8.
+- Empty: "No drivers yet."
+- Components: DataTable, Card, Badge, Dialog, AlertDialog, *app* FileLink, *app* HistoryList
+- Stories: US-25, US-26, AC-25.5, NFR-08
+
+### `/assignments`: Assignment history
+- Roles: office roles
+- Data: `GET /assignments` (driver, vehicle, current only, date range)
+- Actions: New assignment (Dialog, §4.8); "Release" on current rows (AlertDialog with an optional note → `POST /assignments/{id}/end`)
+- Components: DataTable, Combobox filters, Dialog, AlertDialog
+- Stories: US-26
+
+### `/fuel`, `/fuel/new`, `/fuel/{id}`
+- Roles: Admin and Fleet Officer (create and edit), Viewer (read)
+- List data: `GET /fuel-entries`: date range (default current month), consumer type, vehicle, container, department, site area, station, driver, "Missing invoice" toggle, and search on PO or invoice. A totals strip shows liters, PO amount, and actual amount from `meta.totals` (AC-16.1).
+- Columns: date, consumer, odometer, liters, actual amount, price/L, PO no., invoice (an amber "Missing" badge when empty), department
+- Actions: New entry → `/fuel/new` (§4.9); row → `/fuel/{id}`, which shows the details with an Edit mode. A quick "Add invoice" action sits on rows that lack one.
+- Empty: "No fuel entries this month."
+- Components: DataTable, FilterBar, Switch, Badge, *app* MoneyText
+- Stories: US-14 to US-16
+
+### `/job-orders`: Job orders
+- Roles: Admin and Maintenance Officer (manage), Viewer (read), approvers (read and approve)
+- Data: `GET /job-orders`: status chips (multi-select), service type, vehicle, mechanic, date range, search. "Awaiting my approval" is a tab that uses `awaitingMyApproval=true`.
+- Columns: number, vehicle, type, status (*app* JobOrderStatusBadge), mechanic, date requested, total
+- Actions: New job order (create JobOrder)
+- Empty: "No job orders yet." Awaiting tab empty: "Nothing is waiting for your approval."
+- Components: Tabs, DataTable, ToggleGroup (status chips), Badge
+- Stories: US-24, AC-19.2
+
+### `/job-orders/new` and `/job-orders/{id}/edit`: Job order form
+- Roles: Admin, Maintenance Officer
+- Data: `GET /vehicles?ownership=COMPANY`, `GET /drivers?isActive=true`, `GET /mechanics?isActive=true`, `GET /spare-parts?isActive=true` (part picker). With `?fromChecklist=`, also `GET /checklists/{id}` to prefill (AC-29.2).
+- Action: `POST /job-orders` / `PATCH /job-orders/{id}` (§4.10)
+- Stories: US-17, US-18, AC-21.5, AC-29.2
+
+### `/job-orders/{id}`: Job order detail
+- Roles: anyone who can read job orders
+- Data: `GET /job-orders/{id}`, `GET /job-orders/{id}/events`, `GET /job-orders/{id}/receipts`, `GET /job-orders/{id}/history`
+- Layout:
+  - Header: number, status badge, vehicle link, service type, totals.
+  - Lifecycle stepper: Draft → For approval → Approved → In progress → Completed.
+  - A return-note Alert when present.
+  - Details card.
+  - Materials table with subtotal, other cost, and total.
+  - Receipts grid.
+  - Timeline from events.
+  - History tab.
+- Actions come only from `allowedActions` (never decided in the browser):
+
+  | Action | UI | Endpoint |
+  |---|---|---|
+  | Edit | → edit page | – |
+  | Submit | Button | `POST …/submit` |
+  | Approve | Button, approvers | `POST …/approve` |
+  | Return | Dialog, required note | `POST …/return` |
+  | Start | Dialog, start date (default today) | `POST …/start` |
+  | Hold | Dialog, required reason | `POST …/hold` |
+  | Resume | Button | `POST …/resume` |
+  | Complete | Dialog, completion date; lists stock parts that will be issued | `POST …/complete` |
+  | Cancel | AlertDialog, required reason | `POST …/cancel` |
+  | Print | Opens the PDF in a new tab | `GET …/pdf` |
+  | Attach receipts | *app* FileUploadField (multi, 1–10) → `POST /files` each, then `POST …/receipts` | |
+  | Remove receipt | AlertDialog | `DELETE …/receipts/{receiptId}` |
+
+- Errors:
+  - 409 JOB_ORDER_STATE_CHANGED → toast "This job order was already {status}" and the page refetches (AC-20.3).
+  - 422 INSUFFICIENT_STOCK → the Complete dialog lists the short parts with available quantities.
+  - 403 on self-approval → toast with the API message.
+- Components: Card, Badge, *app* Stepper, Table, Dialog, AlertDialog, Alert, Tabs, *app* FileUploadField, *app* Timeline
+- Stories: US-19 to US-23, BR-23
+
+### `/checklists` and `/checklists/{id}`
+- Roles: office roles (Admin and Maintenance Officer edit)
+- List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Flagged rows show a red "Issues" badge, and overdue rows an amber "Overdue" badge.
+- Detail: trip info, inspection grid (11 items, colored by result), tools, odometer in and out with photo thumbnails (Dialog to enlarge), distance, filed by.
+- Detail actions:
+  - Edit (Admin and Maintenance Officer): the same fields as §4.11, and a changed reading needs a new photo.
+  - Complete for the driver.
+  - "Create job order" on flagged checklists → `/job-orders/new?fromChecklist={id}` (AC-29.2).
+- Components: DataTable, Badge, Card, Dialog, *app* InspectionGrid
+- Stories: US-29, US-30
+
+### `/car-washes`, `/car-washes/new`, `/car-washes/{id}`
+- Roles: office roles (Admin and Maintenance Officer create and edit)
+- Data: `GET /car-washes` (vehicle, driver, dates) · `GET /car-washes/{id}`
+- Actions: New (§4.12, with a driver picker for office roles), edit
+- Components: DataTable (with thumbnail column), Card, Dialog
+- Stories: US-32
+
+### `/spare-parts`, `/spare-parts/new`, `/spare-parts/{id}`
+- Roles: Admin and Maintenance Officer (manage), Viewer (read)
+- List data: `GET /spare-parts` (search, "Low stock" toggle, active, vendor). Columns: code, name, unit, condition, current stock (red when at or below minimum), last unit price.
+- Detail: `GET /spare-parts/{id}` and `GET /stock-movements?sparePartId=`. Part card plus the ledger table: type, quantity change (+/−), stock after, vehicle or vendor, job order, by, date.
+- Actions: Edit details (§4.13). Record movement: a Dialog with type tabs Receive · Issue · Return · Adjust (§4.14).
+- Empty ledger: "No stock movements yet. Record the first delivery."
+- Components: DataTable, Card, Dialog, Tabs, Badge, Switch
+- Stories: US-33 to US-35
+
+### `/vendors` and `/mechanics`
+- Roles: Admin and Maintenance Officer (manage), Viewer (read)
+- Data: `GET /vendors`, `GET /mechanics` (search, active)
+- Actions: create and edit in a Dialog (§4.15); deactivate and reactivate with a Switch in the edit dialog
+- Components: DataTable, Dialog, Form, Switch
+- Stories: US-36
+
+### `/reports`: Reports
+- Roles: Admin, Fleet Officer, Viewer (all types); Maintenance Officer (job orders, job orders with materials, spare parts, stock ledger, checklists, car washes)
+- Data: report types filtered by the CASL rules
+- Action: pick a type, date range, and vehicle (required for the vehicle summary) → Download, which calls `GET /reports/{type}` as a file download. The button shows a spinner while the file streams.
+- Errors: REPORT_TOO_LARGE → "Too many rows. Narrow the date range."
+- Components: Card, RadioGroup or Select, Popover + Calendar, Combobox, Button
+- Stories: US-39
+
+### `/admin/users`, `/admin/users/new`, `/admin/users/{id}`
+- Roles: Admin
+- Data: `GET /users` (search, role, active, approver) · `GET /users/{id}` · `GET /drivers?isActive=true` (driver link picker)
+- Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button)
+- Errors: LAST_ADMIN, DRIVER_ALREADY_LINKED → Alert in the form
+- Components: DataTable, Form, Select, Switch, Combobox, Dialog, AlertDialog
+- Stories: US-03
+
+### `/admin/lookups`
+- Roles: Admin
+- Data: `GET /lookups?type=` with tabs for the 7 types (`?type=`)
+- Actions: add (inline row), rename, reorder (up and down buttons), deactivate (Switch) → `POST` / `PATCH /lookups`
+- Errors: CONFLICT on a duplicate name, shown on the field
+- Components: Tabs, Table, Input, Switch, Button
+- Stories: US-37
+
+### `/admin/settings`
+- Roles: Admin
+- Data: `GET /settings`, which includes the last reminder run with status, attempts, and error
+- Action: `PATCH /settings` (reminder window 1–180 days, send time)
+- Components: Card, Form, Input (number), Select (time), Alert (last run failed)
+- Stories: BR-09, AC-13.4
+
+### `/admin/audit-log`
+- Roles: Admin
+- Data: `GET /audit-logs` (actor, record type, action, date range)
+- Actions: expand a row to see before/after values (masked)
+- Components: DataTable, Collapsible, Combobox, Popover + Calendar
+- Stories: US-40
+
+### Driver: `/m`: Home
+- Data: `GET /auth/me` (assigned vehicle), `GET /checklists/new-context`, `GET /checklists?pageSize=5`
+- Layout: greeting; assigned vehicle card with plate, model, and registration and insurance badges; one big primary button:
+  - no open trip → **Start trip** (`/m/trips/new`);
+  - an open trip → **End trip** (`/m/trips/{id}` end form), with "Overdue" if it's more than 24 h old.
+  Below that, the 5 recent trips.
+- Empty: no assigned vehicle → "No vehicle assigned. You can still start a trip with an available vehicle."
+- Components: Card, Button (lg, full width), Badge
+- Stories: US-27, US-28, AC-06.4
+
+### Driver: `/m/trips`, `/m/trips/new`, `/m/trips/{id}`
+- Data: `GET /checklists` (own only) · `GET /checklists/new-context` · `GET /lookups?type=SITE_AREA&isActive=true` · `GET /checklists/{id}`
+- New trip: a step-by-step form (§4.11): vehicle → odometer and photo → inspection → tools → remarks → review.
+- Trip detail: read-only summary. An open trip offers "Edit" and **End trip** (odometer out with photo).
+- Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
+- Components: Card, Form, ToggleGroup (Good / Bad / For repair, large tap targets), *app* CameraField, Progress (steps), Button
+- Stories: US-27, US-28, AC-30.3
+
+### Driver: `/m/wash`, `/m/wash/new`
+- Data: `GET /car-washes` (own) · `POST /car-washes`
+- Form: §4.12, with the vehicle defaulting to the assigned one
+- Components: Card, Form, *app* CameraField
+- Stories: US-31
+
+### Driver: `/m/vehicle`
+- Data: `GET /vehicles/{assignedVehicleId}`
+- Shows plate, brand and model, compliance badges with dates, and the latest odometer (AC-06.4). Empty when nothing is assigned.
+- Stories: AC-06.4
+
+## 4. Forms
+Rules for every form:
+- React Hook Form with a Zod schema in `src/features/{feature}/schemas.ts` that mirrors the API schema.
+- Errors show under the field on blur and on submit.
+- Submit is disabled while pending.
+- API `error.details` map onto fields. Other errors appear in a toast with the request id.
+- Leaving a dirty form asks for confirmation.
+- Field values stay after a failed save.
+- On success: a toast plus a redirect to the record (create) or back to the view (edit).
+
+**Shared behaviors:**
+- **Confirm warnings:** a 422 `CONFIRMATION_REQUIRED` opens *app* ConfirmWarningsDialog, listing each warning's message. "Confirm and save" resends the same body with `confirmWarnings` set to the listed codes, and "Go back" returns to the form.
+- **Uploads (*app* FileUploadField / CameraField):**
+  - Picking a file or taking a photo uploads it at once with `POST /files` and the right `category`, with a progress bar. The field stores the returned id, and the form sends the id.
+  - Images are resized in the browser first: longest side 1600 px, JPEG.
+  - CameraField uses `<input type="file" accept="image/*" capture="environment">`.
+  - Client checks match the server: type and size per category (5 MB, or 10 MB for odometer photos).
+  - FILE_TOO_LARGE and FILE_TYPE_NOT_ALLOWED show on the field. A failed upload can be retried without losing the rest of the form.
+- **Idempotency:** fuel, checklist, car wash, and stock movement forms make one UUID when the form opens and send it as `Idempotency-Key` on every retry of that submit.
+- **Money and decimal inputs:** text inputs with `inputmode="decimal"`, sent as decimal strings and never parsed to JS numbers for money. Display uses `Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })`.
+- **Dates:** Popover + Calendar. Values are sent as `YYYY-MM-DD` (Asia/Manila) and timestamps as UTC ISO strings.
+- **Pickers:** Combobox (Command in a Popover) with search for vehicles, drivers, mechanics, parts, and lookups, and only active entries offered (INACTIVE_REFERENCE as a fallback error).
+
+### 4.1 Sign in and passwords
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Username | Input | required, ≤ 50 | autocomplete `username` |
+| Password | Input password | required, ≤ 64 | autocomplete `current-password` |
+| Current password | Input password | required | change form |
+| New password | Input password | 10–64, must not contain the username | strength hint text, no character-mix rule (BR-02) |
+| Confirm new password | Input password | must match | client-only |
+
+### 4.2 User (`/admin/users/new`, `/admin/users/{id}`)
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Username | Input | required, 3–50, letters, digits, `.` `_` `-` | CONFLICT → "Username already taken" |
+| First, middle, last name | Input | first and last required, ≤ 100 | |
+| Job title | Input | ≤ 100 | |
+| Department | Combobox | DEPARTMENT lookup | |
+| Role | Select | required | |
+| Linked driver | Combobox | required when role is Driver; hidden otherwise | DRIVER_ALREADY_LINKED |
+| Can approve job orders | Switch | disabled when role is Driver | BR-04 |
+| Temporary password | Input with Generate button | 10–64, create only | shown once |
+
+### 4.3 Vehicle (`/vehicles/new`, `/vehicles/{id}/edit`)
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Ownership | RadioGroup (Company, Personal) | required; locked on edit | switches the field set |
+| Plate number | Input (uppercased) | required, 2–20 | CONFLICT → "Plate number already registered to {vehicle}" |
+| Brand, model | Input | required, ≤ 60 | |
+| Company | Combobox | required (Company) | VEHICLE_COMPANY |
+| Category | Select | required (Company) | VEHICLE_CATEGORY |
+| Partner | Select | optional | PARTNER |
+| MV number, OR number | Input | ≤ 30 | Company |
+| Has top load | Switch | | |
+| Owner first, middle, last name | Input | first and last required (Personal), ≤ 100 | |
+| Owner department | Combobox | required (Personal) | DEPARTMENT |
+| First registration / first insurance | Collapsible sections with the §4.6 fields | optional, create only, Company | saved together (AC-04.4) |
+
+### 4.4 Manual status (Dialog)
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Status | Select (Out of service, For disposal, Disposed) | required | VEHICLE_HAS_OPEN_WORK for Disposed |
+| Reason | Textarea | required, ≤ 500 | |
+
+### 4.5 Void period (Dialog)
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Reason | Textarea | required, ≤ 500 | "The period stays in history as Voided" |
+
+### 4.6 Registration or insurance period (Dialog)
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Type | Hidden or Select | required | from the section opened |
+| Registration / policy number | Input | required, ≤ 50 | label follows the type |
+| Start date | Date | required | defaults to the day after the latest period's end (renewal) |
+| End date | Date | required, after start | defaults to start + 1 year − 1 day |
+| Document | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on create | category COMPLIANCE_DOCUMENT |
+
+Errors: PERIOD_OVERLAP shows the conflicting dates under the date fields.
+
+### 4.7 Driver (`/drivers/new`, `/drivers/{id}/edit`)
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| First, middle, last name | Input | first and last required, ≤ 100 | |
+| Birthdate | Date | required, in the past | |
+| Contact number | Input (`inputmode="tel"`) | `09XXXXXXXXX` or `+639XXXXXXXXX` | shown back as +63 |
+| Partner | Select | optional | PARTNER |
+| License number | Input | required, 4–30 | CONFLICT → "License number already used by {driver}" |
+| License type | RadioGroup | required | |
+| Issued on, expires on | Date | required; expiry after issue | |
+| License front, back | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on create | LICENSE_IMAGE |
+
+### 4.8 Assign or transfer driver (Dialog)
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Driver | Combobox (active drivers; shows current vehicle) | required | prefilled from the driver page |
+| Vehicle | Combobox (company vehicles without a driver, not disposed) | required | prefilled from the vehicle page |
+| Note | Textarea | ≤ 500 | |
+
+Hidden fields carry the current assignment ids the dialog loaded, as `expectedDriverAssignmentId` and `expectedVehicleAssignmentId`. A driver who already has a vehicle shows "This transfers {driver} from {old plate}." Errors: 409 ASSIGNMENT_CHANGED → "This assignment changed. Refresh and try again." with a Refresh button. LICENSE_EXPIRED arrives as a confirmation.
+
+### 4.9 Fuel entry (`/fuel/new`, `/fuel/{id}`)
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Purchase date | Date | required, not in the future | default today |
+| Charged to | RadioGroup (Vehicle, Container) | required | |
+| Vehicle | Combobox (company and personal, not disposed) | required for Vehicle | shows the last fuel odometer as a hint |
+| Container | Select | required for Container | CONTAINER lookup |
+| Odometer | Input decimal | required for Vehicle, ≥ 0 | ODOMETER_BELOW_PREVIOUS; ODOMETER_JUMP confirmation |
+| PO number | Input | required, ≤ 50 | |
+| PO amount, actual amount | Input money | required, > 0 | |
+| Liters | Input decimal (3 places) | required, > 0 | price per liter shown live as actual ÷ liters, display only |
+| Sales invoice | Input | ≤ 50 | can be added later |
+| Fuel station | Select | required | FUEL_STATION |
+| Department | Combobox | required | DEPARTMENT |
+| Site area | Combobox | required | SITE_AREA |
+| Driver | Combobox (active) | optional | defaults to the vehicle's current driver |
+| Note | Textarea | ≤ 2000 | |
+
+### 4.10 Job order (`/job-orders/new`, `/job-orders/{id}/edit`)
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Service type | RadioGroup (Repair, Maintenance) | required | |
+| Vehicle | Combobox (company, not disposed) | required | prefilled from `?vehicleId` or the checklist |
+| Driver | Combobox (active) | optional | defaults to the current driver |
+| Mechanic | Combobox (active) | optional | |
+| Date requested | Date | required | |
+| Odometer | Input decimal | optional | ODOMETER_BELOW_LATEST confirmation |
+| Complaint | Textarea | required, ≤ 5000 | prefilled from flagged checklist items |
+| Diagnosis, work description, remarks | Textarea | ≤ 5000 | |
+| Materials | *app* MaterialsEditor: rows of part picker (optional) or description, quantity (> 0), unit, unit price (≥ 0), remarks; add, remove, reorder; line totals and subtotal shown live | ≤ 100 lines | picking a part fills the name, unit, and last price |
+| Other cost | Input money | ≥ 0 | |
+| Total | read-only | | materials + other cost, display only; the server's figure is authoritative |
+| Date started, date completed | Date | edit only, optional | normally set by Start and Complete |
+
+On an approved job order, a scope or cost change returns APPROVAL_WILL_RESET as a confirmation: "Saving sends this job order back for approval."
+
+### 4.11 Trip checklist (driver steps; office uses the same fields on one page)
+| Step | Fields | Validation |
+|---|---|---|
+| 1. Vehicle and trip | Vehicle (locked to the assigned one, or picked from `availableVehicles`), date and time (default now), origin and destination (SITE_AREA), driver (office only) | all required |
+| 2. Odometer in | Reading (decimal, ≥ the last odometer out, shown as a hint) and photo (CameraField, JPG, PNG, WEBP ≤ 10 MB) | both required |
+| 3. Inspection | 11 items: brakes, lights, oil, water, battery, air, gas, engine, tires, tools, self, each a ToggleGroup of Good / Bad / For repair (no default, so the driver must choose) | all 11 required |
+| 4. Tools carried | Up to 20 rows: name (≤ 100), quantity (≥ 1), condition, notes (≤ 500) | optional |
+| 5. Remarks | Remarks (required, ≤ 2000), comments (≤ 2000) | |
+| 6. Review | Summary, with a warning if any item is Bad or For repair ("Maintenance will be notified") | submit → `POST /checklists` |
+
+**End trip** (`POST /checklists/{id}/complete`): odometer out (≥ odometer in) and photo, with the distance shown live. TRIP_DISTANCE_HIGH arrives as a confirmation.
+
+### 4.12 Car wash
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Vehicle | Combobox (company, not disposed) | required | default: the assigned vehicle (driver) |
+| Driver | Combobox (active) | required (office only) | drivers are always themselves |
+| Wash date | Date | required, not in the future | default today |
+| Location | Input | required, ≤ 100 | |
+| Notes | Textarea | ≤ 2000 | |
+| Photo | CameraField (JPG, PNG ≤ 5 MB) | required on create | CAR_WASH_PHOTO |
+
+### 4.13 Spare part
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Name | Input | required, ≤ 150 | code is generated |
+| Unit | Select (Pieces, Set, Liter) | required | |
+| Source | Select (In house, Purchased) | required | |
+| Condition | Select | required | |
+| Minimum stock | Input decimal | ≥ 0 | low-stock threshold |
+| Default vendor | Combobox | optional | |
+| Remarks | Textarea | ≤ 2000 | |
+| Active | Switch | edit only | |
+
+### 4.14 Stock movement (Dialog with type tabs)
+| Type | Fields | Validation |
+|---|---|---|
+| Receive | Quantity (> 0), unit price (≥ 0), vendor, date, reference | quantity, price, date required |
+| Issue | Quantity (> 0, ≤ current stock, shown), company vehicle, job order (optional, filtered to that vehicle's open job orders), date, reference | INSUFFICIENT_STOCK on the quantity |
+| Return | Quantity (> 0), vehicle (only vehicles this part was issued to, with the outstanding quantity), date, reason | RETURN_EXCEEDS_ISSUED |
+| Adjust | Quantity change (+/−, not 0), date, reason (required) | the result can't go below 0 |
+
+### 4.15 Vendor, mechanic, lookup value, settings
+| Form | Fields and validation |
+|---|---|
+| Vendor | Name (required, ≤ 150, CONFLICT on a duplicate), contact number (09/+639 format), address (≤ 255), active |
+| Mechanic | First and last name (required), middle name, contact number, address, active |
+| Lookup value | Name (required, ≤ 100, CONFLICT within its type), sort order, active |
+| Settings | Reminder window (integer 1–180), reminder send time (HH:MM, 30-minute steps) |
+| Job order dialogs | Return note (required, ≤ 2000) · Hold / cancel reason (required, ≤ 500) · Start date · Completion date (required) |
+
+## 5. User flows
+### Flow 1: Sign in, including a forced password change (US-01, US-02, AC-02.3)
+```mermaid
+flowchart TD
+  start([/login]) --> submit[Submit username and password]
+  submit --> res{Response}
+  res -- 401 INVALID_CREDENTIALS --> e1[Alert: Invalid username or password] --> start
+  res -- 401 ACCOUNT_INACTIVE --> e2[Alert: account inactive, contact the administrator] --> start
+  res -- 429 --> e3[Alert: too many attempts, wait] --> start
+  res -- 200 --> me[GET /auth/me]
+  me --> must{mustChangePassword?}
+  must -- Yes --> cp[/change-password/] --> cps[POST /auth/password]
+  cps -- 400 or 422 --> cpe[Field errors] --> cp
+  cps -- 204 --> role
+  must -- No --> role{Role}
+  role -- Driver --> m([/m Home])
+  role -- Office --> d([/dashboard])
+```
+
+### Flow 2: Register a company vehicle with its papers (US-04, AC-04.4)
+```mermaid
+flowchart TD
+  a([/vehicles]) --> b[New vehicle]
+  b --> c[Fill company fields]
+  c --> d{Add first registration or insurance?}
+  d -- Yes --> e[Fill period and pick document] --> up[POST /files COMPLIANCE_DOCUMENT]
+  up -- 422 file error --> e
+  up -- 201 --> f
+  d -- No --> f[Save: POST /vehicles]
+  f -- 409 plate taken --> g[Error on plate field] --> c
+  f -- 422 PERIOD_OVERLAP --> h[Error on dates] --> e
+  f -- 201 --> i([Vehicle profile, status Available])
+```
+
+### Flow 3: Renew registration or insurance early (US-09, US-10, US-13)
+```mermaid
+flowchart TD
+  r([Bell, /expiring, or the daily email]) --> v[Vehicle profile, Compliance tab]
+  v --> add[Add period: start prefilled to the day after the current end]
+  add --> doc[Pick document] --> up[POST /files]
+  up --> save[POST /vehicles/id/compliance-periods]
+  save -- 422 PERIOD_OVERLAP --> ov[Show conflicting dates] --> add
+  save -- 201 --> ok[Period shows Upcoming; vehicle no longer Expiring]
+  ok --> done([Badge returns to Compliant])
+```
+
+### Flow 4: Record fuel with an odometer check (US-14, US-15)
+```mermaid
+flowchart TD
+  a([/fuel/new]) --> b[Pick vehicle: last fuel odometer shown]
+  b --> c[Enter odometer, amounts, liters, lookups]
+  c --> s[POST /fuel-entries with Idempotency-Key]
+  s -- 422 ODOMETER_BELOW_PREVIOUS --> e[Error on odometer with previous reading and date] --> c
+  s -- 422 CONFIRMATION_REQUIRED ODOMETER_JUMP --> w{User confirms?}
+  w -- Go back --> c
+  w -- Confirm --> s2[Resend with confirmWarnings] --> ok
+  s -- 201 --> ok([Entry saved, price per liter shown])
+  ok --> inv{Invoice missing?}
+  inv -- Yes --> later[Later: Add invoice from the list, PATCH] --> done([Leaves the Missing invoice filter])
+```
+
+### Flow 5: Job order from request to completion (US-17 to US-22, BR-22)
+```mermaid
+flowchart TD
+  n([/job-orders/new]) --> f[Fill details and materials] --> c[POST /job-orders]
+  c -- 201 --> dr[Draft]
+  dr --> sub[Submit] --> fa[For approval: appears in approvers' list and badge]
+  fa --> who{Approver action}
+  who -- Return with note --> dr
+  who -- Approve --> chk{Submitted by the same user?}
+  chk -- Yes --> forb[403: Another approver must approve] --> fa
+  chk -- No --> ap[Approved: vehicle shows Under repair or maintenance]
+  who -- Someone else acted first --> conf[409: toast and refresh] --> fa
+  ap --> st[Start: In progress]
+  st --> hold{Hold?}
+  hold -- Yes --> oh[On hold with reason] --> res[Resume] --> st
+  hold -- No --> edit{Scope or cost edited?}
+  edit -- Yes --> warn[Confirm APPROVAL_WILL_RESET] --> fa
+  edit -- No --> comp[Complete with date]
+  comp -- 422 INSUFFICIENT_STOCK --> short[Dialog lists short parts: receive stock first] --> comp
+  comp -- 200 --> done([Completed and locked; parts issued; vehicle status recalculated])
+  done --> rec[Attach receipts: POST /files then /receipts] --> pdf[Print PDF]
+  dr -. any time before Completed .-> can[Cancel with reason] --> cx([Cancelled])
+```
+
+### Flow 6: Driver trip, start to end (US-27, US-28)
+```mermaid
+flowchart TD
+  h([/m Home]) --> open{Open trip?}
+  open -- Yes --> end1[End trip button]
+  open -- No --> st[Start trip] --> ctx[GET /checklists/new-context]
+  ctx --> blk{Vehicle has an open checklist?}
+  blk -- Yes --> lnk[Message with link to that trip] --> h
+  blk -- No --> s1[Step 1: vehicle, time, origin, destination]
+  s1 --> s2[Step 2: odometer in and photo] --> up[POST /files ODOMETER_PHOTO]
+  up -- fail --> retry[Retry upload, other fields kept] --> s2
+  up -- ok --> s3[Step 3: 11 inspection items] --> s4[Step 4: tools] --> s5[Step 5: remarks] --> rv[Review]
+  rv --> post[POST /checklists with Idempotency-Key]
+  post -- 422 ODOMETER_BELOW_PREVIOUS --> s2
+  post -- network error --> keep[Keep values, Retry with the same key] --> post
+  post -- 201 --> h2([Home shows End trip])
+  end1 --> eo[Odometer out and photo] --> cmp[POST /checklists/id/complete]
+  cmp -- 422 ODOMETER_OUT_BELOW_IN --> eo
+  cmp -- 422 CONFIRMATION_REQUIRED TRIP_DISTANCE_HIGH --> cf{Confirm?}
+  cf -- Yes --> cmp
+  cf -- No --> eo
+  cmp -- 200 --> done([Trip completed, distance shown])
+```
+
+### Flow 7: Flagged inspection becomes a job order (US-29)
+```mermaid
+flowchart TD
+  a([Dashboard: Checklists flagged]) --> b[/checklists?hasIssues=true/]
+  b --> c[Open checklist: items marked Bad or For repair highlighted]
+  c --> d[Create job order]
+  d --> e[/job-orders/new?fromChecklist=id: vehicle, driver, odometer, complaint prefilled/]
+  e --> f[Review and save] --> g([Draft job order linked to the checklist])
+```
+
+### Flow 8: Car wash from a phone (US-31)
+```mermaid
+flowchart TD
+  a([/m/wash/new]) --> b[Vehicle prefilled, date today, location]
+  b --> p[Take photo] --> up[POST /files CAR_WASH_PHOTO]
+  up -- 422 file error --> p
+  up -- 201 --> s[POST /car-washes with Idempotency-Key]
+  s -- 201 --> ok([Saved; listed under Wash])
+  s -- network error --> r[Retry with the same key] --> s
+```
+
+### Flow 9: Assign, transfer, and release a driver (US-26, AC-25.5)
+```mermaid
+flowchart TD
+  a([Driver page or vehicle profile]) --> b[Assign or transfer dialog]
+  b --> c[Pick driver and free vehicle]
+  c --> s[POST /assignments with expected current ids]
+  s -- 409 ASSIGNMENT_CHANGED --> r[Refresh and try again] --> b
+  s -- 422 CONFIRMATION_REQUIRED LICENSE_EXPIRED --> cf{Confirm?}
+  cf -- Yes --> s
+  cf -- No --> b
+  s -- 201 --> ok([Current driver shown; vehicle status Assigned])
+  ok --> rel[Release with note: POST /assignments/id/end] --> av([Vehicle Available])
+  ok --> deact[Deactivate driver] --> auto([Assignment ends automatically])
+```
+
+### Flow 10: Receive and issue stock (US-34, US-35)
+```mermaid
+flowchart TD
+  a([/spare-parts/id]) --> m[Record movement]
+  m --> t{Type}
+  t -- Receive --> rcv[Quantity, price, vendor] --> s[POST /stock-movements with Idempotency-Key]
+  t -- Issue --> iss[Quantity, vehicle, optional job order] --> s
+  t -- Return --> ret[Quantity up to outstanding, vehicle] --> s
+  t -- Adjust --> adj[Change and reason] --> s
+  s -- 422 INSUFFICIENT_STOCK --> e1[Show available] --> m
+  s -- 422 RETURN_EXCEEDS_ISSUED --> e2[Show outstanding] --> m
+  s -- 201 --> ok([Ledger row added; current stock and low-stock flag updated])
+```
+
+### Flow 11: Export a report (US-39)
+```mermaid
+flowchart TD
+  a([/reports]) --> b[Pick type: list filtered by role]
+  b --> c[Date range; vehicle for the vehicle summary]
+  c --> d[Download: GET /reports/type]
+  d -- 422 REPORT_TOO_LARGE --> e[Narrow the range] --> c
+  d -- 200 --> f([.xlsx saved; export audited])
+```
+
+### Flow 12: Admin creates a Driver login (US-03, AC-03.3)
+```mermaid
+flowchart TD
+  a([/admin/users/new]) --> b[Role: Driver]
+  b --> c[Link driver record: required; approval switch disabled]
+  c --> d[Generate temporary password] --> s[POST /users]
+  s -- 409 username taken --> e[Field error] --> b
+  s -- 422 DRIVER_ALREADY_LINKED --> f[Pick another driver] --> c
+  s -- 201 --> g[Show temporary password once with copy button]
+  g --> h([Driver signs in, must change password, lands on /m])
+```
+
+## 6. Design notes
+- **Look: calm and practical.**
+  - Light neutral background (slate-50), white cards, and one deep blue accent (primary, around blue-700) for actions and the active nav item.
+  - Status colors only carry meaning: green (Compliant, Available, Good), amber (Expiring soon, On hold, Missing invoice, Overdue), red (Expired, Under repair, Bad, Low stock), blue (Assigned, In progress), gray (Draft, Cancelled, Disposed).
+  - Badges always pair color with text, never color alone.
+  - Inter via `next/font`, 14 px base for office tables, 16 px base on driver pages.
+  - Light mode only for now. Colors live in shadcn/ui theme tokens, so dark mode is a later token addition.
+  - No logo yet: the wordmark is "VMS" in the sidebar and on sign-in.
+- **Office pages:**
+  - Desktop-first from 1280 px and still usable on phones: the sidebar becomes a Sheet, and tables scroll horizontally with the first column pinned.
+  - Dense rows (40 px).
+  - The global search in the header jumps to a vehicle by plate.
+- **Driver pages:**
+  - Mobile-first, one column, bottom tab bar, at least 44 px tap targets, and a sticky primary button at the bottom of forms.
+  - No charts, and nothing heavier than a list on Home (NFR-02).
+  - Each step of the trip form fits one screen.
+- **Accessibility (NFR-10):**
+  - Every input has a visible label, and errors are tied to their field with `aria-describedby` and announced.
+  - Focus is visible and dialogs trap focus. The inspection ToggleGroups work by keyboard and screen reader ("Brakes: Good, selected").
+  - Contrast meets WCAG 2.1 AA.
+  - Playwright with axe runs on sign-in, checklist, car wash, fuel entry, and job order flows.
+- **Formatting (NFR-12):** dates like "24 Nov 2026" (Asia/Manila), money as "₱1,234.50", liters to 3 decimals, odometer as "48,231.5 km".
+- **Feedback:** sonner toasts for success (short) and unexpected errors (with the request id). Destructive or irreversible actions (deactivate, void, cancel, anonymize, remove receipt) use AlertDialog with a clear verb on the button.
+- **Permission-aware UI:** menus and buttons use the `/auth/me` rules (`<Can>`). Record-level buttons on job orders and checklists use `allowedActions`. The API still checks every request.
+
+## 7. Open questions
+None.
+
+## Change log
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-11-26 | First draft |
