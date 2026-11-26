@@ -1,17 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { Client } from 'pg';
-import type { TestProject } from 'vitest/node';
 
-declare module 'vitest' {
-  export interface ProvidedContext {
-    databaseUrl: string;
-  }
-}
-
-export default async function setup(
-  project: TestProject,
-): Promise<() => Promise<void>> {
+export async function setupTestDatabase(): Promise<{
+  url: string;
+  cleanup: () => Promise<void>;
+}> {
   const runtime = readTestUrl('TEST_DATABASE_URL');
   const owner = readTestUrl('TEST_MIGRATION_DATABASE_URL');
   if (
@@ -44,14 +38,22 @@ export default async function setup(
   }
 
   runtime.searchParams.set('schema', schema.slice(1, -1));
-  project.provide('databaseUrl', runtime.href);
-  return async () => {
-    try {
-      await connection.query(`DROP SCHEMA ${schema} CASCADE`);
-    } finally {
-      await connection.end();
-    }
+  return {
+    url: runtime.href,
+    cleanup: async () => {
+      try {
+        await connection.query(`DROP SCHEMA ${schema} CASCADE`);
+      } finally {
+        await connection.end();
+      }
+    },
   };
+}
+
+export function getTestDatabaseUrl(): string {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error('The test database has not been configured.');
+  return url;
 }
 
 function readTestUrl(

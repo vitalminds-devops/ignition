@@ -1,15 +1,16 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { verify } from 'argon2';
-import { afterAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { AbilityFactory } from '#src/authz/ability.factory.js';
 import { accessibleBy } from '#src/authz/casl-prisma.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
 import { createFile } from './factories/file.factory.js';
 import { createLookupValue } from './factories/lookup-value.factory.js';
 import { createUser } from './factories/user.factory.js';
+import { getTestDatabaseUrl } from './setup-database.js';
 
-const prisma = createPrismaClient(inject('databaseUrl'));
+const prisma = createPrismaClient(getTestDatabaseUrl());
 const runFile = promisify(execFile);
 
 afterAll(async () => {
@@ -115,7 +116,7 @@ async function runSeed(username: string, password: string): Promise<void> {
   await runFile(process.execPath, ['--import', 'tsx', 'prisma/seed.ts'], {
     env: {
       ...process.env,
-      DATABASE_URL: inject('databaseUrl'),
+      DATABASE_URL: getTestDatabaseUrl(),
       SEED_ADMIN_USERNAME: username,
       SEED_ADMIN_PASSWORD: password,
     },

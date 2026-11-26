@@ -12,7 +12,6 @@ import {
   beforeEach,
   describe,
   expect,
-  inject,
   it,
 } from 'vitest';
 import { AppModule } from '#src/app.module.js';
@@ -20,8 +19,9 @@ import { configureApp } from '#src/configure-app.js';
 import type { User } from '#src/generated/prisma/client.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
 import { createUser } from './factories/user.factory.js';
+import { getTestDatabaseUrl } from './setup-database.js';
 
-const prisma = createPrismaClient(inject('databaseUrl'));
+const prisma = createPrismaClient(getTestDatabaseUrl());
 const origin = 'http://localhost:3000';
 const root = '/api/v1/auth';
 const loginPassword = 'test-credential-correct-1';
