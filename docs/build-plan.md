@@ -1,11 +1,11 @@
 # Build plan: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.2 · Updated 2026-11-26 · Based on PRD v0.1, tech design v0.3, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.2, test plan v0.1
+> Status: Approved · Version 0.3 · Updated 2026-11-27 · Based on PRD v0.1, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.2, test plan v0.2
 
 ## 1. Approach
 - **Slicing:** priority modules first.
   - M0 lays the foundation.
-  - M1 to M5 each deliver a usable vertical slice (backend, frontend, tests) that deploys to the dev server and can be shown on staging: vehicles and papers, then drivers and fuel, then maintenance, then the drivers' phone flows, then dashboard and reports.
+  - M1 to M5 each deliver a usable vertical slice (backend, frontend, tests) that runs in local development and can be shown on staging: vehicles and papers, then drivers and fuel, then maintenance, then the drivers' phone flows, then dashboard and reports.
   - M6 hardens and releases. Go-live comes after M6. The legacy system keeps running until then, and stays read-only afterwards.
 - **Team:** one to three developers, varying over time. Tasks are listed in a workable order for one person. The "Depends on" column shows what can run in parallel when more people join; after M0, the backend and frontend tasks of a milestone can usually be split between people.
 - **Cadence:** no sprints and no fixed dates. Work goes milestone by milestone, and target dates are set at sprint planning if needed.
@@ -18,8 +18,8 @@
 ## 2. Milestones
 | ID | Milestone | Goal | Target date | Exit criteria |
 |---|---|---|---|---|
-| M0 | Foundation | Running, secured skeleton on the dev server: sign-in, permissions, files, shell UI | TBD | CI green; health checks green on the dev server; an Admin can sign in, change password, and see the empty shell; J1 passes |
-| M1 | Vehicles and papers | Users and lookups managed; vehicles registered; registration and insurance tracked with reminders | TBD | US-03 to US-13 and US-37 accepted on the dev server; J5 passes; reminder email arrives in Mailpit |
+| M0 | Foundation | Running, secured skeleton on Windows with local PostgreSQL | TBD | CI green on `development`, three local health checks green, seeded Admin changes their temporary password and reaches the empty dashboard, and J1 passes with axe |
+| M1 | Vehicles and papers | Users and lookups managed; vehicles registered; registration and insurance tracked with reminders | TBD | US-03 to US-13 and US-37 accepted in development; J5 passes; reminder email arrives in Mailpit |
 | M2 | Drivers and fuel | Drivers with licenses, assignments, fuel usage with km/L | TBD | US-14 to US-16, US-25, US-26 accepted; J4 and J7 pass |
 | M3 | Maintenance | Vendors, mechanics, spare parts with ledger, job orders with full lifecycle, receipts, PDF | TBD | US-17 to US-24, US-33 to US-36 accepted; J3 passes |
 | M4 | Drivers' phone flows | Driver logins, trip checklists, car washes, flagged checklist to job order | TBD | US-27 to US-32 and AC-03.3 accepted; J2, J6, J9 pass on phone profiles |
@@ -44,13 +44,13 @@
 | T-0.11 | File uploads and protected downloads | backend | T-0.7, T-0.9, T-0.10 | ADR-0004 | #12 |
 | T-0.12 | App shell: sign-in, layouts, navigation, route protection | frontend | T-0.4, T-0.8 | US-01, US-02, UI flows §1–3 | #13 |
 | T-0.13 | Shared form kit: uploads, confirmations, money and date inputs | frontend | T-0.11, T-0.12 | UI flows §4 | #14 |
-| T-0.14 | First deploy to the dev server and deploy runbook | infra | T-0.5, T-0.6, T-0.12 | Docker standards | #15 |
+| T-0.14 | Native Windows development setup and smoke checks | infra | T-0.5, T-0.6, T-0.12 | Local runbook | #15 |
 
 #### T-0.1: Set up branches, protection rules, and `development` as default
-- **What:** Create `development` and `staging` from `main`; protect all three (1 approval, passing CI, no force-push or deletion; `development` requires up-to-date branches); make `development` the default branch; add labels used by the issues.
+- **What:** Create `development` and `staging` from `main`, make `development` the default, and add labels for the planned issues.
 - **Acceptance criteria:**
-  - [ ] Three protected branches exist and `development` is the default.
-  - [ ] A test PR shows the required checks and approval.
+  - [x] `development`, `staging`, and `main` exist, with `development` as the default.
+  - The developer waived branch protection and the test PR demonstrating enforced approval for this private repository.
 - **Refs:** `.claude/rules/git-conventions.md`
 
 #### T-0.2: Scaffold the backend with its cross-cutting pieces
@@ -110,8 +110,8 @@
   - `pnpm audit --prod`.
   - A weekly full-browser Playwright workflow.
 - **Acceptance criteria:**
-  - [ ] Required checks are wired into branch protection.
-  - [ ] A failing test blocks merge.
+  - [x] `VMS CI` reports the required jobs. The developer checks CI before merging.
+  - The developer waived GitHub enforcement of required checks and the merge-blocking demonstration alongside branch protection.
 - **Refs:** test plan §1, §8. Editing CI workflows needs the dev's OK.
 
 #### T-0.7: CASL authorization: ability factory, guards, role rules
@@ -189,10 +189,12 @@
   - [ ] Component tests for each part, including a failed upload keeping the other form values (NFR-11) and the formatting cases from test plan §6 (NFR-12).
 - **Refs:** UI flows §4 (shared behaviors), API spec §1 (uploads, confirmations, idempotency)
 
-#### T-0.14: First deploy to the dev server and deploy runbook
-- **What:** Write `docs/runbooks/deploy.md` per the Docker standards (backup, tag, migrate, up, smoke, rollback). The dev provisions the dev/staging VPS, DNS, and `.env`, and deploys `development`. Uptime Kuma watches the dev health endpoints.
+#### T-0.14: Native Windows development setup and smoke checks
+- **What:** Run the apps and PostgreSQL directly on Windows, with pgAdmin for database administration. Follow [the runbook](runbooks/deploy.md) and check health manually. The developer waived the dev VPS and Uptime Kuma for this workflow. Docker is used for staging and production deployments.
 - **Acceptance criteria:**
-  - [ ] Health endpoints are green on the dev URL. The seeded Admin can sign in.
+  - [x] The local web health, API liveness, and API readiness endpoints return HTTP 200.
+  - [x] The seeded Admin signs in, changes the temporary password, and reaches the empty dashboard. The developer confirmed the full flow.
+- **Verification:** [Development CI](https://github.com/vitalminds-devops/myfi-vms/actions/runs/45942255054) passed on commit `4c6c5d6`, including both J1 journeys with axe. All three Windows health endpoints returned HTTP 200 with `"status":"ok"`.
 - **Refs:** tech design §10, §11, Docker standards. Claude writes the runbook; the dev deploys.
 
 ### M1. Vehicles and papers
@@ -684,3 +686,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
 | 0.2 | 2026-11-26 | Align T-0.4 with the approved monochrome theme in UI flows §6. |
+| 0.3 | 2026-11-27 | Record the Windows development workflow and the Milestone 0 monitoring and branch-protection waivers. |

@@ -38,12 +38,12 @@ A rebuild of the company's fleet management system in Oriental Mindoro, on a new
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
 | PRD | [prd.md](prd.md) | Approved | 0.1 | 2026-11-24 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.3 | 2026-11-26 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.4 | 2026-11-27 |
 | Data model | [data-model.md](data-model.md) | Approved | 0.1 | 2026-11-26 |
 | API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.1 | 2026-11-26 |
 | UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.2 | 2026-11-26 |
-| Test plan | [test-plan.md](test-plan.md) | Approved | 0.1 | 2026-11-26 |
-| Build plan | [build-plan.md](build-plan.md) | Approved | 0.2 | 2026-11-26 |
+| Test plan | [test-plan.md](test-plan.md) | Approved | 0.2 | 2026-11-27 |
+| Build plan | [build-plan.md](build-plan.md) | Approved | 0.3 | 2026-11-27 |
 
 Statuses: Not started → Draft → Approved. Changing an Approved doc bumps its version and sets it back to Draft until it's approved again.
 
@@ -62,3 +62,5 @@ Client requests made after planning, one row each, logged by `/change-request`. 
 
 | Date | Request | Decision | IDs | Tasks |
 |---|---|---|---|---|
+| 2026-11-27 | Use Windows and local PostgreSQL for development, with manual health checks | Accepted | M0 | T-0.14 (#15) |
+| 2026-11-27 | Waive branch protection for the private repository | Accepted | M0 | T-0.1 (#2), T-0.6 (#7) |
