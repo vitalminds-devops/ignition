@@ -4,8 +4,11 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { chooseSelectOption, setupRadixDom } from '@/test/radix';
 import type { UserAccount } from './api';
 import { UserForm } from './user-form';
+
+setupRadixDom();
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api-client', async (load) => ({
@@ -84,7 +87,12 @@ it('preserves department when lookups are unavailable and clears approval for a 
   expect(
     await screen.findByText('Departments could not be loaded.'),
   ).toBeTruthy();
-  await userEvent.selectOptions(screen.getByLabelText('Role'), 'DRIVER');
+  await chooseSelectOption('Role', 'Driver');
+  expect(
+    screen
+      .getByRole('switch', { name: 'Can approve job orders' })
+      .getAttribute('aria-checked'),
+  ).toBe('false');
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(request).toHaveBeenCalledWith('/users/account', {
     method: 'PATCH',
@@ -101,7 +109,7 @@ it('shows LAST_ADMIN in the edit form', async () => {
     }),
   );
   show({ ...account, role: 'ADMIN' });
-  await userEvent.selectOptions(screen.getByLabelText('Role'), 'VIEWER');
+  await chooseSelectOption('Role', 'Viewer');
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByText('Keep one active Admin.')).toBeTruthy();
 });

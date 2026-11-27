@@ -96,7 +96,8 @@ test('J1 seeded Admin changes the temporary password before reaching the dashboa
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);
-    await page.getByLabel('Rows per page').selectOption('10');
+    await page.getByRole('combobox', { name: 'Rows per page' }).click();
+    await page.getByRole('option', { name: '10', exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/users\?pageSize=10$/);
 
     const row = directory
@@ -105,6 +106,14 @@ test('J1 seeded Admin changes the temporary password before reaching the dashboa
     await row.getByRole('link').click();
     await expect(page).toHaveURL(/\/admin\/users\/[a-f0-9-]+$/);
     await expect(page.getByLabel('Username')).toHaveValue(admin);
+    const role = page.getByRole('combobox', { name: 'Role', exact: true });
+    await role.click();
+    await expect(page.getByRole('option', { name: 'Viewer' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    const approval = page.getByRole('switch', {
+      name: 'Can approve job orders',
+    });
+    await approval.click();
     await page.getByLabel('Job title').fill('Office Administrator');
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(
@@ -114,6 +123,7 @@ test('J1 seeded Admin changes the temporary password before reaching the dashboa
     await expect(page.getByLabel('Job title')).toHaveValue(
       'Office Administrator',
     );
+    await expect(approval).toBeChecked();
   });
 });
 

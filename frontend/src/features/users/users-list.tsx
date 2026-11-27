@@ -25,9 +25,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+} from '@/components/ui/pagination';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError } from '@/lib/api-client';
@@ -275,48 +283,54 @@ function UsersPagination({
     },
   ];
   return (
-    <nav
-      aria-label="User pages"
-      className="flex flex-wrap items-center gap-x-5 gap-y-3 px-1"
-    >
-      <p className="mr-auto text-sm text-muted-foreground">
-        {page.totalItems} {page.totalItems === 1 ? 'user' : 'users'}
-      </p>
-      <div className="flex items-center gap-2">
-        <Label htmlFor="users-page-size" className="whitespace-nowrap">
-          Rows per page
-        </Label>
-        <NativeSelect
-          id="users-page-size"
-          value={String(page.pageSize)}
-          onChange={(event) => change('pageSize', event.target.value)}
-        >
-          {usersPageSizes.map((size) => (
-            <NativeSelectOption key={size} value={size}>
-              {size}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
-      <span className="whitespace-nowrap text-sm font-medium">
-        Page {page.page} of {totalPages}
-      </span>
-      <div className="flex gap-1.5">
-        {controls.map(({ label, icon: Icon, target, disabled }) => (
-          <Button
-            key={label}
-            variant="outline"
-            size="icon-sm"
-            aria-label={label}
-            title={label}
-            disabled={disabled}
-            onClick={() => change('page', String(target))}
+    <Pagination aria-label="User pages" className="justify-start px-1">
+      <PaginationContent className="w-full flex-wrap items-center gap-x-5 gap-y-3">
+        <PaginationItem className="mr-auto text-sm text-muted-foreground">
+          {page.totalItems} {page.totalItems === 1 ? 'user' : 'users'}
+        </PaginationItem>
+        <PaginationItem className="flex items-center gap-2">
+          <Label htmlFor="users-page-size" className="whitespace-nowrap">
+            Rows per page
+          </Label>
+          <Select
+            value={String(page.pageSize)}
+            onValueChange={(value) => change('pageSize', value)}
           >
-            <Icon aria-hidden />
-          </Button>
-        ))}
-      </div>
-    </nav>
+            <SelectTrigger id="users-page-size" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {usersPageSizes.map((size) => (
+                <SelectItem key={size} value={String(size)}>
+                  {size}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </PaginationItem>
+        <PaginationItem
+          aria-current="page"
+          className="whitespace-nowrap text-sm font-medium"
+        >
+          Page {page.page} of {totalPages}
+        </PaginationItem>
+        <PaginationItem className="flex gap-1.5">
+          {controls.map(({ label, icon: Icon, target, disabled }) => (
+            <Button
+              key={label}
+              variant="outline"
+              size="icon-sm"
+              aria-label={label}
+              title={label}
+              disabled={disabled}
+              onClick={() => change('page', String(target))}
+            >
+              <Icon aria-hidden />
+            </Button>
+          ))}
+        </PaginationItem>
+      </PaginationContent>
+    </Pagination>
   );
 }
 
@@ -335,18 +349,23 @@ function UserFilter({
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <NativeSelect
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="w-full"
+      <Select
+        value={value || 'all'}
+        onValueChange={(selected) =>
+          onChange(selected === 'all' ? '' : selected)
+        }
       >
-        {options.map(([key, name]) => (
-          <NativeSelectOption key={key} value={key}>
-            {name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          {options.map(([key, name]) => (
+            <SelectItem key={key} value={key || 'all'}>
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

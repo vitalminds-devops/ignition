@@ -4,6 +4,8 @@
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
+Use [shadcn/ui New York components](https://ui.shadcn.com/docs/components) for all interactive controls in feature code. Shared app controls compose those components. Use Radix Select for fixed choices, Combobox for searchable choices, and Switch for on/off settings.
+
 ## 1. Navigation
 Office roles get a **grouped left sidebar** based on shadcn `sidebar-07`. It collapses to an icon rail with tooltips on desktop and opens as a Sheet on phones. The header holds global plate search, the reminder bell, and the user menu. The approval count appears beside its navigation link. Drivers get a **phone layout with a bottom tab bar** and no sidebar. Items a role can't use are hidden, using the CASL rules from `GET /auth/me`.
 

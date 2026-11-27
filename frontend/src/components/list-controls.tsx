@@ -2,13 +2,17 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useId } from 'react';
 import type { FormEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Pagination as PaginationRoot,
   PaginationContent,
@@ -23,18 +27,28 @@ interface Filter {
   options?: { value: string; label: string }[];
 }
 
+const allFilterOptions = 'all';
+const optionPrefix = 'option:';
+
 export function FilterBar({ filters }: { filters: Filter[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const current = useSearchParams();
+  const filterId = useId();
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const params = new URLSearchParams(current);
     const values = new FormData(event.currentTarget);
     params.delete('page');
-    for (const { name } of filters) {
-      const value = String(values.get(name) ?? '').trim();
+    for (const { name, options } of filters) {
+      const raw = String(values.get(name) ?? '');
+      const value = (
+        options
+          ? (options.find((option) => optionPrefix + option.value === raw)
+              ?.value ?? '')
+          : raw
+      ).trim();
       if (value) params.set(name, value);
       else params.delete(name);
     }
@@ -49,29 +63,41 @@ export function FilterBar({ filters }: { filters: Filter[] }) {
       aria-label="Filters"
     >
       {filters.map(({ name, label, options }) => (
-        <Label key={name} className="grid gap-1.5">
-          {label}
+        <div key={name} className="grid gap-1.5">
+          <Label htmlFor={filterId + '-' + name}>{label}</Label>
           {options ? (
-            <NativeSelect
-              className="h-10 bg-background"
+            <Select
               name={name}
-              defaultValue={current.get(name) ?? ''}
+              defaultValue={
+                options.some(({ value }) => value === current.get(name))
+                  ? optionPrefix + current.get(name)
+                  : allFilterOptions
+              }
             >
-              <NativeSelectOption value="">All</NativeSelectOption>
-              {options.map(({ value, label: optionLabel }) => (
-                <NativeSelectOption key={value} value={value}>
-                  {optionLabel}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                id={filterId + '-' + name}
+                className="h-10 bg-background"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem value={allFilterOptions}>All</SelectItem>
+                {options.map(({ value, label: optionLabel }) => (
+                  <SelectItem key={value} value={optionPrefix + value}>
+                    {optionLabel}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           ) : (
             <Input
+              id={filterId + '-' + name}
               className="h-10 bg-background"
               name={name}
               defaultValue={current.get(name) ?? ''}
             />
           )}
-        </Label>
+        </div>
       ))}
       <Button type="submit" className="h-10">
         Apply filters

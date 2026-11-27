@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { UsersList } from './users-list';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { chooseSelectOption, setupRadixDom } from '@/test/radix';
+
+setupRadixDom();
 
 vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
@@ -46,7 +49,7 @@ it('shows an empty directory and resets paging when changing a filter', async ()
   });
   show();
   expect(await screen.findByText('No users yet')).toBeTruthy();
-  await userEvent.selectOptions(screen.getByLabelText('Role'), 'VIEWER');
+  await chooseSelectOption('Role', 'Viewer');
   expect(navigation.replace).toHaveBeenCalledWith('/admin/users?role=VIEWER', {
     scroll: false,
   });
@@ -91,10 +94,7 @@ it('changes rows per page and returns to the first page', async () => {
     meta: { page: 3, pageSize: 20, totalItems: 60, totalPages: 3 },
   });
   show();
-  await userEvent.selectOptions(
-    await screen.findByLabelText('Rows per page'),
-    '50',
-  );
+  await chooseSelectOption('Rows per page', '50');
   expect(navigation.replace).toHaveBeenCalledWith('/admin/users?pageSize=50', {
     scroll: false,
   });

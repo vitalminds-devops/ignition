@@ -14,9 +14,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
@@ -233,35 +237,67 @@ export function UserForm({
         <div className="grid gap-4 border-t pt-5 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="user-role">Role</Label>
-            <NativeSelect
-              id="user-role"
-              className="w-full"
-              {...form.register('role', {
-                onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
-                  if (event.target.value === 'DRIVER')
-                    form.setValue('canApproveJobOrders', false, {
-                      shouldDirty: true,
-                    });
-                },
-              })}
-            >
-              {userRoles.map((option) => (
-                <NativeSelectOption key={option} value={option}>
-                  {roleLabels[option]}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <Controller
+              name="role"
+              control={form.control}
+              render={({ field }) => (
+                <Select
+                  name={field.name}
+                  value={field.value}
+                  disabled={isSubmitting}
+                  onValueChange={(value) => {
+                    field.onChange(value);
+                    if (value === 'DRIVER')
+                      form.setValue('canApproveJobOrders', false, {
+                        shouldDirty: true,
+                      });
+                  }}
+                >
+                  <SelectTrigger
+                    id="user-role"
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    className="w-full"
+                    aria-invalid={!!errors.role}
+                    aria-describedby={errors.role ? 'role-error' : undefined}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper">
+                    {userRoles.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {roleLabels[option]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
             <FieldError id="role-error" message={errors.role?.message} />
           </div>
           <div className="flex flex-col justify-end gap-1.5">
-            <Label className="flex min-h-9 items-center gap-2">
-              <input
-                type="checkbox"
-                {...form.register('canApproveJobOrders')}
-                disabled={role === 'DRIVER'}
+            <div className="flex min-h-9 items-center gap-2">
+              <Controller
+                name="canApproveJobOrders"
+                control={form.control}
+                render={({ field }) => (
+                  <Switch
+                    id="user-approval"
+                    name={field.name}
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={isSubmitting || role === 'DRIVER'}
+                    aria-invalid={!!errors.canApproveJobOrders}
+                    aria-describedby={
+                      errors.canApproveJobOrders ? 'approval-error' : undefined
+                    }
+                  />
+                )}
               />
-              Can approve job orders
-            </Label>
+              <Label htmlFor="user-approval">Can approve job orders</Label>
+            </div>
             <FieldError
               id="approval-error"
               message={errors.canApproveJobOrders?.message}
