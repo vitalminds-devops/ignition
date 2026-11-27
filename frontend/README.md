@@ -2,10 +2,9 @@
 
 Use Node.js 24 and the pnpm version pinned in `package.json`. Run `pnpm install --frozen-lockfile` in this directory.
 
-- Set `API_INTERNAL_URL` to an absolute API base, for example `http://localhost:3001/api/v1` locally.
-- Set `NEXT_PUBLIC_API_URL` to the browser API base before running or building. It defaults to `/api/v1` for same-origin deployments. When running the apps directly on separate ports, use `http://localhost:3001/api/v1`.
+For native Windows development, start the [API](../backend/README.md) first. From `frontend/`, copy [`.env.example`](.env.example) to `.env.local` once. Next.js loads it automatically. Both URLs point to `http://localhost:3001/api/v1`.
 
-Run `pnpm run dev` for the frontend on port 3000. The web health route is `/healthz`.
+Run `pnpm.cmd run dev` in PowerShell and open `http://localhost:3000`. Use `localhost` consistently for the web and API URLs. The web health route is `/healthz`.
 
 - Typecheck with `pnpm exec tsc --noEmit` and lint with `pnpm run lint`.
 - Run unit and component tests with `pnpm exec vitest run`.
