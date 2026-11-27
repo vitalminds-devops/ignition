@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { UsersList } from './users-list';
@@ -49,13 +49,14 @@ it('shows an empty directory and resets paging when changing a filter', async ()
   });
   show();
   expect(await screen.findByText('No users yet')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
   await chooseSelectOption('Role', 'Viewer');
   expect(navigation.replace).toHaveBeenCalledWith('/admin/users?role=VIEWER', {
     scroll: false,
   });
 });
 
-it('distinguishes no matching users from an empty directory', async () => {
+it('clears the search from the no-results state', async () => {
   navigation.params = 'q=missing';
   list.mockResolvedValue({
     data: [],
@@ -63,6 +64,30 @@ it('distinguishes no matching users from an empty directory', async () => {
   });
   show();
   expect(await screen.findByText('No matching users')).toBeTruthy();
+  const clearButtons = screen.getAllByRole('button', { name: 'Clear filters' });
+  expect(clearButtons).toHaveLength(2);
+  await userEvent.click(clearButtons[1]);
+  expect(navigation.replace).toHaveBeenCalledWith('/admin/users', {
+    scroll: false,
+  });
+});
+
+it('clears all applied filters from the toolbar and preserves list preferences', async () => {
+  navigation.params =
+    'q=missing&role=VIEWER&isActive=false&canApproveJobOrders=false&sort=createdAt%3Adesc&page=3&pageSize=50';
+  list.mockResolvedValue({
+    data: [],
+    meta: { page: 3, pageSize: 50, totalItems: 0, totalPages: 0 },
+  });
+  show();
+  const toolbar = screen.getByRole('group', { name: 'User filters' });
+  await userEvent.click(
+    within(toolbar).getByRole('button', { name: 'Clear filters' }),
+  );
+  expect(navigation.replace).toHaveBeenCalledWith(
+    '/admin/users?sort=createdAt%3Adesc&pageSize=50',
+    { scroll: false },
+  );
 });
 
 it('offers a retry on a request error', async () => {

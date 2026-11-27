@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 import { DataTable } from '@/components/data-table';
 import {
   EmptyState,
@@ -40,6 +41,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError } from '@/lib/api-client';
 import type { PageMeta } from '@/lib/api-client';
+import { cn } from '@/lib/utils';
 import {
   listUsers,
   userKeys,
@@ -49,6 +51,15 @@ import {
   usersQuery,
 } from './api';
 import type { UserAccount } from './api';
+
+const CONTROL_CLASS =
+  'rounded-lg border-border/75 bg-background shadow-xs hover:border-border motion-reduce:transition-none';
+const FIELD_CLASS = cn(
+  CONTROL_CLASS,
+  'transition-[border-color,box-shadow] focus-visible:border-ring',
+);
+const SELECT_CLASS = cn(FIELD_CLASS, '[&>svg]:opacity-75');
+const FILTER_KEYS = ['q', 'role', 'isActive', 'canApproveJobOrders'];
 
 const columns: ColumnDef<UserAccount>[] = [
   {
@@ -112,6 +123,9 @@ const columns: ColumnDef<UserAccount>[] = [
 export function UsersList() {
   const params = usersQuery(useSearchParams());
   const router = useRouter();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const focusSearchAfterClear = useRef(false);
+  const hasFilters = FILTER_KEYS.some((key) => params.has(key));
   const query = params.toString();
   const users = useQuery({
     queryKey: userKeys.list(query),
@@ -120,34 +134,64 @@ export function UsersList() {
     staleTime: 30_000,
   });
 
-  function change(key: string, value: string): void {
-    if (key !== 'page') params.delete('page');
-    if (value) params.set(key, value);
-    else params.delete(key);
+  useEffect(() => {
+    if (!hasFilters && focusSearchAfterClear.current) {
+      focusSearchAfterClear.current = false;
+      searchInput.current?.focus();
+    }
+  }, [hasFilters]);
+
+  function replaceParams(): void {
     const next = usersQuery(params).toString();
     router.replace(next ? usersPath + '?' + next : usersPath, {
       scroll: false,
     });
   }
 
+  function change(key: string, value: string): void {
+    if (key !== 'page') params.delete('page');
+    if (value) params.set(key, value);
+    else params.delete(key);
+    replaceParams();
+  }
+
+  function clearFilters(): void {
+    for (const key of FILTER_KEYS) params.delete(key);
+    params.delete('page');
+    if (searchInput.current) searchInput.current.value = '';
+    focusSearchAfterClear.current = true;
+    replaceParams();
+  }
+
   if (users.error instanceof ApiError && users.error.status === 403)
     return <ForbiddenState />;
   const page = users.data?.meta;
-  const hasFilters = ['q', 'role', 'isActive', 'canApproveJobOrders'].some(
-    (key) => params.has(key),
+  const clearButton = hasFilters && (
+    <Button variant="outline" className={CONTROL_CLASS} onClick={clearFilters}>
+      Clear filters
+    </Button>
   );
 
   return (
     <section className="min-w-0 space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Users</h1>
-        <Button asChild>
+        <Button asChild variant="outline" className={CONTROL_CLASS}>
           <Link href={usersPath + '/new'}>
             <Plus aria-hidden /> New user
           </Link>
         </Button>
       </header>
-      <div className="grid gap-x-3 gap-y-4 rounded-lg border bg-card p-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div
+        role="group"
+        aria-label="User filters"
+        className={cn(
+          'grid gap-x-3 gap-y-4 rounded-lg bg-card p-[calc(1rem_+_1px)] sm:grid-cols-2',
+          hasFilters
+            ? 'xl:grid-cols-[minmax(13rem,1fr)_repeat(4,minmax(0,1fr))_auto]'
+            : 'xl:grid-cols-[minmax(13rem,1fr)_repeat(4,minmax(0,1fr))]',
+        )}
+      >
         <form
           key={params.get('q') ?? ''}
           onSubmit={(event) => {
@@ -160,18 +204,22 @@ export function UsersList() {
           className="space-y-1.5"
         >
           <Label htmlFor="users-search">Search users</Label>
-          <div className="flex gap-1">
+          <div className="flex gap-2">
             <Input
+              ref={searchInput}
               id="users-search"
               name="q"
+              placeholder="Name or username"
               maxLength={100}
               defaultValue={params.get('q') ?? ''}
+              className={FIELD_CLASS}
             />
             <Button
               type="submit"
               variant="outline"
               size="icon"
               aria-label="Search"
+              className={CONTROL_CLASS}
             >
               <Search aria-hidden />
             </Button>
@@ -217,6 +265,9 @@ export function UsersList() {
             ['createdAt:desc', 'Newest first'],
           ]}
         />
+        {clearButton && (
+          <div className="self-end justify-self-end">{clearButton}</div>
+        )}
       </div>
       {users.isPending && (
         <Skeleton className="h-48 w-full" aria-label="Loading users" />
@@ -241,6 +292,7 @@ export function UsersList() {
         ) : (
           <EmptyState
             title={hasFilters ? 'No matching users' : 'No users yet'}
+            action={clearButton}
           />
         ))}
       {page && <UsersPagination page={page} change={change} />}
@@ -296,10 +348,14 @@ function UsersPagination({
             value={String(page.pageSize)}
             onValueChange={(value) => change('pageSize', value)}
           >
-            <SelectTrigger id="users-page-size" size="sm">
+            <SelectTrigger
+              id="users-page-size"
+              size="sm"
+              className={SELECT_CLASS}
+            >
               <SelectValue />
             </SelectTrigger>
-            <SelectContent position="popper">
+            <SelectContent position="popper" className="rounded-lg">
               {usersPageSizes.map((size) => (
                 <SelectItem key={size} value={String(size)}>
                   {size}
@@ -323,6 +379,7 @@ function UsersPagination({
               aria-label={label}
               title={label}
               disabled={disabled}
+              className={CONTROL_CLASS}
               onClick={() => change('page', String(target))}
             >
               <Icon aria-hidden />
@@ -355,10 +412,10 @@ function UserFilter({
           onChange(selected === 'all' ? '' : selected)
         }
       >
-        <SelectTrigger id={id} className="w-full">
+        <SelectTrigger id={id} className={cn(SELECT_CLASS, 'w-full')}>
           <SelectValue />
         </SelectTrigger>
-        <SelectContent position="popper">
+        <SelectContent position="popper" className="rounded-lg">
           {options.map(([key, name]) => (
             <SelectItem key={key} value={key || 'all'}>
               {name}
