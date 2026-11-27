@@ -264,12 +264,12 @@ Sign-in, sessions, own profile (F1).
 - Stories: US-02, AC-02.3
 
 ### Users
-User administration (F1).
+User administration (F1). During T-1.1, driver is null in responses. Omit driverId or send null on writes. A non-null driverId returns 400 VALIDATION_FAILED until T-4.1.
 
 #### `GET /users`: List users
 - Permission: `manage User`
 - Query: `role`, `isActive`, `canApproveJobOrders`, `page`, `pageSize`, `sort`, `q`
-- Notes: Sort: lastName, username, createdAt.
+- Notes: Sort by lastName, username, or createdAt. The default is lastName ascending. Search matches usernames and names case-insensitively.
 - Response 200:
 ```json
 {
@@ -289,10 +289,7 @@ User administration (F1).
       "isActive": true,
       "canApproveJobOrders": true,
       "mustChangePassword": false,
-      "driver": {
-        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-        "name": "Juan D. Cruz"
-      },
+      "driver": null,
       "lastLoginAt": null,
       "createdAt": "2026-11-24T01:30:00.000Z",
       "updatedAt": "2026-11-24T01:30:00.000Z"
@@ -311,7 +308,7 @@ User administration (F1).
 
 #### `POST /users`: Create a user
 - Permission: `manage User`
-- Notes: 409 CONFLICT for a taken username. 422 DRIVER_LINK_REQUIRED, DRIVER_ALREADY_LINKED, APPROVER_NOT_ALLOWED_FOR_DRIVER.
+- Notes: 409 CONFLICT for a taken username. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must be a DEPARTMENT lookup.
 - Request:
 ```json
 {
@@ -323,7 +320,7 @@ User administration (F1).
   "departmentId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
   "role": "ADMIN",
   "canApproveJobOrders": true,
-  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "driverId": null,
   "temporaryPassword": "…"
 }
 ```
@@ -345,10 +342,7 @@ User administration (F1).
     "isActive": true,
     "canApproveJobOrders": true,
     "mustChangePassword": false,
-    "driver": {
-      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-      "name": "Juan D. Cruz"
-    },
+    "driver": null,
     "lastLoginAt": null,
     "createdAt": "2026-11-24T01:30:00.000Z",
     "updatedAt": "2026-11-24T01:30:00.000Z"
@@ -378,22 +372,19 @@ User administration (F1).
     "isActive": true,
     "canApproveJobOrders": true,
     "mustChangePassword": false,
-    "driver": {
-      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-      "name": "Juan D. Cruz"
-    },
+    "driver": null,
     "lastLoginAt": null,
     "createdAt": "2026-11-24T01:30:00.000Z",
     "updatedAt": "2026-11-24T01:30:00.000Z"
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400, 401, 403, 404
 - Stories: US-03
 
 #### `PATCH /users/{userId}`: Edit a user
 - Permission: `manage User`
-- Notes: 422 LAST_ADMIN when demoting the last active Admin.
+- Notes: 422 LAST_ADMIN when demoting the last active Admin. The same username, department, and approval rules apply as on create.
 - Request:
 ```json
 {
@@ -405,7 +396,7 @@ User administration (F1).
   "departmentId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
   "role": "ADMIN",
   "canApproveJobOrders": true,
-  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+  "driverId": null
 }
 ```
 - Response 200:
@@ -426,10 +417,7 @@ User administration (F1).
     "isActive": true,
     "canApproveJobOrders": true,
     "mustChangePassword": false,
-    "driver": {
-      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-      "name": "Juan D. Cruz"
-    },
+    "driver": null,
     "lastLoginAt": null,
     "createdAt": "2026-11-24T01:30:00.000Z",
     "updatedAt": "2026-11-24T01:30:00.000Z"
@@ -460,17 +448,14 @@ User administration (F1).
     "isActive": true,
     "canApproveJobOrders": true,
     "mustChangePassword": false,
-    "driver": {
-      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-      "name": "Juan D. Cruz"
-    },
+    "driver": null,
     "lastLoginAt": null,
     "createdAt": "2026-11-24T01:30:00.000Z",
     "updatedAt": "2026-11-24T01:30:00.000Z"
   }
 }
 ```
-- Errors: 401, 403, 404, 422
+- Errors: 400, 401, 403, 404, 422
 - Stories: AC-03.4
 
 #### `POST /users/{userId}/activate`: Reactivate a user
@@ -493,22 +478,19 @@ User administration (F1).
     "isActive": true,
     "canApproveJobOrders": true,
     "mustChangePassword": false,
-    "driver": {
-      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-      "name": "Juan D. Cruz"
-    },
+    "driver": null,
     "lastLoginAt": null,
     "createdAt": "2026-11-24T01:30:00.000Z",
     "updatedAt": "2026-11-24T01:30:00.000Z"
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400, 401, 403, 404
 - Stories: AC-03.4
 
 #### `POST /users/{userId}/reset-password`: Set a temporary password
 - Permission: `manage User`
-- Notes: Sets mustChangePassword and revokes the user's sessions.
+- Notes: Sets mustChangePassword and revokes the user's sessions. Limited to 20 requests per 15 minutes per Admin.
 - Request:
 ```json
 {
@@ -516,7 +498,7 @@ User administration (F1).
 }
 ```
 - Response 204: no body
-- Errors: 400, 401, 403, 404
+- Errors: 400, 401, 403, 404, 429
 - Stories: AC-03.6, BR-03
 
 ### Settings

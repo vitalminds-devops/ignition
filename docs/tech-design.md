@@ -61,7 +61,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 |---|---|---|---|
 | `auth` (in `src/auth/`) | Sign-in, sign-out, sessions, `/auth/me`, password change, forced change after reset, CSRF token, sign-in rate limit | F1 | users, audit |
 | `authz` (in `src/authz/`) | CASL `AbilityFactory`, role rules, `PoliciesGuard`, `@Can` | F1, all | – |
-| `users` | Users, roles, approval permission, deactivation, password reset, link to driver | F1 | drivers, audit |
+| `users` (in `src/users/`) | Account administration, roles, approval permission, activation, deactivation, and password reset in T-1.1. Driver linking follows in T-4.1. | F1 | auth, audit |
 | `settings` | System settings: reminder window (BR-09), reminder email time | F3, F4 | audit |
 | `lookups` | Departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations | F11 | audit |
 | `vendors` | Vendors with generated codes | F11 | audit |
