@@ -50,8 +50,13 @@ Run `node --env-file=.env.local --run start:dev` for the API on port 3001. Swagg
 
 ## HTTP and database tests
 
-Set `TEST_POSTGRES_PASSWORD` and `TEST_POSTGRES_APP_PASSWORD` in the shell. From the repo root run `docker compose -f docker-compose.test.yml up -d`. It starts a separate Postgres instance with database `vms_test` on host port 55432.
+On your local PostgreSQL server, use pgAdmin to create a separate database named `vms_test` owned by `vms_owner`. Both test URLs must use the same loopback host and port. In `backend/.env.local`, set `TEST_MIGRATION_DATABASE_URL` for `vms_owner` and `TEST_DATABASE_URL` for `vms_app` using the test entries in the template.
 
-In `backend/`, supply `TEST_MIGRATION_DATABASE_URL` for `vms_owner` and `TEST_DATABASE_URL` for `vms_app`, both pointing to that local database. Run `pnpm run db:generate` and `pnpm run test:e2e`. Each test file gets a fresh schema from the checked-in SQL and removes it after its tests.
+```powershell
+node --env-file=.env.local --run db:generate
+node --env-file=.env.local --run test:e2e
+```
+
+The test runner applies the checked-in SQL to a separate temporary schema for each test file and removes that schema afterward. It prepares its own data, so the test database needs no manual migration or Admin seed.
 
 See the [API contract](../docs/api/api-spec.md) and [technical design](../docs/tech-design.md).
