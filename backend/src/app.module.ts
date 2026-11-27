@@ -22,6 +22,7 @@ import { FilesModule } from '#src/files/files.module.js';
 import { HealthController } from '#src/health/health.controller.js';
 import { JobsModule } from '#src/jobs/jobs.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
+import { UsersModule } from '#src/users/users.module.js';
 
 @Module({
   imports: [
@@ -80,6 +81,7 @@ import { PrismaModule } from '#src/prisma/prisma.module.js';
     AuthModule,
     JobsModule,
     FilesModule,
+    UsersModule,
     TerminusModule.forRoot({ logger: false }),
   ],
   controllers: [HealthController],
