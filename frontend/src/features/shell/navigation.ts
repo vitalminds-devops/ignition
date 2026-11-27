@@ -1,3 +1,27 @@
+import {
+  LayoutDashboard,
+  Bell,
+  ClipboardCheck,
+  Truck,
+  ShieldCheck,
+  Contact,
+  ArrowLeftRight,
+  Fuel,
+  Wrench,
+  Package,
+  Store,
+  HardHat,
+  ListChecks,
+  Droplets,
+  ChartNoAxesColumn,
+  Users,
+  List,
+  Settings,
+  History,
+  House,
+  Route,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { createMongoAbility } from '@casl/ability';
 import { unpackRules } from '@casl/ability/extra';
 import type { Session } from '@/features/auth/session';
@@ -8,6 +32,7 @@ export function createAbility(rules: Session['rules']) {
 
 interface NavItem {
   label: string;
+  icon: LucideIcon;
   href: string;
   subject: string;
   action?: string;
@@ -18,15 +43,22 @@ export const officeNavigation: { label: string; items: NavItem[] }[] = [
   {
     label: 'Overview',
     items: [
-      { label: 'Dashboard', href: '/dashboard', subject: 'Dashboard' },
+      {
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        href: '/dashboard',
+        subject: 'Dashboard',
+      },
       {
         label: 'Expiring',
+        icon: Bell,
         href: '/expiring',
         subject: 'Reminder',
         count: 'expiringItems',
       },
       {
         label: 'Awaiting my approval',
+        icon: ClipboardCheck,
         href: '/job-orders?approval=mine',
         subject: 'JobOrder',
         action: 'approve',
@@ -37,29 +69,65 @@ export const officeNavigation: { label: string; items: NavItem[] }[] = [
   {
     label: 'Fleet',
     items: [
-      { label: 'Vehicles', href: '/vehicles', subject: 'Vehicle' },
-      { label: 'Compliance', href: '/compliance', subject: 'CompliancePeriod' },
-      { label: 'Drivers', href: '/drivers', subject: 'Driver' },
-      { label: 'Assignments', href: '/assignments', subject: 'Assignment' },
-      { label: 'Fuel', href: '/fuel', subject: 'FuelEntry' },
+      { label: 'Vehicles', icon: Truck, href: '/vehicles', subject: 'Vehicle' },
+      {
+        label: 'Compliance',
+        icon: ShieldCheck,
+        href: '/compliance',
+        subject: 'CompliancePeriod',
+      },
+      { label: 'Drivers', icon: Contact, href: '/drivers', subject: 'Driver' },
+      {
+        label: 'Assignments',
+        icon: ArrowLeftRight,
+        href: '/assignments',
+        subject: 'Assignment',
+      },
+      { label: 'Fuel', icon: Fuel, href: '/fuel', subject: 'FuelEntry' },
     ],
   },
   {
     label: 'Maintenance',
     items: [
-      { label: 'Job orders', href: '/job-orders', subject: 'JobOrder' },
-      { label: 'Spare parts', href: '/spare-parts', subject: 'SparePart' },
-      { label: 'Vendors', href: '/vendors', subject: 'Vendor' },
-      { label: 'Mechanics', href: '/mechanics', subject: 'Mechanic' },
+      {
+        label: 'Job orders',
+        icon: Wrench,
+        href: '/job-orders',
+        subject: 'JobOrder',
+      },
+      {
+        label: 'Spare parts',
+        icon: Package,
+        href: '/spare-parts',
+        subject: 'SparePart',
+      },
+      { label: 'Vendors', icon: Store, href: '/vendors', subject: 'Vendor' },
+      {
+        label: 'Mechanics',
+        icon: HardHat,
+        href: '/mechanics',
+        subject: 'Mechanic',
+      },
     ],
   },
   {
     label: 'Records',
     items: [
-      { label: 'Checklists', href: '/checklists', subject: 'Checklist' },
-      { label: 'Car washes', href: '/car-washes', subject: 'CarWash' },
+      {
+        label: 'Checklists',
+        icon: ListChecks,
+        href: '/checklists',
+        subject: 'Checklist',
+      },
+      {
+        label: 'Car washes',
+        icon: Droplets,
+        href: '/car-washes',
+        subject: 'CarWash',
+      },
       {
         label: 'Reports',
+        icon: ChartNoAxesColumn,
         href: '/reports',
         subject: 'Report',
         action: 'export',
@@ -71,32 +139,40 @@ export const officeNavigation: { label: string; items: NavItem[] }[] = [
     items: [
       {
         label: 'Users',
+        icon: Users,
         href: '/admin/users',
         subject: 'User',
         action: 'manage',
       },
       {
         label: 'Lookups',
+        icon: List,
         href: '/admin/lookups',
         subject: 'Lookup',
         action: 'manage',
       },
       {
         label: 'Settings',
+        icon: Settings,
         href: '/admin/settings',
         subject: 'Setting',
         action: 'manage',
       },
-      { label: 'Audit log', href: '/admin/audit-log', subject: 'AuditLog' },
+      {
+        label: 'Audit log',
+        icon: History,
+        href: '/admin/audit-log',
+        subject: 'AuditLog',
+      },
     ],
   },
 ];
 
 export const driverNavigation = [
-  { label: 'Home', href: '/m' },
-  { label: 'Trips', href: '/m/trips' },
-  { label: 'Wash', href: '/m/wash' },
-  { label: 'My vehicle', href: '/m/vehicle' },
+  { label: 'Home', icon: House, href: '/m' },
+  { label: 'Trips', icon: Route, href: '/m/trips' },
+  { label: 'Wash', icon: Droplets, href: '/m/wash' },
+  { label: 'My vehicle', icon: Truck, href: '/m/vehicle' },
 ];
 
 export function canOpen(

@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
-import { Eye, EyeOff } from 'lucide-react';
+import { CircleAlert, Eye, EyeOff } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { HTMLInputAutoCompleteAttribute } from 'react';
@@ -14,9 +14,17 @@ import type {
   UseFormSetError,
 } from 'react-hook-form';
 import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Input } from '@/components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group';
+import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { cn } from '@/lib/utils';
 import { loginSchema, passwordSchema, profileSchema } from './schemas';
 import { loginPath, roleLabels, signedInDestination } from './session';
 import type { Session } from './session';
@@ -77,13 +85,13 @@ function Field({
 }) {
   const [visible, setVisible] = useState(false);
   const id = registration.name;
+  const Control = password ? InputGroupInput : Input;
+  const Group = password ? InputGroup : 'div';
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block font-medium">
-        {label}
-      </label>
-      <div className="relative">
-        <input
+      <Label htmlFor={id}>{label}</Label>
+      <Group className="h-11">
+        <Control
           {...registration}
           id={id}
           type={password && !visible ? 'password' : 'text'}
@@ -95,28 +103,23 @@ function Field({
           maxLength={maxLength}
           aria-invalid={!!error}
           aria-describedby={error ? id + '-error' : undefined}
-          className={cn(
-            'h-11 w-full rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-            password && 'pr-12',
-          )}
+          className="h-11 text-base"
         />
         {password && (
-          <button
-            type="button"
-            onClick={() => setVisible(!visible)}
-            aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
-            className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            {visible ? (
-              <EyeOff size={18} aria-hidden />
-            ) : (
-              <Eye size={18} aria-hidden />
-            )}
-          </button>
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-sm"
+              onClick={() => setVisible(!visible)}
+              aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
+              className="size-11"
+            >
+              {visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+            </InputGroupButton>
+          </InputGroupAddon>
         )}
-      </div>
+      </Group>
       {error && (
-        <p id={id + '-error'} className="text-sm font-medium">
+        <p id={id + '-error'} role="alert" className="text-sm font-medium">
           {error}
         </p>
       )}
@@ -126,12 +129,10 @@ function Field({
 
 function FormError({ message }: { message?: string }) {
   return message ? (
-    <p
-      role="alert"
-      className="rounded-md border border-input bg-accent px-3 py-2"
-    >
-      {message}
-    </p>
+    <Alert variant="destructive">
+      <CircleAlert aria-hidden />
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
   ) : null;
 }
 

@@ -3,6 +3,17 @@
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { FormEvent } from 'react';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from '@/components/ui/native-select';
+import {
+  Pagination as PaginationRoot,
+  PaginationContent,
+  PaginationItem,
+} from '@/components/ui/pagination';
 import { Button } from '@/components/ui/button';
 import type { PageMeta } from '@/lib/api-client';
 
@@ -11,9 +22,6 @@ interface Filter {
   label: string;
   options?: { value: string; label: string }[];
 }
-
-const control =
-  'h-10 rounded-md border border-input bg-card px-3 focus-visible:outline-2 focus-visible:outline-offset-2';
 
 export function FilterBar({ filters }: { filters: Filter[] }) {
   const router = useRouter();
@@ -41,29 +49,29 @@ export function FilterBar({ filters }: { filters: Filter[] }) {
       aria-label="Filters"
     >
       {filters.map(({ name, label, options }) => (
-        <label key={name} className="grid gap-1 font-medium">
+        <Label key={name} className="grid gap-1.5">
           {label}
           {options ? (
-            <select
-              className={control}
+            <NativeSelect
+              className="h-10 bg-background"
               name={name}
               defaultValue={current.get(name) ?? ''}
             >
-              <option value="">All</option>
+              <NativeSelectOption value="">All</NativeSelectOption>
               {options.map(({ value, label: optionLabel }) => (
-                <option key={value} value={value}>
+                <NativeSelectOption key={value} value={value}>
                   {optionLabel}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           ) : (
-            <input
-              className={control}
+            <Input
+              className="h-10 bg-background"
               name={name}
               defaultValue={current.get(name) ?? ''}
             />
           )}
-        </label>
+        </Label>
       ))}
       <Button type="submit" className="h-10">
         Apply filters
@@ -87,20 +95,29 @@ export function Pagination({
 
   if (totalPages < 2) return null;
   return (
-    <nav aria-label="Pagination" className="flex flex-wrap items-center gap-3">
-      {page > 1 && (
-        <Button asChild variant="outline">
-          <Link href={href(page - 1)}>Previous</Link>
-        </Button>
-      )}
-      <span>
-        Page {page} of {totalPages}
-      </span>
-      {page < totalPages && (
-        <Button asChild variant="outline">
-          <Link href={href(page + 1)}>Next</Link>
-        </Button>
-      )}
-    </nav>
+    <PaginationRoot aria-label="Pagination" className="justify-start">
+      <PaginationContent className="flex-wrap gap-2">
+        {page > 1 && (
+          <PaginationItem>
+            <Button asChild variant="outline">
+              <Link href={href(page - 1)}>Previous</Link>
+            </Button>
+          </PaginationItem>
+        )}
+        <PaginationItem
+          aria-current="page"
+          className="px-2 text-muted-foreground"
+        >
+          Page {page} of {totalPages}
+        </PaginationItem>
+        {page < totalPages && (
+          <PaginationItem>
+            <Button asChild variant="outline">
+              <Link href={href(page + 1)}>Next</Link>
+            </Button>
+          </PaginationItem>
+        )}
+      </PaginationContent>
+    </PaginationRoot>
   );
 }

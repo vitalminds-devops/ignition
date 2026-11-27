@@ -1,5 +1,19 @@
+import { CircleAlert, Inbox } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+} from '@/components/ui/card';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+} from '@/components/ui/empty';
 import { Button } from '@/components/ui/button';
 
 export function EmptyState({
@@ -10,12 +24,15 @@ export function EmptyState({
   description?: string;
 }) {
   return (
-    <section className="rounded-lg border bg-card p-8 text-center">
-      <h2 className="font-semibold">{title}</h2>
-      {description && (
-        <p className="mt-1 text-muted-foreground">{description}</p>
-      )}
-    </section>
+    <Empty className="min-h-52 border bg-card">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <Inbox aria-hidden />
+        </EmptyMedia>
+        <h2 className="text-base font-semibold">{title}</h2>
+        {description && <EmptyDescription>{description}</EmptyDescription>}
+      </EmptyHeader>
+    </Empty>
   );
 }
 
@@ -27,11 +44,16 @@ export function ErrorState({
   requestId?: string;
 }) {
   return (
-    <section className="space-y-3 rounded-lg border bg-card p-6">
-      <h1 role="alert" className="text-xl font-semibold">
-        Something went wrong
-      </h1>
-      {requestId && <p>Request ID {requestId}</p>}
+    <section className="mx-auto max-w-lg space-y-3 p-6">
+      <Alert variant="destructive">
+        <CircleAlert aria-hidden />
+        <AlertTitle>
+          <h1>Something went wrong</h1>
+        </AlertTitle>
+        {requestId && (
+          <AlertDescription>Request ID {requestId}</AlertDescription>
+        )}
+      </Alert>
       {retry && (
         <Button type="button" onClick={retry}>
           Try again
@@ -57,12 +79,16 @@ export function StatusPage({
   children: ReactNode;
 }) {
   return (
-    <section className="mx-auto max-w-lg space-y-3 rounded-lg border bg-card p-8">
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      <p className="text-muted-foreground">{children}</p>
-      <Button asChild>
-        <Link href="/">Go to home</Link>
-      </Button>
-    </section>
+    <Card className="mx-auto w-full max-w-lg shadow-none">
+      <CardHeader>
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        <CardDescription>{children}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button asChild>
+          <Link href="/">Go to home</Link>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }

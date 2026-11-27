@@ -61,10 +61,30 @@ test('J1 seeded Admin changes the temporary password before reaching the dashboa
   await expect(
     page.getByRole('heading', { name: 'No fleet activity yet' }),
   ).toBeVisible();
-  await expect(
-    page.getByRole('navigation', { name: 'Office navigation' }),
-  ).toBeVisible();
+  const officeNav = page.getByRole('navigation', { name: 'Office navigation' });
+  const toggle = page.getByRole('button', { name: 'Toggle office navigation' });
+  await expect(officeNav).toBeVisible();
   await checkAccessibility(page);
+
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const dashboard = officeNav.getByRole('link', { name: 'Dashboard' });
+  await expect(dashboard).toBeVisible();
+  await expect(dashboard.locator('svg')).toBeVisible();
+  await expect(dashboard).toHaveAttribute('aria-current', 'page');
+  await checkAccessibility(page);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(officeNav).toBeHidden();
+  await toggle.click();
+  const drawer = page.getByRole('dialog', { name: 'Office menu' });
+  await expect(drawer.getByRole('navigation')).toBeVisible();
+  await checkAccessibility(page);
+  await drawer.getByRole('link', { name: 'Vehicles' }).click();
+  await expect(page).toHaveURL('/vehicles');
+  await expect(drawer).toBeHidden();
+  await expect(toggle).toBeFocused();
 });
 
 test('J1 Driver lands on the phone home and cannot enter the office shell', async ({

@@ -459,6 +459,8 @@ Each journey seeds its own data through the API (or uses the seeded role account
 
 The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin and Driver. The Admin starts with a temporary password so J1 can exercise the forced-change flow before the Admin user-management API is built. The browser reaches both built apps at one HTTPS origin.
 
+J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation.
+
 ## 6. Non-functional tests
 | NFR | Method | Target | When |
 |---|---|---|---|

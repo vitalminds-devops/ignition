@@ -19,9 +19,9 @@ export default function RootLayout({
 }): ReactNode {
   return (
     <html lang="en" className={geist.variable}>
-      <body className="min-h-screen bg-background font-sans text-sm text-foreground antialiased">
+      <body className="min-h-screen bg-sidebar font-sans text-sm text-foreground antialiased">
         <QueryProvider>{children}</QueryProvider>
-        <Toaster />
+        <Toaster theme="light" position="top-right" closeButton />
       </body>
     </html>
   );
