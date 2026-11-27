@@ -4,6 +4,9 @@ import { getNewPasswordSchema, usernameSchema } from '../src/auth/password.js';
 import { createPrismaClient } from '../src/prisma/prisma-client.js';
 import type { LookupType } from '../src/generated/prisma/enums.js';
 import { postgresUrlSchema } from '../src/config/postgres-url.js';
+import dotenv from "dotenv";
+
+dotenv.config();
 
 const referenceLists: Partial<Record<LookupType, string[]>> = {
   DEPARTMENT: [
