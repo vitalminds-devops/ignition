@@ -457,6 +457,8 @@ Expected status per role for a valid request. "own" means filtered to the user's
 
 Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6 run `@axe-core/playwright` on each step (NFR-10). Photos come from fixture files with `setInputFiles`.
 
+The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin and Driver. The Admin starts with a temporary password so J1 can exercise the forced-change flow before the Admin user-management API is built. The browser reaches both built apps at one HTTPS origin.
+
 ## 6. Non-functional tests
 | NFR | Method | Target | When |
 |---|---|---|---|

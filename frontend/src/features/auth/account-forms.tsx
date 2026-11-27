@@ -1,0 +1,365 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation } from '@tanstack/react-query';
+import { Eye, EyeOff } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import type { HTMLInputAutoCompleteAttribute } from 'react';
+import { useForm } from 'react-hook-form';
+import type {
+  FieldValues,
+  Path,
+  UseFormRegisterReturn,
+  UseFormSetError,
+} from 'react-hook-form';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { cn } from '@/lib/utils';
+import { loginSchema, passwordSchema, profileSchema } from './schemas';
+import { loginPath, roleLabels, signedInDestination } from './session';
+import type { Session } from './session';
+
+const authMessages: Record<string, string> = {
+  INVALID_CREDENTIALS: 'Invalid username or password.',
+  ACCOUNT_INACTIVE: 'Your account is inactive. Contact your administrator.',
+  RATE_LIMITED: 'Too many attempts. Try again in a few minutes.',
+};
+
+function showError<T extends FieldValues>(
+  error: unknown,
+  setError: UseFormSetError<T>,
+  fields: readonly Path<T>[],
+) {
+  if (error instanceof ApiError) {
+    const matched = error.details.filter((detail) =>
+      fields.includes(detail.field as Path<T>),
+    );
+    for (const detail of matched)
+      setError(
+        detail.field as Path<T>,
+        { message: detail.message },
+        { shouldFocus: true },
+      );
+    if (matched.length) return;
+    if (
+      error.code === 'WRONG_CURRENT_PASSWORD' &&
+      fields.includes('currentPassword' as Path<T>)
+    ) {
+      setError(
+        'currentPassword' as Path<T>,
+        { message: 'The current password is incorrect.' },
+        { shouldFocus: true },
+      );
+      return;
+    }
+    setError('root', { message: authMessages[error.code] ?? error.message });
+    return;
+  }
+  setError('root', { message: 'Unable to reach VMS. Please try again.' });
+}
+
+function Field({
+  label,
+  registration,
+  autoComplete,
+  error,
+  password,
+  maxLength,
+}: {
+  label: string;
+  registration: UseFormRegisterReturn;
+  autoComplete?: HTMLInputAutoCompleteAttribute;
+  error?: string;
+  password?: boolean;
+  maxLength?: number;
+}) {
+  const [visible, setVisible] = useState(false);
+  const id = registration.name;
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block font-medium">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          {...registration}
+          id={id}
+          type={password && !visible ? 'password' : 'text'}
+          autoComplete={autoComplete}
+          autoCapitalize={autoComplete === 'username' ? 'none' : undefined}
+          spellCheck={
+            password || autoComplete === 'username' ? false : undefined
+          }
+          maxLength={maxLength}
+          aria-invalid={!!error}
+          aria-describedby={error ? id + '-error' : undefined}
+          className={cn(
+            'h-11 w-full rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+            password && 'pr-12',
+          )}
+        />
+        {password && (
+          <button
+            type="button"
+            onClick={() => setVisible(!visible)}
+            aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
+            className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {visible ? (
+              <EyeOff size={18} aria-hidden />
+            ) : (
+              <Eye size={18} aria-hidden />
+            )}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p id={id + '-error'} className="text-sm font-medium">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function FormError({ message }: { message?: string }) {
+  return message ? (
+    <p
+      role="alert"
+      className="rounded-md border border-input bg-accent px-3 py-2"
+    >
+      {message}
+    </p>
+  ) : null;
+}
+
+export function LoginForm({ next }: { next?: string }) {
+  const form = useForm({ resolver: zodResolver(loginSchema) });
+  const login = useMutation({
+    gcTime: 0,
+    mutationFn: async (input: { username: string; password: string }) => {
+      const api = getBrowserApi();
+      await api.request('/auth/login', { method: 'POST', json: input });
+      return api.request<Session>('/auth/me');
+    },
+    onSuccess: ({ user }) =>
+      window.location.assign(signedInDestination(user, next)),
+    onError: (error) =>
+      showError(error, form.setError, ['username', 'password']),
+  });
+  const { errors } = form.formState;
+  return (
+    <form
+      noValidate
+      onSubmit={form.handleSubmit((input) => login.mutate(input))}
+    >
+      <fieldset disabled={login.isPending} className="space-y-4">
+        <FormError message={errors.root?.message} />
+        <Field
+          label="Username"
+          registration={form.register('username')}
+          autoComplete="username"
+          maxLength={50}
+          error={errors.username?.message}
+        />
+        <Field
+          label="Password"
+          registration={form.register('password')}
+          autoComplete="current-password"
+          maxLength={64}
+          error={errors.password?.message}
+          password
+        />
+        <Button className="h-11 w-full" type="submit">
+          {login.isPending ? 'Signing in…' : 'Sign in'}
+        </Button>
+      </fieldset>
+    </form>
+  );
+}
+
+export function PasswordForm({
+  session,
+  next,
+}: {
+  session: Session;
+  next?: string;
+}) {
+  const form = useForm({
+    resolver: zodResolver(passwordSchema(session.user.username)),
+  });
+  const change = useMutation({
+    gcTime: 0,
+    mutationFn: async ({
+      currentPassword,
+      newPassword,
+    }: {
+      currentPassword: string;
+      newPassword: string;
+    }) => {
+      const api = getBrowserApi();
+      await api.request('/auth/password', {
+        method: 'POST',
+        csrfToken: session.csrfToken,
+        json: { currentPassword, newPassword },
+      });
+      return api.request<Session>('/auth/me');
+    },
+    onSuccess: ({ user }) =>
+      window.location.assign(signedInDestination(user, next)),
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') {
+        window.location.assign(loginPath(next));
+        return;
+      }
+      showError(error, form.setError, [
+        'currentPassword',
+        'newPassword',
+        'confirmPassword',
+      ]);
+    },
+  });
+  const { errors } = form.formState;
+  return (
+    <form
+      noValidate
+      onSubmit={form.handleSubmit((input) => change.mutate(input))}
+    >
+      <fieldset disabled={change.isPending} className="space-y-4">
+        <FormError message={errors.root?.message} />
+        <Field
+          label="Current password"
+          registration={form.register('currentPassword')}
+          autoComplete="current-password"
+          maxLength={64}
+          error={errors.currentPassword?.message}
+          password
+        />
+        <Field
+          label="New password"
+          registration={form.register('newPassword')}
+          autoComplete="new-password"
+          maxLength={64}
+          error={errors.newPassword?.message}
+          password
+        />
+        <p className="text-muted-foreground">
+          Use 10 to 64 characters and leave out your username.
+        </p>
+        <Field
+          label="Confirm new password"
+          registration={form.register('confirmPassword')}
+          autoComplete="new-password"
+          maxLength={64}
+          error={errors.confirmPassword?.message}
+          password
+        />
+        <Button className="h-11 w-full" type="submit">
+          {change.isPending ? 'Saving password…' : 'Save password'}
+        </Button>
+      </fieldset>
+    </form>
+  );
+}
+
+export function ProfileForm({ session }: { session: Session }) {
+  const { user, csrfToken } = session;
+  const router = useRouter();
+  const form = useForm({
+    resolver: zodResolver(profileSchema),
+    defaultValues: {
+      firstName: user.firstName,
+      middleName: user.middleName ?? '',
+      lastName: user.lastName,
+      jobTitle: user.jobTitle ?? '',
+    },
+  });
+  const save = useMutation({
+    mutationFn: (values: {
+      firstName: string;
+      middleName: string;
+      lastName: string;
+      jobTitle: string;
+    }) =>
+      getBrowserApi().request('/auth/profile', {
+        method: 'PATCH',
+        csrfToken,
+        json: {
+          ...values,
+          middleName: values.middleName || null,
+          jobTitle: values.jobTitle || null,
+        },
+      }),
+    onSuccess: () => {
+      toast.success('Profile saved.');
+      router.refresh();
+    },
+    onError: (error) =>
+      showError(error, form.setError, [
+        'firstName',
+        'middleName',
+        'lastName',
+        'jobTitle',
+      ]),
+  });
+  const { errors } = form.formState;
+  return (
+    <form
+      noValidate
+      onSubmit={form.handleSubmit((input) => save.mutate(input))}
+    >
+      <dl className="mb-5 grid grid-cols-2 gap-3">
+        <div>
+          <dt className="text-muted-foreground">Username</dt>
+          <dd>{user.username}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Role</dt>
+          <dd>{roleLabels[user.role]}</dd>
+        </div>
+        {user.department && (
+          <div>
+            <dt className="text-muted-foreground">Department</dt>
+            <dd>{user.department.name}</dd>
+          </div>
+        )}
+      </dl>
+      <fieldset disabled={save.isPending} className="space-y-4">
+        <FormError message={errors.root?.message} />
+        <Field
+          label="First name"
+          registration={form.register('firstName')}
+          autoComplete="given-name"
+          maxLength={100}
+          error={errors.firstName?.message}
+        />
+        <Field
+          label="Middle name"
+          registration={form.register('middleName')}
+          autoComplete="additional-name"
+          maxLength={100}
+          error={errors.middleName?.message}
+        />
+        <Field
+          label="Last name"
+          registration={form.register('lastName')}
+          autoComplete="family-name"
+          maxLength={100}
+          error={errors.lastName?.message}
+        />
+        <Field
+          label="Job title"
+          registration={form.register('jobTitle')}
+          autoComplete="organization-title"
+          maxLength={100}
+          error={errors.jobTitle?.message}
+        />
+        <Button type="submit">
+          {save.isPending ? 'Saving profile…' : 'Save profile'}
+        </Button>
+      </fieldset>
+    </form>
+  );
+}
