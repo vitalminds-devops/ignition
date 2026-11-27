@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getNewPasswordSchema, usernameSchema } from '#src/auth/password.js';
+import { getNewPasswordSchema } from '#src/auth/password.js';
 import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
 import { UserRole } from '#src/generated/prisma/enums.js';
 
@@ -35,10 +35,13 @@ export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
 const requiredName = z.string().trim().min(1).max(100);
 const temporaryPasswordSchema = z.string().min(10).max(64);
 const accountFields = {
-  username: usernameSchema.refine(
-    (value) => /^[a-z0-9._-]{3,50}$/.test(value),
-    'Use 3–50 letters, digits, periods, underscores, or hyphens.',
-  ),
+  username: z
+    .string()
+    .regex(
+      /^[A-Za-z0-9._-]{3,50}$/,
+      'Use 3–50 letters, digits, periods, underscores, or hyphens.',
+    )
+    .toLowerCase(),
   firstName: requiredName,
   middleName: z.string().trim().max(100).nullable().optional(),
   lastName: requiredName,

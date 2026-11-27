@@ -4,7 +4,15 @@ import { Test } from '@nestjs/testing';
 import { argon2id, hash } from 'argon2';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { AppModule } from '#src/app.module.js';
 import { configureApp } from '#src/configure-app.js';
 import type { User } from '#src/generated/prisma/client.js';
@@ -253,6 +261,8 @@ it.each([
   { driverId: randomUUID() },
   { isActive: false },
   { username: 'ab' },
+  { username: '\u212Aate' },
+  { username: ' padded ' },
   { temporaryPassword: 'too-short' },
   { username: 'fixture-staff', temporaryPassword: '123FIXTURE-STAFF456' },
 ])('rejects invalid create fields %j', async (fields) => {
@@ -345,6 +355,47 @@ it('returns 404 for updating an unknown user', async () => {
     .set(await adminSession())
     .send({ firstName: 'Example' })
     .expect(404);
+});
+
+it('attributes only the Admin change when a profile write is already in progress', async () => {
+  const headers = await adminSession();
+  const target = await createUser(prisma);
+  const adminUpdate = await prisma.$transaction(async (tx) => {
+    const [connection] = await tx.$queryRaw<
+      { pid: number }[]
+    >`SELECT pg_backend_pid() AS pid`;
+    await tx.user.update({
+      where: { id: target.id },
+      data: { firstName: 'Profile' },
+    });
+    const pending = http()
+      .patch(`${users}/${target.id}`)
+      .set(headers)
+      .send({ jobTitle: 'Dispatcher' })
+      .expect(200)
+      .then((response) => response);
+    await vi.waitFor(
+      async () => {
+        const [result] = await prisma.$queryRaw<{ waiting: boolean }[]>`
+        SELECT EXISTS (
+          SELECT FROM pg_stat_activity AS activity
+          WHERE ${connection.pid}::integer = ANY (pg_blocking_pids(activity.pid))
+        ) AS waiting
+      `;
+        expect(result.waiting).toBe(true);
+      },
+      { timeout: 2_000 },
+    );
+    return { pending };
+  });
+  await adminUpdate.pending;
+  const event = await prisma.auditLog.findFirstOrThrow({
+    where: { entityId: target.id, action: 'user.updated' },
+  });
+  expect(event.changes).toMatchObject({
+    jobTitle: { from: null, to: 'Dispatcher' },
+  });
+  expect(event.changes).not.toHaveProperty('firstName');
 });
 
 const userActions = ['activate', 'deactivate', 'reset-password'] as const;
