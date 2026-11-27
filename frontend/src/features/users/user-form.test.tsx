@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
+import type { UserAccount } from './api';
+import { UserForm } from './user-form';
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api-client', async (load) => ({
+  ...(await load<typeof import('@/lib/api-client')>()),
+  getBrowserApi: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
+const account: UserAccount = {
+  id: 'account',
+  username: 'sample.viewer',
+  firstName: 'Sample',
+  lastName: 'Viewer',
+  middleName: null,
+  jobTitle: null,
+  department: { id: '05524cca-521f-4f9e-b13d-fbd5f2d59552', name: 'Fleet' },
+  role: 'VIEWER',
+  isActive: true,
+  canApproveJobOrders: true,
+  mustChangePassword: false,
+};
+
+function show(user?: UserAccount): (next: UserAccount) => void {
+  vi.mocked(getBrowserApi).mockReturnValue({
+    request,
+    list: vi.fn().mockRejectedValue(new Error('Lookup unavailable')),
+    upload: vi.fn(),
+  });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <UserForm user={user} actorId="admin" csrfToken="csrf" />
+    </QueryClientProvider>,
+  );
+  return (next) =>
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <UserForm user={next} actorId="admin" csrfToken="csrf" />
+      </QueryClientProvider>,
+    );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+it('validates the username and temporary password before sending a request', async () => {
+  show();
+  await userEvent.type(screen.getByLabelText('Username'), 'invalid name');
+  await userEvent.type(screen.getByLabelText('Temporary password'), 'short');
+  expect(
+    screen.getByLabelText('Temporary password').closest('form')?.method,
+  ).toBe('post');
+  await userEvent.click(screen.getByRole('button', { name: 'Create user' }));
+  expect(
+    await screen.findByText(
+      'Use 3–50 letters, digits, periods, underscores, or hyphens.',
+    ),
+  ).toBeTruthy();
+  expect(screen.getByText('Use at least 10 characters.')).toBeTruthy();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('preserves department when lookups are unavailable and clears approval for a Driver', async () => {
+  request.mockResolvedValue({
+    ...account,
+    role: 'DRIVER',
+    canApproveJobOrders: false,
+  });
+  show(account);
+  expect(
+    await screen.findByText('Departments could not be loaded.'),
+  ).toBeTruthy();
+  await userEvent.selectOptions(screen.getByLabelText('Role'), 'DRIVER');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledWith('/users/account', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { role: 'DRIVER', canApproveJobOrders: false },
+  });
+});
+
+it('shows LAST_ADMIN in the edit form', async () => {
+  request.mockRejectedValue(
+    new ApiError(422, {
+      code: 'LAST_ADMIN',
+      message: 'Keep one active Admin.',
+    }),
+  );
+  show({ ...account, role: 'ADMIN' });
+  await userEvent.selectOptions(screen.getByLabelText('Role'), 'VIEWER');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('Keep one active Admin.')).toBeTruthy();
+});
+
+it('maps a duplicate username response to the username field', async () => {
+  request.mockRejectedValue(
+    new ApiError(409, { code: 'CONFLICT', message: 'Username already taken' }),
+  );
+  show(account);
+  const username = screen.getByLabelText('Username');
+  await userEvent.clear(username);
+  await userEvent.type(username, 'sample.admin');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('Username already taken')).toBeTruthy();
+  expect(username).toHaveProperty('ariaInvalid', 'true');
+});
+
+it('leaves refreshed account fields alone when saving an unrelated edit', async () => {
+  const refresh = show(account);
+  const updated = {
+    ...account,
+    role: 'FLEET_OFFICER',
+    department: null,
+  } as const;
+  refresh(updated);
+  request.mockResolvedValue({ ...updated, jobTitle: 'Dispatcher' });
+  await userEvent.type(screen.getByLabelText('Job title'), 'Dispatcher');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledWith('/users/account', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { jobTitle: 'Dispatcher' },
+  });
+});

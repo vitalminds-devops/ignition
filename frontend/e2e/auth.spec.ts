@@ -85,6 +85,36 @@ test('J1 seeded Admin changes the temporary password before reaching the dashboa
   await expect(page).toHaveURL('/vehicles');
   await expect(drawer).toBeHidden();
   await expect(toggle).toBeFocused();
+
+  await test.step('Admin opens and edits an account on a narrow screen', async () => {
+    await page.goto('/admin/users');
+    await expect(
+      page.getByRole('heading', { name: 'Users', exact: true }),
+    ).toBeVisible();
+    const directory = page.getByRole('region', { name: 'User directory' });
+    await expect(directory).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+    await page.getByLabel('Rows per page').selectOption('10');
+    await expect(page).toHaveURL(/\/admin\/users\?pageSize=10$/);
+
+    const row = directory
+      .getByRole('row')
+      .filter({ has: page.getByRole('cell', { name: admin, exact: true }) });
+    await row.getByRole('link').click();
+    await expect(page).toHaveURL(/\/admin\/users\/[a-f0-9-]+$/);
+    await expect(page.getByLabel('Username')).toHaveValue(admin);
+    await page.getByLabel('Job title').fill('Office Administrator');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(
+      page.getByText('Changes saved', { exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel('Job title')).toHaveValue(
+      'Office Administrator',
+    );
+  });
 });
 
 test('J1 Driver lands on the phone home and cannot enter the office shell', async ({
@@ -106,4 +136,8 @@ test('J1 Driver lands on the phone home and cannot enter the office shell', asyn
   await expect(
     page.getByRole('navigation', { name: 'Office navigation' }),
   ).toHaveCount(0);
+
+  await page.goto('/admin/users');
+  await expect(page).toHaveURL(/\/m$/);
+  await expect(page.getByRole('link', { name: 'New user' })).toHaveCount(0);
 });
