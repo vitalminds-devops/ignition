@@ -18,6 +18,7 @@ import {
 import { getRequestId } from '#src/common/request-id.js';
 import { ResponseInterceptor } from '#src/common/response.interceptor.js';
 import { appConfig, validateEnv } from '#src/config/app-config.js';
+import { FilesModule } from '#src/files/files.module.js';
 import { HealthController } from '#src/health/health.controller.js';
 import { JobsModule } from '#src/jobs/jobs.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
@@ -78,6 +79,7 @@ import { PrismaModule } from '#src/prisma/prisma.module.js';
     AuthzModule,
     AuthModule,
     JobsModule,
+    FilesModule,
     TerminusModule.forRoot({ logger: false }),
   ],
   controllers: [HealthController],
