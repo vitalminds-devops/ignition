@@ -16,7 +16,7 @@ it('runs only the trigger that claims the Manila calendar date', async () => {
     { jobRun } as unknown as PrismaClient,
     { info: vi.fn() } as unknown as PinoLogger,
   );
-  const work = vi.fn(async () => 'DONE' as const);
+  const work = vi.fn(() => Promise.resolve('DONE' as const));
   const now = new Date('2026-11-26T19:00:00.000Z');
 
   const results = await Promise.all([

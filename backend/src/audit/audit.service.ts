@@ -41,6 +41,7 @@ export class AuditService {
         actorId: event.actorId,
         entityType: event.entityType,
         entityId: event.entityId,
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- nestjs-cls types getId() as string, but it is undefined outside a request
         requestId: this.cls.getId()?.slice(0, 64),
         changes: buildAuditDiff(event.before, event.after),
         metadata: event.metadata

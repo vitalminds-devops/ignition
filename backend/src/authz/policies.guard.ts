@@ -68,6 +68,7 @@ function getTargetPolicy(
   target: ReturnType<ExecutionContext['getHandler']>,
 ): RoutePolicy | undefined {
   const permission = reflector.get(RequirePermission, target);
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Reflector.get returns undefined when the target has no metadata
   if (permission) return permission;
   if (reflector.get(AnyUser, target)) return 'any-user';
   if (reflector.get(Public, target)) return 'public';

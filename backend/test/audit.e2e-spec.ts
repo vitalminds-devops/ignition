@@ -71,7 +71,7 @@ describe('TC-AUD-01 transactional audit logging', () => {
   });
 
   afterAll(async () => {
-    await app?.close();
+    await app.close();
   });
 
   it('commits the audited mutation and its audit row together', async () => {

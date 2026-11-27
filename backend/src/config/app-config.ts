@@ -5,6 +5,7 @@ import { postgresUrlSchema } from './postgres-url.js';
 
 const envSchema = z.object({
   DATABASE_URL: postgresUrlSchema,
+  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   SESSION_COOKIE_NAME: z
     .string()
     .regex(/^[a-zA-Z0-9_-]+$/)
@@ -49,6 +50,7 @@ export const appConfig = registerAs('app', () => {
   const env = validateEnv(process.env);
   return {
     databaseUrl: env.DATABASE_URL,
+    port: env.PORT,
     sessionCookieName: env.SESSION_COOKIE_NAME,
     sessionIdleHours: env.SESSION_IDLE_HOURS,
     sessionMaxDays: env.SESSION_MAX_DAYS,

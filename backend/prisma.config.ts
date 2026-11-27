@@ -1,7 +1,8 @@
-import dotenv from "dotenv"
+import { existsSync } from 'node:fs';
 import { defineConfig } from 'prisma/config';
 
-dotenv.config();
+// Prisma 7 doesn't read .env itself. Servers pass real env vars and have no .env file.
+if (existsSync('.env')) process.loadEnvFile('.env');
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',

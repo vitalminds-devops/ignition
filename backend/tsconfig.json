@@ -9,7 +9,8 @@
     "verbatimModuleSyntax": true,
     "sourceMap": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "types": ["node", "multer"]
   },
-  "include": ["src", "test", "*.ts"]
+  "include": ["src", "test", "prisma", "*.ts"]
 }

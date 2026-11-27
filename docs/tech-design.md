@@ -283,6 +283,7 @@ Env vars (names only):
 | Name | App | Purpose |
 |---|---|---|
 | `NODE_ENV` | both | Runtime mode |
+| `PORT` | api | Optional listen port (default 3001) |
 | `DATABASE_URL` | api, seed | PostgreSQL connection as the restricted runtime role |
 | `MIGRATION_DATABASE_URL` | migrate | PostgreSQL connection as the schema owner |
 | `POSTGRES_APP_PASSWORD` | postgres | Bootstrap password for the `vms_app` role |

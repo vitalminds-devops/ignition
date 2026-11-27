@@ -104,8 +104,9 @@ export class FilesService {
     const key = thumbnail ? file.thumbnailKey : file.storageKey;
     if (!key) throw new NotFoundException();
     const handle = await open(this.pathFor(key), 'r').catch(
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') throw new NotFoundException();
+      (error: unknown) => {
+        if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT')
+          throw new NotFoundException();
         throw error;
       },
     );

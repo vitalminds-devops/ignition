@@ -19,6 +19,7 @@ import { OrphanUploadCleanupJob } from '#src/files/orphan-upload-cleanup.job.js'
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { FileCategory, UserRole } from '#src/generated/prisma/client.js';
 import { createUser } from './factories/user.factory.js';
+import { dataOf, errorOf } from './response-body.js';
 
 const route = '/api/v1/files';
 const origin = 'http://localhost:3000';
@@ -49,12 +50,12 @@ beforeAll(async () => {
   await app.init();
   prisma = app.get(PrismaClient);
   app.get(FileOwnerRegistry).register('ODOMETER_PHOTO', {
-    isReferenced: async (id) => references.has(id),
-    canRead: async (id, ability) => {
+    isReferenced: (id) => Promise.resolve(references.has(id)),
+    canRead: (id, ability) => {
       const owner = references.get(id);
-      return (
+      return Promise.resolve(
         !!owner &&
-        ability.can('read', subject('Checklist', { driverId: owner }))
+          ability.can('read', subject('Checklist', { driverId: owner })),
       );
     },
   });
@@ -71,7 +72,7 @@ beforeAll(async () => {
 }, 20_000);
 
 afterAll(async () => {
-  await app?.close();
+  await app.close();
   if (uploads) await rm(uploads, { recursive: true, force: true });
 });
 
@@ -82,21 +83,21 @@ it('refuses renamed files and content mismatches (TC-FILE-01)', async () => {
     Buffer.from('MZ synthetic fixture'),
     'renewal.pdf',
   ).expect(422);
-  expect(response.body.error.code).toBe('FILE_TYPE_NOT_ALLOWED');
+  expect(errorOf(response.body).code).toBe('FILE_TYPE_NOT_ALLOWED');
   const html = await upload(
     fleet,
     'COMPLIANCE_DOCUMENT',
     Buffer.from('<html></html>'),
     'renewal.pdf',
   ).expect(422);
-  expect(html.body.error.code).toBe('FILE_TYPE_NOT_ALLOWED');
+  expect(errorOf(html.body).code).toBe('FILE_TYPE_NOT_ALLOWED');
   const svg = await upload(
     driver,
     'ODOMETER_PHOTO',
     Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
     'photo.png',
   ).expect(422);
-  expect(svg.body.error.code).toBe('FILE_TYPE_NOT_ALLOWED');
+  expect(errorOf(svg.body).code).toBe('FILE_TYPE_NOT_ALLOWED');
 });
 
 it('enforces the category and transport size limits (TC-FILE-01)', async () => {
@@ -106,14 +107,14 @@ it('enforces the category and transport size limits (TC-FILE-01)', async () => {
     Buffer.alloc(5 * 1024 * 1024 + 1),
     'large.pdf',
   ).expect(422);
-  expect(category.body.error.code).toBe('FILE_TOO_LARGE');
+  expect(errorOf(category.body).code).toBe('FILE_TOO_LARGE');
   const limit = await upload(
     driver,
     'ODOMETER_PHOTO',
     Buffer.alloc(10 * 1024 * 1024 + 1),
     'large.png',
   ).expect(422);
-  expect(limit.body.error.code).toBe('FILE_TOO_LARGE');
+  expect(errorOf(limit.body).code).toBe('FILE_TOO_LARGE');
 });
 
 it('requires a session, CSRF token, and a grant for the selected category', async () => {
@@ -140,16 +141,16 @@ it('streams originals and thumbnails only through the owning-record permission (
     photo,
     'trip.png',
   ).expect(201);
-  expect(response.body.data).toMatchObject({
-    id: expect.any(String),
+  expect(dataOf(response.body)).toMatchObject({
+    id: expect.any(String) as string,
     category: 'ODOMETER_PHOTO',
     originalName: 'trip.png',
     mimeType: 'image/png',
     sizeBytes: photo.length,
     hasThumbnail: true,
   });
-  expect(response.body.data).not.toHaveProperty('storageKey');
-  const id: string = response.body.data.id;
+  expect(dataOf(response.body)).not.toHaveProperty('storageKey');
+  const { id } = dataOf(response.body) as { id: string };
   const filePath = `${route}/${id}`;
   await request(app.getHttpServer()).get(filePath).expect(401);
   await download(driver, filePath).expect(404);
@@ -217,9 +218,10 @@ it('deletes only unreferenced originals and thumbnails older than 24 hours', asy
   await expect(stat(join(uploads, orphan.storageKey))).rejects.toMatchObject({
     code: 'ENOENT',
   });
-  await expect(stat(join(uploads, orphan.thumbnailKey!))).rejects.toMatchObject(
-    { code: 'ENOENT' },
-  );
+  if (!orphan.thumbnailKey) throw new Error('Expected a thumbnail');
+  await expect(stat(join(uploads, orphan.thumbnailKey))).rejects.toMatchObject({
+    code: 'ENOENT',
+  });
   await expect(
     prisma.file.findUnique({ where: { id: fresh.id } }),
   ).resolves.toMatchObject({ id: fresh.id });
@@ -248,7 +250,7 @@ async function signIn(
   )[0].split(';')[0];
   return {
     cookie,
-    csrfToken: response.body.data.csrfToken as string,
+    csrfToken: (dataOf(response.body) as { csrfToken: string }).csrfToken,
     userId: user.id,
   };
 }
@@ -272,11 +274,11 @@ function download(account: Login, path: string) {
 }
 
 async function savedPhoto(name: string, createdAt: Date) {
-  const { body } = await upload(driver, 'ODOMETER_PHOTO', photo, name).expect(
+  const response = await upload(driver, 'ODOMETER_PHOTO', photo, name).expect(
     201,
   );
   return prisma.file.update({
-    where: { id: body.data.id as string },
+    where: { id: (dataOf(response.body) as { id: string }).id },
     data: { createdAt },
   });
 }
