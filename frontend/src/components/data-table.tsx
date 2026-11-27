@@ -16,17 +16,20 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { EmptyState } from './page-states';
+import { cn } from '@/lib/utils';
 
 export function DataTable<T>({
   caption,
   rows,
   columns,
   rowId,
+  striped = false,
 }: {
   caption: string;
   rows: T[];
   columns: ColumnDef<T>[];
   rowId: (row: T) => string;
+  striped?: boolean;
 }) {
   // TanStack Table v8 returns methods read directly during render.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -42,8 +45,10 @@ export function DataTable<T>({
     <Table
       className="text-left"
       containerProps={{
-        className:
+        className: cn(
           'rounded-lg border bg-card focus-visible:outline-2 focus-visible:outline-offset-2',
+          striped && 'rounded-xl',
+        ),
         tabIndex: 0,
         role: 'region',
         'aria-label': caption,
@@ -58,7 +63,10 @@ export function DataTable<T>({
                 key={header.id}
                 colSpan={header.colSpan}
                 scope={header.colSpan > 1 ? 'colgroup' : 'col'}
-                className="h-10 whitespace-nowrap bg-card px-4 font-semibold first:sticky first:left-0 first:z-10"
+                className={cn(
+                  'h-10 whitespace-nowrap bg-card px-4 font-semibold first:sticky first:left-0 first:z-10',
+                  striped && 'bg-muted',
+                )}
               >
                 {!header.isPlaceholder &&
                   flexRender(
@@ -72,11 +80,20 @@ export function DataTable<T>({
       </TableHeader>
       <TableBody>
         {table.getRowModel().rows.map((row) => (
-          <TableRow key={row.id} className="border-b last:border-b-0">
+          <TableRow
+            key={row.id}
+            className={cn(
+              'border-b last:border-b-0',
+              striped && 'bg-card even:bg-muted/35 hover:bg-muted/65',
+            )}
+          >
             {row.getVisibleCells().map((cell) => (
               <TableCell
                 key={cell.id}
-                className="h-10 whitespace-nowrap bg-card px-4 first:sticky first:left-0 first:z-10"
+                className={cn(
+                  'h-10 whitespace-nowrap bg-card px-4 first:sticky first:left-0 first:z-10',
+                  striped && 'h-13 bg-inherit',
+                )}
               >
                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
               </TableCell>
