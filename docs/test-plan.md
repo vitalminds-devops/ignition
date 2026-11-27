@@ -1,6 +1,6 @@
 # Test plan: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.1 · Updated 2026-11-26 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.1
+> Status: Approved · Version 0.2 · Updated 2026-11-27 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.1
 
 ## 1. Strategy
 | Level | Tool | Scope | When it runs |
@@ -487,11 +487,11 @@ The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin
 | Environment | Branch | Entry criteria | Exit criteria |
 |---|---|---|---|
 | Local and CI | task branch → `development` | Code complete; migrations reviewed | Typecheck, lint, unit and API tests green for changed apps; Playwright specs for changed flows green; coverage ≥ 80% on backend services and shared utils; `pnpm audit --prod` with no high or critical findings |
-| Development server | `development` | PR merged | Smoke: sign in per role, health endpoints green |
+| Local Windows development | `development` | PR merged and CI green | Check all three health endpoints manually. For Milestone 0, verify seeded Admin sign-in, password change, and the empty dashboard. |
 | Staging (UAT) | `staging` | Release candidate deployed with migrations; staging seeded; full Playwright run on three browsers green; load test done (first release) | UAT script passed by the dev and one user per role (fleet office, motorpool, one or two drivers on their own phones); no open blocker or major defect; the dev signs off |
 | Production | `main` | UAT signed off; backup taken before migrations | Smoke tests pass: health endpoints, Admin sign-in, dashboard loads, one read per module, driver sign-in on a phone; Uptime Kuma green |
 
-Require the `VMS CI` GitHub Actions check on PRs to `development`, `staging`, and `main`. It reports the result of backend, frontend, built-app Playwright, and Docker smoke jobs. The standard browser run uses desktop Chromium, Pixel 7, and iPhone 14. The weekly run on `development` adds desktop Firefox and WebKit.
+Review `VMS CI` on PRs to `development`, `staging`, and `main` before merging. The developer waived GitHub branch protection for this private repository. The workflow reports backend, frontend, built-app Playwright, and Docker smoke results. The standard browser run uses desktop Chromium, Pixel 7, and iPhone 14. The weekly run on `development` adds desktop Firefox and WebKit.
 
 **UAT script** (run on staging, each step recorded pass or fail with notes):
 1. Admin: create users for each role, including a Driver linked to a driver record and one approver per role; set the reminder window.
@@ -513,3 +513,4 @@ Require the `VMS CI` GitHub Actions check on PRs to `development`, `staging`, an
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
+| 0.2 | 2026-11-27 | Record the Windows smoke checks and manual GitHub CI review. |

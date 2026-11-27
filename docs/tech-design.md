@@ -1,6 +1,6 @@
 # Technical design: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.3 · Updated 2026-11-26 · Owner: nodexmon · Based on PRD v0.1
+> Status: Approved · Version 0.4 · Updated 2026-11-27 · Owner: nodexmon · Based on PRD v0.1
 
 ## 1. Summary
 VMS is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds all data. Uploaded files sit on a private Docker volume and are served only through the API, after a permission check. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -271,12 +271,11 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 ## 10. Environments and deployment
 | Environment | Branch | Host or URL | Notes |
 |---|---|---|---|
-| Local | – | `localhost` | `docker-compose.dev.yml` for PostgreSQL and Mailpit; apps run with pnpm |
-| Development | `development` | `dev.vms.{company-domain}` (to confirm) | Small VPS shared with staging; Mailpit, no real email |
+| Development | `development` | `localhost` | Native Windows apps and PostgreSQL, administered with pgAdmin. Manual smoke checks. |
 | Staging | `staging` | `staging.vms.{company-domain}` (to confirm) | UAT; real SMTP to an allowlisted test address only |
 | Production | `main` | `vms.{company-domain}` (to confirm) | Own VPS (2 vCPU, 4 GB RAM, 80 GB disk is ample), nightly off-site backups |
 
-Compose services per server: `caddy`, `web`, `api`, `postgres`, plus `mailpit` on development. A one-off `migrate` container runs `prisma migrate deploy` during deploys (`docker-deployment.md`).
+Staging and production use the `caddy`, `web`, `api`, and `postgres` Compose services. A one-off `migrate` container runs `prisma migrate deploy` during deploys. See the [runbook](runbooks/deploy.md) for both workflows.
 
 Env vars (names only):
 
@@ -314,7 +313,7 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 ## 11. Observability
 - Business events at `info`: `auth.login_succeeded`, `auth.login_failed`, `job_order.transitioned`, `stock.moved`, `reminder.digest_sent`, `reminder.email_failed`, `vehicle.status_drift`, `report.exported`. IDs only, no personal data.
 - Health: `/api/health/live` and `/api/health/ready` (database and uploads volume writable); the frontend has `/healthz`.
-- Uptime Kuma (self-hosted on the dev/staging VPS) watches all environments and alerts the team channel.
+- Development uses manual health checks. The production availability plan calls for uptime monitoring and team alerts.
 - The Admin settings page shows the last reminder run and its outcome.
 
 ## 12. Security and privacy
@@ -346,3 +345,4 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.1 | 2026-11-24 | First draft |
 | 0.2 | 2026-11-26 | Checklist flow uses two-step uploads (POST /files, then JSON with the file id), as decided in the API spec |
 | 0.3 | 2026-11-26 | Approvers also get read access to job orders and receipts, as in the legacy system (found in the UI flows step) |
+| 0.4 | 2026-11-27 | Record native Windows development and manual local health checks. |
