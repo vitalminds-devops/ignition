@@ -10,7 +10,7 @@ RUN npm install --global "$(node -p "require('./package.json').packageManager")"
 FROM tooling AS build
 RUN --mount=type=cache,id=vms-pnpm,target=/var/cache/pnpm,sharing=locked \
     pnpm install --frozen-lockfile --store-dir /var/cache/pnpm
-COPY tsconfig.json tsconfig.build.json prisma7.config.ts ./
+COPY tsconfig.json tsconfig.build.json nest-cli.json prisma7.config.ts ./
 COPY prisma ./prisma
 COPY src ./src
 RUN pnpm run build
