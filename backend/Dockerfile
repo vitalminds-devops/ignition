@@ -8,16 +8,19 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install --global "$(node -p "require('./package.json').packageManager")"
 
 FROM tooling AS build
+# postinstall runs `prisma generate`, which needs the schema and config
+COPY prisma.config.ts ./
+COPY prisma ./prisma
 RUN --mount=type=cache,id=vms-pnpm,target=/var/cache/pnpm,sharing=locked \
     pnpm install --frozen-lockfile --store-dir /var/cache/pnpm
-COPY tsconfig.json tsconfig.build.json nest-cli.json prisma.config.ts ./
-COPY prisma ./prisma
+COPY tsconfig.json tsconfig.build.json nest-cli.json ./
 COPY src ./src
 RUN pnpm run build
 
 FROM tooling AS production-dependencies
+# The Prisma client is compiled into dist/, and the prisma CLI is a dev dependency.
 RUN --mount=type=cache,id=vms-pnpm,target=/var/cache/pnpm,sharing=locked \
-    pnpm install --prod --frozen-lockfile --store-dir /var/cache/pnpm
+    pnpm install --prod --frozen-lockfile --ignore-scripts --store-dir /var/cache/pnpm
 
 FROM build AS migrate
 ENV NODE_ENV=production
