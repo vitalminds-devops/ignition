@@ -1,6 +1,14 @@
 'use client';
 
-import { AlertDialog } from 'radix-ui';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useRef, useState } from 'react';
 import type { JSX } from 'react';
 import { Button } from '@/components/ui/button';
@@ -84,38 +92,36 @@ export function ConfirmWarningsDialog({
     }
   }
   return (
-    <AlertDialog.Root
+    <AlertDialog
       open={!!warnings}
       onOpenChange={(open) => {
         if (!open && !pending) onCancel();
       }}
     >
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/30" />
-        <AlertDialog.Content className="fixed inset-x-4 top-1/2 z-50 mx-auto max-w-md -translate-y-1/2 space-y-4 rounded-lg border bg-card p-6 shadow-lg">
-          <AlertDialog.Title className="text-lg font-semibold">
-            Review warnings
-          </AlertDialog.Title>
-          <AlertDialog.Description>
+      <AlertDialogContent
+        className="max-h-[90dvh] overflow-y-auto"
+        onEscapeKeyDown={(event) => {
+          if (submitting.current) event.preventDefault();
+        }}
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle>Review warnings</AlertDialogTitle>
+          <AlertDialogDescription>
             Check these warnings before saving.
-          </AlertDialog.Description>
-          <ul className="list-disc space-y-1 pl-5">
-            {warnings?.map(({ field, code, message }, index) => (
-              <li key={`${field}-${code}-${index}`}>{message}</li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap justify-end gap-2">
-            <AlertDialog.Cancel asChild>
-              <Button variant="outline" disabled={pending}>
-                Go back
-              </Button>
-            </AlertDialog.Cancel>
-            <Button disabled={pending} onClick={() => void confirm()}>
-              {pending ? 'Saving…' : 'Confirm and save'}
-            </Button>
-          </div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <ul className="list-disc space-y-1 pl-5">
+          {warnings?.map(({ field, code, message }, index) => (
+            <li key={`${field}-${code}-${index}`}>{message}</li>
+          ))}
+        </ul>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Go back</AlertDialogCancel>
+          <Button disabled={pending} onClick={() => void confirm()}>
+            {pending ? 'Saving…' : 'Confirm and save'}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

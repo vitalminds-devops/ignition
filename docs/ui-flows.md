@@ -5,7 +5,7 @@
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
 ## 1. Navigation
-Office roles get a **grouped, collapsible left sidebar** (a Sheet menu on phones) with a header bar holding global plate search, the reminder bell, the approval badge, and the user menu. Drivers get a **phone layout with a bottom tab bar** and no sidebar. Items a role can't use are hidden, using the CASL rules from `GET /auth/me`.
+Office roles get a **grouped left sidebar** based on shadcn `sidebar-07`. It collapses to an icon rail with tooltips on desktop and opens as a Sheet on phones. The header holds global plate search, the reminder bell, and the user menu. The approval count appears beside its navigation link. Drivers get a **phone layout with a bottom tab bar** and no sidebar. Items a role can't use are hidden, using the CASL rules from `GET /auth/me`.
 
 | Group | Item | Admin | Fleet Officer | Maintenance Officer | Viewer | Driver |
 |---|---|:-:|:-:|:-:|:-:|:-:|
@@ -743,6 +743,7 @@ flowchart TD
 
 ## 6. Design notes
 - **Light monochrome theme.**
+  - Compose the shared UI from official shadcn/ui New York components. Use its Chart component and grayscale chart tokens for data visualizations.
   - Use shadcn/ui theme tokens. The canvas and sidebar use `#F5F5F5`, content surfaces use `#FFFFFF`, primary text and buttons use `#171717`, and secondary text uses `#525252`. Primary buttons use white text.
   - Use `#D4D4D4` for dividers and `#737373` for control boundaries where the outline identifies the control. Use a charcoal focus ring with an offset. Keep content surfaces flat and reserve elevation for menus and dialogs.
   - Use Geist Sans via `next/font`, with a 14 px office base and a 16 px driver base. Use tabular figures for counts, dates, money, and odometer readings. The wordmark is "VMS" in the sidebar and on sign-in.

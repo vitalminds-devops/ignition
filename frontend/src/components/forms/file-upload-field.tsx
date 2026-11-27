@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { JSX } from 'react';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api-client';
 import { allowedUploadTypes, uploadFile } from './file-upload';
@@ -95,10 +97,8 @@ function UploadField({
   const uploading = state.status === 'uploading';
   return (
     <div className="space-y-2">
-      <label htmlFor={id} className="block font-medium">
-        {label}
-      </label>
-      <input
+      <Label htmlFor={id}>{label}</Label>
+      <Input
         id={id}
         type="file"
         accept={camera ? 'image/*' : allowedUploadTypes(category)}
@@ -106,7 +106,7 @@ function UploadField({
         disabled={disabled || uploading}
         aria-invalid={!!message}
         aria-describedby={message ? id + '-error' : undefined}
-        className="block w-full rounded-md border border-input bg-card px-3 py-2.5 file:mr-3 file:font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="h-auto min-h-11 bg-background py-2.5 file:mr-3"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';

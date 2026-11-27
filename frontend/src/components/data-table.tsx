@@ -6,6 +6,15 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import type { ColumnDef } from '@tanstack/react-table';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { EmptyState } from './page-states';
 
 export function DataTable<T>({
@@ -30,49 +39,51 @@ export function DataTable<T>({
   if (!rows.length) return <EmptyState title="No records found" />;
 
   return (
-    <div
-      className="overflow-x-auto rounded-lg border bg-card"
-      tabIndex={0}
-      role="region"
-      aria-label={caption}
+    <Table
+      className="text-left"
+      containerProps={{
+        className:
+          'rounded-lg border bg-card focus-visible:outline-2 focus-visible:outline-offset-2',
+        tabIndex: 0,
+        role: 'region',
+        'aria-label': caption,
+      }}
     >
-      <table className="w-full text-left">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          {table.getHeaderGroups().map((group) => (
-            <tr key={group.id} className="border-b">
-              {group.headers.map((header) => (
-                <th
-                  key={header.id}
-                  colSpan={header.colSpan}
-                  scope={header.colSpan > 1 ? 'colgroup' : 'col'}
-                  className="h-10 whitespace-nowrap bg-card px-4 font-semibold first:sticky first:left-0"
-                >
-                  {!header.isPlaceholder &&
-                    flexRender(
-                      header.column.columnDef.header,
-                      header.getContext(),
-                    )}
-                </th>
-              ))}
-            </tr>
-          ))}
-        </thead>
-        <tbody>
-          {table.getRowModel().rows.map((row) => (
-            <tr key={row.id} className="border-b last:border-b-0">
-              {row.getVisibleCells().map((cell) => (
-                <td
-                  key={cell.id}
-                  className="h-10 whitespace-nowrap bg-card px-4 first:sticky first:left-0"
-                >
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+      <TableCaption className="sr-only">{caption}</TableCaption>
+      <TableHeader>
+        {table.getHeaderGroups().map((group) => (
+          <TableRow key={group.id} className="border-b">
+            {group.headers.map((header) => (
+              <TableHead
+                key={header.id}
+                colSpan={header.colSpan}
+                scope={header.colSpan > 1 ? 'colgroup' : 'col'}
+                className="h-10 whitespace-nowrap bg-card px-4 font-semibold first:sticky first:left-0 first:z-10"
+              >
+                {!header.isPlaceholder &&
+                  flexRender(
+                    header.column.columnDef.header,
+                    header.getContext(),
+                  )}
+              </TableHead>
+            ))}
+          </TableRow>
+        ))}
+      </TableHeader>
+      <TableBody>
+        {table.getRowModel().rows.map((row) => (
+          <TableRow key={row.id} className="border-b last:border-b-0">
+            {row.getVisibleCells().map((cell) => (
+              <TableCell
+                key={cell.id}
+                className="h-10 whitespace-nowrap bg-card px-4 first:sticky first:left-0 first:z-10"
+              >
+                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }

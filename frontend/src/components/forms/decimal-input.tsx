@@ -2,6 +2,8 @@
 
 import { useId } from 'react';
 import type { ComponentProps, JSX } from 'react';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
 interface DecimalInputProps extends Omit<
@@ -29,10 +31,8 @@ export function DecimalInput({
   const inputId = id ?? generatedId;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={inputId} className="block font-medium">
-        {label}
-      </label>
-      <input
+      <Label htmlFor={inputId}>{label}</Label>
+      <Input
         {...props}
         id={inputId}
         type="text"
@@ -42,10 +42,7 @@ export function DecimalInput({
         aria-describedby={
           error ? inputId + '-error' : props['aria-describedby']
         }
-        className={cn(
-          'h-11 w-full rounded-md border border-input bg-card px-3 focus-visible:outline-2 focus-visible:outline-offset-2',
-          className,
-        )}
+        className={cn('h-11 bg-background', className)}
         onChange={(event) => {
           const next = event.currentTarget.value;
           if (

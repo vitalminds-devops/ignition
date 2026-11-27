@@ -7,12 +7,21 @@ import { packRules } from '@casl/ability/extra';
 import { AbilityProvider } from '@casl/react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { SidebarProvider } from '@/components/ui/sidebar';
 import { QueryProvider } from '@/components/query-provider';
 import type { Session } from '@/features/auth/session';
 import { AuthenticatedShell, OfficeNavigation } from './shell';
 import { createAbility } from './navigation';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/m' }));
+vi.stubGlobal(
+  'matchMedia',
+  vi.fn(() => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })),
+);
 afterEach(cleanup);
 
 const counts = { expiringItems: 2, awaitingMyApproval: 3 };
@@ -53,7 +62,9 @@ it.each([
     ]);
     render(
       <AbilityProvider value={createAbility(rules)}>
-        <OfficeNavigation counts={counts} pathname="/dashboard" />
+        <SidebarProvider>
+          <OfficeNavigation counts={counts} pathname="/dashboard" />
+        </SidebarProvider>
       </AbilityProvider>,
     );
     const nav = within(
@@ -80,7 +91,9 @@ it('uses the approval grant to show the approval count', () => {
   ]);
   render(
     <AbilityProvider value={ability}>
-      <OfficeNavigation counts={counts} pathname="/dashboard" />
+      <SidebarProvider>
+        <OfficeNavigation counts={counts} pathname="/dashboard" />
+      </SidebarProvider>
     </AbilityProvider>,
   );
   expect(

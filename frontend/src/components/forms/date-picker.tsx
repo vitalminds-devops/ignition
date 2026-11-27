@@ -1,9 +1,15 @@
 'use client';
 
-import { Popover } from 'radix-ui';
-import { DayPicker } from 'react-day-picker';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { CalendarDays } from 'lucide-react';
+import { Calendar } from '@/components/ui/calendar';
 import { useId, useState } from 'react';
 import type { JSX } from 'react';
+import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import {
   formatManilaDate,
@@ -36,11 +42,9 @@ export function DatePicker({
   const maxDate = max ? parseManilaDate(max) : undefined;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block font-medium">
-        {label}
-      </label>
-      <Popover.Root open={open} onOpenChange={setOpen}>
-        <Popover.Trigger asChild>
+      <Label htmlFor={id}>{label}</Label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
           <Button
             id={id}
             variant="outline"
@@ -49,16 +53,17 @@ export function DatePicker({
             aria-describedby={error ? id + '-error' : undefined}
             className="h-11 w-full justify-start"
           >
+            <CalendarDays aria-hidden />
             {selected ? formatManilaDate(selected) : 'Choose a date'}
           </Button>
-        </Popover.Trigger>
-        <Popover.Content
+        </PopoverTrigger>
+        <PopoverContent
           aria-label={label + ' calendar'}
           align="start"
           sideOffset={4}
-          className="z-50 rounded-md border bg-card p-3 shadow-md"
+          className="w-auto p-0"
         >
-          <DayPicker
+          <Calendar
             mode="single"
             timeZone={MANILA_TIME_ZONE}
             autoFocus
@@ -72,24 +77,9 @@ export function DatePicker({
               onChange(date ? manilaToday(date) : null);
               setOpen(false);
             }}
-            classNames={{
-              month_caption: 'pb-2 pr-20 font-medium',
-              nav: 'absolute right-3 top-2 flex gap-1',
-              button_previous:
-                'size-9 rounded focus-visible:outline-2 disabled:opacity-40',
-              button_next:
-                'size-9 rounded focus-visible:outline-2 disabled:opacity-40',
-              chevron: 'mx-auto h-5 w-5',
-              weekday: 'text-xs text-muted-foreground',
-              day_button:
-                'size-9 rounded hover:bg-accent focus-visible:outline-2',
-              selected:
-                '[&>button]:bg-primary [&>button]:text-primary-foreground',
-              disabled: 'opacity-40',
-            }}
           />
-        </Popover.Content>
-      </Popover.Root>
+        </PopoverContent>
+      </Popover>
       {error && (
         <p id={id + '-error'} role="alert">
           {error}
