@@ -3,11 +3,22 @@ import { defineConfig, devices } from '@playwright/test';
 const allBrowsers = process.env.PLAYWRIGHT_FULL === '1';
 const externalUrl = process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalUrl ?? 'http://localhost:3000';
+const testAuth =
+  process.env.SEED_ADMIN_USERNAME && process.env.SEED_ADMIN_PASSWORD;
+const authTests = '**/auth.spec.ts';
+
+if (process.env.CI && (!externalUrl || !testAuth)) {
+  throw new Error('CI requires the HTTPS base URL and J1 seed credentials.');
+}
 
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
-  use: { baseURL, trace: 'retain-on-failure' },
+  use: {
+    baseURL,
+    ignoreHTTPSErrors: baseURL === 'https://127.0.0.1:3443',
+    trace: 'retain-on-failure',
+  },
   reporter: 'list',
   webServer: externalUrl
     ? undefined
@@ -22,13 +33,29 @@ export default defineConfig({
         },
       },
   projects: [
-    { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'pixel-7', use: { ...devices['Pixel 7'] } },
-    { name: 'iphone-14', use: { ...devices['iPhone 14'] } },
+    {
+      name: 'desktop-chromium',
+      use: { ...devices['Desktop Chrome'] },
+      testIgnore: testAuth ? [] : authTests,
+    },
+    { name: 'pixel-7', use: { ...devices['Pixel 7'] }, testIgnore: authTests },
+    {
+      name: 'iphone-14',
+      use: { ...devices['iPhone 14'] },
+      testIgnore: authTests,
+    },
     ...(allBrowsers
       ? [
-          { name: 'desktop-firefox', use: { ...devices['Desktop Firefox'] } },
-          { name: 'desktop-webkit', use: { ...devices['Desktop Safari'] } },
+          {
+            name: 'desktop-firefox',
+            use: { ...devices['Desktop Firefox'] },
+            testIgnore: authTests,
+          },
+          {
+            name: 'desktop-webkit',
+            use: { ...devices['Desktop Safari'] },
+            testIgnore: authTests,
+          },
         ]
       : []),
   ],

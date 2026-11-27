@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Geist } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { Toaster } from 'sonner';
 import { QueryProvider } from '@/components/query-provider';
 import './globals.css';
 
@@ -20,6 +21,7 @@ export default function RootLayout({
     <html lang="en" className={geist.variable}>
       <body className="min-h-screen bg-background font-sans text-sm text-foreground antialiased">
         <QueryProvider>{children}</QueryProvider>
+        <Toaster />
       </body>
     </html>
   );
