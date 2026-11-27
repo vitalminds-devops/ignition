@@ -36,4 +36,25 @@ describe('startup environment', () => {
       }).NODE_ENV,
     ).toBe('development');
   });
+
+  it('defaults the port to 3001 and reads PORT when set', () => {
+    const required = {
+      DATABASE_URL: databaseUrl,
+      APP_ORIGIN: 'http://localhost:3000',
+      UPLOADS_DIR: tmpdir(),
+    };
+    expect(validateEnv(required).PORT).toBe(3001);
+    expect(validateEnv({ ...required, PORT: '4000' }).PORT).toBe(4000);
+  });
+
+  it('rejects an invalid port', () => {
+    expect(() =>
+      validateEnv({
+        DATABASE_URL: databaseUrl,
+        APP_ORIGIN: 'http://localhost:3000',
+        UPLOADS_DIR: tmpdir(),
+        PORT: '70000',
+      }),
+    ).toThrow('PORT');
+  });
 });

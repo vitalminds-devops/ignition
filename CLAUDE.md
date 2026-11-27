@@ -49,7 +49,7 @@ Team standards are in `.claude/rules/`: the core rules plus this project's stack
 - **Integrations:** email only: nodemailer over SMTP behind the `MailSender` interface in `backend/src/modules/mail/` (ADR-0005); Brevo on staging and production, Mailpit locally. Daily expiry digest via `@nestjs/schedule` with the `job_runs` log (ADR-0006).
 - **Money and dates:** PHP only, `Decimal(18,2)`, sent as `{ amount, currency }`. "Today" means the Asia/Manila date; store UTC.
 - **Environments:** `development` → `dev.vms.{company-domain}` · `staging` → `staging.vms.{company-domain}` · `main` → `vms.{company-domain}` (domain to fill in at deployment).
-- **Env vars (names only):** `NODE_ENV`, `DATABASE_URL`, `APP_ORIGIN`, `SESSION_COOKIE_NAME`, `SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS`, `UPLOADS_DIR`, `MAIL_TRANSPORT`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE`, `MAIL_FROM`, `MAIL_REDIRECT_TO`, `TZ_DISPLAY`, `LOG_LEVEL`, `API_INTERNAL_URL`, `NEXT_PUBLIC_API_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DOMAIN`.
+- **Env vars (names only):** `NODE_ENV`, `PORT`, `DATABASE_URL`, `APP_ORIGIN`, `SESSION_COOKIE_NAME`, `SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS`, `UPLOADS_DIR`, `MAIL_TRANSPORT`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE`, `MAIL_FROM`, `MAIL_REDIRECT_TO`, `TZ_DISPLAY`, `LOG_LEVEL`, `API_INTERNAL_URL`, `NEXT_PUBLIC_API_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DOMAIN`.
 
 ## Domain glossary
 - **Company / Personal vehicle:** fleet vehicle vs staff-owned vehicle the company fuels (fuel only).
