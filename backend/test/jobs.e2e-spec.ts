@@ -13,6 +13,7 @@ import { JobRunsService } from '#src/jobs/job-runs.service.js';
 import { JobsModule } from '#src/jobs/jobs.module.js';
 import { SessionCleanupJob } from '#src/jobs/session-cleanup.job.js';
 import { createUser } from './factories/user.factory.js';
+import { dataOf } from './response-body.js';
 
 const now = new Date('2026-11-26T19:00:00.000Z');
 const runDate = new Date('2026-11-27T00:00:00.000Z');
@@ -44,7 +45,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await app?.close();
+  await app.close();
 });
 
 it('registers the 03:00 Manila session cleanup cron', () => {
@@ -72,7 +73,7 @@ it('claims parallel HTTP triggers once and deletes only sessions past the cutoff
   const trigger = () =>
     request(app.getHttpServer()).post('/api/v1/test-jobs/cleanup').expect(201);
   const responses = await Promise.all([trigger(), trigger()]);
-  expect(responses.map(({ body }) => body.data).sort()).toEqual([
+  expect(responses.map((response) => dataOf(response.body)).sort()).toEqual([
     'DONE',
     'SKIPPED',
   ]);
@@ -109,7 +110,11 @@ it('retries a failed attempt and records the outcome on the same row', async () 
   });
 
   await expect(
-    jobs.runOnce(jobName, async () => 'NOTHING_TO_SEND', now),
+    jobs.runOnce(
+      jobName,
+      () => Promise.resolve('NOTHING_TO_SEND' as const),
+      now,
+    ),
   ).resolves.toBe('NOTHING_TO_SEND');
   await expect(
     prisma.jobRun.findUnique({

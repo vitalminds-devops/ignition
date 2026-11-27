@@ -1,5 +1,5 @@
-import type { Ability } from '@casl/ability';
-import type { PrismaQueryFactory, Subjects } from '@casl/prisma/runtime';
+import type { Ability, ForcedSubject } from '@casl/ability';
+import type { PrismaQueryFactory } from '@casl/prisma/runtime';
 import type { Action } from './actions.js';
 import type { ReportType, SubjectName } from './subjects.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
@@ -26,9 +26,11 @@ type AuthorizationTypeMap = {
   };
 };
 
-export type AppSubjects = Subjects<{
-  [Name in SubjectName]: Record<string, unknown>;
-}>;
+export type AppSubjects =
+  | SubjectName
+  | {
+      [Name in SubjectName]: Record<string, unknown> & ForcedSubject<Name>;
+    }[SubjectName];
 export type AppAbility = Ability<
   [Action, AppSubjects],
   PrismaQueryFactory<AuthorizationTypeMap>

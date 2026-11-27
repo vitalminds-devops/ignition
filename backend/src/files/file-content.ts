@@ -7,7 +7,7 @@ import type { FileCategory } from '#src/generated/prisma/client.js';
 const MIB = 1024 * 1024;
 export const MAX_UPLOAD_BYTES = 10 * MIB;
 const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
-const IMAGE_EXTENSIONS: Record<string, readonly string[]> = {
+const IMAGE_EXTENSIONS: Partial<Record<string, readonly string[]>> = {
   'application/pdf': ['.pdf'],
   'image/jpeg': ['.jpg', '.jpeg'],
   'image/png': ['.png'],

@@ -19,6 +19,7 @@ import { configureApp } from '#src/configure-app.js';
 import type { User } from '#src/generated/prisma/client.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
 import { createUser } from './factories/user.factory.js';
+import { dataOf, errorOf } from './response-body.js';
 import { getTestDatabaseUrl } from './setup-database.js';
 
 const prisma = createPrismaClient(getTestDatabaseUrl());
@@ -27,6 +28,13 @@ const root = '/api/v1/auth';
 const loginPassword = 'test-credential-correct-1';
 const nextPassword = 'fresh-example-credential-2';
 const dayMs = 86_400_000;
+
+interface MeData {
+  csrfToken: string;
+  rules: unknown[];
+  user: { role: string; mustChangePassword: boolean };
+}
+const meOf = (body: unknown): MeData => (body as { data: MeData }).data;
 
 let app: NestExpressApplication;
 let passwordHash: string;
@@ -45,7 +53,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await app?.close();
+  await app.close();
 });
 
 afterAll(async () => {
@@ -58,13 +66,13 @@ describe('Auth HTTP contract', () => {
     async (role) => {
       const user = await createUser(prisma, { role, passwordHash });
       const response = await login(user.username.toUpperCase()).expect(200);
-      expect(response.body.data).toMatchObject({
+      expect(dataOf(response.body)).toMatchObject({
         user: { id: user.id, role, assignedVehicleId: null },
-        csrfToken: expect.any(String),
+        csrfToken: expect.any(String) as string,
         counts: { awaitingMyApproval: 0, expiringItems: 0 },
       });
-      expect(response.body.data.rules.length).toBeGreaterThan(0);
-      expect(response.body.data.user).not.toHaveProperty('passwordHash');
+      expect(meOf(response.body).rules.length).toBeGreaterThan(0);
+      expect(meOf(response.body).user).not.toHaveProperty('passwordHash');
 
       const cookie = getSetCookie(response);
       expect(cookie).toContain('vms_session=');
@@ -101,7 +109,7 @@ describe('Auth HTTP contract', () => {
       .set('X-Request-Id', 'same-case')
       .expect(401);
     expect(wrong.body).toEqual(unknown.body);
-    expect(wrong.body.error).toMatchObject({
+    expect(errorOf(wrong.body)).toMatchObject({
       code: 'INVALID_CREDENTIALS',
       message: 'Invalid username or password',
     });
@@ -110,7 +118,7 @@ describe('Auth HTTP contract', () => {
   it('refuses sign-in for an inactive account (TC-01.3)', async () => {
     const user = await createUser(prisma, { passwordHash, isActive: false });
     const response = await login(user.username).expect(401);
-    expect(response.body.error).toMatchObject({
+    expect(errorOf(response.body)).toMatchObject({
       code: 'ACCOUNT_INACTIVE',
       message: 'Your account is inactive. Contact the administrator.',
     });
@@ -127,7 +135,7 @@ describe('Auth HTTP contract', () => {
       .get(root + '/me')
       .set('Cookie', cookie)
       .expect(200);
-    expect(current.body.data.user.role).toBe('FLEET_OFFICER');
+    expect(meOf(current.body).user.role).toBe('FLEET_OFFICER');
 
     await prisma.user.update({
       where: { id: user.id },
@@ -153,15 +161,18 @@ describe('Auth HTTP contract', () => {
       'rate-fixture',
     ]);
     const response = await login(' RATE-FIXTURE ').expect(429);
-    expect(response.body.error.code).toBe('RATE_LIMITED');
+    expect(errorOf(response.body).code).toBe('RATE_LIMITED');
   }, 30_000);
 
   it('blocks a twenty-first attempt from the same address (TC-01.5)', async () => {
     await expectFailures(
-      Array.from({ length: 20 }, (_, index) => 'unknown-rate-fixture-' + index),
+      Array.from(
+        { length: 20 },
+        (_, index) => `unknown-rate-fixture-${String(index)}`,
+      ),
     );
     const response = await login('unknown-rate-fixture-last').expect(429);
-    expect(response.body.error.code).toBe('RATE_LIMITED');
+    expect(errorOf(response.body).code).toBe('RATE_LIMITED');
   }, 30_000);
 
   it('updates the signed-in account profile (TC-02.1)', async () => {
@@ -178,7 +189,7 @@ describe('Auth HTTP contract', () => {
         jobTitle: 'Operator',
       })
       .expect(200);
-    expect(response.body.data).toMatchObject({
+    expect(dataOf(response.body)).toMatchObject({
       id: user.id,
       firstName: 'Fixture',
       lastName: 'Updated',
@@ -199,7 +210,7 @@ describe('Auth HTTP contract', () => {
       'incorrect-current-password',
       nextPassword,
     ).expect(422);
-    expect(response.body.error.code).toBe('WRONG_CURRENT_PASSWORD');
+    expect(errorOf(response.body).code).toBe('WRONG_CURRENT_PASSWORD');
   });
 
   it('refuses a new password that contains the username (TC-02.2)', async () => {
@@ -211,7 +222,7 @@ describe('Auth HTTP contract', () => {
       loginPassword,
       'prefix-' + user.username,
     ).expect(400);
-    expect(response.body.error.details).toEqual([
+    expect(errorOf(response.body).details).toEqual([
       {
         field: 'newPassword',
         message: 'Password must not contain the username.',
@@ -236,7 +247,7 @@ describe('Auth HTTP contract', () => {
       .set('X-CSRF-Token', first.csrfToken)
       .send({ firstName: 'Fixture' })
       .expect(403);
-    expect(blocked.body.error.code).toBe('PASSWORD_CHANGE_REQUIRED');
+    expect(errorOf(blocked.body).code).toBe('PASSWORD_CHANGE_REQUIRED');
     const changed = await changePassword(
       first.cookie,
       first.csrfToken,
@@ -257,8 +268,8 @@ describe('Auth HTTP contract', () => {
       .get(root + '/me')
       .set('Cookie', newCookie)
       .expect(200);
-    expect(fresh.body.data.user.mustChangePassword).toBe(false);
-    expect(fresh.body.data.csrfToken).not.toBe(first.csrfToken);
+    expect(meOf(fresh.body).user.mustChangePassword).toBe(false);
+    expect(meOf(fresh.body).csrfToken).not.toBe(first.csrfToken);
     await login(user.username, nextPassword).expect(200);
   });
 
@@ -330,14 +341,14 @@ describe('Auth HTTP contract', () => {
     const missing = await unprotected
       .send({ firstName: 'Fixture' })
       .expect(403);
-    expect(missing.body.error.code).toBe('CSRF_TOKEN_INVALID');
+    expect(errorOf(missing.body).code).toBe('CSRF_TOKEN_INVALID');
     const invalid = await request(app.getHttpServer())
       .patch(root + '/profile')
       .set('Cookie', cookie)
       .set('X-CSRF-Token', 'invalid-csrf-fixture')
       .send({ firstName: 'Fixture' })
       .expect(403);
-    expect(invalid.body.error.code).toBe('CSRF_TOKEN_INVALID');
+    expect(errorOf(invalid.body).code).toBe('CSRF_TOKEN_INVALID');
   });
 });
 
@@ -379,7 +390,7 @@ async function signIn(
   user: User,
 ): Promise<{ cookie: string; csrfToken: string }> {
   const response = await login(user.username).expect(200);
-  const csrfToken: unknown = response.body.data.csrfToken;
+  const csrfToken: unknown = meOf(response.body).csrfToken;
   if (typeof csrfToken !== 'string') throw new Error('Expected a CSRF token');
   return { cookie: getCookie(response), csrfToken };
 }

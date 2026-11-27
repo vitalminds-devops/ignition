@@ -30,11 +30,10 @@ export function formatHistoryEntry(
     field,
     ...change,
   }));
-  const [first] = changes;
   const verb = row.action.split('.').at(-1) ?? row.action;
   const summary = capitalize(words(verb)) + ' ' + words(row.entityType);
   const description =
-    changes.length === 1 && first ? describeChange(first) : summary;
+    changes.length === 1 ? describeChange(changes[0]) : summary;
   return {
     id: row.id,
     action: row.action,

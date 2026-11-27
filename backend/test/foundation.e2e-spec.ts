@@ -108,9 +108,10 @@ describe('backend foundation', () => {
   });
 
   afterAll(async () => {
-    await app?.close();
-    await rmdir(uploads).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
+    await app.close();
+    await rmdir(uploads).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT')
+        throw error;
     });
   });
 
@@ -178,7 +179,7 @@ describe('backend foundation', () => {
       error: {
         code: 'VALIDATION_FAILED',
         message: 'Some fields are invalid.',
-        details: [{ field: 'name', message: expect.any(String) }],
+        details: [{ field: 'name', message: expect.any(String) as string }],
         requestId: 'validation-test',
       },
     });

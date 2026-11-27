@@ -58,9 +58,9 @@ export class HealthController {
   async getReady(): Promise<Healthy> {
     await this.health.check([
       () =>
-        this.databaseHealth.pingCheck('database', this.prisma, {
-          timeout: 2000,
-        }),
+        this.databaseHealth
+          .pingCheck('database', this.prisma)
+          .withTimeout(2000),
       async () => {
         const check = this.indicators.check('uploads');
         try {

@@ -51,6 +51,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const forbidden = exception instanceof ForbiddenError;
     const response = host.switchToHttp().getResponse<Response>();
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- nestjs-cls types getId() as string, but it is undefined outside a request
     const requestId = this.cls.getId() ?? response.getHeader(REQUEST_ID_HEADER);
     const originalStatus =
       exception instanceof HttpException ? exception.getStatus() : 500;

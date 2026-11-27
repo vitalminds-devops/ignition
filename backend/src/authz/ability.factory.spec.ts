@@ -87,9 +87,9 @@ describe('AbilityFactory', () => {
       expect(ability.can('return', otherOrder)).toBe(true);
       expect(ability.can('read', otherOrder)).toBe(true);
       expect(ability.can('read', 'Receipt')).toBe(true);
-      expect(() =>
-        ForbiddenError.from(ability).throwUnlessCan('approve', ownOrder),
-      ).toThrow('Another approver must approve this job order');
+      expect(() => {
+        ForbiddenError.from(ability).throwUnlessCan('approve', ownOrder);
+      }).toThrow('Another approver must approve this job order');
     },
   );
 
