@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getPublicEnv } from '@/lib/env';
 
 const API_TIMEOUT_MS = 15_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
 const mutationMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const detailSchema = z.object({
   field: z.string(),
@@ -65,6 +66,20 @@ type RequestOptions = Omit<RequestInit, 'body' | 'credentials'> & {
 interface ApiClient {
   request<T>(path: string, options?: RequestOptions): Promise<T>;
   list<T>(path: string, options?: RequestOptions): Promise<ApiPage<T>>;
+  upload<T>(path: string, options: UploadOptions): Promise<T>;
+}
+
+interface UploadOptions {
+  body: FormData;
+  csrfToken: string;
+  signal?: AbortSignal;
+  onProgress?: (loaded: number, total: number) => void;
+}
+
+function validatePath(path: string): void {
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
+    throw new TypeError('Expected an API path starting with a single slash');
+  }
 }
 
 export function createApiClient(baseUrl: string): ApiClient {
@@ -72,9 +87,7 @@ export function createApiClient(baseUrl: string): ApiClient {
     path: string,
     options: RequestOptions = {},
   ): Promise<Response> {
-    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
-      throw new TypeError('Expected an API path starting with a single slash');
-    }
+    validatePath(path);
     const {
       csrfToken,
       json,
@@ -108,15 +121,65 @@ export function createApiClient(baseUrl: string): ApiClient {
     async request<T>(path: string, options?: RequestOptions): Promise<T> {
       const response = await request(path, options);
       if (response.status === 204) return undefined as T;
-      const result = itemEnvelope.safeParse(await readJson(response));
-      if (!result.success) throw createInvalidResponseError(response);
-      return result.data.data as T;
+      return readItem<T>(response);
     },
     async list<T>(path: string, options?: RequestOptions): Promise<ApiPage<T>> {
       const response = await request(path, options);
       const result = listEnvelope.safeParse(await readJson(response));
       if (!result.success) throw createInvalidResponseError(response);
       return { data: result.data.data as T[], meta: result.data.meta };
+    },
+    async upload<T>(
+      path: string,
+      { body, csrfToken, signal, onProgress }: UploadOptions,
+    ): Promise<T> {
+      validatePath(path);
+      const response = await new Promise<Response>((resolve, reject) => {
+        signal?.throwIfAborted();
+        const xhr = new XMLHttpRequest();
+        const abort = () => xhr.abort();
+        xhr.addEventListener('loadend', () =>
+          signal?.removeEventListener('abort', abort),
+        );
+        xhr.addEventListener('load', () => {
+          if (!xhr.status) {
+            reject(new TypeError('Unable to upload the file.'));
+            return;
+          }
+          const requestId = xhr.getResponseHeader('X-Request-Id');
+          resolve(
+            new Response(xhr.status === 204 ? null : xhr.responseText, {
+              status: xhr.status,
+              headers: requestId ? { 'X-Request-Id': requestId } : undefined,
+            }),
+          );
+        });
+        xhr.addEventListener('abort', () =>
+          reject(
+            signal?.reason ??
+              new DOMException('Upload canceled.', 'AbortError'),
+          ),
+        );
+        xhr.addEventListener('error', () =>
+          reject(new TypeError('Unable to upload the file.')),
+        );
+        xhr.addEventListener('timeout', () =>
+          reject(new DOMException('Upload timed out.', 'TimeoutError')),
+        );
+        xhr.upload.addEventListener('progress', (event) => {
+          if (event.lengthComputable) onProgress?.(event.loaded, event.total);
+        });
+        xhr.open('POST', baseUrl + path);
+        xhr.timeout = UPLOAD_TIMEOUT_MS;
+        xhr.withCredentials = true;
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.setRequestHeader('X-Request-Id', crypto.randomUUID());
+        xhr.setRequestHeader('X-CSRF-Token', csrfToken);
+        signal?.addEventListener('abort', abort, { once: true });
+        xhr.send(body);
+      });
+      if (!response.ok) await throwApiError(response);
+      return readItem<T>(response);
     },
   };
 }
@@ -129,6 +192,12 @@ async function throwApiError(response: Response): Promise<never> {
   const result = errorEnvelope.safeParse(await readJson(response));
   if (result.success) throw new ApiError(response.status, result.data.error);
   throw createInvalidResponseError(response);
+}
+
+async function readItem<T>(response: Response): Promise<T> {
+  const result = itemEnvelope.safeParse(await readJson(response));
+  if (!result.success) throw createInvalidResponseError(response);
+  return result.data.data as T;
 }
 
 function createInvalidResponseError(response: Response): ApiError {
