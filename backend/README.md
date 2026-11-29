@@ -18,11 +18,11 @@ Create the Git-ignored `uploads` folder at the repository root. From `backend/`,
 (New-Item -ItemType Directory -Force -Path ..\uploads).FullName.Replace('\', '/')
 ```
 
-After filling in `.env.local`, initialize the database from `backend/` using Node.js 24. Stop if the migration fails.
+After filling in `.env.local`, initialize the database from `backend/` using Node.js 24. Stop if the migration fails. `prisma.config.ts` loads `.env.local` (then `.env`) for the Prisma CLI, so plain pnpm commands work; variables already set in the shell win.
 
 ```powershell
-node --env-file=.env.local .\node_modules\prisma\build\index.js migrate dev
-node --env-file=.env.local --run db:generate
+pnpm exec prisma migrate dev
+pnpm run db:generate
 ```
 
 For the first seed, set `SEED_ADMIN_USERNAME` and prompt for a temporary password of 10–64 characters that excludes the username. Later seeds preserve existing accounts and settings.
@@ -33,10 +33,16 @@ $env:SEED_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new(
   '', (Read-Host 'Temporary VMS Admin password' -AsSecureString)
 ).Password
 try {
-  node --env-file=.env.local --run db:seed
+  pnpm exec prisma db seed
 } finally {
   Remove-Item Env:SEED_ADMIN_PASSWORD
 }
+```
+
+To start over locally, reset the database (this deletes all its data and reapplies the migrations; Prisma 7 no longer seeds during a reset), then run the seed above again. Check that the command names your local database before it runs.
+
+```powershell
+pnpm exec prisma migrate reset --force
 ```
 
 ## Run the API
