@@ -171,3 +171,20 @@ it('closes the edit dialog after a successful save (TC-UI-03)', async () => {
   });
   await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 });
+
+it('puts the caret at the end of the first field instead of selecting it', async () => {
+  renderWithApi(
+    <EditUserDialog
+      user={created}
+      actorId="admin"
+      csrfToken="csrf"
+      open
+      onOpenChange={vi.fn()}
+    />,
+  );
+  const firstName =
+    await screen.findByLabelText<HTMLInputElement>('First name');
+  await vi.waitFor(() => expect(firstName).toHaveFocus());
+  expect(firstName.selectionStart).toBe(firstName.value.length);
+  expect(firstName.selectionEnd).toBe(firstName.value.length);
+});

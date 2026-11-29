@@ -11,3 +11,4 @@
 - DESIGN.md and UI flows §6: status badges become outline pills with the tone color only in the icon (StatusBadge); Approved and Completed show the done tone in lists; tone names are danger, warning, progress, done, neutral.
 - UI flows §3 `/admin/users*`: Status shows Active with the done check and Inactive with the neutral minus.
 - UI flows §4.2: the temporary password takes a full row, show/hide sits inside the field, and Generate sits in the label row. Generated passwords are readable, e.g. `k7mp-4xra-93tq` (3 groups of 4 from 31 characters without look-alikes, about 59 bits), replacing 36 hex characters. DESIGN.md Forms documents field actions.
+- DESIGN.md Dialogs: opening a dialog puts the caret at the end of the first field instead of selecting its text.
