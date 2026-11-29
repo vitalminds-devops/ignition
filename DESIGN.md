@@ -150,7 +150,7 @@ components:
 
 # Design System: VMS
 
-> Status: direction approved 2026-11-29. The frontend code still uses the earlier New York theme; implementation follows in its own task. Page rules live in `docs/ui-flows.md` §6; this file holds the system.
+> Status: direction approved 2026-11-29 and applied to the shared tokens and `components/ui` (#87): `frontend/src/app/globals.css` holds the tokens, `components/plate-chip.tsx` the plate chip, and the Users pages are the reference screens. Page rules live in `docs/ui-flows.md` §6; this file holds the system.
 
 ## Overview
 VMS is an operating tool for a fleet office, a motorpool, and drivers in the field. It takes Vercel-grade restraint and shadcn/ui's soft Maia shape (pill controls, filled fields, large rounded cards) and grounds them in the fleet office's own paperwork: plates, LTO registrations, OR/CR documents, odometer readings, and job order numbers.
