@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { setupRadixDom } from '@/test/radix';
+import type { LookupValue } from './api';
+import { LookupsPage } from './lookups-page';
+
+setupRadixDom();
+
+vi.mock('@/lib/api-client', async (load) => ({
+  ...(await load<typeof import('@/lib/api-client')>()),
+  getBrowserApi: vi.fn(),
+}));
+const navigation = vi.hoisted(() => ({ replace: vi.fn(), params: '' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: navigation.replace }),
+  useSearchParams: () => new URLSearchParams(navigation.params),
+}));
+
+const list = vi.fn();
+const request = vi.fn();
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  navigation.params = '';
+});
+
+function value(overrides: Partial<LookupValue>): LookupValue {
+  return {
+    id: crypto.randomUUID(),
+    type: 'DEPARTMENT',
+    name: 'Calapan',
+    isActive: true,
+    sortOrder: 0,
+    ...overrides,
+  };
+}
+
+function page(data: LookupValue[]) {
+  return {
+    data,
+    meta: { page: 1, pageSize: 100, totalItems: data.length, totalPages: 1 },
+  };
+}
+
+function show(): void {
+  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <LookupsPage csrfToken="csrf" />
+    </QueryClientProvider>,
+  );
+}
+
+const first = value({ name: 'Calapan', sortOrder: 0 });
+const second = value({ name: 'Pinamalayan', sortOrder: 1, isActive: false });
+
+it('lists every value of the selected type, active and inactive, and switches tabs through the URL', async () => {
+  navigation.params = 'type=SITE_AREA';
+  list.mockResolvedValue(page([first, second]));
+  show();
+  expect(await screen.findByText('Pinamalayan')).toBeInTheDocument();
+  expect(list).toHaveBeenCalledWith(
+    '/lookups?type=SITE_AREA&pageSize=100&page=1',
+    expect.anything(),
+  );
+  expect(
+    screen.getByRole('switch', { name: 'Pinamalayan active' }),
+  ).not.toBeChecked();
+  await userEvent.click(screen.getByRole('tab', { name: 'Fuel stations' }));
+  expect(navigation.replace).toHaveBeenCalledWith(
+    '/admin/lookups?type=FUEL_STATION',
+    { scroll: false },
+  );
+});
+
+it('adds a value and shows a duplicate name on the field', async () => {
+  list.mockResolvedValue(page([first]));
+  request
+    .mockRejectedValueOnce(
+      new ApiError(409, {
+        code: 'CONFLICT',
+        message: 'This name is already in the list.',
+        details: [
+          { field: 'name', message: 'This name is already in the list.' },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(value({ name: 'Roxas' }));
+  show();
+  const input = await screen.findByRole('textbox', { name: 'New departments' });
+  await userEvent.type(input, ' calapan {Enter}');
+  expect(
+    await screen.findByText('This name is already in the list.'),
+  ).toBeInTheDocument();
+  expect(input).toHaveAttribute('aria-invalid', 'true');
+  expect(request).toHaveBeenCalledWith('/lookups', {
+    method: 'POST',
+    json: { type: 'DEPARTMENT', name: 'calapan' },
+    csrfToken: 'csrf',
+  });
+  await userEvent.clear(input);
+  await userEvent.type(input, 'Roxas{Enter}');
+  expect(
+    await screen.findByRole('textbox', { name: 'New departments' }),
+  ).toHaveValue('');
+});
+
+it('refuses an empty name without calling the API', async () => {
+  list.mockResolvedValue(page([first]));
+  show();
+  await userEvent.click(await screen.findByRole('button', { name: 'Add' }));
+  expect(await screen.findByText('Enter a name.')).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('renames a value in its row, and Cancel leaves it unchanged', async () => {
+  list.mockResolvedValue(page([first]));
+  request.mockResolvedValue({ ...first, name: 'Calapan City' });
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Rename Calapan' }),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(
+    screen.queryByRole('textbox', { name: 'Name for Calapan' }),
+  ).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Rename Calapan' }));
+  const input = screen.getByRole('textbox', { name: 'Name for Calapan' });
+  await userEvent.clear(input);
+  await userEvent.type(input, 'Calapan City');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(request).toHaveBeenCalledWith('/lookups/' + first.id, {
+    method: 'PATCH',
+    json: { name: 'Calapan City' },
+    csrfToken: 'csrf',
+  });
+});
+
+it('moves a value down by swapping sortOrder with its neighbor', async () => {
+  list.mockResolvedValue(page([first, second]));
+  request.mockResolvedValue(first);
+  show();
+  expect(
+    await screen.findByRole('button', { name: 'Move Calapan up' }),
+  ).toBeDisabled();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Move Calapan down' }),
+  );
+  expect(request).toHaveBeenCalledWith('/lookups/' + first.id, {
+    method: 'PATCH',
+    json: { sortOrder: 1 },
+    csrfToken: 'csrf',
+  });
+  expect(request).toHaveBeenCalledWith('/lookups/' + second.id, {
+    method: 'PATCH',
+    json: { sortOrder: 0 },
+    csrfToken: 'csrf',
+  });
+});
+
+it('moves a value up past a neighbor with the same sortOrder', async () => {
+  const tied = value({ name: 'Victoria', sortOrder: 0 });
+  list.mockResolvedValue(page([first, tied]));
+  request.mockResolvedValue(first);
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Move Victoria up' }),
+  );
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith('/lookups/' + first.id, {
+    method: 'PATCH',
+    json: { sortOrder: 1 },
+    csrfToken: 'csrf',
+  });
+});
+
+it('deactivates a value with its switch', async () => {
+  list.mockResolvedValue(page([first]));
+  request.mockResolvedValue({ ...first, isActive: false });
+  show();
+  await userEvent.click(
+    await screen.findByRole('switch', { name: 'Calapan active' }),
+  );
+  expect(request).toHaveBeenCalledWith('/lookups/' + first.id, {
+    method: 'PATCH',
+    json: { isActive: false },
+    csrfToken: 'csrf',
+  });
+});
+
+it('shows the empty, error, and forbidden states', async () => {
+  list.mockResolvedValueOnce(page([]));
+  show();
+  expect(await screen.findByText('No departments yet')).toBeInTheDocument();
+  expect(
+    screen.getByRole('textbox', { name: 'New departments' }),
+  ).toBeInTheDocument();
+  cleanup();
+
+  list.mockRejectedValueOnce(
+    new ApiError(500, {
+      code: 'INTERNAL_ERROR',
+      message: 'Failed',
+      requestId: 'req-1',
+    }),
+  );
+  show();
+  const error = await screen.findByRole('alert');
+  expect(within(error).getByText(/req-1/)).toBeInTheDocument();
+  cleanup();
+
+  list.mockRejectedValueOnce(
+    new ApiError(403, { code: 'FORBIDDEN', message: 'No' }),
+  );
+  show();
+  expect(await screen.findByText('Access denied')).toBeInTheDocument();
+});

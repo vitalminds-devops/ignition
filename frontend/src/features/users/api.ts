@@ -20,7 +20,6 @@ export const userKeys = {
   lists: ['users', 'list'] as const,
   list: (query: string) => ['users', 'list', query] as const,
   detail: (id: string) => ['users', 'detail', id] as const,
-  departments: ['users', 'departments'] as const,
 };
 
 export function usersQuery(input: URLSearchParams): URLSearchParams {
@@ -55,24 +54,4 @@ export function listUsers(query: string, signal?: AbortSignal) {
 
 export function userUrl(id: string): string {
   return '/users/' + encodeURIComponent(id);
-}
-
-interface Department {
-  id: string;
-  name: string;
-}
-
-export async function listDepartments(
-  signal?: AbortSignal,
-): Promise<Department[]> {
-  const api = getBrowserApi();
-  const query = '/lookups?type=DEPARTMENT&isActive=true&pageSize=100&page=';
-  const first = await api.list<Department>(query + '1', { signal });
-  if (first.meta.totalPages <= 1) return first.data;
-  const remaining = await Promise.all(
-    Array.from({ length: first.meta.totalPages - 1 }, (_, offset) =>
-      api.list<Department>(query + (offset + 2), { signal }),
-    ),
-  );
-  return [...first.data, ...remaining.flatMap((page) => page.data)];
 }
