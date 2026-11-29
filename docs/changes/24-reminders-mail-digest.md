@@ -6,3 +6,4 @@
 - Tech design: `reminders` and `mail` module locations; the digest starts at the settings send time.
 - Config: mail env vars are optional (email off without `MAIL_TRANSPORT`; empty values count as unset); `.env.example` lists them plus the Mailpit test vars. CI's backend job and `docker-compose.test.yml` run Mailpit for the real-SMTP API test.
 - Auth: `/auth/me` `counts.expiringItems` is filled for roles that may read reminders.
+- Deploy: `docker-compose.yml` leaves `MAIL_TRANSPORT` empty by default, so a server without SMTP settings starts with email off (the digest run shows FAILED on Settings); set `MAIL_TRANSPORT=smtp`, `SMTP_HOST`, and `MAIL_FROM` to turn it on.
