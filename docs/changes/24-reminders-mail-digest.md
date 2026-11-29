@@ -4,3 +4,5 @@
 - Data model: `users.email`.
 - API spec and OpenAPI: `email` on Users endpoints (409 when taken); reminders scope note; `/settings` `lastReminderRun` filled in.
 - Tech design: `reminders` and `mail` module locations; the digest starts at the settings send time.
+- Config: mail env vars are optional (email off without `MAIL_TRANSPORT`; empty values count as unset); `.env.example` lists them plus the Mailpit test vars. CI's backend job and `docker-compose.test.yml` run Mailpit for the real-SMTP API test.
+- Auth: `/auth/me` `counts.expiringItems` is filled for roles that may read reminders.
