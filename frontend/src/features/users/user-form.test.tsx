@@ -144,3 +144,15 @@ it('leaves refreshed account fields alone when saving an unrelated edit', async 
     json: { jobTitle: 'Dispatcher' },
   });
 });
+
+it('generates a readable temporary password without the username', async () => {
+  show();
+  await userEvent.type(screen.getByLabelText('Username'), 'abcd');
+  await userEvent.click(screen.getByRole('button', { name: 'Generate' }));
+  const field = screen.getByLabelText<HTMLInputElement>('Temporary password');
+  expect(field.value).toMatch(
+    /^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/,
+  );
+  expect(field.value).not.toContain('abcd');
+  expect(field.type).toBe('text');
+});

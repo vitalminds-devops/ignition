@@ -420,9 +420,9 @@ Rules for every form:
 | Role | Select | required | |
 | Linked driver | Combobox | required when role is Driver; hidden otherwise | DRIVER_ALREADY_LINKED |
 | Can approve job orders | Switch | disabled when role is Driver | BR-04 |
-| Temporary password | Input with Generate button | 10–64, create only | shown once |
+| Temporary password | Input with show/hide inside and Generate in the label row; full width | 10–64, create only | shown once; Generate makes a readable password such as `k7mp-4xra-93tq` |
 
-The form groups fields into sections: **Person** (first, middle, last name; job title; department), **Sign-in** (username; temporary password on create, with Show and Generate inside the field), and **Access** (role, linked driver, and the approval switch with its explanation).
+The form groups fields into sections: **Person** (first, middle, last name; job title; department), **Sign-in** (username; temporary password on create, full width, with show/hide inside the field and Generate in its label row), and **Access** (role, linked driver, and the approval switch with its explanation).
 
 ### 4.3 Vehicle (`/vehicles/new`, `/vehicles/{id}/edit`)
 | Field | Input | Validation | Notes |

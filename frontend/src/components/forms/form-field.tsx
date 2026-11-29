@@ -14,7 +14,8 @@ export function describedBy(
 
 /**
  * Label above, control, then a hint or an error (DESIGN.md, Forms). Optional
- * fields say so in the label; required ones say nothing.
+ * fields say so in the label; required ones say nothing. A field's secondary
+ * action (e.g. Generate) sits at the right end of the label row.
  */
 export function FormField({
   id,
@@ -22,6 +23,7 @@ export function FormField({
   optional = false,
   hint,
   error,
+  action,
   className,
   children,
 }: {
@@ -30,18 +32,29 @@ export function FormField({
   optional?: boolean;
   hint?: ReactNode;
   error?: string;
+  action?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
+  const labelElement = (
+    <Label htmlFor={id} className="text-[13px]">
+      {label}
+      {optional && ' '}
+      {optional && (
+        <span className="font-normal text-subtle-foreground">(optional)</span>
+      )}
+    </Label>
+  );
   return (
     <div className={cn('grid min-w-0 content-start gap-1.5', className)}>
-      <Label htmlFor={id} className="text-[13px]">
-        {label}
-        {optional && ' '}
-        {optional && (
-          <span className="font-normal text-subtle-foreground">(optional)</span>
-        )}
-      </Label>
+      {action ? (
+        <div className="-my-1 flex min-h-6 items-center justify-between gap-2">
+          {labelElement}
+          {action}
+        </div>
+      ) : (
+        labelElement
+      )}
       {children}
       {error ? (
         <FieldError id={id + '-error'} message={error} />

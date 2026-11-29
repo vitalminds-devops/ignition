@@ -343,8 +343,8 @@ function SignInSection({ form, isNew }: { form: Form; isNew: boolean }) {
           label="Username"
           hint="Letters, digits, and . _ - only."
         />
-        {isNew && <TemporaryPasswordInput form={form} />}
       </div>
+      {isNew && <TemporaryPasswordInput form={form} />}
     </FormSection>
   );
 }
@@ -352,7 +352,7 @@ function SignInSection({ form, isNew }: { form: Form; isNew: boolean }) {
 function TemporaryPasswordInput({ form }: { form: Form }) {
   const [isVisible, setIsVisible] = useState(false);
   const error = form.formState.errors.temporaryPassword?.message;
-  const hint = 'At least 10 characters.';
+  const hint = 'Generate one, or type at least 10 characters.';
   const id = 'temporaryPassword';
 
   function generate(): void {
@@ -365,13 +365,24 @@ function TemporaryPasswordInput({ form }: { form: Form }) {
   }
 
   return (
-    <FormField id={id} label="Temporary password" hint={hint} error={error}>
+    <FormField
+      id={id}
+      label="Temporary password"
+      hint={hint}
+      error={error}
+      action={
+        <Button type="button" variant="ghost" size="xs" onClick={generate}>
+          <Sparkles aria-hidden /> Generate
+        </Button>
+      }
+    >
       <InputGroup>
         <InputGroupInput
           id={id}
           type={isVisible ? 'text' : 'password'}
           autoComplete="new-password"
-          className="font-mono"
+          spellCheck={false}
+          className="font-mono tracking-wide"
           {...form.register('temporaryPassword')}
           aria-invalid={!!error}
           aria-describedby={describedBy(id, { hint, error })}
@@ -383,9 +394,6 @@ function TemporaryPasswordInput({ form }: { form: Form }) {
             onClick={() => setIsVisible(!isVisible)}
           >
             {isVisible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-          </InputGroupButton>
-          <InputGroupButton variant="secondary" onClick={generate}>
-            <Sparkles aria-hidden /> Generate
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
