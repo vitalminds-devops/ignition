@@ -762,21 +762,21 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
 - **Plate chip.** The plate is VMS's signature element: the plate number in Geist Mono, semibold, slightly tracked, inside a thin ink outline with small square corners like a real plate. It is the wordmark ("VMS" in the same chip, in the sidebar and on sign-in), the first column of every vehicle list, the vehicle profile title, the driver Home vehicle, and plate search results. Use it only for real plates and the wordmark. It is the one control-sized element without rounded corners.
 - **List controls.** Page header (title, one-line description, one primary action on the right), then a filter row of filled search and selects (an active filter turns ink with white text) with Clear filters, then a bordered table and Pagination. Filters, tab, and page live in the URL.
 - **Status and feedback.**
-  - Color appears only on exceptions. Healthy records show a plain fact in secondary text ("Valid to 14 Mar 2027", Available, Active); voided periods are struck through. Everything else uses a tinted pill Badge with an icon and its wording, so it still reads in grayscale.
-  - Tones (text on tint, all at least 5.6:1):
+  - Healthy records show a plain fact in secondary text ("Valid to 14 Mar 2027", Available, Active); voided periods are struck through. Every other status uses `StatusBadge`: an outline pill with dark text and the tone's color only in its icon, so it still reads in grayscale.
+  - Tones (icon colors):
 
-    | Tone | Means | States |
-    |---|---|---|
-    | Red `#B42318` on `#FDEEEC` | Wrong today | Expired, Missing (no compliance record), Issues, Overdue, Low stock |
-    | Amber `#8A4B00` on `#FDF3E1` | Wrong soon unless someone acts | Expiring soon ("Expires in 12 days"), On hold, Returned, Missing invoice |
-    | Blue `#1F4F8F` on `#EBF1F9` | Moving through a workflow | For approval, In progress, Open trip |
-    | Green `#0B6B35` on `#EAF5EE` | Confirms a change just made, in toasts and the record just saved | Approved, Completed, Saved |
-    | Neutral (fill pill, secondary text) | Lifecycle state that needs nothing | Draft, Approved and Completed in lists, Cancelled, Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed, Inactive |
+    | Tone | Icon | Means | States |
+    |---|---|---|---|
+    | `danger` `#D92D20` | filled alert, bold text | Wrong today | Expired, Missing (no compliance record), Issues, Overdue, Low stock |
+    | `warning` `#D97706` | filled clock (pause for On hold) | Wrong soon unless someone acts | Expiring soon ("Expires in 12 days"), On hold, Returned, Missing invoice |
+    | `progress` `#2563EB` | loader (dot for For approval) | Moving through a workflow | For approval, In progress, Open trip |
+    | `done` `#16A34A` | filled check | Finished or approved | Approved, Completed |
+    | `neutral` `#8A9296` | dashed or minus circle | Lifecycle state that needs nothing | Draft, Cancelled, Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed, Inactive |
 
   - A new status takes a tone from this table; never add a color. Under repair and Under maintenance stay neutral because the job order already carries the In progress tone.
   - State status as a dated fact: "Expired 24 Nov 2026", "Expires in 12 days". Spell units out.
-  - Alerts use the same tones, sit at the top of the record they concern, and carry the action that clears them.
-  - On driver pages, badges are 28 px tall with 14 px semibold text, and the red tone is solid (white on `#B42318`) to stay readable in direct sun.
+  - Alerts keep tinted backgrounds in the matching tone, sit at the top of the record they concern, and carry the action that clears them.
+  - On driver pages, badges are 32 px tall with 14 px text, and `danger` is solid (white on `#B42318`) to stay readable in direct sun.
   - Label chart series and values so they can be read in grayscale.
 - **Motion and smoothness.** Motion only explains a change of state; nothing animates on page load or scroll.
   - Timing: 100 ms press feedback (buttons and toggles scale to 98%), 150 ms hover and focus, 200 ms state changes (badges, tab underline, progress, inline errors), 240 ms for menus, popovers, sheets, dialogs, and toasts entering, 140 ms for anything leaving. One ease-out curve, `cubic-bezier(0.16, 1, 0.3, 1)`, no bounce.

@@ -8,3 +8,4 @@
 - DESIGN.md and UI flows §6: corner radius set to the Mixed option (pills for buttons, badges, and filter chips; 10 px fields, tables, menus, and alerts; 12 px cards and dialogs).
 - DESIGN.md: added Forms (FormField, FormSection, SwitchField) and Dialogs (anatomy, sizes, header, footer, behavior) standards.
 - UI flows §4.2: the user form is grouped into Person, Sign-in, and Access sections; §6 adds the forms and dialogs rule.
+- DESIGN.md and UI flows §6: status badges become outline pills with the tone color only in the icon (StatusBadge); Approved and Completed show the done tone in lists; tone names are danger, warning, progress, done, neutral.

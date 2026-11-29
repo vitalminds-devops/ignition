@@ -16,17 +16,15 @@ const badgeVariants = cva(
           'border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         ghost: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
-        // Status tones (DESIGN.md, Status tones): always pair with an icon and words.
-        danger: 'border-danger-line bg-danger-tint font-semibold text-danger',
-        warning: 'border-warning-line bg-warning-tint text-warning',
-        info: 'border-info-line bg-info-tint text-info',
-        success: 'border-success-line bg-success-tint text-success',
+        // Outline pill for statuses; the tone's color lives in the icon (StatusBadge).
+        status:
+          'h-6.5 border-input bg-background pr-2.5 pl-1.5 text-[13px] text-foreground [&>svg]:size-[15px]',
+        // A plain attribute that isn't a status, such as "Can approve".
         neutral: 'bg-fill text-muted-foreground',
       },
       size: {
         default: '',
-        // Driver pages: larger, and Danger turns solid to read in direct sun.
-        lg: 'h-7 gap-2 px-3 text-sm font-semibold [&>svg]:size-3.5 data-[variant=danger]:border-danger data-[variant=danger]:bg-danger data-[variant=danger]:text-white',
+        lg: 'h-8 gap-2 pr-3 pl-2 text-sm [&>svg]:size-[17px]',
       },
     },
     defaultVariants: {

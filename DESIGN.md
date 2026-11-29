@@ -23,6 +23,11 @@ colors:
   success: "#0B6B35"
   success-tint: "#EAF5EE"
   success-line: "#BCDDC8"
+  status-red: "#D92D20"
+  status-amber: "#D97706"
+  status-blue: "#2563EB"
+  status-green: "#16A34A"
+  status-gray: "#8A9296"
 typography:
   page-title:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
@@ -121,26 +126,16 @@ components:
     rounded: "{rounded.plate}"
     height: "24px"
     padding: "0 7px"
-  badge-danger:
-    backgroundColor: "{colors.danger-tint}"
-    textColor: "{colors.danger}"
+  badge-status:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.pill}"
-    height: "24px"
-  badge-warning:
-    backgroundColor: "{colors.warning-tint}"
-    textColor: "{colors.warning}"
+    height: "26px"
+  badge-status-driver-danger:
+    backgroundColor: "{colors.danger}"
+    textColor: "{colors.surface}"
     rounded: "{rounded.pill}"
-    height: "24px"
-  badge-info:
-    backgroundColor: "{colors.info-tint}"
-    textColor: "{colors.info}"
-    rounded: "{rounded.pill}"
-    height: "24px"
-  badge-success:
-    backgroundColor: "{colors.success-tint}"
-    textColor: "{colors.success}"
-    rounded: "{rounded.pill}"
-    height: "24px"
+    height: "32px"
   badge-neutral:
     backgroundColor: "{colors.fill}"
     textColor: "{colors.ink-secondary}"
@@ -171,21 +166,21 @@ Cool neutrals with no brand hue. All text pairs meet WCAG 2.1 AA.
 - `fill` `#F1F3F3` / `fill-hover` `#E8EBEB`: fields, secondary buttons, neutral badges, pill filters.
 
 ### Status tones
-Text on tint, each at least 5.6:1, always with an icon and words.
+A status is an outline pill (`StatusBadge`): white, `line-strong` border, `ink` text, and the tone's color only in the icon. The words always carry the meaning, so it reads in grayscale. Filled icons are a colored disc with a white glyph; line icons take the color.
 
-| Tone | Text / tint | Means | States |
-|---|---|---|---|
-| Danger | `#B42318` / `#FDEEEC` | Wrong today | Expired, Missing, Issues, Overdue, Low stock |
-| Warning | `#8A4B00` / `#FDF3E1` | Wrong soon unless someone acts | Expiring soon, On hold, Returned, Missing invoice |
-| Info | `#1F4F8F` / `#EBF1F9` | Moving through a workflow | For approval, In progress, Open trip |
-| Success | `#0B6B35` / `#EAF5EE` | Confirms a change just made | Approved, Completed, Saved (toasts and the just-saved record only) |
-| Neutral | `#4A5357` / `#F1F3F3` | Lifecycle state, nothing to do | Draft, Cancelled, Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed, Inactive, and Approved or Completed in lists |
+| Tone (`StatusBadge tone`) | Icon color | Default icon | Means | States (icon override) |
+|---|---|---|---|---|
+| `danger` | `#D92D20` | filled alert, **bold** text | Wrong today | Expired, Missing, Issues, Overdue, Low stock |
+| `warning` | `#D97706` | filled clock | Wrong soon unless someone acts | Expiring soon, Returned, Missing invoice, On hold (`pause`) |
+| `progress` | `#2563EB` | loader (line, static) | Moving through a workflow | In progress, Open trip, For approval (`waiting`) |
+| `done` | `#16A34A` | filled check | Finished or approved | Approved, Completed |
+| `neutral` | `#8A9296` | dashed circle (line) | Lifecycle state, nothing to do | Draft, Cancelled (`off`), Inactive (`off`), Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed |
 
-Healthy records get no badge: Available, Active, "Valid to 14 Mar 2027" in `ink-secondary`.
+Healthy records get no badge: Available, Active, "Valid to 14 Mar 2027" in `ink-secondary`. Alerts keep tinted backgrounds (`danger` `#B42318` on `#FDEEEC`, `warning` `#8A4B00` on `#FDF3E1`, `info` `#1F4F8F` on `#EBF1F9`, `success` `#0B6B35` on `#EAF5EE`).
 
 ### Named Rules
-- **The Exception Rule.** Color marks only what needs action or confirms what just happened. A page of healthy records has no color on it.
-- **The One Map Rule.** A new status takes a tone from the table above. Never add a hue.
+- **The Exception Rule.** Color marks what needs action, what is moving, and what is done, and it lives in a 15 px icon, never in a whole surface. A page of healthy records has almost no color on it.
+- **The One Map Rule.** A new status takes a tone from the table above. Never add a hue or a new icon color.
 
 ## Typography
 Geist for the interface, Geist Mono for identifiers and measurements: plates, JO numbers, odometer readings, liters, money in tables, request IDs. Tabular figures everywhere. Fixed scale, no fluid type: 24 (page title), 20 (section), 16 (heading, driver body), 14 (office body), 13 (labels, table data), 12 (meta).
@@ -202,7 +197,6 @@ Geist for the interface, Geist Mono for identifiers and measurements: plates, JO
 Flat by default. Cards and frames: a `line` hairline plus `0 1px 2px rgba(20,25,27,.04)`. Menus, popovers, dialogs, sheets, and toasts are the only layers with a real shadow: `0 2px 4px rgba(20,25,27,.08), 0 12px 28px rgba(20,25,27,.18)`.
 
 ## Shapes
-- Pills (`9999px`) for buttons, single-line fields, selects, badges, filters, and driver toggles.
 - 10 px for single- and multi-line fields, selects, and field-like triggers (Combobox, DatePicker, header search); 12 px for cards, dialogs, and page frames; 10 px for tables, alerts, menus, popovers, toasts, and sidebar items.
 - Pills are only for small things you click or read as a label: buttons, badges, filter chips, and driver inspection toggles.
 - The plate chip keeps 4 px corners (6 px at the large size) to look like a real plate. It is the only control-sized element that is not rounded.
@@ -237,7 +231,10 @@ Use a Dialog for a short, self-contained task that keeps the person on the curre
 - **Don't**: nest dialogs, put tabs or a second scroll area inside one, use a dialog for read-only detail, or end with two primary buttons.
 
 ### Badges and alerts
-Tinted pill, 24 px, icon plus words, per the tone table. Driver pages: 28 px, 14 px semibold, and Danger is solid (white on `#B42318`, 5.8:1). Alerts use the same tones at 10 px radius, sit at the top of the record they concern, and carry the action that clears them.
+- **Status**: `StatusBadge` from `components/status-badge.tsx`, 26 px outline pill, 13 px text, 15 px icon, per the tone table. Pass `icon` only for the overrides listed there. Spinner-style icons never animate in lists.
+- **Driver pages** (`size="lg"`): 32 px, 14 px text, 17 px icon, and `danger` turns solid (white on `#B42318`, 5.8:1) so it reads in direct sun.
+- **Attributes that aren't statuses** ("Can approve") use the `neutral` Badge: `fill` pill, `ink-secondary` text, no icon.
+- **Alerts** use the tinted tones at 10 px radius, sit at the top of the record they concern, and carry the action that clears them.
 
 ### Cards / Containers
 White, 12 px radius, hairline, faint shadow, 24 px padding. Never nest cards.

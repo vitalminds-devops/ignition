@@ -19,6 +19,7 @@ import {
   ErrorState,
   ForbiddenState,
 } from '@/components/page-states';
+import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -111,7 +112,9 @@ function getColumns({
         row.original.isActive ? (
           <span className="text-muted-foreground">Active</span>
         ) : (
-          <Badge variant="neutral">Inactive</Badge>
+          <StatusBadge tone="neutral" icon="off">
+            Inactive
+          </StatusBadge>
         ),
     },
     {

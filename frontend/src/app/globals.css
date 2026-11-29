@@ -54,6 +54,11 @@
   --color-success: var(--success);
   --color-success-tint: var(--success-tint);
   --color-success-line: var(--success-line);
+  --color-status-red: var(--status-red);
+  --color-status-amber: var(--status-amber);
+  --color-status-blue: var(--status-blue);
+  --color-status-green: var(--status-green);
+  --color-status-gray: var(--status-gray);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--foreground);
   --color-sidebar-primary: var(--foreground);
@@ -89,6 +94,12 @@
   --success: #0b6b35;
   --success-tint: #eaf5ee;
   --success-line: #bcddc8;
+  /* Status icon colors: only on icons, next to words (DESIGN.md, Status tones). */
+  --status-red: #d92d20;
+  --status-amber: #d97706;
+  --status-blue: #2563eb;
+  --status-green: #16a34a;
+  --status-gray: #8a9296;
   --chart-1: #14191b;
   --chart-2: #4a5357;
   --chart-3: #626b6f;
