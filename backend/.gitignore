@@ -4,3 +4,7 @@ src/generated/
 coverage/
 .env*
 !.env.example
+.agents
+.claude
+.windsurf
+skills-lock.json
