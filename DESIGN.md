@@ -243,7 +243,10 @@ White, 12 px radius, hairline, faint shadow, 24 px padding. Never nest cards.
 Sidebar items 32 px, 10 px radius; the active item is a white surface with a hairline. Tabs are text with a 2 px ink underline that slides to the selected tab.
 
 ### Plate chip
-The plate number in Geist Mono 600, tracked 0.06em, inside a 1.5 px ink outline (2 px at the large size) with 4 px corners. Sizes: 24 px (tables, headers), 40 px (record title, driver Home). The wordmark "VMS" uses the same chip. Use it only for real plates and the wordmark.
+The plate number in Geist Mono 600, tracked 0.06em, inside a 1.5 px ink outline (2 px at the large size) with 4 px corners. Sizes: 24 px (tables, headers), 40 px (record title, driver Home). Use it only for real vehicle plates, never for the logo, tags, or counts.
+
+### Logo
+`AppLogoMark` from `components/app-logo.tsx`: a white truck on a black tile with 10 px corners (32 px in the sidebar, 28 px in the driver header, 36 px on sign-in and change password), followed by "VMS" in semibold where there is room. The collapsed sidebar shows the tile alone.
 
 ### Driver inspection toggle
 Three 48 px pills (Good, Bad, For repair) with a `line-strong` border and no default. Selected Good or Bad is ink; selected For repair is `warning`. Built on ToggleGroup so it announces "Brakes: Good, selected". The step shows "x of 11 answered" and a progress bar.

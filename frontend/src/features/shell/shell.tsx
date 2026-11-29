@@ -8,7 +8,7 @@ import { usePathname } from 'next/navigation';
 import { useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
-import { PlateChip } from '@/components/plate-chip';
+import { AppLogoMark } from '@/components/app-logo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -218,11 +218,12 @@ function OfficeShell({
                 className="group-data-[collapsible=icon]:mx-auto"
               >
                 <Link href="/dashboard">
-                  <PlateChip className="group-data-[collapsible=icon]:px-0.5 group-data-[collapsible=icon]:text-[10px] group-data-[collapsible=icon]:tracking-normal">
-                    VMS
-                  </PlateChip>
-                  <span className="truncate text-xs text-muted-foreground group-data-[collapsible=icon]:sr-only">
-                    Vehicle Management System
+                  <AppLogoMark />
+                  <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:sr-only">
+                    <span className="font-semibold">VMS</span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      Vehicle Management System
+                    </span>
                   </span>
                 </Link>
               </SidebarMenuButton>
@@ -301,8 +302,8 @@ function DriverShell({
       <header className="sticky top-0 z-20 border-b bg-background">
         <div className="mx-auto flex h-14 max-w-lg items-center justify-between px-4">
           <Button variant="ghost" asChild className="h-11 px-2 text-base">
-            <Link href="/m" aria-label="VMS home">
-              <PlateChip>VMS</PlateChip>
+            <Link href="/m">
+              <AppLogoMark className="size-7" /> VMS
             </Link>
           </Button>
           <AccountMenu session={session} />

@@ -14,3 +14,4 @@
 - DESIGN.md Dialogs: on open, focus goes to the dialog itself instead of the first field, so nothing is highlighted or selected.
 - DESIGN.md Buttons: standalone text actions use outline or secondary, never ghost; clickable elements show the pointer cursor.
 - DESIGN.md Forms: buttons inside a field have no container of their own; the field keeps one rounded shape on hover.
+- DESIGN.md and UI flows §6: the app logo is the truck tile with "VMS" again (`AppLogoMark`); the plate chip is only for real plates.

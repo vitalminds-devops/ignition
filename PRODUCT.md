@@ -33,7 +33,7 @@ Scope, stories, and business rules: `docs/prd.md`. Pages and flows: `docs/ui-flo
 Terms to use as written: LTO registration, OR/CR, insurance, compliance period, job order (JO-YYYY-NNNN), assignment, checklist, trip, car wash, site area, stock movement.
 
 ## Brand Commitments
-- Wordmark "VMS". No logo artwork exists; the wordmark is set in the plate chip (`DESIGN.md`).
+- Wordmark "VMS" next to a truck icon on a black tile (`DESIGN.md`, Logo). No other logo artwork exists.
 - No client brand colors were given.
 
 ## Evidence on Hand
