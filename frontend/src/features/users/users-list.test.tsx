@@ -37,7 +37,7 @@ function show(): void {
   });
   render(
     <QueryClientProvider client={client}>
-      <UsersList />
+      <UsersList actorId="admin" csrfToken="csrf" />
     </QueryClientProvider>,
   );
 }

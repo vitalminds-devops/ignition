@@ -7,14 +7,12 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  CircleCheck,
-  CircleMinus,
-  Plus,
   Search,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { DataTable } from '@/components/data-table';
 import {
   EmptyState,
@@ -37,7 +35,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError } from '@/lib/api-client';
 import type { PageMeta } from '@/lib/api-client';
@@ -51,88 +48,99 @@ import {
   usersQuery,
 } from './api';
 import type { UserAccount } from './api';
+import { UserRowActions } from './user-actions';
+import { AddUserDialog } from './user-form-dialog';
 
-const CONTROL_CLASS =
-  'rounded-lg border-border/75 bg-background shadow-xs hover:border-border motion-reduce:transition-none';
-const FIELD_CLASS = cn(
-  CONTROL_CLASS,
-  'transition-[border-color,box-shadow] focus-visible:border-ring',
-);
-const SELECT_CLASS = cn(FIELD_CLASS, '[&>svg]:opacity-75');
 const FILTER_KEYS = ['q', 'role', 'isActive', 'canApproveJobOrders'];
+// An applied filter turns ink so it's clear the list is narrowed (DESIGN.md).
+const ACTIVE_FILTER_CLASS =
+  'bg-primary text-primary-foreground hover:bg-primary/85 [&_svg:not([class*=text-])]:text-primary-foreground';
 
-const columns: ColumnDef<UserAccount>[] = [
-  {
-    id: 'name',
-    header: 'Name',
-    cell: ({ row: { original: user } }) => (
-      <Link
-        className="block max-w-40 truncate font-medium underline-offset-4 hover:underline sm:max-w-56"
-        title={user.firstName + ' ' + user.lastName}
-        href={usersPath + '/' + user.id}
-      >
-        {user.firstName} {user.lastName}
-      </Link>
-    ),
-  },
-  { accessorKey: 'username', header: 'Username' },
-  {
-    accessorKey: 'role',
-    header: 'Role',
-    cell: ({ row }) => (
-      <Badge
-        variant="outline"
-        className="rounded-full font-normal text-muted-foreground"
-      >
-        {roleLabels[row.original.role]}
-      </Badge>
-    ),
-  },
-  {
-    id: 'department',
-    header: 'Department',
-    cell: ({ row }) => row.original.department?.name ?? '—',
-  },
-  {
-    id: 'approval',
-    header: 'Job order approval',
-    cell: ({ row }) => (row.original.canApproveJobOrders ? 'Yes' : 'No'),
-  },
-  {
-    id: 'status',
-    header: 'Status',
-    cell: ({ row }) => (
-      <Badge
-        variant="outline"
-        className="rounded-full bg-background font-normal text-muted-foreground"
-      >
-        {row.original.isActive ? (
-          <CircleCheck
-            className="text-emerald-700 dark:text-emerald-400"
-            aria-hidden
-          />
+interface SessionProps {
+  actorId: string;
+  csrfToken: string;
+}
+
+function getColumns({
+  actorId,
+  csrfToken,
+}: SessionProps): ColumnDef<UserAccount>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Name',
+      cell: ({ row: { original: user } }) => (
+        <Link
+          className="block max-w-40 truncate font-medium underline-offset-4 hover:underline sm:max-w-56"
+          title={user.firstName + ' ' + user.lastName}
+          href={usersPath + '/' + user.id}
+        >
+          {user.firstName} {user.lastName}
+        </Link>
+      ),
+    },
+    {
+      accessorKey: 'username',
+      header: 'Username',
+      meta: { className: 'font-mono text-[13px] text-muted-foreground' },
+    },
+    {
+      accessorKey: 'role',
+      header: 'Role',
+      cell: ({ row }) => roleLabels[row.original.role],
+    },
+    {
+      id: 'department',
+      header: 'Department',
+      cell: ({ row }) => row.original.department?.name ?? '—',
+    },
+    {
+      id: 'approval',
+      header: 'Job order approval',
+      cell: ({ row }) =>
+        row.original.canApproveJobOrders ? (
+          <Badge variant="neutral">Can approve</Badge>
         ) : (
-          <CircleMinus aria-hidden />
-        )}
-        {row.original.isActive ? 'Active' : 'Inactive'}
-      </Badge>
-    ),
-  },
-];
+          <span className="sr-only">Cannot approve</span>
+        ),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      cell: ({ row }) =>
+        row.original.isActive ? (
+          <span className="text-muted-foreground">Active</span>
+        ) : (
+          <Badge variant="neutral">Inactive</Badge>
+        ),
+    },
+    {
+      id: 'actions',
+      header: () => <span className="sr-only">Actions</span>,
+      meta: { className: 'w-14 px-2 text-right' },
+      cell: ({ row }) => (
+        <UserRowActions
+          user={row.original}
+          actorId={actorId}
+          csrfToken={csrfToken}
+        />
+      ),
+    },
+  ];
+}
 
-export function UsersList() {
+export function UsersList({ actorId, csrfToken }: SessionProps) {
   const params = usersQuery(useSearchParams());
   const router = useRouter();
   const searchInput = useRef<HTMLInputElement>(null);
   const focusSearchAfterClear = useRef(false);
   const hasFilters = FILTER_KEYS.some((key) => params.has(key));
   const query = params.toString();
-  const users = useQuery({
-    queryKey: userKeys.list(query),
-    queryFn: ({ signal }) => listUsers(query, signal),
-    retry: false,
-    staleTime: 30_000,
-  });
+  const columns = useMemo(
+    () => getColumns({ actorId, csrfToken }),
+    [actorId, csrfToken],
+  );
+  const users = useUsersQuery(query);
 
   useEffect(() => {
     if (!hasFilters && focusSearchAfterClear.current) {
@@ -167,33 +175,38 @@ export function UsersList() {
     return <ForbiddenState />;
   const page = users.data?.meta;
   const clearButton = hasFilters && (
-    <Button variant="outline" className={CONTROL_CLASS} onClick={clearFilters}>
+    <Button variant="ghost" size="lg" onClick={clearFilters}>
       Clear filters
     </Button>
   );
 
   return (
-    <section className="min-w-0 space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight">Users</h1>
-        <Button asChild variant="outline" className={CONTROL_CLASS}>
-          <Link href={usersPath + '/new'}>
-            <Plus aria-hidden /> New user
-          </Link>
-        </Button>
+    <section className="min-w-0 space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Users</h1>
+          <p className="min-h-5 text-muted-foreground">
+            {page &&
+              page.totalItems +
+                (page.totalItems === 1 ? ' user' : ' users') +
+                (hasFilters ? ' match these filters' : '')}
+          </p>
+        </div>
+        <AddUserDialog actorId={actorId} csrfToken={csrfToken} />
       </header>
       <div
         role="group"
         aria-label="User filters"
         className={cn(
-          'grid gap-x-3 gap-y-4 rounded-lg bg-card p-[calc(1rem_+_1px)] sm:grid-cols-2',
+          'grid items-end gap-x-3 gap-y-4 sm:grid-cols-2',
           hasFilters
-            ? 'xl:grid-cols-[minmax(13rem,1fr)_repeat(4,minmax(0,1fr))_auto]'
-            : 'xl:grid-cols-[minmax(13rem,1fr)_repeat(4,minmax(0,1fr))]',
+            ? 'xl:grid-cols-[minmax(14rem,1.4fr)_repeat(4,minmax(0,1fr))_auto]'
+            : 'xl:grid-cols-[minmax(14rem,1.4fr)_repeat(4,minmax(0,1fr))]',
         )}
       >
         <form
           key={params.get('q') ?? ''}
+          role="search"
           onSubmit={(event) => {
             event.preventDefault();
             change(
@@ -204,7 +217,7 @@ export function UsersList() {
           className="space-y-1.5"
         >
           <Label htmlFor="users-search">Search users</Label>
-          <div className="flex gap-2">
+          <div className="relative">
             <Input
               ref={searchInput}
               id="users-search"
@@ -212,14 +225,17 @@ export function UsersList() {
               placeholder="Name or username"
               maxLength={100}
               defaultValue={params.get('q') ?? ''}
-              className={FIELD_CLASS}
+              className={cn(
+                'pr-11',
+                params.get('q') && 'border-subtle-foreground bg-background',
+              )}
             />
             <Button
               type="submit"
-              variant="outline"
-              size="icon"
+              variant="ghost"
+              size="icon-sm"
               aria-label="Search"
-              className={CONTROL_CLASS}
+              className="absolute top-1/2 right-1.5 -translate-y-1/2 active:-translate-y-1/2"
             >
               <Search aria-hidden />
             </Button>
@@ -256,6 +272,7 @@ export function UsersList() {
         />
         <UserFilter
           label="Sort by"
+          isFilter={false}
           value={params.get('sort') ?? ''}
           onChange={(value) => change('sort', value)}
           options={[
@@ -265,38 +282,59 @@ export function UsersList() {
             ['createdAt:desc', 'Newest first'],
           ]}
         />
-        {clearButton && (
-          <div className="self-end justify-self-end">{clearButton}</div>
-        )}
+        {clearButton && <div className="justify-self-start">{clearButton}</div>}
       </div>
-      {users.isPending && (
-        <Skeleton className="h-48 w-full" aria-label="Loading users" />
-      )}
-      {users.isError && (
-        <ErrorState
-          retry={() => void users.refetch()}
-          requestId={
-            users.error instanceof ApiError ? users.error.requestId : undefined
-          }
-        />
-      )}
-      {users.data &&
-        (users.data.data.length ? (
-          <DataTable
-            caption="User directory"
-            columns={columns}
-            rows={users.data.data}
-            rowId={(user) => user.id}
-          />
-        ) : (
-          <EmptyState
-            title={hasFilters ? 'No matching users' : 'No users yet'}
-            action={clearButton}
-          />
-        ))}
+      <UsersTable
+        users={users}
+        columns={columns}
+        emptyTitle={hasFilters ? 'No matching users' : 'No users yet'}
+        emptyAction={clearButton}
+      />
       {page && <UsersPagination page={page} change={change} />}
     </section>
   );
+}
+
+function UsersTable({
+  users,
+  columns,
+  emptyTitle,
+  emptyAction,
+}: {
+  users: ReturnType<typeof useUsersQuery>;
+  columns: ColumnDef<UserAccount>[];
+  emptyTitle: string;
+  emptyAction: ReactNode;
+}) {
+  if (users.isError)
+    return (
+      <ErrorState
+        retry={() => void users.refetch()}
+        requestId={
+          users.error instanceof ApiError ? users.error.requestId : undefined
+        }
+      />
+    );
+  if (users.data && !users.data.data.length)
+    return <EmptyState title={emptyTitle} action={emptyAction} />;
+  return (
+    <DataTable
+      caption="User directory"
+      columns={columns}
+      rows={users.data?.data ?? []}
+      rowId={(user) => user.id}
+      isLoading={users.isPending}
+    />
+  );
+}
+
+function useUsersQuery(query: string) {
+  return useQuery({
+    queryKey: userKeys.list(query),
+    queryFn: ({ signal }) => listUsers(query, signal),
+    retry: false,
+    staleTime: 30_000,
+  });
 }
 
 function UsersPagination({
@@ -334,11 +372,8 @@ function UsersPagination({
     },
   ];
   return (
-    <Pagination aria-label="User pages" className="justify-start px-1">
-      <PaginationContent className="w-full flex-wrap items-center gap-x-5 gap-y-3">
-        <PaginationItem className="mr-auto text-sm text-muted-foreground">
-          {page.totalItems} {page.totalItems === 1 ? 'user' : 'users'}
-        </PaginationItem>
+    <Pagination aria-label="User pages" className="justify-start">
+      <PaginationContent className="w-full flex-wrap items-center justify-end gap-x-5 gap-y-3">
         <PaginationItem className="flex items-center gap-2">
           <Label htmlFor="users-page-size" className="whitespace-nowrap">
             Rows per page
@@ -347,14 +382,10 @@ function UsersPagination({
             value={String(page.pageSize)}
             onValueChange={(value) => change('pageSize', value)}
           >
-            <SelectTrigger
-              id="users-page-size"
-              size="sm"
-              className={SELECT_CLASS}
-            >
+            <SelectTrigger id="users-page-size" size="sm">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent position="popper" className="rounded-lg">
+            <SelectContent position="popper">
               {usersPageSizes.map((size) => (
                 <SelectItem key={size} value={String(size)}>
                   {size}
@@ -365,20 +396,19 @@ function UsersPagination({
         </PaginationItem>
         <PaginationItem
           aria-current="page"
-          className="whitespace-nowrap text-sm font-medium"
+          className="text-sm whitespace-nowrap text-muted-foreground"
         >
           Page {page.page} of {totalPages}
         </PaginationItem>
-        <PaginationItem className="flex gap-1.5">
+        <PaginationItem className="flex gap-1">
           {controls.map(({ label, icon: Icon, target, disabled }) => (
             <Button
               key={label}
-              variant="outline"
+              variant="ghost"
               size="icon-sm"
               aria-label={label}
               title={label}
               disabled={disabled}
-              className={CONTROL_CLASS}
               onClick={() => change('page', String(target))}
             >
               <Icon aria-hidden />
@@ -395,11 +425,13 @@ function UserFilter({
   value,
   onChange,
   options,
+  isFilter = true,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   options: readonly (readonly [string, string])[];
+  isFilter?: boolean;
 }) {
   const id = 'users-' + label.toLowerCase().replaceAll(' ', '-');
   return (
@@ -411,10 +443,13 @@ function UserFilter({
           onChange(selected === 'all' ? '' : selected)
         }
       >
-        <SelectTrigger id={id} className={cn(SELECT_CLASS, 'w-full')}>
+        <SelectTrigger
+          id={id}
+          className={cn('w-full', isFilter && value && ACTIVE_FILTER_CLASS)}
+        >
           <SelectValue />
         </SelectTrigger>
-        <SelectContent position="popper" className="rounded-lg">
+        <SelectContent position="popper">
           {options.map(([key, name]) => (
             <SelectItem key={key} value={key || 'all'}>
               {name}

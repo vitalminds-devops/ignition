@@ -23,6 +23,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { cn } from '@/lib/utils';
 import {
   listDepartments,
   userKeys,
@@ -80,14 +81,24 @@ function payload(
   );
 }
 
+/**
+ * Create or edit form. In a Dialog (`layout="dialog"`) the parent owns what
+ * happens after a save (`onSaved`) and on Cancel (`onCancel`).
+ */
 export function UserForm({
   user,
   actorId,
   csrfToken,
+  layout = 'page',
+  onSaved,
+  onCancel,
 }: {
   user?: UserAccount;
   actorId: string;
   csrfToken: string;
+  layout?: 'page' | 'dialog';
+  onSaved?: (saved: UserAccount, temporaryPassword?: string) => void;
+  onCancel?: () => void;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -138,7 +149,7 @@ export function UserForm({
       form.reset(defaults(saved));
       setShowPassword(false);
       toast.success(user ? 'Changes saved' : 'User created');
-      if (!user) router.push(usersPath + '/' + saved.id);
+      onSaved?.(saved, user ? undefined : values.temporaryPassword);
       if (saved.id === actorId) router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
@@ -166,7 +177,7 @@ export function UserForm({
   return (
     <form
       method="post"
-      className="max-w-3xl space-y-5"
+      className={cn('space-y-5', layout === 'page' && 'max-w-3xl')}
       onSubmit={form.handleSubmit(submit)}
       noValidate
     >
@@ -177,7 +188,11 @@ export function UserForm({
       )}
       <fieldset
         disabled={isSubmitting}
-        className="min-w-0 space-y-5 rounded-lg border bg-card p-4 sm:p-6"
+        className={cn(
+          'min-w-0 space-y-5',
+          layout === 'page' &&
+            'rounded-xl border bg-card p-4 shadow-surface sm:p-6',
+        )}
       >
         <legend className="sr-only">Account details</legend>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -323,14 +338,14 @@ export function UserForm({
               />
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 onClick={() => setShowPassword(!showPassword)}
               >
                 {showPassword ? 'Hide' : 'Show'}
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 onClick={() => {
                   form.setValue(
                     'temporaryPassword',
@@ -350,13 +365,24 @@ export function UserForm({
           </div>
         )}
       </fieldset>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={isSubmitting}>
+      <div
+        className={cn(
+          'flex flex-wrap gap-2',
+          layout === 'dialog' && 'flex-row-reverse justify-start',
+        )}
+      >
+        <Button type="submit" isPending={isSubmitting}>
           {user ? 'Save changes' : 'Create user'}
         </Button>
-        <Button asChild variant="outline">
-          <Link href={usersPath}>Cancel</Link>
-        </Button>
+        {onCancel ? (
+          <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
+            Cancel
+          </Button>
+        ) : (
+          <Button asChild variant="outline">
+            <Link href={usersPath}>Cancel</Link>
+          </Button>
+        )}
       </div>
     </form>
   );

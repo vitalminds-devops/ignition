@@ -125,6 +125,28 @@ test('J1 seeded Admin changes the temporary password before reaching the dashboa
     );
     await expect(approval).toBeChecked();
   });
+
+  await test.step('Admin adds an account from the directory dialog (TC-UI-01)', async () => {
+    await page.goto('/admin/users');
+    await page.getByRole('button', { name: 'Add user' }).click();
+    const form = page.getByRole('dialog', { name: 'Add user' });
+    const username = 'e2e.' + Date.now();
+    await form.getByLabel('Username').fill(username);
+    await form.getByLabel('First name').fill('Sample');
+    await form.getByLabel('Last name').fill('Dispatcher');
+    await form.getByRole('button', { name: 'Generate' }).click();
+    await form.getByRole('button', { name: 'Create user' }).click();
+
+    const created = page.getByRole('dialog', { name: 'User created' });
+    await expect(created.getByLabel('Temporary password')).not.toHaveValue('');
+    await checkAccessibility(page);
+    await created.getByRole('button', { name: 'Done' }).click();
+    await expect(
+      page
+        .getByRole('region', { name: 'User directory' })
+        .getByRole('cell', { name: username, exact: true }),
+    ).toBeVisible();
+  });
 });
 
 test('J1 Driver lands on the phone home and cannot enter the office shell', async ({
@@ -149,5 +171,5 @@ test('J1 Driver lands on the phone home and cannot enter the office shell', asyn
 
   await page.goto('/admin/users');
   await expect(page).toHaveURL(/\/m$/);
-  await expect(page.getByRole('link', { name: 'New user' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add user' })).toHaveCount(0);
 });

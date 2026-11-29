@@ -44,15 +44,18 @@ export function UserDetails({
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere">
+          <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere">
             {user.data
               ? user.data.firstName + ' ' + user.data.lastName
               : 'User details'}
           </h1>
           {user.data && (
-            <Badge variant={user.data.isActive ? 'secondary' : 'outline'}>
-              {user.data.isActive ? 'Active' : 'Inactive'}
-            </Badge>
+            <span className="font-mono text-[13px] text-muted-foreground">
+              {user.data.username}
+            </span>
+          )}
+          {user.data && !user.data.isActive && (
+            <Badge variant="neutral">Inactive</Badge>
           )}
         </div>
         {user.data && (
@@ -66,7 +69,7 @@ export function UserDetails({
       </div>
       {user.isPending && (
         <Skeleton
-          className="h-64 max-w-3xl"
+          className="h-96 max-w-3xl rounded-xl"
           aria-label="Loading user details"
         />
       )}
