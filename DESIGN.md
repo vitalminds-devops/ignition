@@ -173,10 +173,10 @@ A status is an outline pill (`StatusBadge`): white, `line-strong` border, `ink` 
 | `danger` | `#D92D20` | filled alert, **bold** text | Wrong today | Expired, Missing, Issues, Overdue, Low stock |
 | `warning` | `#D97706` | filled clock | Wrong soon unless someone acts | Expiring soon, Returned, Missing invoice, On hold (`pause`) |
 | `progress` | `#2563EB` | loader (line, static) | Moving through a workflow | In progress, Open trip, For approval (`waiting`) |
-| `done` | `#16A34A` | filled check | Finished or approved | Approved, Completed |
+| `done` | `#16A34A` | filled check | Finished, approved, or active | Approved, Completed, Active (accounts) |
 | `neutral` | `#8A9296` | dashed circle (line) | Lifecycle state, nothing to do | Draft, Cancelled (`off`), Inactive (`off`), Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed |
 
-Healthy records get no badge: Available, Active, "Valid to 14 Mar 2027" in `ink-secondary`. Alerts keep tinted backgrounds (`danger` `#B42318` on `#FDEEEC`, `warning` `#8A4B00` on `#FDF3E1`, `info` `#1F4F8F` on `#EBF1F9`, `success` `#0B6B35` on `#EAF5EE`).
+Healthy records get no badge: Available, "Valid to 14 Mar 2027" in `ink-secondary`. An account's status column always shows a badge (Active or Inactive). Alerts keep tinted backgrounds (`danger` `#B42318` on `#FDEEEC`, `warning` `#8A4B00` on `#FDF3E1`, `info` `#1F4F8F` on `#EBF1F9`, `success` `#0B6B35` on `#EAF5EE`).
 
 ### Named Rules
 - **The Exception Rule.** Color marks what needs action, what is moving, and what is done, and it lives in a 15 px icon, never in a whole surface. A page of healthy records has almost no color on it.

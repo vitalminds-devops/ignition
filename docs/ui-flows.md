@@ -319,7 +319,7 @@ app/
 - Data: `GET /users` (search, role, active, approver) · `GET /users/{id}` · `GET /drivers?isActive=true` (driver link picker)
 - The directory shows the user count under the page title and **Add user** beside it. Its filter row groups search, role, status, job order approval, and sort as filled controls. Search is labeled **Search users**, with **Name or username** as its hint. The row wraps on smaller screens.
 - **Clear filters** appears at the end of the filter row when a search or filter is applied. **No matching users** also offers the action. Clearing returns to page one and keeps the selected sort and rows per page.
-- Columns: Name (links to `/admin/users/{id}`), Username (mono), Role, Department, Job order approval ("Can approve" pill or blank), Status (Active as plain text, Inactive as a neutral pill), and **Actions**. Loading shows skeleton rows at the real row height.
+- Columns: Name (links to `/admin/users/{id}`), Username (mono), Role, Department, Job order approval ("Can approve" pill or blank), Status (Active with the done check, Inactive with the neutral minus), and **Actions**. Loading shows skeleton rows at the real row height.
 - **Add user** opens a Dialog with the user form (§4.2). After a successful create, the Dialog shows the temporary password once with a copy button, then offers **Done** and **Open user**; the new row appears in the list. A failed save keeps the entered values. `/admin/users/new` redirects to `/admin/users`.
 - Each row's **Actions** menu (DropdownMenu, labeled "Actions for {username}") offers Edit (the user form in a Dialog, sending only changed fields), Reset password, Deactivate or Activate, and View details. When a Dialog opened from the menu closes, focus returns to the menu button.
 - Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button). `/admin/users/{id}` keeps the form and actions for direct links.
@@ -762,7 +762,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
 - **Plate chip.** The plate is VMS's signature element: the plate number in Geist Mono, semibold, slightly tracked, inside a thin ink outline with small square corners like a real plate. It is the wordmark ("VMS" in the same chip, in the sidebar and on sign-in), the first column of every vehicle list, the vehicle profile title, the driver Home vehicle, and plate search results. Use it only for real plates and the wordmark. It is the one control-sized element without rounded corners.
 - **List controls.** Page header (title, one-line description, one primary action on the right), then a filter row of filled search and selects (an active filter turns ink with white text) with Clear filters, then a bordered table and Pagination. Filters, tab, and page live in the URL.
 - **Status and feedback.**
-  - Healthy records show a plain fact in secondary text ("Valid to 14 Mar 2027", Available, Active); voided periods are struck through. Every other status uses `StatusBadge`: an outline pill with dark text and the tone's color only in its icon, so it still reads in grayscale.
+  - Healthy records show a plain fact in secondary text ("Valid to 14 Mar 2027", Available); voided periods are struck through. Every other status uses `StatusBadge`: an outline pill with dark text and the tone's color only in its icon, so it still reads in grayscale.
   - Tones (icon colors):
 
     | Tone | Icon | Means | States |
@@ -770,7 +770,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     | `danger` `#D92D20` | filled alert, bold text | Wrong today | Expired, Missing (no compliance record), Issues, Overdue, Low stock |
     | `warning` `#D97706` | filled clock (pause for On hold) | Wrong soon unless someone acts | Expiring soon ("Expires in 12 days"), On hold, Returned, Missing invoice |
     | `progress` `#2563EB` | loader (dot for For approval) | Moving through a workflow | For approval, In progress, Open trip |
-    | `done` `#16A34A` | filled check | Finished or approved | Approved, Completed |
+    | `done` `#16A34A` | filled check | Finished, approved, or active | Approved, Completed, Active (accounts) |
     | `neutral` `#8A9296` | dashed or minus circle | Lifecycle state that needs nothing | Draft, Cancelled, Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed, Inactive |
 
   - A new status takes a tone from this table; never add a color. Under repair and Under maintenance stay neutral because the job order already carries the In progress tone.

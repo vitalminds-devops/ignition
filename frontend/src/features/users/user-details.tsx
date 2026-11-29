@@ -7,7 +7,7 @@ import {
   ErrorState,
   ForbiddenState,
 } from '@/components/page-states';
-import { StatusBadge } from '@/components/status-badge';
+import { AccountStatus } from './account-status';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { userKeys, usersPath, userUrl } from './api';
@@ -54,11 +54,7 @@ export function UserDetails({
               {user.data.username}
             </span>
           )}
-          {user.data && !user.data.isActive && (
-            <StatusBadge tone="neutral" icon="off">
-              Inactive
-            </StatusBadge>
-          )}
+          {user.data && <AccountStatus isActive={user.data.isActive} />}
         </div>
         {user.data && (
           <UserActions

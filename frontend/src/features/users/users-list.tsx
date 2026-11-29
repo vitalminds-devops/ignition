@@ -19,7 +19,7 @@ import {
   ErrorState,
   ForbiddenState,
 } from '@/components/page-states';
-import { StatusBadge } from '@/components/status-badge';
+import { AccountStatus } from './account-status';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -83,7 +83,11 @@ function getColumns({
     {
       accessorKey: 'username',
       header: 'Username',
-      meta: { className: 'font-mono text-[13px] text-muted-foreground' },
+      cell: ({ row }) => (
+        <span className="font-mono text-[13px] text-muted-foreground">
+          {row.original.username}
+        </span>
+      ),
     },
     {
       accessorKey: 'role',
@@ -108,14 +112,7 @@ function getColumns({
     {
       id: 'status',
       header: 'Status',
-      cell: ({ row }) =>
-        row.original.isActive ? (
-          <span className="text-muted-foreground">Active</span>
-        ) : (
-          <StatusBadge tone="neutral" icon="off">
-            Inactive
-          </StatusBadge>
-        ),
+      cell: ({ row }) => <AccountStatus isActive={row.original.isActive} />,
     },
     {
       id: 'actions',
