@@ -4,3 +4,5 @@
 - Data model: the exact vehicle CHECKs and the no-delete grant.
 - Tech design: `vehicles` module location and `VehicleActivityRegistry`.
 - Permissions: new `History` subject, readable by every office role.
+- Until T-1.7: `createVehicle` refuses `initialPeriods` (AC-04.4) and `listVehicles` refuses `compliance`; Company vehicles report compliance as Missing (true while no periods exist). `currentDriver` and `latestOdometer` stay null until assignments, fuel, checklists, and job orders exist.
+- Audit: personal vehicle owner names are masked in audit changes, like other personal names.
