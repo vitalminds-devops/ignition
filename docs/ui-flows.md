@@ -330,14 +330,15 @@ app/
 ### `/admin/lookups`
 - Roles: Admin
 - Data: `GET /lookups?type=` with tabs for the 7 types (`?type=`)
-- Actions: add (inline row), rename, reorder (up and down buttons), deactivate (Switch) → `POST` / `PATCH /lookups`
+- Actions: add (inline row), rename (row icon button turns the name into an input with Save and Cancel), reorder (up and down buttons swap sortOrder with the neighbor), deactivate (Switch) → `POST` / `PATCH /lookups`
+- Each tab lists every value of its type, active and inactive, in sortOrder; forms elsewhere offer only active values and keep a record's current one.
 - Errors: CONFLICT on a duplicate name, shown on the field
 - Components: Tabs, Table, Input, Switch, Button
 - Stories: US-37
 
 ### `/admin/settings`
 - Roles: Admin
-- Data: `GET /settings`, which includes the last reminder run with status, attempts, and error
+- Data: `GET /settings`, which includes the last reminder run with status, attempts, and error (shown from T-1.10)
 - Action: `PATCH /settings` (reminder window 1–180 days, send time)
 - Components: Card, Form, Input (number), Select (time), Alert (last run failed)
 - Stories: BR-09, AC-13.4
