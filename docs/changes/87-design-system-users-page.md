@@ -12,3 +12,4 @@
 - UI flows §3 `/admin/users*`: Status shows Active with the done check and Inactive with the neutral minus.
 - UI flows §4.2: the temporary password takes a full row, show/hide sits inside the field, and Generate sits in the label row. Generated passwords are readable, e.g. `k7mp-4xra-93tq` (3 groups of 4 from 31 characters without look-alikes, about 59 bits), replacing 36 hex characters. DESIGN.md Forms documents field actions.
 - DESIGN.md Dialogs: on open, focus goes to the dialog itself instead of the first field, so nothing is highlighted or selected.
+- DESIGN.md Buttons: standalone text actions use outline or secondary, never ghost; clickable elements show the pointer cursor.

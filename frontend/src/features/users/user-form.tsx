@@ -371,7 +371,7 @@ function TemporaryPasswordInput({ form }: { form: Form }) {
       hint={hint}
       error={error}
       action={
-        <Button type="button" variant="ghost" size="xs" onClick={generate}>
+        <Button type="button" variant="secondary" size="xs" onClick={generate}>
           <Sparkles aria-hidden /> Generate
         </Button>
       }

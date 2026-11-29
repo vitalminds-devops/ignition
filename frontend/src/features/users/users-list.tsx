@@ -175,7 +175,7 @@ export function UsersList({ actorId, csrfToken }: SessionProps) {
     return <ForbiddenState />;
   const page = users.data?.meta;
   const clearButton = hasFilters && (
-    <Button variant="ghost" size="lg" onClick={clearFilters}>
+    <Button variant="outline" size="lg" onClick={clearFilters}>
       Clear filters
     </Button>
   );
