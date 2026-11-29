@@ -17,7 +17,7 @@ import {
 import { PlateChip } from '@/components/plate-chip';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { listAllLookups, lookupKeys } from '@/features/lookups/api';
 import type { LookupType } from '@/features/lookups/api';
 import { ApiError } from '@/lib/api-client';
@@ -33,8 +33,22 @@ import {
 } from './api';
 import type { Vehicle } from './api';
 import { VehicleStatusBadge } from './vehicle-status-badge';
+import { ComplianceBadge } from '@/features/compliance/compliance-badge';
 
-const FILTER_KEYS = ['q', 'status', 'categoryId', 'companyId', 'partnerId'];
+const FILTER_KEYS = [
+  'q',
+  'status',
+  'compliance',
+  'categoryId',
+  'companyId',
+  'partnerId',
+];
+const COMPLIANCE_OPTIONS = [
+  { value: 'COMPLIANT', label: 'Compliant' },
+  { value: 'EXPIRING_SOON', label: 'Expiring soon' },
+  { value: 'EXPIRED', label: 'Expired' },
+  { value: 'MISSING', label: 'Missing' },
+];
 const DEFAULT_SORT = 'plateNumber:asc';
 const SORT_FIELDS: Record<string, string> = {
   plate: 'plateNumber',
@@ -106,8 +120,16 @@ const companyColumns: ColumnDef<Vehicle>[] = [
     header: 'Current driver',
     cell: ({ row }) => row.original.currentDriver?.name ?? dash,
   },
-  // Compliance badges arrive with T-1.8, once periods exist (T-1.7).
-  { id: 'compliance', header: 'Compliance', cell: () => dash },
+  {
+    id: 'compliance',
+    header: 'Compliance',
+    cell: ({ row }) =>
+      row.original.compliance ? (
+        <ComplianceBadge overall={row.original.compliance.overall} />
+      ) : (
+        dash
+      ),
+  },
   {
     id: 'odometer',
     header: 'Latest odometer',
@@ -231,111 +253,126 @@ export function VehiclesList({ canCreate }: { canCreate: boolean }) {
           <TabsTrigger value="COMPANY">Company</TabsTrigger>
           <TabsTrigger value="PERSONAL">Personal</TabsTrigger>
         </TabsList>
-      </Tabs>
-      <div
-        role="group"
-        aria-label="Vehicle filters"
-        className="flex flex-wrap items-center gap-2"
-      >
-        <form
-          key={params.get('q') ?? ''}
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change(
-              'q',
-              String(new FormData(event.currentTarget).get('q') ?? '').trim(),
-            );
-          }}
-          className="relative w-full sm:w-72"
+        <TabsContent
+          value={isPersonal ? 'PERSONAL' : 'COMPANY'}
+          className="space-y-6"
         >
-          <Input
-            name="q"
-            aria-label="Search vehicles"
-            placeholder="Search plate, brand, or model"
-            maxLength={100}
-            defaultValue={params.get('q') ?? ''}
-            className="h-9 pr-10 sm:h-9"
-          />
-          <Button
-            type="submit"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Search"
-            className="absolute top-1/2 right-1 size-7 -translate-y-1/2 active:-translate-y-1/2"
+          <div
+            role="group"
+            aria-label="Vehicle filters"
+            className="flex flex-wrap items-center gap-2"
           >
-            <Search aria-hidden />
-          </Button>
-        </form>
-        {!isPersonal && (
-          <>
-            <DataTableFacetedFilter
-              title="Status"
-              options={STATUS_OPTIONS}
-              value={params.get('status') ?? ''}
-              onChange={(value) => change('status', value)}
+            <form
+              key={params.get('q') ?? ''}
+              role="search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                change(
+                  'q',
+                  String(
+                    new FormData(event.currentTarget).get('q') ?? '',
+                  ).trim(),
+                );
+              }}
+              className="relative w-full sm:w-72"
+            >
+              <Input
+                name="q"
+                aria-label="Search vehicles"
+                placeholder="Search plate, brand, or model"
+                maxLength={100}
+                defaultValue={params.get('q') ?? ''}
+                className="h-9 pr-10 sm:h-9"
+              />
+              <Button
+                type="submit"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Search"
+                className="absolute top-1/2 right-1 size-7 -translate-y-1/2 active:-translate-y-1/2"
+              >
+                <Search aria-hidden />
+              </Button>
+            </form>
+            {!isPersonal && (
+              <>
+                <DataTableFacetedFilter
+                  title="Status"
+                  options={STATUS_OPTIONS}
+                  value={params.get('status') ?? ''}
+                  onChange={(value) => change('status', value)}
+                />
+                <DataTableFacetedFilter
+                  title="Compliance"
+                  options={COMPLIANCE_OPTIONS}
+                  value={params.get('compliance') ?? ''}
+                  onChange={(value) => change('compliance', value)}
+                />
+                <DataTableFacetedFilter
+                  title="Category"
+                  options={categories}
+                  value={params.get('categoryId') ?? ''}
+                  onChange={(value) => change('categoryId', value)}
+                />
+                <DataTableFacetedFilter
+                  title="Company"
+                  options={companies}
+                  value={params.get('companyId') ?? ''}
+                  onChange={(value) => change('companyId', value)}
+                />
+                <DataTableFacetedFilter
+                  title="Partner"
+                  options={partners}
+                  value={params.get('partnerId') ?? ''}
+                  onChange={(value) => change('partnerId', value)}
+                />
+              </>
+            )}
+            {clearButton}
+          </div>
+          {vehicles.isError ? (
+            <ErrorState
+              retry={() => void vehicles.refetch()}
+              requestId={
+                vehicles.error instanceof ApiError
+                  ? vehicles.error.requestId
+                  : undefined
+              }
             />
-            <DataTableFacetedFilter
-              title="Category"
-              options={categories}
-              value={params.get('categoryId') ?? ''}
-              onChange={(value) => change('categoryId', value)}
+          ) : vehicles.data && !vehicles.data.data.length ? (
+            <EmptyState
+              title={
+                hasFilters
+                  ? 'No vehicles match these filters'
+                  : 'No vehicles yet'
+              }
+              description={hasFilters ? undefined : 'Register the first one.'}
+              action={clearButton}
             />
-            <DataTableFacetedFilter
-              title="Company"
-              options={companies}
-              value={params.get('companyId') ?? ''}
-              onChange={(value) => change('companyId', value)}
+          ) : (
+            <DataTable
+              caption={isPersonal ? 'Personal vehicles' : 'Company vehicles'}
+              columns={isPersonal ? personalColumns : companyColumns}
+              rows={vehicles.data?.data ?? []}
+              rowId={(vehicle) => vehicle.id}
+              isLoading={vehicles.isPending}
+              sorting={sortingFromQuery(params.get('sort'))}
+              onSortingChange={(sorting) =>
+                change('sort', queryFromSorting(sorting))
+              }
             />
-            <DataTableFacetedFilter
-              title="Partner"
-              options={partners}
-              value={params.get('partnerId') ?? ''}
-              onChange={(value) => change('partnerId', value)}
+          )}
+          {page && (
+            <DataTablePagination
+              label="Vehicle pages"
+              page={page}
+              pageSizes={vehiclesPageSizes}
+              onPageChange={(target) => change('page', String(target))}
+              onPageSizeChange={(size) => change('pageSize', String(size))}
             />
-          </>
-        )}
-        {clearButton}
-      </div>
-      {vehicles.isError ? (
-        <ErrorState
-          retry={() => void vehicles.refetch()}
-          requestId={
-            vehicles.error instanceof ApiError
-              ? vehicles.error.requestId
-              : undefined
-          }
-        />
-      ) : vehicles.data && !vehicles.data.data.length ? (
-        <EmptyState
-          title={
-            hasFilters ? 'No vehicles match these filters' : 'No vehicles yet'
-          }
-          description={hasFilters ? undefined : 'Register the first one.'}
-          action={clearButton}
-        />
-      ) : (
-        <DataTable
-          caption={isPersonal ? 'Personal vehicles' : 'Company vehicles'}
-          columns={isPersonal ? personalColumns : companyColumns}
-          rows={vehicles.data?.data ?? []}
-          rowId={(vehicle) => vehicle.id}
-          isLoading={vehicles.isPending}
-          sorting={sortingFromQuery(params.get('sort'))}
-          onSortingChange={(sorting) =>
-            change('sort', queryFromSorting(sorting))
-          }
-        />
-      )}
-      {page && (
-        <DataTablePagination
-          label="Vehicle pages"
-          page={page}
-          pageSizes={vehiclesPageSizes}
-          onPageChange={(target) => change('page', String(target))}
-          onPageSizeChange={(size) => change('pageSize', String(size))}
-        />
-      )}
+          )}
+        </TabsContent>
+      </Tabs>
     </section>
   );
 }

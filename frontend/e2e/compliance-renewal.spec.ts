@@ -1,0 +1,132 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
+
+const fleet = process.env.SEED_FLEET_USERNAME ?? 'fleet.test';
+// The workflow seeds fleet.test with the same password as admin.test.
+const password = process.env.SEED_ADMIN_PASSWORD ?? '';
+const PDF = Buffer.from('%PDF-1.4\n% J5 renewal document\n%%EOF\n');
+const DAY_MS = 86_400_000;
+// CI serves the API on the same origin; local dev runs can point at the API directly.
+const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
+
+function manilaDay(offsetDays: number): string {
+  const manila = new Date(Date.now() + 8 * 3_600_000 + offsetDays * DAY_MS);
+  return manila.toISOString().slice(0, 10);
+}
+
+async function checkAccessibility(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(violations.map(({ id, impact }) => ({ id, impact }))).toEqual([]);
+}
+
+/** Seeds a Company vehicle whose registration expires in 10 days and insurance is long valid. */
+async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
+  const headers = { 'X-CSRF-Token': csrf };
+  const lookup = async (type: string, name: string) => {
+    const existing = await api.get(
+      `${API}/lookups?type=${type}&isActive=true&pageSize=1`,
+    );
+    const [first] = ((await existing.json()) as { data: { id: string }[] })
+      .data;
+    if (first) return first.id;
+    const created = await api.post(API + '/lookups', {
+      headers,
+      data: { type, name },
+    });
+    return ((await created.json()) as { data: { id: string } }).data.id;
+  };
+  const document = async () => {
+    const upload = await api.post(API + '/files', {
+      headers,
+      multipart: {
+        category: 'COMPLIANCE_DOCUMENT',
+        file: { name: 'or-cr.pdf', mimeType: 'application/pdf', buffer: PDF },
+      },
+    });
+    expect(upload.status()).toBe(201);
+    return ((await upload.json()) as { data: { id: string } }).data.id;
+  };
+  const plateNumber = 'J5 ' + randomBytes(3).toString('hex').toUpperCase();
+  const period = async (type: string, startDate: string, endDate: string) => ({
+    type,
+    referenceNumber: type.slice(0, 3) + '-' + plateNumber.slice(3),
+    startDate,
+    endDate,
+    documentFileId: await document(),
+  });
+  const vehicle = await api.post(API + '/vehicles', {
+    headers,
+    data: {
+      ownership: 'COMPANY',
+      plateNumber,
+      brand: 'Toyota',
+      model: 'Hilux',
+      companyId: await lookup('VEHICLE_COMPANY', 'Motorpool'),
+      categoryId: await lookup('VEHICLE_CATEGORY', 'Pickup'),
+      initialPeriods: [
+        await period('REGISTRATION', manilaDay(-355), manilaDay(10)),
+        await period('INSURANCE', manilaDay(-30), manilaDay(330)),
+      ],
+    },
+  });
+  expect(vehicle.status()).toBe(201);
+  return plateNumber;
+}
+
+test('J5 renews an expiring registration and the vehicle returns to Compliant', async ({
+  page,
+}) => {
+  await page.goto('/login');
+  await page.getByLabel('Username', { exact: true }).fill(fleet);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).not.toHaveURL(/\/login/);
+  const me = await page.request.get(API + '/auth/me');
+  const { csrfToken } = ((await me.json()) as { data: { csrfToken: string } })
+    .data;
+  const plate = await seedExpiringVehicle(page.request, csrfToken);
+
+  await test.step('find the vehicle on the Compliance board', async () => {
+    await page.goto('/compliance');
+    await page.getByRole('tab', { name: 'Expiring soon' }).click();
+    await page.getByRole('textbox', { name: 'Search vehicles' }).fill(plate);
+    await page.keyboard.press('Enter');
+    const row = page.getByRole('row').filter({ hasText: plate });
+    await expect(row.getByText('Expires in 10 days')).toBeVisible();
+    await checkAccessibility(page);
+    await row.getByRole('link', { name: plate }).click();
+  });
+
+  await test.step('add the next registration period from the Compliance tab', async () => {
+    await expect(page).toHaveURL(/\/vehicles\/[a-f0-9-]+\?tab=compliance$/);
+    await expect(page.getByText('Expires in 10 days')).toBeVisible();
+    await page.getByRole('button', { name: 'Add registration period' }).click();
+    const dialog = page.getByRole('dialog', {
+      name: 'Add registration period',
+    });
+    await dialog.getByLabel('Registration number').fill('REG-RENEWAL');
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'renewal.pdf',
+      mimeType: 'application/pdf',
+      buffer: PDF,
+    });
+    await expect(dialog.getByText('renewal.pdf')).toBeVisible();
+    await checkAccessibility(page);
+    await dialog.getByRole('button', { name: 'Add period' }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  await test.step('the renewal shows Upcoming and the badge returns to Compliant', async () => {
+    const registration = page.getByRole('region', { name: 'Registration' });
+    await expect(registration.getByText('Upcoming')).toBeVisible();
+    await expect(page.getByText(/^Valid to /).first()).toBeVisible();
+    await expect(page.getByText('Expires in 10 days')).toBeHidden();
+    await page.goto('/compliance?q=' + encodeURIComponent(plate));
+    const row = page.getByRole('row').filter({ hasText: plate });
+    await expect(row.getByText('Compliant')).toBeVisible();
+  });
+});

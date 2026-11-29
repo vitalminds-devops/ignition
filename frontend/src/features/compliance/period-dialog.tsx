@@ -1,0 +1,294 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { toast } from 'sonner';
+import { z } from 'zod';
+import { DatePicker } from '@/components/forms/date-picker';
+import { FileUploadField } from '@/components/forms/file-upload-field';
+import { showFormError } from '@/components/forms/form-errors';
+import { describedBy, FormField } from '@/components/forms/form-field';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { vehicleKeys } from '@/features/vehicles/api';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { manilaToday } from '@/lib/formatters';
+import { complianceKeys, complianceTypeLabels } from './api';
+import type { CompliancePeriod, ComplianceType } from './api';
+
+const DAY_MS = 86_400_000;
+
+export function addDays(day: string, days: number): string {
+  return new Date(Date.parse(day + 'T00:00:00Z') + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** §4.6 defaults: start the day after the latest end (renewal), end one year later less a day. */
+export function renewalDates(
+  periods: Pick<CompliancePeriod, 'type' | 'status' | 'endDate'>[],
+  type: ComplianceType,
+  today = manilaToday(),
+): { startDate: string; endDate: string } {
+  const latestEnd = periods
+    .filter((period) => period.type === type && period.status === 'ACTIVE')
+    .map((period) => period.endDate)
+    .sort()
+    .at(-1);
+  const startDate = latestEnd ? addDays(latestEnd, 1) : today;
+  const nextYear =
+    String(Number(startDate.slice(0, 4)) + 1) + startDate.slice(4);
+  return { startDate, endDate: addDays(nextYear, -1) };
+}
+
+export const periodFormSchema = z
+  .strictObject({
+    referenceNumber: z
+      .string()
+      .trim()
+      .min(1, 'Enter the number.')
+      .max(50, 'Use 50 characters or fewer.'),
+    startDate: z.string().min(1, 'Choose the start date.'),
+    endDate: z.string().min(1, 'Choose the end date.'),
+    documentFileId: z.string(),
+    isEdit: z.boolean(),
+  })
+  .refine(
+    ({ startDate, endDate }) => !startDate || !endDate || endDate > startDate,
+    {
+      path: ['endDate'],
+      error: 'End date must be after the start date',
+    },
+  )
+  .refine(({ documentFileId, isEdit }) => isEdit || documentFileId, {
+    path: ['documentFileId'],
+    error: 'Attach the document.',
+  });
+
+type PeriodFormValues = z.infer<typeof periodFormSchema>;
+const FIELDS = [
+  'referenceNumber',
+  'startDate',
+  'endDate',
+  'documentFileId',
+] as const;
+
+function referenceLabel(type: ComplianceType): string {
+  return type === 'REGISTRATION' ? 'Registration number' : 'Policy number';
+}
+
+/** Add or correct a registration or insurance period (§4.6). */
+export function PeriodDialog({
+  vehicleId,
+  type,
+  periods,
+  period,
+  csrfToken,
+  trigger,
+}: {
+  vehicleId: string;
+  type: ComplianceType;
+  periods: CompliancePeriod[];
+  period?: CompliancePeriod;
+  csrfToken: string;
+  trigger: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent>
+        {open && (
+          <PeriodForm
+            vehicleId={vehicleId}
+            type={type}
+            periods={periods}
+            period={period}
+            csrfToken={csrfToken}
+            onDone={() => setOpen(false)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function PeriodForm({
+  vehicleId,
+  type,
+  periods,
+  period,
+  csrfToken,
+  onDone,
+}: {
+  vehicleId: string;
+  type: ComplianceType;
+  periods: CompliancePeriod[];
+  period?: CompliancePeriod;
+  csrfToken: string;
+  onDone: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [message, setMessage] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
+  const form = useForm<PeriodFormValues>({
+    resolver: zodResolver(periodFormSchema),
+    defaultValues: {
+      referenceNumber: period?.referenceNumber ?? '',
+      ...(period
+        ? { startDate: period.startDate, endDate: period.endDate }
+        : renewalDates(periods, type)),
+      documentFileId: '',
+      isEdit: Boolean(period),
+    },
+  });
+  const { errors, isSubmitting, dirtyFields } = form.formState;
+  const label = complianceTypeLabels[type].toLowerCase();
+
+  async function submit(values: PeriodFormValues): Promise<void> {
+    setMessage('');
+    const fields = Object.fromEntries(
+      FIELDS.filter(
+        (field) => values[field] && (!period || dirtyFields[field]),
+      ).map((field) => [field, values[field]]),
+    );
+    try {
+      await getBrowserApi().request<CompliancePeriod>(
+        period
+          ? '/compliance-periods/' + encodeURIComponent(period.id)
+          : `/vehicles/${encodeURIComponent(vehicleId)}/compliance-periods`,
+        {
+          method: period ? 'PATCH' : 'POST',
+          csrfToken,
+          json: period ? fields : { type, ...fields },
+        },
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: complianceKeys.periods(vehicleId),
+        }),
+        queryClient.invalidateQueries({ queryKey: complianceKeys.boards }),
+        queryClient.invalidateQueries({
+          queryKey: vehicleKeys.detail(vehicleId),
+        }),
+        queryClient.invalidateQueries({ queryKey: vehicleKeys.lists }),
+      ]);
+      toast.success(
+        period ? 'Period saved' : complianceTypeLabels[type] + ' period added',
+      );
+      onDone();
+    } catch (error) {
+      if (error instanceof ApiError && !error.details.length)
+        setMessage(error.message);
+      else showFormError(error, FIELDS, form.setError);
+    }
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => void form.handleSubmit(submit)(event)}
+      className="contents"
+    >
+      <DialogHeader>
+        <DialogTitle>
+          {period ? 'Edit ' + label + ' period' : 'Add ' + label + ' period'}
+        </DialogTitle>
+        <DialogDescription>
+          {period
+            ? 'Corrections are recorded in the vehicle history, and the old document is kept.'
+            : 'The vehicle’s compliance updates as soon as the period is saved.'}
+        </DialogDescription>
+      </DialogHeader>
+      <DialogBody className="gap-4">
+        {message && (
+          <Alert variant="destructive">
+            <AlertDescription>{message}</AlertDescription>
+          </Alert>
+        )}
+        <FormField
+          id="referenceNumber"
+          label={referenceLabel(type)}
+          error={errors.referenceNumber?.message}
+        >
+          <Input
+            id="referenceNumber"
+            aria-invalid={Boolean(errors.referenceNumber)}
+            aria-describedby={describedBy('referenceNumber', {
+              error: errors.referenceNumber?.message,
+            })}
+            {...form.register('referenceNumber')}
+          />
+        </FormField>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Controller
+            name="startDate"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <DatePicker
+                label="Start date"
+                value={field.value}
+                onChange={(value) => field.onChange(value ?? '')}
+                error={fieldState.error?.message}
+              />
+            )}
+          />
+          <Controller
+            name="endDate"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <DatePicker
+                label="End date"
+                value={field.value}
+                onChange={(value) => field.onChange(value ?? '')}
+                error={fieldState.error?.message}
+              />
+            )}
+          />
+        </div>
+        <Controller
+          name="documentFileId"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <FileUploadField
+              category="COMPLIANCE_DOCUMENT"
+              label={period ? 'Replace document (optional)' : 'Document'}
+              csrfToken={csrfToken}
+              value={field.value || null}
+              onChange={(value) => field.onChange(value ?? '')}
+              onPendingChange={setIsUploading}
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+      </DialogBody>
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onDone}
+          disabled={isSubmitting}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" isPending={isSubmitting} disabled={isUploading}>
+          {period ? 'Save period' : 'Add period'}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

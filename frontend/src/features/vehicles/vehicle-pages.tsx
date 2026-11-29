@@ -1,7 +1,6 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Pencil } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
@@ -10,7 +9,6 @@ import {
   ErrorState,
   ForbiddenState,
 } from '@/components/page-states';
-import { PlateChip } from '@/components/plate-chip';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -19,13 +17,13 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api-client';
 import { getVehicle, vehicleKeys, vehiclesPath } from './api';
 import type { Vehicle } from './api';
 import { VehicleForm } from './vehicle-form';
-import { VehicleStatusBadge } from './vehicle-status-badge';
+import { VehicleProfileView } from './vehicle-profile';
+import type { ProfilePermissions } from './vehicle-profile';
 
 function useVehicle(vehicleId: string) {
   return useQuery({
@@ -93,47 +91,24 @@ function VehicleLoader({
   );
 }
 
-// shortcut: a header and details only; T-1.8 turns this into the full profile with tabs.
 export function VehicleProfile({
   vehicleId,
-  canUpdate,
+  csrfToken,
+  permissions,
 }: {
   vehicleId: string;
-  canUpdate: boolean;
+  csrfToken: string;
+  permissions: ProfilePermissions;
 }) {
   return (
     <VehicleLoader vehicleId={vehicleId}>
       {(vehicle) => (
         <>
-          <header className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-2">
-              <PlateChip size="lg">{vehicle.plateNumber}</PlateChip>
-              <h1 className="text-2xl font-semibold tracking-tight">
-                {vehicle.brand} {vehicle.model}
-              </h1>
-              <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                <span>
-                  {vehicle.ownership === 'COMPANY' ? 'Company' : 'Personal'}
-                </span>
-                {vehicle.status && (
-                  <VehicleStatusBadge status={vehicle.status} />
-                )}
-              </div>
-              {vehicle.manualStatusReason && (
-                <p className="text-[13px] text-muted-foreground">
-                  {vehicle.manualStatusReason}
-                </p>
-              )}
-            </div>
-            {canUpdate && (
-              <Button asChild>
-                <Link href={vehiclesPath + '/' + vehicle.id + '/edit'}>
-                  <Pencil aria-hidden />
-                  Edit vehicle
-                </Link>
-              </Button>
-            )}
-          </header>
+          <VehicleProfileView
+            vehicle={vehicle}
+            csrfToken={csrfToken}
+            permissions={permissions}
+          />
           <VehicleDetails vehicle={vehicle} />
         </>
       )}

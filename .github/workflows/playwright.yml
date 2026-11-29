@@ -86,6 +86,13 @@ jobs:
           SELECT gen_random_uuid(), 'driver.test', password_hash, 'Test', 'Driver',
             'DRIVER', gen_random_uuid(), CURRENT_TIMESTAMP
           FROM users WHERE username = 'admin.test';
+          -- J5 signs in as a Fleet Officer; J1 changes admin.test's password in parallel.
+          INSERT INTO users (
+            id, username, password_hash, first_name, last_name, role, updated_at
+          )
+          SELECT gen_random_uuid(), 'fleet.test', password_hash, 'Test', 'Fleet',
+            'FLEET_OFFICER', CURRENT_TIMESTAMP
+          FROM users WHERE username = 'admin.test';
           SQL
           {
             echo "DATABASE_URL=$DATABASE_URL"

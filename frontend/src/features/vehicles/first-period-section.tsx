@@ -1,0 +1,112 @@
+'use client';
+
+import { Controller, useWatch } from 'react-hook-form';
+import type { UseFormReturn } from 'react-hook-form';
+import { DatePicker } from '@/components/forms/date-picker';
+import { FileUploadField } from '@/components/forms/file-upload-field';
+import {
+  describedBy,
+  FormField,
+  FormSection,
+  SwitchField,
+} from '@/components/forms/form-field';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import type { FIRST_PERIOD_TYPES, VehicleFormValues } from './schemas';
+
+type FirstPeriodType = (typeof FIRST_PERIOD_TYPES)[number];
+const LABELS = {
+  REGISTRATION: {
+    title: 'First registration',
+    reference: 'Registration number',
+  },
+  INSURANCE: { title: 'First insurance', reference: 'Policy number' },
+} as const;
+
+/** §4.3: an optional first period, saved with the new vehicle or not at all (AC-04.4). */
+export function FirstPeriodSection({
+  form,
+  type,
+  csrfToken,
+}: {
+  form: UseFormReturn<VehicleFormValues>;
+  type: FirstPeriodType;
+  csrfToken: string;
+}) {
+  const base = `firstPeriods.${type}` as const;
+  const include = useWatch({ control: form.control, name: `${base}.include` });
+  const errors = form.formState.errors.firstPeriods?.[type];
+  const labels = LABELS[type];
+  const referenceId = `first-${type}-reference`;
+  return (
+    <FormSection title={labels.title}>
+      <Controller
+        name={`${base}.include`}
+        control={form.control}
+        render={({ field }) => (
+          <SwitchField
+            id={`first-${type}`}
+            label={'Add the ' + labels.title.toLowerCase()}
+            description="Optional. It is saved together with the vehicle."
+          >
+            <Switch
+              id={`first-${type}`}
+              checked={field.value}
+              onCheckedChange={field.onChange}
+              aria-describedby={`first-${type}-description`}
+            />
+          </SwitchField>
+        )}
+      />
+      {include && (
+        <>
+          <FormField
+            id={referenceId}
+            label={labels.reference}
+            error={errors?.referenceNumber?.message}
+          >
+            <Input
+              id={referenceId}
+              aria-invalid={Boolean(errors?.referenceNumber)}
+              aria-describedby={describedBy(referenceId, {
+                error: errors?.referenceNumber?.message,
+              })}
+              {...form.register(`${base}.referenceNumber`)}
+            />
+          </FormField>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(['startDate', 'endDate'] as const).map((name) => (
+              <Controller
+                key={name}
+                name={`${base}.${name}`}
+                control={form.control}
+                render={({ field, fieldState }) => (
+                  <DatePicker
+                    label={name === 'startDate' ? 'Start date' : 'End date'}
+                    value={field.value}
+                    onChange={(value) => field.onChange(value ?? '')}
+                    error={fieldState.error?.message}
+                  />
+                )}
+              />
+            ))}
+          </div>
+          <Controller
+            name={`${base}.documentFileId`}
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <FileUploadField
+                category="COMPLIANCE_DOCUMENT"
+                label="Document"
+                csrfToken={csrfToken}
+                value={field.value || null}
+                onChange={(value) => field.onChange(value ?? '')}
+                error={fieldState.error?.message}
+              />
+            )}
+          />
+        </>
+      )}
+    </FormSection>
+  );
+}

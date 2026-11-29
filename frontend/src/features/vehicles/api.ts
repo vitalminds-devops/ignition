@@ -1,3 +1,4 @@
+import type { VehicleCompliance } from '@/features/compliance/api';
 import { getBrowserApi } from '@/lib/api-client';
 
 export const vehiclesPath = '/vehicles';
@@ -51,6 +52,7 @@ export interface Vehicle {
   status: VehicleStatus | null;
   manualStatusReason: string | null;
   currentDriver: NamedRef | null;
+  compliance: VehicleCompliance | null;
   latestOdometer: string | null;
   createdAt: string;
   updatedAt: string;
@@ -60,9 +62,17 @@ export const vehicleKeys = {
   lists: ['vehicles', 'list'] as const,
   list: (query: string) => ['vehicles', 'list', query] as const,
   detail: (id: string) => ['vehicles', 'detail', id] as const,
+  history: (id: string, page: number) =>
+    ['vehicles', 'history', id, page] as const,
 };
 
 const FILTER_IDS = ['categoryId', 'companyId', 'partnerId'] as const;
+const COMPLIANCE_VALUES = [
+  'COMPLIANT',
+  'EXPIRING_SOON',
+  'EXPIRED',
+  'MISSING',
+] as const;
 const SORT_PATTERN = /^(plateNumber|brand|status|updatedAt):(asc|desc)$/;
 const UUID_PATTERN = /^[0-9a-f-]{36}$/i;
 
@@ -74,6 +84,11 @@ export function vehiclesQuery(input: URLSearchParams): URLSearchParams {
   if (q) query.set('q', q);
   const status = vehicleStatuses.find((value) => value === input.get('status'));
   if (status && !query.has('ownership')) query.set('status', status);
+  const compliance = COMPLIANCE_VALUES.find(
+    (value) => value === input.get('compliance'),
+  );
+  if (compliance && !query.has('ownership'))
+    query.set('compliance', compliance);
   for (const key of FILTER_IDS) {
     const value = input.get(key);
     if (value && UUID_PATTERN.test(value)) query.set(key, value);

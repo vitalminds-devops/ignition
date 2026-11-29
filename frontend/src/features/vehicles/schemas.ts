@@ -3,6 +3,15 @@ import { z } from 'zod';
 const text = (max: number) =>
   z.string().trim().max(max, `Use ${max} characters or fewer.`);
 const id = z.union([z.uuid(), z.literal('')]);
+const periodDraft = z.strictObject({
+  include: z.boolean(),
+  referenceNumber: text(50),
+  startDate: z.string(),
+  endDate: z.string(),
+  documentFileId: z.string(),
+});
+export type PeriodDraft = z.infer<typeof periodDraft>;
+export const FIRST_PERIOD_TYPES = ['REGISTRATION', 'INSURANCE'] as const;
 
 export const vehicleFormSchema = z
   .strictObject({
@@ -24,6 +33,10 @@ export const vehicleFormSchema = z
     ownerMiddleName: text(100),
     ownerLastName: text(100),
     ownerDepartmentId: id,
+    firstPeriods: z.strictObject({
+      REGISTRATION: periodDraft,
+      INSURANCE: periodDraft,
+    }),
   })
   .superRefine((values, ctx) => {
     const required: [keyof typeof values, string][] =
@@ -40,6 +53,24 @@ export const vehicleFormSchema = z
     for (const [field, message] of required) {
       if (!values[field])
         ctx.addIssue({ code: 'custom', path: [field], message });
+    }
+    if (values.ownership !== 'COMPANY') return;
+    for (const type of FIRST_PERIOD_TYPES) {
+      const draft = values.firstPeriods[type];
+      if (!draft.include) continue;
+      const issue = (field: keyof PeriodDraft, message: string) =>
+        ctx.addIssue({
+          code: 'custom',
+          path: ['firstPeriods', type, field],
+          message,
+        });
+      if (!draft.referenceNumber) issue('referenceNumber', 'Enter the number.');
+      if (!draft.startDate) issue('startDate', 'Choose the start date.');
+      if (!draft.endDate) issue('endDate', 'Choose the end date.');
+      if (draft.startDate && draft.endDate && draft.endDate <= draft.startDate)
+        issue('endDate', 'End date must be after the start date');
+      if (!draft.documentFileId)
+        issue('documentFileId', 'Attach the document.');
     }
   });
 
