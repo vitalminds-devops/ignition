@@ -394,6 +394,9 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-JOB-02 | Tech design §8 | Unit | Nightly status check repairs a drifted `derivedStatus` and logs `vehicle.status_drift` |
 | TC-RPT-01 | AC-39.2 | API | Every report type returns a valid .xlsx (opened with exceljs in the test) with the expected sheets and headers; personal fields masked for Viewer and Maintenance Officer |
 | TC-PDF-01 | AC-23.1 | API | The job order PDF is a valid one-page A4 PDF containing the number, materials, totals, approval status, and signature labels |
+| TC-UI-01 | AC-03.1, AC-03.2 | FE unit, E2E | Add user Dialog: a valid create shows the temporary password once with a copy button and adds the row; CONFLICT shows "Username already taken" on the field; a failed save keeps the entered values |
+| TC-UI-02 | AC-03.4, AC-03.6 | FE unit | Row Actions menu: Edit, Reset password, Deactivate or Activate, and View details open the right Dialog or page; focus returns to the menu button when the Dialog closes |
+| TC-UI-03 | AC-03.5, BR-01 | FE unit | Edit Dialog sends only changed fields; LAST_ADMIN shows as an Alert in the form and the Dialog stays open |
 | TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |
 
 ## 4. Access control matrix

@@ -317,11 +317,14 @@ app/
 ### `/admin/users`, `/admin/users/new`, `/admin/users/{id}`
 - Roles: Admin
 - Data: `GET /users` (search, role, active, approver) · `GET /users/{id}` · `GET /drivers?isActive=true` (driver link picker)
-- The directory shows **New user** beside the page title. Its filter row groups search, role, status, job order approval, and sort with spacing on the page surface. Search is labeled **Search users**, with **Name or username** as its hint. The row wraps on smaller screens.
+- The directory shows the user count under the page title and **Add user** beside it. Its filter row groups search, role, status, job order approval, and sort as pill controls. Search is labeled **Search users**, with **Name or username** as its hint. The row wraps on smaller screens.
 - **Clear filters** appears at the end of the filter row when a search or filter is applied. **No matching users** also offers the action. Clearing returns to page one and keeps the selected sort and rows per page.
-- Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button)
+- Columns: Name (links to `/admin/users/{id}`, with the username under it in mono), Role, Department, Job order approval ("Can approve" pill or blank), Status (Active as plain text, Inactive as a neutral pill), and **Actions**. Loading shows skeleton rows at the real row height.
+- **Add user** opens a Dialog with the user form (§4.2). After a successful create, the Dialog shows the temporary password once with a copy button, then offers **Done** and **Open user**; the new row appears in the list. A failed save keeps the entered values. `/admin/users/new` redirects to `/admin/users`.
+- Each row's **Actions** menu (DropdownMenu, labeled "Actions for {username}") offers Edit (the user form in a Dialog, sending only changed fields), Reset password, Deactivate or Activate, and View details. When a Dialog opened from the menu closes, focus returns to the menu button.
+- Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button). `/admin/users/{id}` keeps the form and actions for direct links.
 - Errors: LAST_ADMIN, DRIVER_ALREADY_LINKED → Alert in the form
-- Components: DataTable, Form, Select, Switch, Combobox, Dialog, AlertDialog
+- Components: DataTable, Form, Select, Switch, Combobox, Dialog, AlertDialog, DropdownMenu
 - Stories: US-03
 
 ### `/admin/lookups`
@@ -407,7 +410,7 @@ Rules for every form:
 | New password | Input password | 10–64, must not contain the username | strength hint text, no character-mix rule (BR-02) |
 | Confirm new password | Input password | must match | client-only |
 
-### 4.2 User (`/admin/users/new`, `/admin/users/{id}`)
+### 4.2 User (Add user and Edit Dialogs on `/admin/users`, and `/admin/users/{id}`)
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Username | Input | required, 3–50, letters, digits, `.` `_` `-` | CONFLICT → "Username already taken" |
