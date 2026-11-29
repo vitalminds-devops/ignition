@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card';
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -19,9 +20,11 @@ import { Button } from '@/components/ui/button';
 export function EmptyState({
   title,
   description,
+  action,
 }: {
   title: string;
   description?: string;
+  action?: ReactNode;
 }) {
   return (
     <Empty className="min-h-52 border bg-card">
@@ -32,6 +35,7 @@ export function EmptyState({
         <h2 className="text-base font-semibold">{title}</h2>
         {description && <EmptyDescription>{description}</EmptyDescription>}
       </EmptyHeader>
+      {action && <EmptyContent>{action}</EmptyContent>}
     </Empty>
   );
 }

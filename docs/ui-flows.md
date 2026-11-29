@@ -317,6 +317,8 @@ app/
 ### `/admin/users`, `/admin/users/new`, `/admin/users/{id}`
 - Roles: Admin
 - Data: `GET /users` (search, role, active, approver) · `GET /users/{id}` · `GET /drivers?isActive=true` (driver link picker)
+- The directory shows **New user** beside the page title. Its filter row groups search, role, status, job order approval, and sort with spacing on the page surface. Search is labeled **Search users**, with **Name or username** as its hint. The row wraps on smaller screens.
+- **Clear filters** appears at the end of the filter row when a search or filter is applied. **No matching users** also offers the action. Clearing returns to page one and keeps the selected sort and rows per page.
 - Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button)
 - Errors: LAST_ADMIN, DRIVER_ALREADY_LINKED → Alert in the form
 - Components: DataTable, Form, Select, Switch, Combobox, Dialog, AlertDialog
@@ -747,8 +749,9 @@ flowchart TD
 - **Light monochrome theme.**
   - Compose the shared UI from official shadcn/ui New York components. Use its Chart component and grayscale chart tokens for data visualizations.
   - Use shadcn/ui theme tokens. The canvas and sidebar use `#F5F5F5`, content surfaces use `#FFFFFF`, primary text and buttons use `#171717`, and secondary text uses `#525252`. Primary buttons use white text.
-  - Use `#D4D4D4` for dividers and `#737373` for control boundaries where the outline identifies the control. Use a charcoal focus ring with an offset. Keep content surfaces flat and reserve elevation for menus and dialogs.
+  - Use `#D4D4D4` for dividers and `#737373` for control boundaries where the outline identifies the control. Use a charcoal focus ring with an offset. Keep content surfaces flat and reserve stronger shadows for menus and dialogs.
   - Use Geist Sans via `next/font`, with a 14 px office base and a 16 px driver base. Use tabular figures for counts, dates, money, and odometer readings. The wordmark is "VMS" in the sidebar and on sign-in.
+- **List controls.** Group related filters with spacing and alignment. Use matching heights, rounded corners, and subtle shadows on adjacent search fields, dropdowns, and outline buttons. Use soft neutral borders where visible labels, values, or icons identify the controls. Keep keyboard focus clear, use short transitions for hover and focus, and respect reduced motion. See the [Users directory example](assets/users-list-controls.png).
 - **Status and feedback.**
   - Use shared grayscale Badge and Alert variants. Routine states use a light fill and an explicit label. Warnings such as Expiring soon, On hold, Missing invoice, and Overdue use an outline and a warning icon. Urgent states such as Expired, Issues, and Low stock use a stronger border, bold text, and an alert icon.
   - Keep the status wording visible. Express focus, selection, disabled controls, and errors through styling and accessible semantics. Label chart series and values so they can be read in grayscale.
