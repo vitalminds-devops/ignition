@@ -51,6 +51,7 @@ function applyOfficeReadRules({ can }: Permissions): void {
     'CompliancePeriod',
     'Dashboard',
     'Reminder',
+    'History',
   ]);
 }
 

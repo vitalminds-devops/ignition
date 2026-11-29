@@ -1,0 +1,344 @@
+import { ForbiddenError, subject } from '@casl/ability';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
+import type { AuditedResult } from '#src/audit/audit.interceptor.js';
+import { AuditService } from '#src/audit/audit.service.js';
+import type { HistoryEntry } from '#src/audit/history.js';
+import { REQUEST_SESSION } from '#src/auth/session.guards.js';
+import type { AuthSession } from '#src/auth/sessions.service.js';
+import { accessibleBy } from '#src/authz/casl-prisma.js';
+import type { AppAbility } from '#src/authz/casl-prisma.js';
+import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
+import { ApiException } from '#src/common/api-error.js';
+import type { Paginated } from '#src/common/schemas.js';
+import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
+import { LookupsService } from '#src/lookups/lookups.service.js';
+import type { LookupReference } from '#src/lookups/lookup-references.js';
+import { VehicleActivityRegistry } from './vehicle-activity.registry.js';
+import { deriveStatus, toPlateKey } from './vehicle-status.js';
+import {
+  toAuditSnapshot,
+  toVehicleView,
+  vehicleSelect,
+} from './vehicle-view.js';
+import type { VehicleRecord, VehicleView } from './vehicle-view.js';
+import { COMPANY_FIELDS, OWNER_FIELDS } from './vehicles.schemas.js';
+import type {
+  CreateVehicleInput,
+  HistoryQuery,
+  ListVehiclesQuery,
+  SetManualStatusInput,
+  UpdateVehicleInput,
+} from './vehicles.schemas.js';
+import { vehicleListOrder, vehicleListWhere } from './vehicle-list.js';
+
+type Tx = Prisma.TransactionClient;
+
+@Injectable()
+export class VehiclesService {
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    private readonly cls: ClsService,
+    private readonly audit: AuditService,
+    private readonly lookups: LookupsService,
+    private readonly activity: VehicleActivityRegistry,
+  ) {}
+
+  async list(query: ListVehiclesQuery): Promise<Paginated<VehicleView>> {
+    const { page, pageSize } = query;
+    const where = { AND: [this.readScope(), vehicleListWhere(query)] };
+    const [records, totalItems] = await Promise.all([
+      this.prisma.vehicle.findMany({
+        where,
+        orderBy: vehicleListOrder(query.sort),
+        select: vehicleSelect,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.vehicle.count({ where }),
+    ]);
+    return {
+      items: records.map(toVehicleView),
+      meta: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages: Math.ceil(totalItems / pageSize),
+      },
+    };
+  }
+
+  async get(vehicleId: string): Promise<VehicleView> {
+    return toVehicleView(await this.findReadable(this.prisma, vehicleId));
+  }
+
+  async history(
+    vehicleId: string,
+    query: HistoryQuery,
+  ): Promise<Paginated<HistoryEntry>> {
+    await this.findReadable(this.prisma, vehicleId);
+    return this.audit.listHistory('Vehicle', vehicleId, query);
+  }
+
+  async create(input: CreateVehicleInput): Promise<AuditedResult<VehicleView>> {
+    const tx = this.audit.getTransaction();
+    const plateKey = toPlateKey(input.plateNumber);
+    await assertPlateFree(tx, plateKey);
+    await this.lookups.assertReferences(tx, lookupReferences(input));
+    const record = await savePlate(() =>
+      tx.vehicle.create({
+        data: { ...input, plateKey },
+        select: vehicleSelect,
+      }),
+    );
+    return this.audited(record);
+  }
+
+  async update(
+    vehicleId: string,
+    input: UpdateVehicleInput,
+  ): Promise<AuditedResult<VehicleView>> {
+    const tx = this.audit.getTransaction();
+    const before = await this.loadForChange(tx, vehicleId);
+    assertOwnershipFields(before, input);
+    const plateKey =
+      input.plateNumber === undefined
+        ? undefined
+        : toPlateKey(input.plateNumber);
+    if (plateKey) await assertPlateFree(tx, plateKey, vehicleId);
+    await this.lookups.assertReferences(
+      tx,
+      lookupReferences({ ...input, ownership: before.ownership }, before),
+    );
+    const after = await savePlate(() =>
+      tx.vehicle.update({
+        where: { id: vehicleId },
+        data: { ...input, plateKey },
+        select: vehicleSelect,
+      }),
+    );
+    return this.audited(after, before);
+  }
+
+  async setManualStatus(
+    vehicleId: string,
+    { status, reason }: SetManualStatusInput,
+  ): Promise<AuditedResult<VehicleView>> {
+    const tx = this.audit.getTransaction();
+    const before = await this.loadForChange(tx, vehicleId);
+    if (before.ownership !== 'COMPANY') {
+      throw new ApiException(422, 'VEHICLE_NOT_COMPANY', {
+        message: 'Only Company vehicles have a status.',
+      });
+    }
+    if (status === 'DISPOSED') await this.assertNoOpenWork(tx, vehicleId);
+    await tx.vehicle.update({
+      where: { id: vehicleId },
+      data: {
+        manualStatus: status,
+        manualStatusReason: reason,
+        manualStatusSetAt: new Date(),
+      },
+    });
+    return this.audited(await this.recalculateStatus(vehicleId, tx), before);
+  }
+
+  async clearManualStatus(
+    vehicleId: string,
+  ): Promise<AuditedResult<VehicleView>> {
+    const tx = this.audit.getTransaction();
+    const before = await this.loadForChange(tx, vehicleId);
+    await tx.vehicle.update({
+      where: { id: vehicleId },
+      data: {
+        manualStatus: null,
+        manualStatusReason: null,
+        manualStatusSetAt: null,
+      },
+    });
+    return this.audited(await this.recalculateStatus(vehicleId, tx), before);
+  }
+
+  /** The one place `derivedStatus` changes; call it in the same transaction as the change (BR-07). */
+  async recalculateStatus(vehicleId: string, tx: Tx): Promise<VehicleRecord> {
+    const activity = await this.activity.getActivity(vehicleId, tx);
+    return tx.vehicle.update({
+      where: { id: vehicleId },
+      data: { derivedStatus: deriveStatus(activity) },
+      select: vehicleSelect,
+    });
+  }
+
+  // shortcut: no odometer sources yet; fuel (T-2.5), checklists, and job orders add theirs and this returns the highest.
+  getLatestOdometer(_vehicleId: string): Promise<Prisma.Decimal | null> {
+    return Promise.resolve(null);
+  }
+
+  /** For modules that start new work on a vehicle (AC-07.5). */
+  async assertNotDisposed(vehicleId: string, tx: Tx): Promise<void> {
+    const vehicle = await tx.vehicle.findUnique({
+      where: { id: vehicleId },
+      select: { manualStatus: true },
+    });
+    if (vehicle?.manualStatus === 'DISPOSED') {
+      throw new ApiException(422, 'VEHICLE_DISPOSED', {
+        message: 'This vehicle is Disposed.',
+      });
+    }
+  }
+
+  private async assertNoOpenWork(tx: Tx, vehicleId: string): Promise<void> {
+    const { hasCurrentDriver, openJobOrderTypes } =
+      await this.activity.getActivity(vehicleId, tx);
+    if (hasCurrentDriver || openJobOrderTypes.length) {
+      throw new ApiException(422, 'VEHICLE_HAS_OPEN_WORK', {
+        message:
+          "Can't dispose a vehicle with a current driver or an open job order.",
+      });
+    }
+  }
+
+  private async loadForChange(
+    tx: Tx,
+    vehicleId: string,
+  ): Promise<VehicleRecord> {
+    // Serializes status changes so recalculation reads settled activity.
+    await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${vehicleId}::uuid FOR UPDATE`;
+    const record = await this.findReadable(tx, vehicleId);
+    ForbiddenError.from(this.ability()).throwUnlessCan(
+      'update',
+      subject('Vehicle', record),
+    );
+    return record;
+  }
+
+  private async findReadable(
+    client: Tx,
+    vehicleId: string,
+  ): Promise<VehicleRecord> {
+    const record = await client.vehicle.findFirst({
+      where: { AND: [this.readScope(), { id: vehicleId }] },
+      select: vehicleSelect,
+    });
+    if (!record) throw new NotFoundException();
+    return record;
+  }
+
+  private audited(
+    after: VehicleRecord,
+    before?: VehicleRecord,
+  ): AuditedResult<VehicleView> {
+    return {
+      value: toVehicleView(after),
+      audit: {
+        entityType: 'Vehicle',
+        entityId: after.id,
+        actorId: this.cls.get<AuthSession>(REQUEST_SESSION).user.id,
+        before: before && toAuditSnapshot(before),
+        after: toAuditSnapshot(after),
+      },
+    };
+  }
+
+  private readScope(): Prisma.VehicleWhereInput {
+    return accessibleBy(this.ability(), 'read').ofType('Vehicle');
+  }
+
+  private ability(): AppAbility {
+    return this.cls.get<AppAbility>(REQUEST_ABILITY);
+  }
+}
+
+function lookupReferences(
+  input: Partial<Record<string, unknown>> & { ownership: string },
+  before?: VehicleRecord,
+): LookupReference[] {
+  const id = (field: string) => input[field] as string | null | undefined;
+  if (input.ownership === 'PERSONAL') {
+    return [
+      {
+        field: 'ownerDepartmentId',
+        type: 'DEPARTMENT',
+        id: id('ownerDepartmentId'),
+        currentId: before?.ownerDepartment?.id,
+      },
+    ];
+  }
+  return [
+    {
+      field: 'companyId',
+      type: 'VEHICLE_COMPANY',
+      id: id('companyId'),
+      currentId: before?.company?.id,
+    },
+    {
+      field: 'categoryId',
+      type: 'VEHICLE_CATEGORY',
+      id: id('categoryId'),
+      currentId: before?.category?.id,
+    },
+    {
+      field: 'partnerId',
+      type: 'PARTNER',
+      id: id('partnerId'),
+      currentId: before?.partner?.id,
+    },
+  ];
+}
+
+function assertOwnershipFields(
+  before: VehicleRecord,
+  input: UpdateVehicleInput,
+): void {
+  const foreign =
+    before.ownership === 'COMPANY' ? OWNER_FIELDS : COMPANY_FIELDS;
+  const fields = foreign.filter((field) => field in input);
+  if (!fields.length) return;
+  throw new ApiException(400, 'VALIDATION_FAILED', {
+    message: 'Some fields are invalid.',
+    details: fields.map((field) => ({
+      field,
+      message:
+        before.ownership === 'COMPANY'
+          ? 'Company vehicles have no owner fields.'
+          : 'Personal vehicles have no company fields.',
+    })),
+  });
+}
+
+async function assertPlateFree(
+  tx: Tx,
+  plateKey: string,
+  exceptId?: string,
+): Promise<void> {
+  const taken = await tx.vehicle.findFirst({
+    where: { plateKey, id: exceptId ? { not: exceptId } : undefined },
+    select: { plateNumber: true, brand: true, model: true },
+  });
+  if (taken)
+    throw plateTaken(`${taken.plateNumber} (${taken.brand} ${taken.model})`);
+}
+
+function plateTaken(vehicle: string): ApiException {
+  const message = 'Plate number already registered to ' + vehicle;
+  return new ApiException(409, 'CONFLICT', {
+    message,
+    details: [{ field: 'plateNumber', message }],
+  });
+}
+
+async function savePlate(
+  write: () => Promise<VehicleRecord>,
+): Promise<VehicleRecord> {
+  try {
+    return await write();
+  } catch (error) {
+    // A concurrent save took the plate between the check and the write.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    )
+      throw plateTaken('another vehicle');
+    throw error;
+  }
+}

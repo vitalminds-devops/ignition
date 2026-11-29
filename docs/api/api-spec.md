@@ -54,7 +54,7 @@
 | PUT | `/vehicles/{vehicleId}/manual-status` | Set a manual status | `update Vehicle` | AC-07.4, AC-07.5 |
 | DELETE | `/vehicles/{vehicleId}/manual-status` | Clear the manual status | `update Vehicle` | AC-07.4 |
 | GET | `/vehicles/{vehicleId}/summary` | Fuel and maintenance totals for a range | `read Vehicle` | AC-06.2, AC-06.3 |
-| GET | `/vehicles/{vehicleId}/history` | Change history | `read Vehicle (office roles)` | AC-40.3 |
+| GET | `/vehicles/{vehicleId}/history` | Change history | `read History (office roles)` | AC-40.3 |
 | GET | `/compliance` | Compliance status per company vehicle | `read CompliancePeriod` | US-12 |
 | GET | `/vehicles/{vehicleId}/compliance-periods` | List a vehicle's periods | `read CompliancePeriod` | US-09, US-11 |
 | POST | `/vehicles/{vehicleId}/compliance-periods` | Add a period or renewal | `create CompliancePeriod` | US-09, US-10 |
@@ -906,8 +906,8 @@ Vehicles and the vehicle profile (F2).
 
 #### `GET /vehicles`: List vehicles
 - Permission: `read Vehicle`
-- Query: `ownership`, `status`, `categoryId`, `companyId`, `partnerId`, `compliance`, `page`, `pageSize`, `sort`, `q`
-- Notes: Sort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle.
+- Query: `ownership`, `status`, `categoryId`, `companyId`, `partnerId`, `compliance`, `isDisposed`, `page`, `pageSize`, `sort`, `q`
+- Notes: Sort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle. `ownership` defaults to COMPANY. `status` matches the effective status (manual first). `isDisposed=false` leaves out Disposed vehicles; pickers send it (AC-07.5). `q` matches brand, model, and the plate ignoring case, spaces, and dashes.
 - Response 200:
 ```json
 {
@@ -971,7 +971,7 @@ Vehicles and the vehicle profile (F2).
 
 #### `POST /vehicles`: Register a vehicle
 - Permission: `create Vehicle`
-- Notes: 409 CONFLICT when the plate is taken (BR-05). 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together.
+- Notes: 409 CONFLICT when the plate is taken (BR-05), with the message "Plate number already registered to {plate} ({brand} {model})" and a `plateNumber` field detail. 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together.
 - Request:
 ```json
 {
@@ -1106,6 +1106,7 @@ Vehicles and the vehicle profile (F2).
 
 #### `PATCH /vehicles/{vehicleId}`: Edit a vehicle
 - Permission: `update Vehicle`
+- Notes: `ownership` can't be sent (AC-05.2); fields of the other ownership are refused with 400. A taken plate returns the same 409 as on create.
 - Request:
 ```json
 {
@@ -1330,7 +1331,7 @@ Vehicles and the vehicle profile (F2).
 - Stories: AC-06.2, AC-06.3
 
 #### `GET /vehicles/{vehicleId}/history`: Change history
-- Permission: `read Vehicle (office roles)`
+- Permission: `read History (office roles)`
 - Query: `page`, `pageSize`
 - Response 200:
 ```json

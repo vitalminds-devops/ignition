@@ -162,7 +162,8 @@ Company and personal vehicles. Serves: US-04 to US-08
 | manualStatusReason | varchar(500) | optional | Required with manualStatus |
 | manualStatusSetAt | timestamptz | optional | |
 
-- CHECK: company fields set only when `ownership = COMPANY`, owner fields only when `PERSONAL`.
+- CHECK: company fields set only when `ownership = COMPANY` (company and category required), owner fields only when `PERSONAL` (first name, last name, and department required); personal vehicles have no manual status; `manualStatusReason` is set exactly when `manualStatus` is. `hasTopLoad` is allowed on both.
+- Grant: `vms_app` may select, insert, and update vehicles, never delete (BR-06).
 - Relations: all lookups → Restrict.
 - Indexes: `plateKey` (unique), `(ownership, manualStatus, derivedStatus)` for lists and dashboard counts, `companyId`, `categoryId`, `partnerId`, `ownerDepartmentId`, `(brand, model)` for search.
 

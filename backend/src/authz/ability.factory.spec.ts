@@ -37,6 +37,7 @@ const matrix: [Action, SubjectName, UserRole[]][] = [
   ['read', 'CompliancePeriod', office],
   ['void', 'CompliancePeriod', fleet],
   ['read', 'Reminder', office],
+  ['read', 'History', office],
   ['read', 'FuelEntry', ['ADMIN', 'FLEET_OFFICER', 'VIEWER']],
   ['update', 'FuelEntry', fleet],
   ['read', 'JobOrder', ['ADMIN', 'MAINTENANCE_OFFICER', 'VIEWER']],

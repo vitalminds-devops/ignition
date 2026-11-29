@@ -1030,7 +1030,7 @@ paths:
       summary: "List vehicles"
       tags:
         - "Vehicles"
-      description: "**Permission:** read Vehicle. **Stories:** US-08.\n\nSort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle."
+      description: "**Permission:** read Vehicle. **Stories:** US-08.\n\nSort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle. `status` matches the effective status (manual first). `q` matches brand, model, and the plate ignoring case, spaces, and dashes."
       x-permission: "read Vehicle"
       parameters:
         - "$ref": "#/components/parameters/Page"
@@ -1062,6 +1062,11 @@ paths:
           in: "query"
           schema:
             "$ref": "#/components/schemas/OverallCompliance"
+        - name: "isDisposed"
+          in: "query"
+          schema:
+            type: "boolean"
+          description: "Pickers pass false to leave out Disposed vehicles (AC-07.5)"
       responses:
         "200":
           description: "A page of results"
@@ -1315,8 +1320,8 @@ paths:
       summary: "Change history"
       tags:
         - "Vehicles"
-      description: "**Permission:** read Vehicle (office roles). **Stories:** AC-40.3."
-      x-permission: "read Vehicle (office roles)"
+      description: "**Permission:** read History (office roles). **Stories:** AC-40.3."
+      x-permission: "read History (office roles)"
       parameters:
         - name: "vehicleId"
           in: "path"
