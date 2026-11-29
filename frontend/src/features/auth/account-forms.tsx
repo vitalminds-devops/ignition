@@ -119,7 +119,11 @@ function Field({
         )}
       </Group>
       {error && (
-        <p id={id + '-error'} role="alert" className="text-sm font-medium">
+        <p
+          id={id + '-error'}
+          role="alert"
+          className="text-sm font-medium text-danger"
+        >
           {error}
         </p>
       )}
@@ -173,7 +177,11 @@ export function LoginForm({ next }: { next?: string }) {
           error={errors.password?.message}
           password
         />
-        <Button className="h-11 w-full" type="submit">
+        <Button
+          className="h-11 w-full"
+          type="submit"
+          isPending={login.isPending}
+        >
           {login.isPending ? 'Signing in…' : 'Sign in'}
         </Button>
       </fieldset>
@@ -257,7 +265,11 @@ export function PasswordForm({
           error={errors.confirmPassword?.message}
           password
         />
-        <Button className="h-11 w-full" type="submit">
+        <Button
+          className="h-11 w-full"
+          type="submit"
+          isPending={change.isPending}
+        >
           {change.isPending ? 'Saving password…' : 'Save password'}
         </Button>
       </fieldset>
@@ -357,7 +369,7 @@ export function ProfileForm({ session }: { session: Session }) {
           maxLength={100}
           error={errors.jobTitle?.message}
         />
-        <Button type="submit">
+        <Button type="submit" isPending={save.isPending}>
           {save.isPending ? 'Saving profile…' : 'Save profile'}
         </Button>
       </fieldset>

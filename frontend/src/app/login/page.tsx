@@ -15,7 +15,10 @@ export default async function LoginPage({
   const session = await getSession();
   if (session) redirect(signedInDestination(session.user, next));
   return (
-    <AccountCard title="Sign in" intro="Vehicle Management System">
+    <AccountCard
+      title="Sign in to VMS"
+      intro="Use the username your administrator gave you."
+    >
       <LoginForm next={next} />
     </AccountCard>
   );

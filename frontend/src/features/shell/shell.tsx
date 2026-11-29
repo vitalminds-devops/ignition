@@ -2,12 +2,13 @@
 
 import { AbilityProvider, useAbility } from '@casl/react';
 import { useMutation } from '@tanstack/react-query';
-import { Bell, ChevronsUpDown, Search, Truck, UserRound } from 'lucide-react';
+import { Bell, ChevronsUpDown, Search, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import { PlateChip } from '@/components/plate-chip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -139,7 +140,7 @@ function AccountMenu({ session }: { session: Session }) {
         <Button variant="ghost" className="h-11 gap-2 px-2">
           <span
             aria-hidden
-            className="grid size-7 place-items-center rounded-md bg-muted text-xs font-semibold"
+            className="grid size-7 place-items-center rounded-full bg-fill text-xs font-semibold"
           >
             <UserRound className="size-4" />
           </span>
@@ -217,14 +218,11 @@ function OfficeShell({
                 className="group-data-[collapsible=icon]:mx-auto"
               >
                 <Link href="/dashboard">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
-                    <Truck aria-hidden className="size-4" />
-                  </span>
-                  <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:sr-only">
-                    <span className="font-semibold">VMS</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      Vehicle Management System
-                    </span>
+                  <PlateChip className="group-data-[collapsible=icon]:px-0.5 group-data-[collapsible=icon]:text-[10px] group-data-[collapsible=icon]:tracking-normal">
+                    VMS
+                  </PlateChip>
+                  <span className="truncate text-xs text-muted-foreground group-data-[collapsible=icon]:sr-only">
+                    Vehicle Management System
                   </span>
                 </Link>
               </SidebarMenuButton>
@@ -249,9 +247,9 @@ function OfficeShell({
             className="mr-1 hidden data-[orientation=vertical]:h-5 sm:block"
           />
           <Button
-            variant="outline"
+            variant="secondary"
             disabled
-            className="hidden sm:inline-flex"
+            className="hidden w-64 justify-start font-normal text-subtle-foreground disabled:opacity-100 sm:inline-flex"
             aria-label="Search by plate (unavailable)"
           >
             <Search aria-hidden /> Search by plate
@@ -303,8 +301,8 @@ function DriverShell({
       <header className="sticky top-0 z-20 border-b bg-background">
         <div className="mx-auto flex h-14 max-w-lg items-center justify-between px-4">
           <Button variant="ghost" asChild className="h-11 px-2 text-base">
-            <Link href="/m">
-              <Truck aria-hidden /> VMS
+            <Link href="/m" aria-label="VMS home">
+              <PlateChip>VMS</PlateChip>
             </Link>
           </Button>
           <AccountMenu session={session} />
