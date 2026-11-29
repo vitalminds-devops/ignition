@@ -6,3 +6,5 @@
 - DESIGN.md: status note says the system is applied to the shared tokens and components.
 - UI flows §3 `/admin/users*`: the Username column is separate (mono) so rows stay 40 px.
 - DESIGN.md and UI flows §6: corner radius set to the Mixed option (pills for buttons, badges, and filter chips; 10 px fields, tables, menus, and alerts; 12 px cards and dialogs).
+- DESIGN.md: added Forms (FormField, FormSection, SwitchField) and Dialogs (anatomy, sizes, header, footer, behavior) standards.
+- UI flows §4.2: the user form is grouped into Person, Sign-in, and Access sections; §6 adds the forms and dialogs rule.

@@ -28,6 +28,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -306,10 +307,14 @@ function ResetPasswordDialog({
     }
   }
 
+  const doneLabel = user.id === actorId ? 'Done and sign out' : 'Done';
+  const closeLabel = password ? doneLabel : 'Cancel';
+
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent
+        size="sm"
         showCloseButton={false}
         onCloseAutoFocus={closeAutoFocus(focusOnClose)}
         onPointerDownOutside={(event) => {
@@ -327,17 +332,21 @@ function ResetPasswordDialog({
               : 'This signs the user out. They must change the temporary password next time they sign in.'}
           </DialogDescription>
         </DialogHeader>
-        {state.message && (
-          <Alert variant="destructive">
-            <AlertDescription>{state.message}</AlertDescription>
-          </Alert>
-        )}
-        {password && (
-          <TemporaryPasswordField
-            id="new-temporary-password"
-            label="New temporary password"
-            password={password}
-          />
+        {(state.message || password) && (
+          <DialogBody className="gap-4">
+            {state.message && (
+              <Alert variant="destructive">
+                <AlertDescription>{state.message}</AlertDescription>
+              </Alert>
+            )}
+            {password && (
+              <TemporaryPasswordField
+                id="new-temporary-password"
+                label="New temporary password"
+                password={password}
+              />
+            )}
+          </DialogBody>
         )}
         <DialogFooter>
           <Button
@@ -345,11 +354,7 @@ function ResetPasswordDialog({
             disabled={state.pending}
             onClick={() => changeOpen(false)}
           >
-            {password
-              ? user.id === actorId
-                ? 'Done and sign out'
-                : 'Done'
-              : 'Cancel'}
+            {closeLabel}
           </Button>
           {!password && (
             <Button isPending={state.pending} onClick={() => void reset()}>

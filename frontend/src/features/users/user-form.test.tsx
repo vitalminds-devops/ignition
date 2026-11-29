@@ -136,7 +136,7 @@ it('leaves refreshed account fields alone when saving an unrelated edit', async 
   } as const;
   refresh(updated);
   request.mockResolvedValue({ ...updated, jobTitle: 'Dispatcher' });
-  await userEvent.type(screen.getByLabelText('Job title'), 'Dispatcher');
+  await userEvent.type(screen.getByLabelText(/^Job title/), 'Dispatcher');
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(request).toHaveBeenCalledWith('/users/account', {
     method: 'PATCH',

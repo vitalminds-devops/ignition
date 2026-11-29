@@ -161,7 +161,7 @@ it('closes the edit dialog after a successful save (TC-UI-03)', async () => {
       onOpenChange={onOpenChange}
     />,
   );
-  await userEvent.type(screen.getByLabelText('Job title'), 'Dispatcher');
+  await userEvent.type(screen.getByLabelText(/^Job title/), 'Dispatcher');
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
   expect(request).toHaveBeenCalledWith('/users/' + created.id, {

@@ -216,6 +216,26 @@ Primary ink pill with white text, one per view. Secondary `fill` pill. Outline: 
 ### Inputs / Fields
 `fill` background, 10 px radius, 40 px (44 px on phones), no border, visible label above. Hover `fill-hover`. Focus: white background, `ink-tertiary` edge, 3 px ring at 12% ink. Error: `danger-tint` background, `danger` edge, message below with an icon, linked with `aria-describedby`.
 
+### Forms
+Build every form, on a page or in a Dialog, from `components/forms/form-field.tsx`:
+- **`FormField`**: 13 px medium label above the control, then one line below: a hint in `ink-tertiary`, or the error (icon + `danger` text, `role="alert"`) in its place. Wire the control with `aria-describedby={describedBy(id, { hint, error })}`.
+- **Optional, not required, is marked.** Optional fields add "(optional)" to the label; required fields say nothing.
+- **`FormSection`**: a titled group (14 px semibold title, optional one-line description). Sections are separated by 32 px of space, never by rules. Group by what the person is deciding, e.g. Person, Sign-in, Access.
+- **Grid**: related short fields share a row (first, middle, last name in three columns; pairs in two). One column below 640 px. A lone short field keeps half width rather than stretching.
+- **`SwitchField`** for on/off settings: label and a one-line explanation on the left, Switch on the right, in a 10 px bordered row. The explanation changes to say why it's disabled.
+- **Inline actions belong inside the field.** Show/hide and Generate sit in an `InputGroup` at the field's end, not as separate buttons beside it. A failed lookup shows in the hint line with an inline Retry link.
+- Labels are nouns from the office vocabulary; hints say what's allowed ("At least 10 characters."), not what the field is.
+
+### Dialogs
+Use a Dialog for a short, self-contained task that keeps the person on the current page (add, edit, reset). Anything longer than ~12 fields, or needing tabs, uploads in bulk, or other pages, is a page. Confirmations use AlertDialog.
+- **Anatomy**: `DialogHeader` (title + one-line description) → `DialogBody` (scrolls) → `DialogFooter`. The header and footer never scroll away; the dialog stops 16 px short of the viewport edges. A form wraps the body and footer so the footer's submit button belongs to it.
+- **Sizes** (`DialogContent size`): `sm` 448 px for notices and one-field tasks, `md` 512 px (default) for up to ~5 fields, `lg` 672 px for sectioned forms.
+- **Header**: title is the action and its object in sentence case ("Add user", "Edit Sample Officer", "Reset password for sample.admin"), 18 px semibold. The description is one plain sentence about the outcome, never a repeat of the title. The close button (32 px round, top right) appears unless closing would lose something that can't be shown again.
+- **Footer**: hairline top border on the `canvas` color. Buttons right-aligned: Cancel (outline) then the primary action (ink, or `danger` for a destructive one). On phones they stack full width with the primary on top.
+- **Behavior**: focus starts on the first field. Clicking outside never closes a form; Esc and Cancel do. Saving shows the button spinner and keeps the dialog open; a server error shows as an Alert at the top of the body plus field errors, with everything entered kept. On success, close and confirm with a toast, or move to a result step when there's something to show once (a temporary password), with the close button and Esc disabled until the person acknowledges it.
+- **Focus returns** to the control that opened the dialog, including a row's ⋯ menu button.
+- **Don't**: nest dialogs, put tabs or a second scroll area inside one, use a dialog for read-only detail, or end with two primary buttons.
+
 ### Badges and alerts
 Tinted pill, 24 px, icon plus words, per the tone table. Driver pages: 28 px, 14 px semibold, and Danger is solid (white on `#B42318`, 5.8:1). Alerts use the same tones at 10 px radius, sit at the top of the record they concern, and carry the action that clears them.
 

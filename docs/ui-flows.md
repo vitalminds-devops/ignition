@@ -422,6 +422,8 @@ Rules for every form:
 | Can approve job orders | Switch | disabled when role is Driver | BR-04 |
 | Temporary password | Input with Generate button | 10–64, create only | shown once |
 
+The form groups fields into sections: **Person** (first, middle, last name; job title; department), **Sign-in** (username; temporary password on create, with Show and Generate inside the field), and **Access** (role, linked driver, and the approval switch with its explanation).
+
 ### 4.3 Vehicle (`/vehicles/new`, `/vehicles/{id}/edit`)
 | Field | Input | Validation | Notes |
 |---|---|---|---|
@@ -799,6 +801,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Playwright with axe runs on sign-in, checklist, car wash, fuel entry, and job order flows.
   - Review the office layouts at 1280 px and narrower widths. Review the driver layouts at 320 px and on the planned Android and iPhone viewports, including upload failure, save retry, and the sticky action bar with the keyboard open.
 - **Formatting (NFR-12):** dates like "24 Nov 2026" (Asia/Manila), money as "₱1,234.50", liters to 3 decimals, odometer as "48,231.5 km".
+- **Forms and dialogs:** follow `DESIGN.md` (Forms, Dialogs). Forms use `FormField`, `FormSection`, and `SwitchField` from `components/forms/form-field.tsx`, mark optional fields "(optional)", and group fields into titled sections. Dialogs are `DialogHeader` → scrolling `DialogBody` → `DialogFooter` (Cancel then the primary action, right-aligned, on a tinted bar), sized `sm`, `md`, or `lg`. Clicking outside never closes a form, and a one-time result (a temporary password) gets its own step. Forms longer than ~12 fields are pages, not dialogs.
 - **Feedback:** sonner toasts for success (short) and unexpected errors (with the request id). Destructive or irreversible actions (deactivate, void, cancel, anonymize, remove receipt) use AlertDialog with a clear verb on the button. A failed save keeps everything entered. Closing a Dialog or Sheet returns focus to the control that opened it.
 - **Permission-aware UI:** menus and buttons use the `/auth/me` rules (`<Can>`). Record-level buttons on job orders and checklists use `allowedActions`. The API still checks every request.
 

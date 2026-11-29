@@ -2,17 +2,32 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Eye, EyeOff, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
+import type { UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Combobox } from '@/components/forms/combobox';
 import { showFormError } from '@/components/forms/form-errors';
+import {
+  describedBy,
+  FormField,
+  FormSection,
+  SwitchField,
+} from '@/components/forms/form-field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group';
 import {
   Select,
   SelectContent,
@@ -23,7 +38,6 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { cn } from '@/lib/utils';
 import {
   listDepartments,
   userKeys,
@@ -39,13 +53,9 @@ import {
 } from './schemas';
 import type { UserFormValues } from './schemas';
 
-const textFields = [
-  ['username', 'Username'],
-  ['firstName', 'First name'],
-  ['middleName', 'Middle name'],
-  ['lastName', 'Last name'],
-  ['jobTitle', 'Job title'],
-] as const;
+type Form = UseFormReturn<UserFormValues>;
+type TextFieldName =
+  'username' | 'firstName' | 'middleName' | 'lastName' | 'jobTitle';
 
 function defaults(user?: UserAccount): UserFormValues {
   return {
@@ -82,8 +92,9 @@ function payload(
 }
 
 /**
- * Create or edit form. In a Dialog (`layout="dialog"`) the parent owns what
- * happens after a save (`onSaved`) and on Cancel (`onCancel`).
+ * Create or edit form, grouped into Person, Sign-in, and Access sections. In a
+ * Dialog (`layout="dialog"`) it renders DialogBody and DialogFooter itself, and
+ * the parent owns what happens after a save (`onSaved`) and on `onCancel`.
  */
 export function UserForm({
   user,
@@ -103,33 +114,11 @@ export function UserForm({
   const router = useRouter();
   const queryClient = useQueryClient();
   const [errorMessage, setErrorMessage] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const form = useForm<UserFormValues>({
     resolver: zodResolver(user ? userFormSchema : createUserFormSchema),
     defaultValues: defaults(user),
   });
-  const { errors, isSubmitting, dirtyFields } = form.formState;
-  const role = useWatch({ control: form.control, name: 'role' });
-  const departments = useQuery({
-    queryKey: userKeys.departments,
-    queryFn: ({ signal }) => listDepartments(signal),
-    retry: false,
-  });
-  const departmentOptions = [
-    { value: '', label: 'No department' },
-    ...(departments.data ?? []).map(({ id, name }) => ({
-      value: id,
-      label: name,
-    })),
-  ];
-  if (
-    user?.department &&
-    !departmentOptions.some(({ value }) => value === user.department?.id)
-  )
-    departmentOptions.push({
-      value: user.department.id,
-      label: user.department.name,
-    });
+  const { isSubmitting, dirtyFields } = form.formState;
 
   async function submit(values: UserFormValues): Promise<void> {
     setErrorMessage('');
@@ -138,33 +127,26 @@ export function UserForm({
     try {
       const saved = await getBrowserApi().request<UserAccount>(
         user ? userUrl(user.id) : '/users',
-        {
-          method: user ? 'PATCH' : 'POST',
-          csrfToken,
-          json,
-        },
+        { method: user ? 'PATCH' : 'POST', csrfToken, json },
       );
       queryClient.setQueryData(userKeys.detail(saved.id), saved);
       void queryClient.invalidateQueries({ queryKey: userKeys.lists });
       form.reset(defaults(saved));
-      setShowPassword(false);
       toast.success(user ? 'Changes saved' : 'User created');
       onSaved?.(saved, user ? undefined : values.temporaryPassword);
       if (saved.id === actorId) router.refresh();
     } catch (error) {
-      if (error instanceof ApiError) {
-        if (error.code === 'CONFLICT') {
-          form.setError(
-            'username',
-            { type: 'server', message: error.message },
-            { shouldFocus: true },
-          );
-          return;
-        }
-        if (!error.details.length) {
-          setErrorMessage(error.message);
-          return;
-        }
+      if (error instanceof ApiError && error.code === 'CONFLICT') {
+        form.setError(
+          'username',
+          { type: 'server', message: error.message },
+          { shouldFocus: true },
+        );
+        return;
+      }
+      if (error instanceof ApiError && !error.details.length) {
+        setErrorMessage(error.message);
+        return;
       }
       showFormError(
         error,
@@ -174,226 +156,318 @@ export function UserForm({
     }
   }
 
-  return (
-    <form
-      method="post"
-      className={cn('space-y-5', layout === 'page' && 'max-w-3xl')}
-      onSubmit={form.handleSubmit(submit)}
-      noValidate
-    >
+  const fields = (
+    <>
       {errorMessage && (
         <Alert variant="destructive">
           <AlertDescription>{errorMessage}</AlertDescription>
         </Alert>
       )}
-      <fieldset
-        disabled={isSubmitting}
-        className={cn(
-          'min-w-0 space-y-5',
-          layout === 'page' &&
-            'rounded-xl border bg-card p-4 shadow-surface sm:p-6',
-        )}
-      >
+      <fieldset disabled={isSubmitting} className="grid min-w-0 gap-8">
         <legend className="sr-only">Account details</legend>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {textFields.map(([name, label]) => (
-            <div className="space-y-1.5" key={name}>
-              <Label htmlFor={name}>{label}</Label>
-              <Input
-                id={name}
-                autoComplete="off"
-                {...form.register(name)}
-                aria-invalid={!!errors[name]}
-                aria-describedby={errors[name] ? name + '-error' : undefined}
-              />
-              <FieldError
-                id={name + '-error'}
-                message={errors[name]?.message}
-              />
-            </div>
-          ))}
-          <Controller
-            name="departmentId"
-            control={form.control}
-            render={({ field }) => (
-              <div className="space-y-2">
-                <Combobox
-                  label="Department"
-                  options={departmentOptions}
-                  value={field.value}
-                  onChange={field.onChange}
-                  disabled={departments.isPending || departments.isError}
-                  error={errors.departmentId?.message}
-                />
-                {departments.isPending && (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    Loading departments…
-                  </p>
-                )}
-                {departments.isError && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm text-muted-foreground">
-                      Departments could not be loaded.
-                    </p>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void departments.refetch()}
-                    >
-                      Retry departments
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          />
-        </div>
-        <div className="grid gap-4 border-t pt-5 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="user-role">Role</Label>
-            <Controller
-              name="role"
-              control={form.control}
-              render={({ field }) => (
-                <Select
-                  name={field.name}
-                  value={field.value}
-                  disabled={isSubmitting}
-                  onValueChange={(value) => {
-                    field.onChange(value);
-                    if (value === 'DRIVER')
-                      form.setValue('canApproveJobOrders', false, {
-                        shouldDirty: true,
-                      });
-                  }}
-                >
-                  <SelectTrigger
-                    id="user-role"
-                    ref={field.ref}
-                    onBlur={field.onBlur}
-                    className="w-full"
-                    aria-invalid={!!errors.role}
-                    aria-describedby={errors.role ? 'role-error' : undefined}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper">
-                    {userRoles.map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {roleLabels[option]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            <FieldError id="role-error" message={errors.role?.message} />
-          </div>
-          <div className="flex flex-col justify-end gap-1.5">
-            <div className="flex min-h-9 items-center gap-2">
-              <Controller
-                name="canApproveJobOrders"
-                control={form.control}
-                render={({ field }) => (
-                  <Switch
-                    id="user-approval"
-                    name={field.name}
-                    ref={field.ref}
-                    onBlur={field.onBlur}
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                    disabled={isSubmitting || role === 'DRIVER'}
-                    aria-invalid={!!errors.canApproveJobOrders}
-                    aria-describedby={
-                      errors.canApproveJobOrders ? 'approval-error' : undefined
-                    }
-                  />
-                )}
-              />
-              <Label htmlFor="user-approval">Can approve job orders</Label>
-            </div>
-            <FieldError
-              id="approval-error"
-              message={errors.canApproveJobOrders?.message}
-            />
-          </div>
-        </div>
-        {!user && (
-          <div className="space-y-1.5 border-t pt-5">
-            <Label htmlFor="temporaryPassword">Temporary password</Label>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                id="temporaryPassword"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                className="min-w-40 flex-1"
-                {...form.register('temporaryPassword')}
-                aria-invalid={!!errors.temporaryPassword}
-                aria-describedby={
-                  errors.temporaryPassword
-                    ? 'temporaryPassword-error'
-                    : undefined
-                }
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setShowPassword(!showPassword)}
-              >
-                {showPassword ? 'Hide' : 'Show'}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  form.setValue(
-                    'temporaryPassword',
-                    generateTemporaryPassword(form.getValues('username')),
-                    { shouldValidate: true },
-                  );
-                  setShowPassword(true);
-                }}
-              >
-                Generate
-              </Button>
-            </div>
-            <FieldError
-              id="temporaryPassword-error"
-              message={errors.temporaryPassword?.message}
-            />
-          </div>
-        )}
+        <PersonSection form={form} user={user} />
+        <SignInSection form={form} isNew={!user} />
+        <AccessSection form={form} />
       </fieldset>
-      <div
-        className={cn(
-          'flex flex-wrap gap-2',
-          layout === 'dialog' && 'flex-row-reverse justify-start',
-        )}
-      >
-        <Button type="submit" isPending={isSubmitting}>
-          {user ? 'Save changes' : 'Create user'}
+    </>
+  );
+  const actions = (
+    <>
+      {onCancel ? (
+        <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
+          Cancel
         </Button>
-        {onCancel ? (
-          <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
-            Cancel
-          </Button>
-        ) : (
-          <Button asChild variant="outline">
-            <Link href={usersPath}>Cancel</Link>
-          </Button>
-        )}
+      ) : (
+        <Button asChild variant="outline">
+          <Link href={usersPath}>Cancel</Link>
+        </Button>
+      )}
+      <Button type="submit" isPending={isSubmitting}>
+        {user ? 'Save changes' : 'Create user'}
+      </Button>
+    </>
+  );
+
+  if (layout === 'dialog')
+    return (
+      <form
+        method="post"
+        onSubmit={form.handleSubmit(submit)}
+        noValidate
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <DialogBody>{fields}</DialogBody>
+        <DialogFooter>{actions}</DialogFooter>
+      </form>
+    );
+  return (
+    <form
+      method="post"
+      onSubmit={form.handleSubmit(submit)}
+      noValidate
+      className="grid max-w-3xl gap-5"
+    >
+      <div className="grid gap-6 rounded-xl border bg-card p-4 shadow-surface sm:p-6">
+        {fields}
       </div>
+      <div className="flex flex-wrap justify-end gap-2">{actions}</div>
     </form>
   );
 }
 
-function FieldError({ id, message }: { id: string; message?: string }) {
+function TextField({
+  form,
+  name,
+  label,
+  optional,
+  hint,
+}: {
+  form: Form;
+  name: TextFieldName;
+  label: string;
+  optional?: boolean;
+  hint?: ReactNode;
+}) {
+  const error = form.formState.errors[name]?.message;
   return (
-    message && (
-      <p id={id} role="alert" className="text-sm text-destructive">
-        {message}
-      </p>
-    )
+    <FormField
+      id={name}
+      label={label}
+      optional={optional}
+      hint={hint}
+      error={error}
+    >
+      <Input
+        id={name}
+        autoComplete="off"
+        {...form.register(name)}
+        aria-invalid={!!error}
+        aria-describedby={describedBy(name, { hint, error })}
+      />
+    </FormField>
+  );
+}
+
+function PersonSection({ form, user }: { form: Form; user?: UserAccount }) {
+  const departments = useQuery({
+    queryKey: userKeys.departments,
+    queryFn: ({ signal }) => listDepartments(signal),
+    retry: false,
+  });
+  const options = [
+    { value: '', label: 'No department' },
+    ...(departments.data ?? []).map(({ id, name }) => ({
+      value: id,
+      label: name,
+    })),
+  ];
+  const current = user?.department;
+  if (current && !options.some(({ value }) => value === current.id))
+    options.push({ value: current.id, label: current.name });
+
+  return (
+    <FormSection title="Person">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <TextField form={form} name="firstName" label="First name" />
+        <TextField form={form} name="middleName" label="Middle name" optional />
+        <TextField form={form} name="lastName" label="Last name" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField form={form} name="jobTitle" label="Job title" optional />
+        <Controller
+          name="departmentId"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Combobox
+              label="Department"
+              optional
+              options={options}
+              value={field.value}
+              onChange={field.onChange}
+              disabled={departments.isPending || departments.isError}
+              error={fieldState.error?.message}
+              hint={
+                <DepartmentStatus
+                  isPending={departments.isPending}
+                  isError={departments.isError}
+                  retry={() => void departments.refetch()}
+                />
+              }
+            />
+          )}
+        />
+      </div>
+    </FormSection>
+  );
+}
+
+function DepartmentStatus({
+  isPending,
+  isError,
+  retry,
+}: {
+  isPending: boolean;
+  isError: boolean;
+  retry: () => void;
+}) {
+  if (isPending) return <span role="status">Loading departments…</span>;
+  if (!isError) return null;
+  return (
+    <>
+      Departments could not be loaded.{' '}
+      <button
+        type="button"
+        onClick={retry}
+        className="font-medium text-foreground underline underline-offset-2 hover:no-underline"
+      >
+        Retry
+      </button>
+    </>
+  );
+}
+
+function SignInSection({ form, isNew }: { form: Form; isNew: boolean }) {
+  return (
+    <FormSection
+      title="Sign-in"
+      description={
+        isNew
+          ? 'They must change the temporary password the first time they sign in.'
+          : undefined
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          form={form}
+          name="username"
+          label="Username"
+          hint="Letters, digits, and . _ - only."
+        />
+        {isNew && <TemporaryPasswordInput form={form} />}
+      </div>
+    </FormSection>
+  );
+}
+
+function TemporaryPasswordInput({ form }: { form: Form }) {
+  const [isVisible, setIsVisible] = useState(false);
+  const error = form.formState.errors.temporaryPassword?.message;
+  const hint = 'At least 10 characters.';
+  const id = 'temporaryPassword';
+
+  function generate(): void {
+    form.setValue(
+      'temporaryPassword',
+      generateTemporaryPassword(form.getValues('username')),
+      { shouldValidate: true, shouldDirty: true },
+    );
+    setIsVisible(true);
+  }
+
+  return (
+    <FormField id={id} label="Temporary password" hint={hint} error={error}>
+      <InputGroup>
+        <InputGroupInput
+          id={id}
+          type={isVisible ? 'text' : 'password'}
+          autoComplete="new-password"
+          className="font-mono"
+          {...form.register('temporaryPassword')}
+          aria-invalid={!!error}
+          aria-describedby={describedBy(id, { hint, error })}
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton
+            size="icon-xs"
+            aria-label={isVisible ? 'Hide password' : 'Show password'}
+            onClick={() => setIsVisible(!isVisible)}
+          >
+            {isVisible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+          </InputGroupButton>
+          <InputGroupButton variant="secondary" onClick={generate}>
+            <Sparkles aria-hidden /> Generate
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+    </FormField>
+  );
+}
+
+function AccessSection({ form }: { form: Form }) {
+  const role = useWatch({ control: form.control, name: 'role' });
+  const { errors, isSubmitting } = form.formState;
+  const roleError = errors.role?.message;
+  const isDriver = role === 'DRIVER';
+  return (
+    <FormSection title="Access">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id="user-role" label="Role" error={roleError}>
+          <Controller
+            name="role"
+            control={form.control}
+            render={({ field }) => (
+              <Select
+                name={field.name}
+                value={field.value}
+                disabled={isSubmitting}
+                onValueChange={(value) => {
+                  field.onChange(value);
+                  if (value === 'DRIVER')
+                    form.setValue('canApproveJobOrders', false, {
+                      shouldDirty: true,
+                    });
+                }}
+              >
+                <SelectTrigger
+                  id="user-role"
+                  ref={field.ref}
+                  onBlur={field.onBlur}
+                  className="w-full"
+                  aria-invalid={!!roleError}
+                  aria-describedby={describedBy('user-role', {
+                    error: roleError,
+                  })}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {userRoles.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {roleLabels[option]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </FormField>
+      </div>
+      <SwitchField
+        id="user-approval"
+        label="Can approve job orders"
+        description={
+          isDriver
+            ? 'Drivers can’t approve job orders.'
+            : 'Approve or return job orders submitted by others, never their own.'
+        }
+      >
+        <Controller
+          name="canApproveJobOrders"
+          control={form.control}
+          render={({ field }) => (
+            <Switch
+              id="user-approval"
+              name={field.name}
+              ref={field.ref}
+              onBlur={field.onBlur}
+              checked={field.value}
+              onCheckedChange={field.onChange}
+              disabled={isSubmitting || isDriver}
+              aria-describedby="user-approval-description"
+            />
+          )}
+        />
+      </SwitchField>
+    </FormSection>
   );
 }

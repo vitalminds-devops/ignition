@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -16,11 +17,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { roleLabels } from '@/features/auth/session';
 import { usersPath } from './api';
 import type { UserAccount } from './api';
 import { UserForm } from './user-form';
 
-const DIALOG_CLASS = 'max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-2xl';
 const COPIED_RESET_MS = 2000;
 
 interface SessionProps {
@@ -102,7 +103,7 @@ export function AddUserDialog({ actorId, csrfToken }: SessionProps) {
         </Button>
       </DialogTrigger>
       <DialogContent
-        className={DIALOG_CLASS}
+        size="lg"
         onPointerDownOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {
           if (created) event.preventDefault();
@@ -120,8 +121,7 @@ export function AddUserDialog({ actorId, csrfToken }: SessionProps) {
             <DialogHeader>
               <DialogTitle>Add user</DialogTitle>
               <DialogDescription>
-                They sign in with this username and must change the temporary
-                password the first time.
+                Create an account for office staff or a driver.
               </DialogDescription>
             </DialogHeader>
             <UserForm
@@ -158,15 +158,19 @@ function CreatedStep({
           won&apos;t be shown again.
         </DialogDescription>
       </DialogHeader>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-        <dt className="text-muted-foreground">Username</dt>
-        <dd className="font-mono">{user.username}</dd>
-      </dl>
-      <TemporaryPasswordField
-        id="created-temporary-password"
-        label="Temporary password"
-        password={password}
-      />
+      <DialogBody className="gap-5">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 rounded-lg bg-muted px-4 py-3 text-sm">
+          <dt className="text-muted-foreground">Username</dt>
+          <dd className="font-mono">{user.username}</dd>
+          <dt className="text-muted-foreground">Role</dt>
+          <dd>{roleLabels[user.role]}</dd>
+        </dl>
+        <TemporaryPasswordField
+          id="created-temporary-password"
+          label="Temporary password"
+          password={password}
+        />
+      </DialogBody>
       <DialogFooter>
         <Button asChild variant="outline">
           <Link href={usersPath + '/' + user.id}>Open user</Link>
@@ -194,7 +198,7 @@ export function EditUserDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={DIALOG_CLASS}
+        size="lg"
         onPointerDownOutside={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => {
           if (!returnFocus) return;
