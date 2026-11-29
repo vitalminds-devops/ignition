@@ -64,7 +64,8 @@ Each of these commands works on its own `docs/` branch, which Claude creates fro
 ### Every task
 - Approve migrations, new packages, and Docker, CI, or env changes only when you understand them.
 - Checks before each commit: typecheck, lint, unit tests. Before each push: also build, backend API tests, and the Playwright specs for flows you changed. Claude runs these too.
-- PR: a Conventional Commit title, `Closes #{issue}`, how you tested it, screenshots for UI changes, and deploy notes.
+- PR: a Conventional Commit title, `Closes #{issue}`, how you tested it, and deploy notes.
+- For UI changes, attach screenshots directly to the PR description. Commit images only when they serve as a lasting design reference. [PR conventions](.claude/rules/git-conventions.md#pull-requests)
 - Read your whole diff before asking for review. You own every line, whoever typed it.
 - A teammate approves, the PR is squash-merged, and the branch is deleted.
 
