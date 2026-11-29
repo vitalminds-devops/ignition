@@ -41,7 +41,7 @@ try {
 
 ## Run the API
 
-Run `node --env-file=.env.local --run start:dev` for the API on port 3001 (set `PORT` to change it). Swagger opens at `/api/docs` outside production. Check `/api/health/live` and `/api/health/ready` directly. Use `http://localhost:3000` for `APP_ORIGIN` with the default web settings.
+Run `pnpm run start:dev` for the API on port 3001; it loads `.env.local` itself (set `PORT` to change it). Swagger opens at `/api/docs` outside production. Check `/api/health/live` and `/api/health/ready` directly. Use `http://localhost:3000` for `APP_ORIGIN` with the default web settings.
 
 - Generate Prisma Client with `pnpm run db:generate`, then typecheck with `pnpm exec tsc --noEmit`.
 - Lint with `pnpm run lint`.
