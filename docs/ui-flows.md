@@ -1,6 +1,6 @@
 # UI pages and flows: VMS (Vehicle Management System)
 
-> Status: Draft · Version 0.3 · Updated 2026-11-29 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
+> Status: Approved · Version 0.3 · Updated 2026-11-30 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
