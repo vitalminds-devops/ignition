@@ -308,7 +308,7 @@ User administration (F1). During T-1.1, driver is null in responses. Omit driver
 
 #### `POST /users`: Create a user
 - Permission: `manage User`
-- Notes: 409 CONFLICT for a taken username. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must be a DEPARTMENT lookup.
+- Notes: 409 CONFLICT for a taken username. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department.
 - Request:
 ```json
 {
@@ -506,6 +506,7 @@ System settings (F3, F4).
 
 #### `GET /settings`: Get system settings
 - Permission: `manage Setting`
+- Notes: `lastReminderRun` is null until the reminder job has run (T-1.9).
 - Response 200:
 ```json
 {
@@ -527,6 +528,7 @@ System settings (F3, F4).
 
 #### `PATCH /settings`: Update system settings
 - Permission: `manage Setting`
+- Notes: reminderWindowDays 1–180; reminderSendTime HH:MM in 30-minute steps (Asia/Manila).
 - Request:
 ```json
 {
@@ -585,6 +587,7 @@ Admin-managed lists (F11).
 
 #### `POST /lookups`: Add a lookup value
 - Permission: `manage Lookup`
+- Notes: The name is unique within its type, ignoring case and surrounding spaces: 409 CONFLICT with a `name` field detail. sortOrder defaults to the highest in the type plus 1.
 - Request:
 ```json
 {
@@ -610,6 +613,7 @@ Admin-managed lists (F11).
 
 #### `PATCH /lookups/{lookupId}`: Rename, reorder, or deactivate a lookup value
 - Permission: `manage Lookup`
+- Notes: The type can't change and values are never deleted (BR-33). A rename to a name taken in the same type returns 409 CONFLICT with a `name` field detail.
 - Request:
 ```json
 {

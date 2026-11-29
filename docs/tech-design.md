@@ -61,9 +61,9 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 |---|---|---|---|
 | `auth` (in `src/auth/`) | Sign-in, sign-out, sessions, `/auth/me`, password change, forced change after reset, CSRF token, sign-in rate limit | F1 | users, audit |
 | `authz` (in `src/authz/`) | CASL `AbilityFactory`, role rules, `PoliciesGuard`, `@Can` | F1, all | – |
-| `users` (in `src/users/`) | Account administration, roles, approval permission, activation, deactivation, and password reset in T-1.1. Driver linking follows in T-4.1. | F1 | auth, audit |
-| `settings` | System settings: reminder window (BR-09), reminder email time | F3, F4 | audit |
-| `lookups` | Departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations | F11 | audit |
+| `users` (in `src/users/`) | Account administration, roles, approval permission, activation, deactivation, and password reset in T-1.1. Driver linking follows in T-4.1. | F1 | auth, lookups, audit |
+| `settings` (in `src/settings/`) | System settings: reminder window (BR-09), reminder email time | F3, F4 | audit |
+| `lookups` (in `src/lookups/`) | Departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations; the shared lookup-reference check (type match, active) other modules call | F11 | audit |
 | `vendors` | Vendors with generated codes | F11 | audit |
 | `mechanics` | Mechanics | F11 | audit |
 | `files` | Store, read, and thumbnail uploads; type and size checks; the private volume | F3, F6, F7, F8, F9 | – |
