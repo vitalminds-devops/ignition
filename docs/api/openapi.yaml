@@ -248,7 +248,7 @@ paths:
       summary: "Create a user"
       tags:
         - "Users"
-      description: "**Permission:** manage User. **Stories:** US-03.\n\n409 CONFLICT for a taken username. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must be a DEPARTMENT lookup."
+      description: "**Permission:** manage User. **Stories:** US-03.\n\n409 CONFLICT for a taken username. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department."
       x-permission: "manage User"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -470,7 +470,7 @@ paths:
       summary: "Get system settings"
       tags:
         - "Settings"
-      description: "**Permission:** manage Setting. **Stories:** BR-09, AC-13.4."
+      description: "**Permission:** manage Setting. **Stories:** BR-09, AC-13.4.\n\nlastReminderRun is null until the reminder job has run (T-1.9)."
       x-permission: "manage Setting"
       responses:
         "200":
@@ -493,7 +493,7 @@ paths:
       summary: "Update system settings"
       tags:
         - "Settings"
-      description: "**Permission:** manage Setting. **Stories:** BR-09."
+      description: "**Permission:** manage Setting. **Stories:** BR-09.\n\nreminderSendTime is HH:MM in 30-minute steps (Asia/Manila)."
       x-permission: "manage Setting"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -569,7 +569,7 @@ paths:
       summary: "Add a lookup value"
       tags:
         - "Lookups"
-      description: "**Permission:** manage Lookup. **Stories:** US-37."
+      description: "**Permission:** manage Lookup. **Stories:** US-37.\n\nThe name is unique within its type, ignoring case and surrounding spaces: 409 CONFLICT with a `name` field detail. sortOrder defaults to the highest in the type plus 1."
       x-permission: "manage Lookup"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -605,7 +605,7 @@ paths:
       summary: "Rename, reorder, or deactivate a lookup value"
       tags:
         - "Lookups"
-      description: "**Permission:** manage Lookup. **Stories:** US-37."
+      description: "**Permission:** manage Lookup. **Stories:** US-37.\n\nThe type can't change and values are never deleted (BR-33). A rename to a name taken in the same type returns 409 CONFLICT with a `name` field detail."
       x-permission: "manage Lookup"
       parameters:
         - name: "lookupId"
@@ -4625,7 +4625,7 @@ components:
         reminderSendTime:
           type: "string"
           maxLength: 5
-          pattern: "^\\d{2}:\\d{2}$"
+          pattern: "^([01]\\d|2[0-3]):(00|30)$"
           examples:
             - "07:00"
         lastReminderRun:
@@ -4669,7 +4669,7 @@ components:
         reminderSendTime:
           type: "string"
           maxLength: 5
-          pattern: "^\\d{2}:\\d{2}$"
+          pattern: "^([01]\\d|2[0-3]):(00|30)$"
     LookupValue:
       type: "object"
       required:
