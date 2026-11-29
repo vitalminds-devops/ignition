@@ -1,0 +1,212 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { chooseSelectOption, setupRadixDom } from '@/test/radix';
+import type { Vehicle } from './api';
+import { VehicleForm, vehiclePayload } from './vehicle-form';
+
+setupRadixDom();
+
+vi.mock('@/lib/api-client', async (load) => ({
+  ...(await load<typeof import('@/lib/api-client')>()),
+  getBrowserApi: vi.fn(),
+}));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => navigation }));
+
+const ids = {
+  company: '11111111-1111-4111-8111-111111111111',
+  category: '22222222-2222-4222-8222-222222222222',
+  oldCategory: '33333333-3333-4333-8333-333333333333',
+  department: '44444444-4444-4444-8444-444444444444',
+};
+const lookups: Record<string, { id: string; name: string }[]> = {
+  VEHICLE_COMPANY: [{ id: ids.company, name: 'Motorpool' }],
+  VEHICLE_CATEGORY: [{ id: ids.category, name: 'Pickup' }],
+  PARTNER: [],
+  DEPARTMENT: [{ id: ids.department, name: 'Calapan' }],
+};
+const request = vi.fn();
+const list = vi.fn().mockImplementation((path: string) => {
+  const type = new URL(path, 'http://x').searchParams.get('type') ?? '';
+  const data = lookups[type] ?? [];
+  return Promise.resolve({
+    data,
+    meta: { page: 1, pageSize: 100, totalItems: data.length, totalPages: 1 },
+  });
+});
+
+const existing: Vehicle = {
+  id: 'vehicle-1',
+  ownership: 'COMPANY',
+  plateNumber: 'NBC 1234',
+  brand: 'Mitsubishi',
+  model: 'L300',
+  company: { id: ids.company, name: 'Motorpool' },
+  category: { id: ids.oldCategory, name: 'Retired category' },
+  partner: null,
+  mvNumber: null,
+  orNumber: null,
+  hasTopLoad: false,
+  owner: null,
+  status: 'AVAILABLE',
+  manualStatusReason: null,
+  currentDriver: null,
+  latestOdometer: null,
+  createdAt: '2026-11-24T01:30:00.000Z',
+  updatedAt: '2026-11-24T01:30:00.000Z',
+};
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function show(vehicle?: Vehicle): void {
+  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <VehicleForm vehicle={vehicle} csrfToken="csrf" />
+    </QueryClientProvider>,
+  );
+}
+
+it('switches field sets by ownership', async () => {
+  show();
+  expect(
+    await screen.findByRole('combobox', { name: 'Category' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByLabelText('First name')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('radio', { name: 'Personal' }));
+  expect(screen.getByLabelText('First name')).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: /^Department/ }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('combobox', { name: 'Category' }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/MV number/)).not.toBeInTheDocument();
+});
+
+it('requires the fields of the chosen ownership', async () => {
+  show();
+  await userEvent.click(await screen.findByRole('radio', { name: 'Personal' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Register vehicle' }),
+  );
+  expect(
+    await screen.findByText("Enter the owner's first name."),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Choose a department.')).toBeInTheDocument();
+  expect(screen.queryByText('Choose a category.')).not.toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('registers a Company vehicle and shows a taken plate on its field', async () => {
+  request.mockRejectedValueOnce(
+    new ApiError(409, {
+      code: 'CONFLICT',
+      message: 'Plate number already registered to NBC 1234 (Mitsubishi L300)',
+      details: [
+        {
+          field: 'plateNumber',
+          message:
+            'Plate number already registered to NBC 1234 (Mitsubishi L300)',
+        },
+      ],
+    }),
+  );
+  show();
+  await userEvent.type(
+    await screen.findByLabelText('Plate number'),
+    'nbc-1234',
+  );
+  await userEvent.type(screen.getByLabelText('Brand'), 'Toyota');
+  await userEvent.type(screen.getByLabelText('Model'), 'Hilux');
+  await userEvent.click(screen.getByRole('button', { name: /^Company/ }));
+  await userEvent.click(
+    await screen.findByRole('option', { name: 'Motorpool' }),
+  );
+  await chooseSelectOption('Category', 'Pickup');
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Register vehicle' }),
+  );
+  expect(
+    await screen.findByText(
+      'Plate number already registered to NBC 1234 (Mitsubishi L300)',
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText('Plate number')).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+  expect(request).toHaveBeenCalledWith('/vehicles', {
+    method: 'POST',
+    csrfToken: 'csrf',
+    json: {
+      ownership: 'COMPANY',
+      plateNumber: 'NBC-1234',
+      brand: 'Toyota',
+      model: 'Hilux',
+      companyId: ids.company,
+      categoryId: ids.category,
+      partnerId: null,
+      mvNumber: null,
+      orNumber: null,
+      hasTopLoad: false,
+    },
+  });
+});
+
+it('locks ownership on edit and sends only changed fields (TC-05.2)', async () => {
+  request.mockResolvedValueOnce({ ...existing, model: 'L300 FB' });
+  show(existing);
+  expect(await screen.findByRole('radio', { name: 'Company' })).toBeDisabled();
+  expect(screen.getByRole('radio', { name: 'Personal' })).toBeDisabled();
+  expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent(
+    'Retired category',
+  );
+  await userEvent.clear(screen.getByLabelText('Model'));
+  await userEvent.type(screen.getByLabelText('Model'), 'L300 FB');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledWith('/vehicles/vehicle-1', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { model: 'L300 FB' },
+  });
+  expect(navigation.push).toHaveBeenCalledWith('/vehicles/vehicle-1');
+});
+
+it('never sends ownership or the other ownership fields on edit', () => {
+  const values = {
+    ownership: 'PERSONAL' as const,
+    plateNumber: 'ABC 1',
+    brand: 'B',
+    model: 'M',
+    companyId: ids.company,
+    categoryId: '',
+    partnerId: '',
+    mvNumber: '',
+    orNumber: '',
+    hasTopLoad: false,
+    ownerFirstName: 'A',
+    ownerMiddleName: '',
+    ownerLastName: 'B',
+    ownerDepartmentId: ids.department,
+  };
+  expect(
+    vehiclePayload(values, {
+      ownership: true,
+      companyId: true,
+      ownerMiddleName: true,
+    }),
+  ).toEqual({ ownerMiddleName: null });
+});

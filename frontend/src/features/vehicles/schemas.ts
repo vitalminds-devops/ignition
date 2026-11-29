@@ -1,0 +1,60 @@
+import { z } from 'zod';
+
+const text = (max: number) =>
+  z.string().trim().max(max, `Use ${max} characters or fewer.`);
+const id = z.union([z.uuid(), z.literal('')]);
+
+export const vehicleFormSchema = z
+  .strictObject({
+    ownership: z.enum(['COMPANY', 'PERSONAL']),
+    plateNumber: z
+      .string()
+      .trim()
+      .min(2, 'Enter the plate number.')
+      .max(20, 'Use 20 characters or fewer.'),
+    brand: text(60).min(1, 'Enter the brand.'),
+    model: text(60).min(1, 'Enter the model.'),
+    companyId: id,
+    categoryId: id,
+    partnerId: id,
+    mvNumber: text(30),
+    orNumber: text(30),
+    hasTopLoad: z.boolean(),
+    ownerFirstName: text(100),
+    ownerMiddleName: text(100),
+    ownerLastName: text(100),
+    ownerDepartmentId: id,
+  })
+  .superRefine((values, ctx) => {
+    const required: [keyof typeof values, string][] =
+      values.ownership === 'COMPANY'
+        ? [
+            ['companyId', 'Choose a company.'],
+            ['categoryId', 'Choose a category.'],
+          ]
+        : [
+            ['ownerFirstName', "Enter the owner's first name."],
+            ['ownerLastName', "Enter the owner's last name."],
+            ['ownerDepartmentId', 'Choose a department.'],
+          ];
+    for (const [field, message] of required) {
+      if (!values[field])
+        ctx.addIssue({ code: 'custom', path: [field], message });
+    }
+  });
+
+export type VehicleFormValues = z.infer<typeof vehicleFormSchema>;
+
+export const COMPANY_FORM_FIELDS = [
+  'companyId',
+  'categoryId',
+  'partnerId',
+  'mvNumber',
+  'orNumber',
+] as const;
+export const OWNER_FORM_FIELDS = [
+  'ownerFirstName',
+  'ownerMiddleName',
+  'ownerLastName',
+  'ownerDepartmentId',
+] as const;
