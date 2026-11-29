@@ -69,11 +69,10 @@ jobs:
           echo "TEST_DATABASE_URL=postgresql://vms_app:$POSTGRES_APP_PASSWORD@127.0.0.1:55432/vms_test" >> "$GITHUB_ENV"
       - run: pnpm run test:e2e
         env:
+          TEST_MIGRATION_DATABASE_URL: postgresql://vms_owner:vms-ci-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55432/vms_test
           MAILPIT_URL: http://127.0.0.1:8025
           MAILPIT_SMTP_HOST: 127.0.0.1
           MAILPIT_SMTP_PORT: '1025'
-        env:
-          TEST_MIGRATION_DATABASE_URL: postgresql://vms_owner:vms-ci-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55432/vms_test
       - run: pnpm run build
       - run: pnpm audit --prod --audit-level high
 
