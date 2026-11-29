@@ -1372,7 +1372,7 @@ Registration and insurance (F3).
 #### `GET /compliance`: Compliance status per company vehicle
 - Permission: `read CompliancePeriod`
 - Query: `overall`, `type`, `status`, `page`, `pageSize`, `sort`, `q`
-- Notes: Default sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; `sort=plateNumber:asc` also works. Disposed vehicles excluded. `daysLeft` counts to the end of continuous coverage and is negative once Expired; it is null when Missing. `status` filters one type and needs `type`.
+- Notes: Default sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; `sort=plateNumber:asc` also works. Disposed vehicles excluded. `daysLeft` counts to the end of continuous coverage and is negative once Expired; it is null when Missing or Upcoming. `status` filters one type and needs `type`.
 - Response 200:
 ```json
 {

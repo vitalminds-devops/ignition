@@ -1359,7 +1359,7 @@ paths:
       summary: "Compliance status per company vehicle"
       tags:
         - "Compliance"
-      description: "**Permission:** read CompliancePeriod. **Stories:** US-12.\n\nDefault sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; sort=plateNumber:asc also works. Disposed vehicles excluded. daysLeft counts to the end of continuous coverage and is negative once Expired; it is null when Missing. status filters one type and needs type."
+      description: "**Permission:** read CompliancePeriod. **Stories:** US-12.\n\nDefault sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; sort=plateNumber:asc also works. Disposed vehicles excluded. daysLeft counts to the end of continuous coverage and is negative once Expired; it is null when Missing or Upcoming. status filters one type and needs type."
       x-permission: "read CompliancePeriod"
       parameters:
         - "$ref": "#/components/parameters/Page"
