@@ -8,6 +8,7 @@ export type SubjectName =
   | 'Driver'
   | 'File'
   | 'FuelEntry'
+  | 'History'
   | 'JobOrder'
   | 'Lookup'
   | 'Mechanic'

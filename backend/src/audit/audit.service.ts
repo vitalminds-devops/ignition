@@ -2,8 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
+import type { Paginated } from '#src/common/schemas.js';
 import { buildAuditDiff, sanitizeAuditRecord } from './audit-diff.js';
 import type { AuditSnapshot } from './audit-diff.js';
+import { formatHistoryEntry } from './history.js';
+import type { HistoryEntry } from './history.js';
 
 export interface AuditEvent {
   action: string;
@@ -60,4 +63,67 @@ export class AuditService {
     if (!tx) throw new Error('An audited transaction is required.');
     return tx;
   }
+
+  /** One record's change history, newest first, for the profile History tabs (AC-40.3). */
+  async listHistory(
+    entityType: string,
+    entityId: string,
+    { page, pageSize }: { page: number; pageSize: number },
+  ): Promise<Paginated<HistoryEntry>> {
+    const where = { entityType, entityId };
+    const [rows, totalItems] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true,
+          action: true,
+          entityType: true,
+          changes: true,
+          createdAt: true,
+          actor: {
+            select: {
+              id: true,
+              firstName: true,
+              middleName: true,
+              lastName: true,
+            },
+          },
+        },
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ actor, ...row }) =>
+        formatHistoryEntry(
+          row,
+          actor && { id: actor.id, name: formatPersonName(actor) },
+        ),
+      ),
+      meta: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages: Math.ceil(totalItems / pageSize),
+      },
+    };
+  }
+}
+
+/** "Juan D. Cruz": first name, middle initial, last name. */
+export function formatPersonName({
+  firstName,
+  middleName,
+  lastName,
+}: {
+  firstName: string;
+  middleName: string | null;
+  lastName: string;
+}): string {
+  const initial = middleName?.trim().charAt(0);
+  return [firstName, initial && initial + '.', lastName]
+    .filter(Boolean)
+    .join(' ');
 }

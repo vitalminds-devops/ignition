@@ -12,7 +12,7 @@ interface HistoryChange {
   to: Prisma.JsonValue;
 }
 
-interface HistoryEntry {
+export interface HistoryEntry {
   id: string;
   action: string;
   actor: { id: string; name: string } | null;

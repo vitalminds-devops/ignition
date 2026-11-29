@@ -25,6 +25,7 @@ import { LookupsModule } from '#src/lookups/lookups.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
 import { SettingsModule } from '#src/settings/settings.module.js';
 import { UsersModule } from '#src/users/users.module.js';
+import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
 
 @Module({
   imports: [
@@ -86,6 +87,7 @@ import { UsersModule } from '#src/users/users.module.js';
     UsersModule,
     LookupsModule,
     SettingsModule,
+    VehiclesModule,
     TerminusModule.forRoot({ logger: false }),
   ],
   controllers: [HealthController],

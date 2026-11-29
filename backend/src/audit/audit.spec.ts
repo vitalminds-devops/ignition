@@ -67,3 +67,15 @@ describe('TC-40.4 audit changes', () => {
     });
   });
 });
+
+it('masks personal vehicle owner names in audit changes', () => {
+  expect(
+    buildAuditDiff(
+      { ownerFirstName: 'Example', ownerLastName: 'Owner' },
+      { ownerFirstName: 'Sample', ownerLastName: 'Holder' },
+    ),
+  ).toEqual({
+    ownerFirstName: { from: '••••mple', to: '••••mple' },
+    ownerLastName: { from: '••••wner', to: '••••lder' },
+  });
+});

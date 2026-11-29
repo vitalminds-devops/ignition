@@ -43,6 +43,30 @@ enum FileCategory {
   @@map("file_category")
 }
 
+enum VehicleOwnership {
+  COMPANY
+  PERSONAL
+
+  @@map("vehicle_ownership")
+}
+
+enum DerivedVehicleStatus {
+  AVAILABLE
+  ASSIGNED
+  UNDER_REPAIR
+  UNDER_MAINTENANCE
+
+  @@map("derived_vehicle_status")
+}
+
+enum ManualVehicleStatus {
+  OUT_OF_SERVICE
+  FOR_DISPOSAL
+  DISPOSED
+
+  @@map("manual_vehicle_status")
+}
+
 enum JobRunStatus {
   RUNNING
   SENT
@@ -111,7 +135,11 @@ model LookupValue {
   createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  usersInDepartment User[] @relation("UserDepartment")
+  usersInDepartment       User[]    @relation("UserDepartment")
+  vehicleCompanies        Vehicle[] @relation("VehicleCompany")
+  vehicleCategories       Vehicle[] @relation("VehicleCategory")
+  vehiclePartners         Vehicle[] @relation("VehiclePartner")
+  vehicleOwnerDepartments Vehicle[] @relation("VehicleOwnerDepartment")
 
   @@unique([type, nameKey])
   @@index([type, isActive, sortOrder])
@@ -183,4 +211,42 @@ model JobRun {
 
   @@unique([jobName, runDate])
   @@map("job_runs")
+}
+
+model Vehicle {
+  id                 String               @id @default(uuid()) @db.Uuid
+  ownership          VehicleOwnership
+  plateNumber        String               @map("plate_number") @db.VarChar(20)
+  plateKey           String               @unique @map("plate_key") @db.VarChar(20)
+  brand              String               @db.VarChar(60)
+  model              String               @db.VarChar(60)
+  companyId          String?              @map("company_id") @db.Uuid
+  categoryId         String?              @map("category_id") @db.Uuid
+  partnerId          String?              @map("partner_id") @db.Uuid
+  mvNumber           String?              @map("mv_number") @db.VarChar(30)
+  orNumber           String?              @map("or_number") @db.VarChar(30)
+  hasTopLoad         Boolean              @default(false) @map("has_top_load")
+  ownerFirstName     String?              @map("owner_first_name") @db.VarChar(100)
+  ownerMiddleName    String?              @map("owner_middle_name") @db.VarChar(100)
+  ownerLastName      String?              @map("owner_last_name") @db.VarChar(100)
+  ownerDepartmentId  String?              @map("owner_department_id") @db.Uuid
+  derivedStatus      DerivedVehicleStatus @default(AVAILABLE) @map("derived_status")
+  manualStatus       ManualVehicleStatus? @map("manual_status")
+  manualStatusReason String?              @map("manual_status_reason") @db.VarChar(500)
+  manualStatusSetAt  DateTime?            @map("manual_status_set_at") @db.Timestamptz(3)
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company         LookupValue? @relation("VehicleCompany", fields: [companyId], references: [id], onDelete: Restrict)
+  category        LookupValue? @relation("VehicleCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  partner         LookupValue? @relation("VehiclePartner", fields: [partnerId], references: [id], onDelete: Restrict)
+  ownerDepartment LookupValue? @relation("VehicleOwnerDepartment", fields: [ownerDepartmentId], references: [id], onDelete: Restrict)
+
+  @@index([ownership, manualStatus, derivedStatus])
+  @@index([companyId])
+  @@index([categoryId])
+  @@index([partnerId])
+  @@index([ownerDepartmentId])
+  @@index([brand, model])
+  @@map("vehicles")
 }
