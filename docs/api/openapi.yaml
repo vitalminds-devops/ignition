@@ -4707,6 +4707,7 @@ components:
           minLength: 1
         sortOrder:
           type: "integer"
+          minimum: 0
     UpdateLookupRequest:
       type: "object"
       additionalProperties: false
@@ -4717,6 +4718,7 @@ components:
           minLength: 1
         sortOrder:
           type: "integer"
+          minimum: 0
         isActive:
           type: "boolean"
     Vendor:
