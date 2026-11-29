@@ -331,3 +331,18 @@ it.each(nonAdminRoles)('forbids %s from changing lookups', async (role) => {
     .send({ isActive: false })
     .expect(403);
 });
+
+it('returns 401 for lookup changes without a session', async () => {
+  const value = await createLookupValue(prisma);
+  const created = await http()
+    .post(lookups)
+    .set('Origin', origin)
+    .send({ type: 'DEPARTMENT', name: uniqueName() })
+    .expect(401);
+  expect(errorOf(created.body).code).toBe('UNAUTHENTICATED');
+  await http()
+    .patch(`${lookups}/${value.id}`)
+    .set('Origin', origin)
+    .send({ isActive: false })
+    .expect(401);
+});

@@ -66,6 +66,12 @@ async function sessionFor(role: UserRole): ReturnType<typeof signIn> {
 
 it('returns 401 without a session', async () => {
   await http().get(settings).expect(401);
+  const response = await http()
+    .patch(settings)
+    .set('Origin', origin)
+    .send({ reminderWindowDays: 10 })
+    .expect(401);
+  expect(errorOf(response.body).code).toBe('UNAUTHENTICATED');
 });
 
 it('returns the defaults without writing when no settings are saved', async () => {
