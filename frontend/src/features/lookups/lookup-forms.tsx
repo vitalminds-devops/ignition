@@ -47,6 +47,7 @@ function NameInput({
       <Input
         id={id}
         aria-label={label}
+        placeholder={label.startsWith('New ') ? label : undefined}
         maxLength={100}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy(id, { error })}
