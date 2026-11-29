@@ -1,0 +1,273 @@
+'use client';
+
+import { useQueryClient } from '@tanstack/react-query';
+import { Ellipsis, Pencil } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { PlateChip } from '@/components/plate-chip';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ComplianceStateBadge } from '@/features/compliance/compliance-badge';
+import { ComplianceTab } from '@/features/compliance/compliance-tab';
+import type { CompliancePermissions } from '@/features/compliance/compliance-tab';
+import { ReasonDialog } from '@/features/compliance/reason-dialog';
+import { getBrowserApi } from '@/lib/api-client';
+import { formatOdometer } from '@/lib/formatters';
+import {
+  vehicleKeys,
+  vehiclesPath,
+  vehicleStatusLabels,
+  vehicleUrl,
+} from './api';
+import type { Vehicle } from './api';
+import { HistoryTab } from './history-tab';
+import { VehicleStatusBadge } from './vehicle-status-badge';
+
+export interface ProfilePermissions extends CompliancePermissions {
+  canUpdateVehicle: boolean;
+  canReadCompliance: boolean;
+  canReadHistory: boolean;
+}
+
+const MANUAL_STATUSES = ['OUT_OF_SERVICE', 'FOR_DISPOSAL', 'DISPOSED'] as const;
+type ManualStatus = (typeof MANUAL_STATUSES)[number];
+const TAB_LABELS: Record<string, string> = {
+  compliance: 'Compliance',
+  history: 'History',
+};
+
+function tabsFor(vehicle: Vehicle, permissions: ProfilePermissions): string[] {
+  return [
+    vehicle.ownership === 'COMPANY' && permissions.canReadCompliance
+      ? 'compliance'
+      : '',
+    permissions.canReadHistory ? 'history' : '',
+  ].filter(Boolean);
+}
+
+/** `/vehicles/{id}`: the header, actions, and the tabs whose data exists (UI flows). */
+export function VehicleProfileView({
+  vehicle,
+  csrfToken,
+  permissions,
+}: {
+  vehicle: Vehicle;
+  csrfToken: string;
+  permissions: ProfilePermissions;
+}) {
+  const router = useRouter();
+  const tabs = tabsFor(vehicle, permissions);
+  const requested = useSearchParams().get('tab') ?? '';
+  const tab = tabs.includes(requested) ? requested : tabs[0];
+  const isDisposed = vehicle.status === 'DISPOSED';
+  return (
+    <>
+      {isDisposed && (
+        <Alert>
+          <AlertTitle>This vehicle is Disposed</AlertTitle>
+          <AlertDescription>
+            Its records stay, but no new work can start on it.
+          </AlertDescription>
+        </Alert>
+      )}
+      <ProfileHeader
+        vehicle={vehicle}
+        csrfToken={csrfToken}
+        canUpdate={permissions.canUpdateVehicle}
+      />
+      {tab && (
+        <Tabs
+          value={tab}
+          onValueChange={(value) =>
+            router.replace(`${vehiclesPath}/${vehicle.id}?tab=${value}`, {
+              scroll: false,
+            })
+          }
+        >
+          <TabsList aria-label="Vehicle sections">
+            {tabs.map((value) => (
+              <TabsTrigger key={value} value={value}>
+                {TAB_LABELS[value]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value="compliance">
+            <ComplianceTab
+              vehicleId={vehicle.id}
+              csrfToken={csrfToken}
+              isDisposed={isDisposed}
+              permissions={permissions}
+            />
+          </TabsContent>
+          <TabsContent value="history">
+            <HistoryTab vehicleId={vehicle.id} />
+          </TabsContent>
+        </Tabs>
+      )}
+    </>
+  );
+}
+
+function ProfileHeader({
+  vehicle,
+  csrfToken,
+  canUpdate,
+}: {
+  vehicle: Vehicle;
+  csrfToken: string;
+  canUpdate: boolean;
+}) {
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-4">
+      <div className="space-y-2">
+        <PlateChip size="lg">{vehicle.plateNumber}</PlateChip>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {vehicle.brand} {vehicle.model}
+        </h1>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
+          <span>
+            {vehicle.ownership === 'COMPANY' ? 'Company' : 'Personal'}
+          </span>
+          {vehicle.status && <VehicleStatusBadge status={vehicle.status} />}
+          {vehicle.currentDriver && (
+            <span>Driver: {vehicle.currentDriver.name}</span>
+          )}
+          {vehicle.latestOdometer && (
+            <span className="font-mono">
+              {formatOdometer(vehicle.latestOdometer)} km
+            </span>
+          )}
+        </div>
+        {vehicle.manualStatusReason && (
+          <p className="text-[13px] text-muted-foreground">
+            {vehicle.manualStatusReason}
+          </p>
+        )}
+        {vehicle.compliance && (
+          <dl className="flex flex-wrap gap-x-6 gap-y-2">
+            <div className="flex items-center gap-2">
+              <dt className="text-[13px] text-muted-foreground">
+                Registration
+              </dt>
+              <dd>
+                <ComplianceStateBadge state={vehicle.compliance.registration} />
+              </dd>
+            </div>
+            <div className="flex items-center gap-2">
+              <dt className="text-[13px] text-muted-foreground">Insurance</dt>
+              <dd>
+                <ComplianceStateBadge state={vehicle.compliance.insurance} />
+              </dd>
+            </div>
+          </dl>
+        )}
+      </div>
+      {canUpdate && (
+        <div className="flex items-center gap-2">
+          <Button asChild>
+            <Link href={vehiclesPath + '/' + vehicle.id + '/edit'}>
+              <Pencil aria-hidden />
+              Edit vehicle
+            </Link>
+          </Button>
+          {vehicle.ownership === 'COMPANY' && (
+            <ManualStatusMenu vehicle={vehicle} csrfToken={csrfToken} />
+          )}
+        </div>
+      )}
+    </header>
+  );
+}
+
+function ManualStatusMenu({
+  vehicle,
+  csrfToken,
+}: {
+  vehicle: Vehicle;
+  csrfToken: string;
+}) {
+  const queryClient = useQueryClient();
+  const [isSetting, setIsSetting] = useState(false);
+  const [status, setStatus] = useState<ManualStatus>('OUT_OF_SERVICE');
+  const isManual = Boolean(vehicle.manualStatusReason);
+
+  async function save(json?: { status: ManualStatus; reason: string }) {
+    const saved = await getBrowserApi().request<Vehicle>(
+      vehicleUrl(vehicle.id) + '/manual-status',
+      { method: json ? 'PUT' : 'DELETE', csrfToken, json },
+    );
+    queryClient.setQueryData(vehicleKeys.detail(vehicle.id), saved);
+    void queryClient.invalidateQueries({ queryKey: vehicleKeys.lists });
+    toast.success(json ? 'Status set' : 'Manual status cleared');
+  }
+
+  function clear(): void {
+    save().catch(() => toast.error('Could not clear the status. Try again.'));
+  }
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="More actions">
+            <Ellipsis aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setIsSetting(true)}>
+            Set manual status
+          </DropdownMenuItem>
+          {isManual && (
+            <DropdownMenuItem onSelect={clear}>
+              Clear manual status
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ReasonDialog
+        title={'Set a manual status for ' + vehicle.plateNumber}
+        description="A manual status overrides the derived one until you clear it."
+        confirmLabel="Set status"
+        open={isSetting}
+        onOpenChange={setIsSetting}
+        onConfirm={(reason) => save({ status, reason })}
+      >
+        <div className="grid gap-1.5">
+          <Label htmlFor="manual-status">Status</Label>
+          <Select
+            value={status}
+            onValueChange={(value) => setStatus(value as ManualStatus)}
+          >
+            <SelectTrigger id="manual-status" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {MANUAL_STATUSES.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {vehicleStatusLabels[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </ReasonDialog>
+    </>
+  );
+}

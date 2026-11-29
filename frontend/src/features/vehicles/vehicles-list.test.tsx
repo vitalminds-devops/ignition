@@ -46,6 +46,7 @@ function vehicle(overrides: Partial<Vehicle>): Vehicle {
     status: 'AVAILABLE',
     manualStatusReason: null,
     currentDriver: null,
+    compliance: null,
     latestOdometer: null,
     createdAt: '2026-11-24T01:30:00.000Z',
     updatedAt: '2026-11-24T01:30:00.000Z',

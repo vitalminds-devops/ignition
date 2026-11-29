@@ -15,7 +15,15 @@ export default async function VehicleRoute({
   return (
     <VehicleProfile
       vehicleId={vehicleId}
-      canUpdate={ability.can('update', 'Vehicle')}
+      csrfToken={session.csrfToken}
+      permissions={{
+        canUpdateVehicle: ability.can('update', 'Vehicle'),
+        canReadCompliance: ability.can('read', 'CompliancePeriod'),
+        canReadHistory: ability.can('read', 'History'),
+        canCreate: ability.can('create', 'CompliancePeriod'),
+        canUpdate: ability.can('update', 'CompliancePeriod'),
+        canVoid: ability.can('void', 'CompliancePeriod'),
+      }}
     />
   );
 }

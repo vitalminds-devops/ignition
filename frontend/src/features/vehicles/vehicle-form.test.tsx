@@ -56,6 +56,7 @@ const existing: Vehicle = {
   status: 'AVAILABLE',
   manualStatusReason: null,
   currentDriver: null,
+  compliance: null,
   latestOdometer: null,
   createdAt: '2026-11-24T01:30:00.000Z',
   updatedAt: '2026-11-24T01:30:00.000Z',
@@ -201,6 +202,22 @@ it('never sends ownership or the other ownership fields on edit', () => {
     ownerMiddleName: '',
     ownerLastName: 'B',
     ownerDepartmentId: ids.department,
+    firstPeriods: {
+      REGISTRATION: {
+        include: false,
+        referenceNumber: '',
+        startDate: '',
+        endDate: '',
+        documentFileId: '',
+      },
+      INSURANCE: {
+        include: false,
+        referenceNumber: '',
+        startDate: '',
+        endDate: '',
+        documentFileId: '',
+      },
+    },
   };
   expect(
     vehiclePayload(values, {
@@ -209,4 +226,63 @@ it('never sends ownership or the other ownership fields on edit', () => {
       ownerMiddleName: true,
     }),
   ).toEqual({ ownerMiddleName: null });
+});
+
+it('sends included first periods with a new Company vehicle (AC-04.4)', () => {
+  const draft = (include: boolean) => ({
+    include,
+    referenceNumber: 'REG-1',
+    startDate: '2026-06-01',
+    endDate: '2027-05-31',
+    documentFileId: 'doc-1',
+  });
+  const values = {
+    ownership: 'COMPANY' as const,
+    plateNumber: 'ABC 1',
+    brand: 'B',
+    model: 'M',
+    companyId: ids.company,
+    categoryId: ids.category,
+    partnerId: '',
+    mvNumber: '',
+    orNumber: '',
+    hasTopLoad: false,
+    ownerFirstName: '',
+    ownerMiddleName: '',
+    ownerLastName: '',
+    ownerDepartmentId: '',
+    firstPeriods: { REGISTRATION: draft(true), INSURANCE: draft(false) },
+  };
+  expect(vehiclePayload(values)).toMatchObject({
+    initialPeriods: [
+      {
+        type: 'REGISTRATION',
+        referenceNumber: 'REG-1',
+        startDate: '2026-06-01',
+        endDate: '2027-05-31',
+        documentFileId: 'doc-1',
+      },
+    ],
+  });
+  expect(vehiclePayload(values, { model: true })).not.toHaveProperty(
+    'initialPeriods',
+  );
+});
+
+it('shows first-period sections only when creating a Company vehicle', async () => {
+  show();
+  await userEvent.click(
+    await screen.findByRole('switch', { name: /Add the first registration/ }),
+  );
+  expect(screen.getByLabelText('Registration number')).toBeInTheDocument();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Register vehicle' }),
+  );
+  expect(await screen.findByText('Attach the document.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('radio', { name: 'Personal' }));
+  expect(screen.queryByText('First registration')).not.toBeInTheDocument();
+  cleanup();
+  show(existing);
+  await screen.findByRole('radio', { name: 'Company' });
+  expect(screen.queryByText('First registration')).not.toBeInTheDocument();
 });

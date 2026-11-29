@@ -33,12 +33,15 @@ import type { LookupType } from '@/features/lookups/api';
 import { getBrowserApi } from '@/lib/api-client';
 import { vehicleKeys, vehiclesPath, vehicleUrl } from './api';
 import type { Vehicle } from './api';
+import { FirstPeriodSection } from './first-period-section';
+import { renewalDates } from '@/features/compliance/period-dialog';
 import {
   COMPANY_FORM_FIELDS,
+  FIRST_PERIOD_TYPES,
   OWNER_FORM_FIELDS,
   vehicleFormSchema,
 } from './schemas';
-import type { VehicleFormValues } from './schemas';
+import type { PeriodDraft, VehicleFormValues } from './schemas';
 
 type Form = UseFormReturn<VehicleFormValues>;
 type TextName =
@@ -78,19 +81,43 @@ function defaults(vehicle?: Vehicle): VehicleFormValues {
     ownerMiddleName: vehicle?.owner?.middleName ?? '',
     ownerLastName: vehicle?.owner?.lastName ?? '',
     ownerDepartmentId: vehicle?.owner?.department.id ?? '',
+    firstPeriods: {
+      REGISTRATION: emptyDraft('REGISTRATION'),
+      INSURANCE: emptyDraft('INSURANCE'),
+    },
+  };
+}
+
+function emptyDraft(type: (typeof FIRST_PERIOD_TYPES)[number]): PeriodDraft {
+  return {
+    include: false,
+    referenceNumber: '',
+    documentFileId: '',
+    ...renewalDates([], type),
   };
 }
 
 /** The request body: only the active ownership's fields, and on edit only the changed ones. */
 export function vehiclePayload(
   values: VehicleFormValues,
-  dirtyFields?: Partial<Record<keyof VehicleFormValues, boolean>>,
+  dirtyFields?: Partial<Record<keyof VehicleFormValues, unknown>>,
 ): Record<string, unknown> {
   const skipped = new Set<string>(
     values.ownership === 'COMPANY' ? OWNER_FORM_FIELDS : COMPANY_FORM_FIELDS,
   );
+  skipped.add('firstPeriods');
   if (dirtyFields) skipped.add('ownership');
-  return Object.fromEntries(
+  const initialPeriods =
+    !dirtyFields && values.ownership === 'COMPANY'
+      ? FIRST_PERIOD_TYPES.filter(
+          (type) => values.firstPeriods[type].include,
+        ).map((type) => {
+          const { referenceNumber, startDate, endDate, documentFileId } =
+            values.firstPeriods[type];
+          return { type, referenceNumber, startDate, endDate, documentFileId };
+        })
+      : [];
+  const body = Object.fromEntries(
     Object.entries(values)
       .filter(([key]) => !skipped.has(key))
       .filter(
@@ -101,6 +128,7 @@ export function vehiclePayload(
         OPTIONAL_TO_NULL.has(key) && value === '' ? null : value,
       ]),
   );
+  return initialPeriods.length ? { ...body, initialPeriods } : body;
 }
 
 /** §4.3: one form for create and edit; ownership switches the fields and is locked on edit. */
@@ -181,7 +209,18 @@ export function VehicleForm({
         />
       </FormSection>
       {ownership === 'COMPANY' ? (
-        <CompanySection form={form} vehicle={vehicle} />
+        <>
+          <CompanySection form={form} vehicle={vehicle} />
+          {!vehicle &&
+            FIRST_PERIOD_TYPES.map((type) => (
+              <FirstPeriodSection
+                key={type}
+                form={form}
+                type={type}
+                csrfToken={csrfToken}
+              />
+            ))}
+        </>
       ) : (
         <OwnerSection form={form} vehicle={vehicle} />
       )}

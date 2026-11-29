@@ -6,6 +6,8 @@ const baseURL = externalUrl ?? 'http://localhost:3000';
 const testAuth =
   process.env.SEED_ADMIN_USERNAME && process.env.SEED_ADMIN_PASSWORD;
 const authTests = '**/auth.spec.ts';
+// J5 signs in with the seeded Fleet Officer, so it needs the seed credentials too.
+const seededTests = [authTests, '**/compliance-renewal.spec.ts'];
 
 if (process.env.CI && (!externalUrl || !testAuth)) {
   throw new Error('CI requires the HTTPS base URL and J1 seed credentials.');
@@ -36,25 +38,29 @@ export default defineConfig({
     {
       name: 'desktop-chromium',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: testAuth ? [] : authTests,
+      testIgnore: testAuth ? [] : seededTests,
     },
-    { name: 'pixel-7', use: { ...devices['Pixel 7'] }, testIgnore: authTests },
+    {
+      name: 'pixel-7',
+      use: { ...devices['Pixel 7'] },
+      testIgnore: seededTests,
+    },
     {
       name: 'iphone-14',
       use: { ...devices['iPhone 14'] },
-      testIgnore: authTests,
+      testIgnore: seededTests,
     },
     ...(allBrowsers
       ? [
           {
             name: 'desktop-firefox',
             use: { ...devices['Desktop Firefox'] },
-            testIgnore: authTests,
+            testIgnore: seededTests,
           },
           {
             name: 'desktop-webkit',
             use: { ...devices['Desktop Safari'] },
-            testIgnore: authTests,
+            testIgnore: seededTests,
           },
         ]
       : []),
