@@ -67,6 +67,7 @@ Sign-in accounts. Serves: US-01, US-02, US-03
 | firstName, lastName | varchar(100) | required | |
 | middleName | varchar(100) | optional | |
 | jobTitle | varchar(100) | optional | |
+| email | varchar(254) | unique, optional | Stored lowercase and trimmed; where reminder digests go (AC-13.2) |
 | departmentId | UUID | FK lookup_values, optional | Type DEPARTMENT (BR-34) |
 | role | UserRole | required | |
 | isActive | boolean | default true | BR-01: never deleted |

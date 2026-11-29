@@ -76,8 +76,8 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 | `checklists` | Trip checklists, odometer rules, inspection flags, create job order from checklist | F8 | vehicles, drivers, assignments, files, job-orders, audit |
 | `car-washes` | Car wash records | F9 | vehicles, drivers, files, audit |
 | `spare-parts` | Parts catalog, stock ledger (received, issued, returned, adjusted), low stock | F10 | vendors, vehicles, audit |
-| `reminders` | Expiring items list, header counts, daily email digest job | F4 | compliance, drivers, users, settings, mail |
-| `mail` | `MailSender` interface, SMTP implementation, MJML templates | F4 | – |
+| `reminders` (in `src/reminders/`) | Expiring items list, header counts, daily email digest job | F4 | compliance, drivers, users, settings, mail |
+| `mail` (in `src/mail/`) | `MailSender` interface, SMTP implementation, MJML templates | F4 | – |
 | `dashboard` | Read-only aggregates for the dashboard widgets | F12 | vehicles, compliance, job-orders, checklists, fuel, spare-parts, audit |
 | `reports` | Excel exports, one builder per report, streamed | F13 | every domain module's read services, audit |
 | `audit` | Append-only audit log, before/after diffs with masking, audit log queries, per-record history | F14 | – |
@@ -247,7 +247,7 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 
 | Job | Trigger or schedule | What it does | Idempotency |
 |---|---|---|---|
-| Reminder digest | 07:00 Asia/Manila, then every 30 min until 18:00 if not yet sent | Builds and emails the expiry digest (F4) | One `job_runs` row per (job, date); skips once SENT or NOTHING_TO_SEND |
+| Reminder digest | The reminder send time from settings (default 07:00 Asia/Manila), then every 30 min until 18:00 if not yet sent | Builds and emails the expiry digest (F4) | One `job_runs` row per (job, date); skips once SENT or NOTHING_TO_SEND |
 | Vehicle status check | 02:00 daily | Recalculates every vehicle's derived status; logs `vehicle.status_drift` for any change | Pure recalculation |
 | Session cleanup | 03:00 daily | Deletes sessions expired more than 7 days ago | Delete by date |
 | Orphan upload cleanup | 03:30 daily | Deletes files on the volume older than 24 h that no record references (left by failed saves) | Delete by reference check |

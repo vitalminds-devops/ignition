@@ -308,7 +308,7 @@ User administration (F1). During T-1.1, driver is null in responses. Omit driver
 
 #### `POST /users`: Create a user
 - Permission: `manage User`
-- Notes: 409 CONFLICT for a taken username. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department.
+- Notes: 409 CONFLICT for a taken username or email. `email` is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department.
 - Request:
 ```json
 {
@@ -506,7 +506,7 @@ System settings (F3, F4).
 
 #### `GET /settings`: Get system settings
 - Permission: `manage Setting`
-- Notes: `lastReminderRun` is null until the reminder job has run (T-1.9).
+- Notes: `lastReminderRun` is today's or the latest reminder digest run; null before the first run.
 - Response 200:
 ```json
 {
@@ -1584,7 +1584,7 @@ Expiry reminders (F4).
 #### `GET /reminders`: Expiring and expired items
 - Permission: `read Reminder (office roles)`
 - Query: `kind`, `status`, `page`, `pageSize`, `sort`
-- Notes: Sort: dueDate:asc (default).
+- Notes: Sort: dueDate:asc (default). Registration and insurance of active, non-Disposed Company vehicles that are Expiring soon or Expired (BR-12); licenses join with T-2.1. `recordId` is the vehicle.
 - Response 200:
 ```json
 {

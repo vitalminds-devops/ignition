@@ -248,7 +248,7 @@ paths:
       summary: "Create a user"
       tags:
         - "Users"
-      description: "**Permission:** manage User. **Stories:** US-03.\n\n409 CONFLICT for a taken username. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department."
+      description: "**Permission:** manage User. **Stories:** US-03.\n\n409 CONFLICT for a taken username or email. email is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department."
       x-permission: "manage User"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -470,7 +470,7 @@ paths:
       summary: "Get system settings"
       tags:
         - "Settings"
-      description: "**Permission:** manage Setting. **Stories:** BR-09, AC-13.4.\n\nlastReminderRun is null until the reminder job has run (T-1.9)."
+      description: "**Permission:** manage Setting. **Stories:** BR-09, AC-13.4.\n\nlastReminderRun is today's or the latest reminder digest run; null before the first run."
       x-permission: "manage Setting"
       responses:
         "200":
