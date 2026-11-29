@@ -26,18 +26,14 @@ async function checkAccessibility(page: Page) {
 /** Seeds a Company vehicle whose registration expires in 10 days and insurance is long valid. */
 async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
   const headers = { 'X-CSRF-Token': csrf };
-  const lookup = async (type: string, name: string) => {
+  // A Fleet Officer can't add lookups, so the run needs seeded values (CI seeds a test company).
+  const lookup = async (type: string) => {
     const existing = await api.get(
       `${API}/lookups?type=${type}&isActive=true&pageSize=1`,
     );
-    const [first] = ((await existing.json()) as { data: { id: string }[] })
-      .data;
-    if (first) return first.id;
-    const created = await api.post(API + '/lookups', {
-      headers,
-      data: { type, name },
-    });
-    return ((await created.json()) as { data: { id: string } }).data.id;
+    const { data } = (await existing.json()) as { data: { id: string }[] };
+    expect(data, `an active ${type} lookup is seeded`).toHaveLength(1);
+    return data[0].id;
   };
   const document = async () => {
     const upload = await api.post(API + '/files', {
@@ -65,8 +61,8 @@ async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
       plateNumber,
       brand: 'Toyota',
       model: 'Hilux',
-      companyId: await lookup('VEHICLE_COMPANY', 'Motorpool'),
-      categoryId: await lookup('VEHICLE_CATEGORY', 'Pickup'),
+      companyId: await lookup('VEHICLE_COMPANY'),
+      categoryId: await lookup('VEHICLE_CATEGORY'),
       initialPeriods: [
         await period('REGISTRATION', manilaDay(-355), manilaDay(10)),
         await period('INSURANCE', manilaDay(-30), manilaDay(330)),
