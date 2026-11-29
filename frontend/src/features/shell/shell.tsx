@@ -249,7 +249,7 @@ function OfficeShell({
           <Button
             variant="secondary"
             disabled
-            className="hidden w-64 justify-start font-normal text-subtle-foreground disabled:opacity-100 sm:inline-flex"
+            className="hidden w-64 justify-start rounded-lg font-normal text-subtle-foreground disabled:opacity-100 sm:inline-flex"
             aria-label="Search by plate (unavailable)"
           >
             <Search aria-hidden /> Search by plate

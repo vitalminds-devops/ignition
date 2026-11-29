@@ -74,9 +74,9 @@ typography:
     letterSpacing: "0.06em"
 rounded:
   plate: "4px"
-  inner: "14px"
-  field-multiline: "16px"
-  card: "20px"
+  field: "10px"
+  inner: "10px"
+  card: "12px"
   pill: "9999px"
 spacing:
   xs: "4px"
@@ -107,7 +107,7 @@ components:
   input:
     backgroundColor: "{colors.fill}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.pill}"
+    rounded: "{rounded.field}"
     height: "40px"
     padding: "0 16px"
   card:
@@ -153,7 +153,7 @@ components:
 > Status: direction approved 2026-11-29 and applied to the shared tokens and `components/ui` (#87): `frontend/src/app/globals.css` holds the tokens, `components/plate-chip.tsx` the plate chip, and the Users pages are the reference screens. Page rules live in `docs/ui-flows.md` §6; this file holds the system.
 
 ## Overview
-VMS is an operating tool for a fleet office, a motorpool, and drivers in the field. It takes Vercel-grade restraint and shadcn/ui's soft Maia shape (pill controls, filled fields, large rounded cards) and grounds them in the fleet office's own paperwork: plates, LTO registrations, OR/CR documents, odometer readings, and job order numbers.
+VMS is an operating tool for a fleet office, a motorpool, and drivers in the field. It takes Vercel-grade restraint and shadcn/ui's soft Maia shape (pill buttons and badges, filled fields, gently rounded cards) and grounds them in the fleet office's own paperwork: plates, LTO registrations, OR/CR documents, odometer readings, and job order numbers.
 
 Two ideas carry the identity. **The plate chip** is how a vehicle appears everywhere. **Color only on exceptions** keeps a healthy fleet calm, so an expired registration is the first thing anyone sees. Everything else stays black, white, and gray, and gets out of the way of the task.
 
@@ -203,7 +203,8 @@ Flat by default. Cards and frames: a `line` hairline plus `0 1px 2px rgba(20,25,
 
 ## Shapes
 - Pills (`9999px`) for buttons, single-line fields, selects, badges, filters, and driver toggles.
-- 16 px for multi-line fields, 20 px for cards and page frames, 14 px for tables, alerts, and toasts inside them, 10 px for sidebar items.
+- 10 px for single- and multi-line fields, selects, and field-like triggers (Combobox, DatePicker, header search); 12 px for cards, dialogs, and page frames; 10 px for tables, alerts, menus, popovers, toasts, and sidebar items.
+- Pills are only for small things you click or read as a label: buttons, badges, filter chips, and driver inspection toggles.
 - The plate chip keeps 4 px corners (6 px at the large size) to look like a real plate. It is the only control-sized element that is not rounded.
 
 ## Components
@@ -213,13 +214,13 @@ All from shadcn/ui (Maia style, with Geist and Lucide), changed only through tok
 Primary ink pill with white text, one per view. Secondary `fill` pill. Outline: white pill with `line-strong` border. Ghost for low-emphasis actions. Danger: solid `danger`. Height 36 px office, 44 to 52 px driver. Press scales to 98% in 100 ms. Saving shows a small spinner and "Saving" inside the button without changing its width. Labels name the action and its object ("Add registration period").
 
 ### Inputs / Fields
-`fill` pill, 40 px, no border, visible label above. Hover `fill-hover`. Focus: white background, `ink-tertiary` edge, 3 px ring at 12% ink. Error: `danger-tint` background, `danger` edge, message below with an icon, linked with `aria-describedby`.
+`fill` background, 10 px radius, 40 px (44 px on phones), no border, visible label above. Hover `fill-hover`. Focus: white background, `ink-tertiary` edge, 3 px ring at 12% ink. Error: `danger-tint` background, `danger` edge, message below with an icon, linked with `aria-describedby`.
 
 ### Badges and alerts
-Tinted pill, 24 px, icon plus words, per the tone table. Driver pages: 28 px, 14 px semibold, and Danger is solid (white on `#B42318`, 5.8:1). Alerts use the same tones at 14 px radius, sit at the top of the record they concern, and carry the action that clears them.
+Tinted pill, 24 px, icon plus words, per the tone table. Driver pages: 28 px, 14 px semibold, and Danger is solid (white on `#B42318`, 5.8:1). Alerts use the same tones at 10 px radius, sit at the top of the record they concern, and carry the action that clears them.
 
 ### Cards / Containers
-White, 20 px radius, hairline, faint shadow, 24 to 28 px padding. Never nest cards.
+White, 12 px radius, hairline, faint shadow, 24 px padding. Never nest cards.
 
 ### Navigation
 Sidebar items 32 px, 10 px radius; the active item is a white surface with a hairline. Tabs are text with a 2 px ink underline that slides to the selected tab.

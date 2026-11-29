@@ -51,7 +51,7 @@ export function DatePicker({
             disabled={disabled}
             aria-invalid={!!error}
             aria-describedby={error ? id + '-error' : undefined}
-            className="h-11 w-full justify-start px-4 font-normal active:scale-100 aria-invalid:border aria-invalid:border-danger aria-invalid:bg-danger-tint sm:h-10"
+            className="h-11 w-full justify-start rounded-lg px-4 font-normal active:scale-100 aria-invalid:border aria-invalid:border-danger aria-invalid:bg-danger-tint sm:h-10"
           >
             <CalendarDays aria-hidden />
             {selected ? formatManilaDate(selected) : 'Choose a date'}
