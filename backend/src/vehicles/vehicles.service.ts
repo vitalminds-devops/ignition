@@ -15,6 +15,11 @@ import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { LookupsService } from '#src/lookups/lookups.service.js';
 import type { LookupReference } from '#src/lookups/lookup-references.js';
 import { VehicleActivityRegistry } from './vehicle-activity.registry.js';
+import {
+  NO_COMPLIANCE,
+  VehicleComplianceRegistry,
+} from './vehicle-compliance.registry.js';
+import type { InitialPeriod } from './vehicle-compliance.registry.js';
 import { deriveStatus, toPlateKey } from './vehicle-status.js';
 import {
   toAuditSnapshot,
@@ -42,11 +47,13 @@ export class VehiclesService {
     private readonly audit: AuditService,
     private readonly lookups: LookupsService,
     private readonly activity: VehicleActivityRegistry,
+    private readonly compliance: VehicleComplianceRegistry,
   ) {}
 
   async list(query: ListVehiclesQuery): Promise<Paginated<VehicleView>> {
     const { page, pageSize } = query;
     const where = { AND: [this.readScope(), vehicleListWhere(query)] };
+    if (query.compliance) return this.listByCompliance(query, where);
     const [records, totalItems] = await Promise.all([
       this.prisma.vehicle.findMany({
         where,
@@ -58,18 +65,52 @@ export class VehiclesService {
       this.prisma.vehicle.count({ where }),
     ]);
     return {
-      items: records.map(toVehicleView),
-      meta: {
-        page,
-        pageSize,
-        totalItems,
-        totalPages: Math.ceil(totalItems / pageSize),
-      },
+      items: await this.toViews(records, this.prisma),
+      meta: pageMeta(page, pageSize, totalItems),
+    };
+  }
+
+  // shortcut: compliance is computed, not stored (BR-08), so this filter loads every matching id; fine for a fleet of hundreds, move to SQL if it grows to thousands.
+  private async listByCompliance(
+    query: ListVehiclesQuery,
+    where: Prisma.VehicleWhereInput,
+  ): Promise<Paginated<VehicleView>> {
+    const { page, pageSize } = query;
+    const ids = await this.prisma.vehicle.findMany({
+      where,
+      orderBy: vehicleListOrder(query.sort),
+      select: { id: true, ownership: true },
+    });
+    const compliance = await this.compliance.getCompliance(
+      ids.map(({ id }) => id),
+      this.prisma,
+    );
+    const matching = ids
+      .filter(({ ownership }) => ownership === 'COMPANY')
+      .filter(
+        ({ id }) =>
+          (compliance.get(id) ?? NO_COMPLIANCE).overall === query.compliance,
+      )
+      .map(({ id }) => id);
+    const pageIds = matching.slice((page - 1) * pageSize, page * pageSize);
+    const records = await this.prisma.vehicle.findMany({
+      where: { id: { in: pageIds } },
+      select: vehicleSelect,
+    });
+    const byId = new Map(records.map((record) => [record.id, record]));
+    return {
+      items: pageIds.flatMap((id) => {
+        const record = byId.get(id);
+        return record ? [toVehicleView(record, compliance)] : [];
+      }),
+      meta: pageMeta(page, pageSize, matching.length),
     };
   }
 
   async get(vehicleId: string): Promise<VehicleView> {
-    return toVehicleView(await this.findReadable(this.prisma, vehicleId));
+    const record = await this.findReadable(this.prisma, vehicleId);
+    const [view] = await this.toViews([record], this.prisma);
+    return view;
   }
 
   async history(
@@ -80,7 +121,12 @@ export class VehiclesService {
     return this.audit.listHistory('Vehicle', vehicleId, query);
   }
 
-  async create(input: CreateVehicleInput): Promise<AuditedResult<VehicleView>> {
+  async create({
+    initialPeriods = [],
+    ...input
+  }: CreateVehicleInput & {
+    initialPeriods?: InitialPeriod[];
+  }): Promise<AuditedResult<VehicleView>> {
     const tx = this.audit.getTransaction();
     const plateKey = toPlateKey(input.plateNumber);
     await assertPlateFree(tx, plateKey);
@@ -91,6 +137,8 @@ export class VehiclesService {
         select: vehicleSelect,
       }),
     );
+    // Saved in the same transaction: the vehicle and its first periods, or nothing (AC-04.4).
+    await this.compliance.createInitialPeriods(record.id, initialPeriods, tx);
     return this.audited(record);
   }
 
@@ -198,6 +246,12 @@ export class VehiclesService {
     }
   }
 
+  /** Locks a vehicle the user can see, for modules that add work to it in `tx`. */
+  async lockReadable(tx: Tx, vehicleId: string): Promise<VehicleRecord> {
+    await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${vehicleId}::uuid FOR UPDATE`;
+    return this.findReadable(tx, vehicleId);
+  }
+
   private async loadForChange(
     tx: Tx,
     vehicleId: string,
@@ -224,12 +278,26 @@ export class VehiclesService {
     return record;
   }
 
-  private audited(
+  private async toViews(
+    records: VehicleRecord[],
+    client: Tx,
+  ): Promise<VehicleView[]> {
+    const compliance = await this.compliance.getCompliance(
+      records
+        .filter(({ ownership }) => ownership === 'COMPANY')
+        .map(({ id }) => id),
+      client,
+    );
+    return records.map((record) => toVehicleView(record, compliance));
+  }
+
+  private async audited(
     after: VehicleRecord,
     before?: VehicleRecord,
-  ): AuditedResult<VehicleView> {
+  ): Promise<AuditedResult<VehicleView>> {
+    const [value] = await this.toViews([after], this.audit.getTransaction());
     return {
-      value: toVehicleView(after),
+      value: value,
       audit: {
         entityType: 'Vehicle',
         entityId: after.id,
@@ -247,6 +315,15 @@ export class VehiclesService {
   private ability(): AppAbility {
     return this.cls.get<AppAbility>(REQUEST_ABILITY);
   }
+}
+
+function pageMeta(page: number, pageSize: number, totalItems: number) {
+  return {
+    page,
+    pageSize,
+    totalItems,
+    totalPages: Math.ceil(totalItems / pageSize),
+  };
 }
 
 function lookupReferences(

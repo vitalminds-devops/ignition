@@ -67,6 +67,20 @@ enum ManualVehicleStatus {
   @@map("manual_vehicle_status")
 }
 
+enum ComplianceType {
+  REGISTRATION
+  INSURANCE
+
+  @@map("compliance_type")
+}
+
+enum PeriodStatus {
+  ACTIVE
+  VOIDED
+
+  @@map("period_status")
+}
+
 enum JobRunStatus {
   RUNNING
   SENT
@@ -100,6 +114,7 @@ model User {
   sessions      Session[]
   auditLogs     AuditLog[]
   uploadedFiles File[]
+  periodsVoided CompliancePeriod[] @relation("PeriodVoidedBy")
 
   @@index([departmentId])
   @@index([role, isActive])
@@ -170,6 +185,8 @@ model File {
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  compliancePeriods CompliancePeriod[] @relation("PeriodDocument")
 
   @@index([uploadedById])
   @@index([createdAt])
@@ -242,6 +259,8 @@ model Vehicle {
   partner         LookupValue? @relation("VehiclePartner", fields: [partnerId], references: [id], onDelete: Restrict)
   ownerDepartment LookupValue? @relation("VehicleOwnerDepartment", fields: [ownerDepartmentId], references: [id], onDelete: Restrict)
 
+  compliancePeriods CompliancePeriod[]
+
   @@index([ownership, manualStatus, derivedStatus])
   @@index([companyId])
   @@index([categoryId])
@@ -249,4 +268,30 @@ model Vehicle {
   @@index([ownerDepartmentId])
   @@index([brand, model])
   @@map("vehicles")
+}
+
+model CompliancePeriod {
+  id              String         @id @default(uuid()) @db.Uuid
+  vehicleId       String         @map("vehicle_id") @db.Uuid
+  type            ComplianceType
+  referenceNumber String         @map("reference_number") @db.VarChar(50)
+  startDate       DateTime       @map("start_date") @db.Date
+  endDate         DateTime       @map("end_date") @db.Date
+  documentFileId  String         @map("document_file_id") @db.Uuid
+  status          PeriodStatus   @default(ACTIVE)
+  voidReason      String?        @map("void_reason") @db.VarChar(500)
+  voidedAt        DateTime?      @map("voided_at") @db.Timestamptz(3)
+  voidedById      String?        @map("voided_by_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle  Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  document File    @relation("PeriodDocument", fields: [documentFileId], references: [id], onDelete: Restrict)
+  voidedBy User?   @relation("PeriodVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, type, status, endDate])
+  @@index([type, status, endDate])
+  @@index([documentFileId])
+  @@index([voidedById])
+  @@map("compliance_periods")
 }

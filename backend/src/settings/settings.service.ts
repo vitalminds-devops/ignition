@@ -29,8 +29,11 @@ export class SettingsService {
     private readonly audit: AuditService,
   ) {}
 
-  async get(): Promise<SettingsView> {
-    return toView(await this.read(this.prisma));
+  /** Pass the open transaction when calling from inside one. */
+  async get(
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<SettingsView> {
+    return toView(await this.read(client));
   }
 
   async update(
