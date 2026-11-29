@@ -27,7 +27,7 @@ function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, '\\$&');
 }
 
-function searchWhere(q?: string): Where {
+export function searchWhere(q?: string): Where {
   if (!q) return {};
   const text = escapeLike(q);
   const match = { contains: text, mode: 'insensitive' as const };

@@ -1,6 +1,8 @@
 import type { Prisma } from '#src/generated/prisma/client.js';
 import { effectiveStatus } from './vehicle-status.js';
 import type { VehicleStatus } from './vehicle-status.js';
+import { NO_COMPLIANCE } from './vehicle-compliance.registry.js';
+import type { VehicleCompliance } from './vehicle-compliance.registry.js';
 
 const namedRef = { select: { id: true, name: true } } as const;
 
@@ -33,12 +35,6 @@ export type VehicleRecord = Prisma.VehicleGetPayload<{
 }>;
 
 type NamedRef = { id: string; name: string };
-type ComplianceStatus = 'COMPLIANT' | 'EXPIRING_SOON' | 'EXPIRED' | 'MISSING';
-interface ComplianceState {
-  status: ComplianceStatus;
-  endDate: string | null;
-  daysLeft: number | null;
-}
 
 export interface VehicleView {
   id: string;
@@ -61,26 +57,10 @@ export interface VehicleView {
   status: VehicleStatus | null;
   manualStatusReason: string | null;
   currentDriver: NamedRef | null;
-  compliance: {
-    overall: ComplianceStatus;
-    registration: ComplianceState;
-    insurance: ComplianceState;
-  } | null;
+  compliance: VehicleCompliance | null;
   latestOdometer: string | null;
   createdAt: Date;
   updatedAt: Date;
-}
-
-const MISSING: ComplianceState = {
-  status: 'MISSING',
-  endDate: null,
-  daysLeft: null,
-};
-
-// shortcut: no compliance periods exist before T-1.7, so every Company vehicle is Missing (BR-08); T-1.7 replaces this.
-function getCompliance(record: VehicleRecord): VehicleView['compliance'] {
-  if (record.ownership === 'PERSONAL') return null;
-  return { overall: 'MISSING', registration: MISSING, insurance: MISSING };
 }
 
 function getOwner(record: VehicleRecord): VehicleView['owner'] {
@@ -96,7 +76,10 @@ function getOwner(record: VehicleRecord): VehicleView['owner'] {
 }
 
 // currentDriver and latestOdometer stay null until assignments, fuel, checklists, and job orders exist.
-export function toVehicleView(record: VehicleRecord): VehicleView {
+export function toVehicleView(
+  record: VehicleRecord,
+  compliance: Map<string, VehicleCompliance>,
+): VehicleView {
   return {
     id: record.id,
     ownership: record.ownership,
@@ -113,7 +96,10 @@ export function toVehicleView(record: VehicleRecord): VehicleView {
     status: effectiveStatus(record),
     manualStatusReason: record.manualStatusReason,
     currentDriver: null,
-    compliance: getCompliance(record),
+    compliance:
+      record.ownership === 'PERSONAL'
+        ? null
+        : (compliance.get(record.id) ?? NO_COMPLIANCE),
     latestOdometer: null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,

@@ -288,7 +288,23 @@ it.each([
     'a Personal vehicle without a department',
     () => personalBody({ ownerDepartmentId: undefined }),
   ],
-  ['initial periods before T-1.7', () => companyBody({ initialPeriods: [] })],
+  [
+    'two first registrations',
+    () => {
+      const period = {
+        type: 'REGISTRATION',
+        referenceNumber: 'R',
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        documentFileId: randomUUID(),
+      };
+      return companyBody({ initialPeriods: [period, period] });
+    },
+  ],
+  [
+    'initial periods on a Personal vehicle',
+    () => personalBody({ initialPeriods: [] }),
+  ],
   ['a one-character plate', () => companyBody({ plateNumber: 'A' })],
   ['an unknown ownership', () => companyBody({ ownership: 'LEASED' })],
 ])('rejects %s', async (_case, body) => {
@@ -511,7 +527,7 @@ it.each([
   { status: 'BROKEN' },
   { sort: 'model:asc' },
   { isDisposed: 'maybe' },
-  { compliance: 'COMPLIANT' },
+  { compliance: 'GOOD' },
 ])('rejects an invalid list query %j', async (query) => {
   const session = await sessionFor('VIEWER');
   await http().get(vehicles).set(session).query(query).expect(400);

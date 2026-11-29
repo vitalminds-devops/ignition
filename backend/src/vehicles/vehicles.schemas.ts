@@ -2,6 +2,10 @@ import { z } from 'zod';
 import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
 import { booleanQuerySchema } from '#src/common/schemas.js';
 import {
+  initialPeriodsSchema,
+  overallSchema,
+} from '#src/compliance/compliance.schemas.js';
+import {
   DerivedVehicleStatus,
   ManualVehicleStatus,
   VehicleOwnership,
@@ -40,12 +44,12 @@ const ownerFields = {
 export const COMPANY_FIELDS = Object.keys(companyFields);
 export const OWNER_FIELDS = Object.keys(ownerFields);
 
-// shortcut: initialPeriods (AC-04.4) is refused by the strict schema until T-1.7 adds compliance periods.
 export const createVehicleSchema = z.discriminatedUnion('ownership', [
   z.strictObject({
     ownership: z.literal('COMPANY'),
     ...commonFields,
     ...companyFields,
+    initialPeriods: initialPeriodsSchema.optional(),
   }),
   z.strictObject({
     ownership: z.literal('PERSONAL'),
@@ -63,7 +67,6 @@ export const vehicleStatusSchema = z.enum([
   ...Object.values(ManualVehicleStatus),
 ]);
 
-// shortcut: the compliance filter is refused until T-1.7 computes compliance.
 export const listVehiclesQuerySchema = paginationQuerySchema.extend({
   ownership: z.enum(VehicleOwnership).default('COMPANY'),
   status: vehicleStatusSchema.optional(),
@@ -71,6 +74,7 @@ export const listVehiclesQuerySchema = paginationQuerySchema.extend({
   companyId: idSchema.optional(),
   partnerId: idSchema.optional(),
   isDisposed: booleanQuerySchema.optional(),
+  compliance: overallSchema.optional(),
   q: z.string().trim().max(100).optional(),
   sort: z
     .templateLiteral([

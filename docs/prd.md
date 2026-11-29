@@ -158,7 +158,7 @@ Business rules
   - **Active:** a period covers today and its end is more than 30 days away, or the next period continues the coverage.
   - **Expiring soon:** coverage ends within 30 days and no later period continues it.
   - **Expired:** no period covers today and an earlier one exists.
-  The vehicle is Compliant only when both types are Active.
+  The vehicle is Compliant only when both types are Active. Otherwise the overall status is Expired if either type is Expired, then Missing if either is Missing or Upcoming, then Expiring soon.
 - **BR-09** One reminder window, 30 days, is used everywhere: lists, dashboard, reminders. An Admin can change it in settings.
 - **BR-10** Periods are never hard-deleted, and their documents are never removed. Voiding needs a reason.
 - **BR-11** Registration and insurance apply to Company vehicles only.
