@@ -4,12 +4,18 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Design tokens: DESIGN.md at the repository root. */
 @theme inline {
   --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-xl: calc(var(--radius) * 1.2);
+  --shadow-surface: 0 1px 2px rgb(20 25 27 / 0.04);
+  --shadow-overlay:
+    0 2px 4px rgb(20 25 27 / 0.08), 0 12px 28px rgb(20 25 27 / 0.18);
+  --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -23,21 +29,41 @@
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--foreground);
   --color-primary-foreground: var(--card);
-  --color-secondary: var(--sidebar);
+  --color-secondary: var(--fill);
   --color-secondary-foreground: var(--foreground);
   --color-muted: var(--sidebar);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-accent: var(--fill);
   --color-accent-foreground: var(--foreground);
-  --color-destructive: var(--destructive);
+  --color-fill: var(--fill);
+  --color-fill-hover: var(--fill-hover);
+  --color-destructive: var(--danger);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--foreground);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-danger-line: var(--danger-line);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
+  --color-warning-line: var(--warning-line);
+  --color-info: var(--info);
+  --color-info-tint: var(--info-tint);
+  --color-info-line: var(--info-line);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-success-line: var(--success-line);
+  --color-status-red: var(--status-red);
+  --color-status-amber: var(--status-amber);
+  --color-status-blue: var(--status-blue);
+  --color-status-green: var(--status-green);
+  --color-status-gray: var(--status-gray);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--foreground);
   --color-sidebar-primary: var(--foreground);
   --color-sidebar-primary-foreground: var(--card);
-  --color-sidebar-accent: var(--accent);
+  --color-sidebar-accent: var(--card);
   --color-sidebar-accent-foreground: var(--foreground);
   --color-sidebar-border: var(--border);
   --color-sidebar-ring: var(--foreground);
@@ -45,23 +71,42 @@
 
 :root {
   color-scheme: light;
-  --radius: 0.5rem;
+  --radius: 0.625rem;
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #14191b;
   --card: #ffffff;
-  --muted-foreground: #525252;
-  --accent: #ebebeb;
-  --destructive: #262626;
-  --border: #d4d4d4;
-  --input: #737373;
-  --sidebar: #f5f5f5;
-  --sidebar-border: var(--border);
-  --sidebar-accent: var(--accent);
-  --chart-1: #171717;
-  --chart-2: #525252;
-  --chart-3: #737373;
-  --chart-4: #a3a3a3;
-  --chart-5: #d4d4d4;
+  --muted-foreground: #4a5357;
+  --subtle-foreground: #626b6f;
+  --fill: #f1f3f3;
+  --fill-hover: #e8ebeb;
+  --border: #e3e6e7;
+  --input: #d3d8d9;
+  --sidebar: #f5f6f6;
+  --danger: #b42318;
+  --danger-tint: #fdeeec;
+  --danger-line: #f3c3bd;
+  --warning: #8a4b00;
+  --warning-tint: #fdf3e1;
+  --warning-line: #eed3a1;
+  --info: #1f4f8f;
+  --info-tint: #ebf1f9;
+  --info-line: #c3d4ec;
+  --success: #0b6b35;
+  --success-tint: #eaf5ee;
+  --success-line: #bcddc8;
+  /* Status icon colors: only on icons, next to words (DESIGN.md, Status tones). */
+  --status-red: #d92d20;
+  --status-amber: #d97706;
+  --status-blue: #2563eb;
+  --status-green: #16a34a;
+  --status-gray: #8a9296;
+  --chart-1: #14191b;
+  --chart-2: #4a5357;
+  --chart-3: #626b6f;
+  --chart-4: #a4acaf;
+  --chart-5: #d3d8d9;
+  accent-color: var(--foreground);
+  scrollbar-color: var(--input) transparent;
 }
 
 @layer base {
@@ -71,5 +116,57 @@
 
   body {
     @apply tabular-nums;
+  }
+
+  ::selection {
+    @apply bg-foreground text-background;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--foreground);
+  }
+
+  /* Tailwind v4 resets buttons to the default cursor; everything clickable shows the pointer. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='menuitem']:not([data-disabled]),
+  [role='menuitemcheckbox']:not([data-disabled]),
+  [role='option']:not([data-disabled]),
+  [role='tab']:not(:disabled),
+  label[for],
+  summary {
+    cursor: pointer;
+  }
+}
+
+/*
+ * Overlay timing (DESIGN.md, Motion): 240 ms in, 140 ms out, one ease-out curve.
+ * Unlayered so it wins over the animation utilities inside shadcn's components.
+ */
+[data-slot][data-state='open']:is(
+    [data-slot$='-content'],
+    [data-slot$='-overlay']
+  ) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--ease-smooth);
+}
+
+[data-slot][data-state='closed']:is(
+    [data-slot$='-content'],
+    [data-slot$='-overlay']
+  ) {
+  animation-duration: 140ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot$='-content'],
+  [data-slot$='-overlay'] {
+    --tw-enter-scale: 1;
+    --tw-exit-scale: 1;
+    --tw-enter-translate-x: 0;
+    --tw-enter-translate-y: 0;
+    --tw-exit-translate-x: 0;
+    --tw-exit-translate-y: 0;
   }
 }

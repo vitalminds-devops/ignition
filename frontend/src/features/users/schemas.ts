@@ -41,13 +41,40 @@ export const createUserFormSchema = userFormSchema
     },
   );
 
+// No look-alikes (0/o, 1/l/i) so the password can be read out or typed from paper.
+const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+const PASSWORD_GROUPS = 3;
+const PASSWORD_GROUP_LENGTH = 4;
+// Largest multiple of the alphabet size below 256, so every character is equally likely.
+const UNBIASED_BYTE_LIMIT = 256 - (256 % PASSWORD_ALPHABET.length);
+
+function randomCharacters(count: number): string {
+  let result = '';
+  while (result.length < count) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(count))) {
+      if (byte < UNBIASED_BYTE_LIMIT && result.length < count)
+        result += PASSWORD_ALPHABET[byte % PASSWORD_ALPHABET.length];
+    }
+  }
+  return result;
+}
+
+/**
+ * A readable one-time password such as "k7mp-4xra-93tq" (14 characters, about
+ * 59 bits). It never contains the username; the user must change it at sign-in.
+ */
 export function generateTemporaryPassword(username: string): string {
   let password: string;
   do {
-    const bytes = crypto.getRandomValues(new Uint8Array(18));
-    password = Array.from(bytes, (byte) =>
-      byte.toString(16).padStart(2, '0'),
-    ).join('');
+    const characters = randomCharacters(
+      PASSWORD_GROUPS * PASSWORD_GROUP_LENGTH,
+    );
+    password = Array.from({ length: PASSWORD_GROUPS }, (_, group) =>
+      characters.slice(
+        group * PASSWORD_GROUP_LENGTH,
+        (group + 1) * PASSWORD_GROUP_LENGTH,
+      ),
+    ).join('-');
   } while (username && password.includes(username.toLowerCase()));
   return password;
 }

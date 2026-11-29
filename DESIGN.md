@@ -23,6 +23,11 @@ colors:
   success: "#0B6B35"
   success-tint: "#EAF5EE"
   success-line: "#BCDDC8"
+  status-red: "#D92D20"
+  status-amber: "#D97706"
+  status-blue: "#2563EB"
+  status-green: "#16A34A"
+  status-gray: "#8A9296"
 typography:
   page-title:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
@@ -74,9 +79,9 @@ typography:
     letterSpacing: "0.06em"
 rounded:
   plate: "4px"
-  inner: "14px"
-  field-multiline: "16px"
-  card: "20px"
+  field: "10px"
+  inner: "10px"
+  card: "12px"
   pill: "9999px"
 spacing:
   xs: "4px"
@@ -107,7 +112,7 @@ components:
   input:
     backgroundColor: "{colors.fill}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.pill}"
+    rounded: "{rounded.field}"
     height: "40px"
     padding: "0 16px"
   card:
@@ -121,26 +126,16 @@ components:
     rounded: "{rounded.plate}"
     height: "24px"
     padding: "0 7px"
-  badge-danger:
-    backgroundColor: "{colors.danger-tint}"
-    textColor: "{colors.danger}"
+  badge-status:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.pill}"
-    height: "24px"
-  badge-warning:
-    backgroundColor: "{colors.warning-tint}"
-    textColor: "{colors.warning}"
+    height: "26px"
+  badge-status-driver-danger:
+    backgroundColor: "{colors.danger}"
+    textColor: "{colors.surface}"
     rounded: "{rounded.pill}"
-    height: "24px"
-  badge-info:
-    backgroundColor: "{colors.info-tint}"
-    textColor: "{colors.info}"
-    rounded: "{rounded.pill}"
-    height: "24px"
-  badge-success:
-    backgroundColor: "{colors.success-tint}"
-    textColor: "{colors.success}"
-    rounded: "{rounded.pill}"
-    height: "24px"
+    height: "32px"
   badge-neutral:
     backgroundColor: "{colors.fill}"
     textColor: "{colors.ink-secondary}"
@@ -150,10 +145,10 @@ components:
 
 # Design System: VMS
 
-> Status: direction approved 2026-11-29. The frontend code still uses the earlier New York theme; implementation follows in its own task. Page rules live in `docs/ui-flows.md` §6; this file holds the system.
+> Status: direction approved 2026-11-29 and applied to the shared tokens and `components/ui` (#87): `frontend/src/app/globals.css` holds the tokens, `components/plate-chip.tsx` the plate chip, and the Users pages are the reference screens. Page rules live in `docs/ui-flows.md` §6; this file holds the system.
 
 ## Overview
-VMS is an operating tool for a fleet office, a motorpool, and drivers in the field. It takes Vercel-grade restraint and shadcn/ui's soft Maia shape (pill controls, filled fields, large rounded cards) and grounds them in the fleet office's own paperwork: plates, LTO registrations, OR/CR documents, odometer readings, and job order numbers.
+VMS is an operating tool for a fleet office, a motorpool, and drivers in the field. It takes Vercel-grade restraint and shadcn/ui's soft Maia shape (pill buttons and badges, filled fields, gently rounded cards) and grounds them in the fleet office's own paperwork: plates, LTO registrations, OR/CR documents, odometer readings, and job order numbers.
 
 Two ideas carry the identity. **The plate chip** is how a vehicle appears everywhere. **Color only on exceptions** keeps a healthy fleet calm, so an expired registration is the first thing anyone sees. Everything else stays black, white, and gray, and gets out of the way of the task.
 
@@ -171,21 +166,21 @@ Cool neutrals with no brand hue. All text pairs meet WCAG 2.1 AA.
 - `fill` `#F1F3F3` / `fill-hover` `#E8EBEB`: fields, secondary buttons, neutral badges, pill filters.
 
 ### Status tones
-Text on tint, each at least 5.6:1, always with an icon and words.
+A status is an outline pill (`StatusBadge`): white, `line-strong` border, `ink` text, and the tone's color only in the icon. The words always carry the meaning, so it reads in grayscale. Filled icons are a colored disc with a white glyph; line icons take the color.
 
-| Tone | Text / tint | Means | States |
-|---|---|---|---|
-| Danger | `#B42318` / `#FDEEEC` | Wrong today | Expired, Missing, Issues, Overdue, Low stock |
-| Warning | `#8A4B00` / `#FDF3E1` | Wrong soon unless someone acts | Expiring soon, On hold, Returned, Missing invoice |
-| Info | `#1F4F8F` / `#EBF1F9` | Moving through a workflow | For approval, In progress, Open trip |
-| Success | `#0B6B35` / `#EAF5EE` | Confirms a change just made | Approved, Completed, Saved (toasts and the just-saved record only) |
-| Neutral | `#4A5357` / `#F1F3F3` | Lifecycle state, nothing to do | Draft, Cancelled, Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed, Inactive, and Approved or Completed in lists |
+| Tone (`StatusBadge tone`) | Icon color | Default icon | Means | States (icon override) |
+|---|---|---|---|---|
+| `danger` | `#D92D20` | filled alert, **bold** text | Wrong today | Expired, Missing, Issues, Overdue, Low stock |
+| `warning` | `#D97706` | filled clock | Wrong soon unless someone acts | Expiring soon, Returned, Missing invoice, On hold (`pause`) |
+| `progress` | `#2563EB` | loader (line, static) | Moving through a workflow | In progress, Open trip, For approval (`waiting`) |
+| `done` | `#16A34A` | filled check | Finished, approved, or active | Approved, Completed, Active (accounts) |
+| `neutral` | `#8A9296` | dashed circle (line) | Lifecycle state, nothing to do | Draft, Cancelled (`off`), Inactive (`off`), Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed |
 
-Healthy records get no badge: Available, Active, "Valid to 14 Mar 2027" in `ink-secondary`.
+Healthy records get no badge: Available, "Valid to 14 Mar 2027" in `ink-secondary`. An account's status column always shows a badge (Active or Inactive). Alerts keep tinted backgrounds (`danger` `#B42318` on `#FDEEEC`, `warning` `#8A4B00` on `#FDF3E1`, `info` `#1F4F8F` on `#EBF1F9`, `success` `#0B6B35` on `#EAF5EE`).
 
 ### Named Rules
-- **The Exception Rule.** Color marks only what needs action or confirms what just happened. A page of healthy records has no color on it.
-- **The One Map Rule.** A new status takes a tone from the table above. Never add a hue.
+- **The Exception Rule.** Color marks what needs action, what is moving, and what is done, and it lives in a 15 px icon, never in a whole surface. A page of healthy records has almost no color on it.
+- **The One Map Rule.** A new status takes a tone from the table above. Never add a hue or a new icon color.
 
 ## Typography
 Geist for the interface, Geist Mono for identifiers and measurements: plates, JO numbers, odometer readings, liters, money in tables, request IDs. Tabular figures everywhere. Fixed scale, no fluid type: 24 (page title), 20 (section), 16 (heading, driver body), 14 (office body), 13 (labels, table data), 12 (meta).
@@ -202,30 +197,71 @@ Geist for the interface, Geist Mono for identifiers and measurements: plates, JO
 Flat by default. Cards and frames: a `line` hairline plus `0 1px 2px rgba(20,25,27,.04)`. Menus, popovers, dialogs, sheets, and toasts are the only layers with a real shadow: `0 2px 4px rgba(20,25,27,.08), 0 12px 28px rgba(20,25,27,.18)`.
 
 ## Shapes
-- Pills (`9999px`) for buttons, single-line fields, selects, badges, filters, and driver toggles.
-- 16 px for multi-line fields, 20 px for cards and page frames, 14 px for tables, alerts, and toasts inside them, 10 px for sidebar items.
+- 10 px for single- and multi-line fields, selects, and field-like triggers (Combobox, DatePicker, header search); 12 px for cards, dialogs, and page frames; 10 px for tables, alerts, menus, popovers, toasts, and sidebar items.
+- Pills are only for small things you click or read as a label: buttons, badges, filter chips, and driver inspection toggles.
 - The plate chip keeps 4 px corners (6 px at the large size) to look like a real plate. It is the only control-sized element that is not rounded.
 
 ## Components
-All from shadcn/ui (Maia style, with Geist and Lucide), changed only through tokens and variants.
+All from shadcn/ui (Maia shape, with Geist and Lucide), changed only through tokens and variants. Before building anything custom, use the shadcn component: Field for forms, Avatar for people, Breadcrumb for record trails, Spinner for progress, ButtonGroup for joined buttons, Checkbox, Sonner for toasts (`components/ui/sonner.tsx`, light only). Only `PlateChip`, `AppLogoMark`, and the `DetailCard` rows are VMS-specific.
 
 ### Buttons
-Primary ink pill with white text, one per view. Secondary `fill` pill. Outline: white pill with `line-strong` border. Ghost for low-emphasis actions. Danger: solid `danger`. Height 36 px office, 44 to 52 px driver. Press scales to 98% in 100 ms. Saving shows a small spinner and "Saving" inside the button without changing its width. Labels name the action and its object ("Add registration period").
+Primary ink pill with white text, one per view. Secondary `fill` pill. Outline: white pill with `line-strong` border. **Every standalone text action must look clickable before it is hovered**: use outline (Clear filters, Remove file, Cancel) or secondary (Generate), never ghost. Ghost is only for icon buttons in rows and toolbars (⋯ menus, pagination arrows, the search icon in a field) and header chrome. Everything clickable shows the pointer cursor (set globally in `globals.css`, because Tailwind v4 removed it). Danger: solid `danger`. Height 36 px office, 44 to 52 px driver. Press scales to 98% in 100 ms. Saving shows a small spinner and "Saving" inside the button without changing its width. Labels name the action and its object ("Add registration period").
 
 ### Inputs / Fields
-`fill` pill, 40 px, no border, visible label above. Hover `fill-hover`. Focus: white background, `ink-tertiary` edge, 3 px ring at 12% ink. Error: `danger-tint` background, `danger` edge, message below with an icon, linked with `aria-describedby`.
+`fill` background, 10 px radius, 40 px (44 px on phones), no border, visible label above. Hover `fill-hover`. Focus: white background, `ink-tertiary` edge, 3 px ring at 12% ink. Error: `danger-tint` background, `danger` edge, message below with an icon, linked with `aria-describedby`.
+
+### Forms
+Build every form, on a page or in a Dialog, from `components/forms/form-field.tsx`, which wraps shadcn's `Field` primitives (`components/ui/field.tsx`):
+- **`FormField`**: 13 px medium label above the control, then one line below: a hint in `ink-tertiary`, or the error (icon + `danger` text, `role="alert"`) in its place. Wire the control with `aria-describedby={describedBy(id, { hint, error })}`.
+- **Optional, not required, is marked.** Optional fields add "(optional)" to the label; required fields say nothing.
+- **`FormSection`**: a titled group (14 px semibold title, optional one-line description). Sections are separated by 32 px of space, never by rules. Group by what the person is deciding, e.g. Person, Sign-in, Access.
+- **Grid**: related short fields share a row (first, middle, last name in three columns; pairs in two). One column below 640 px. A lone short field keeps half width rather than stretching.
+- **`SwitchField`** for on/off settings: label and a one-line explanation on the left, Switch on the right, in a 10 px bordered row. The explanation changes to say why it's disabled.
+- **Field actions**: a toggle that changes how the value shows (show/hide) sits inside the field at its end, in an `InputGroup`, with no container of its own: only the icon darkens on hover, and the whole field keeps one rounded shape. An action that fills the field (Generate) is a small ghost button at the right of the label row (`FormField action`). Never put text buttons inside the field, where they hide the value. Fields whose values must be read in full (passwords, codes) take a full row. A failed lookup shows in the hint line with an inline Retry link.
+- Labels are nouns from the office vocabulary; hints say what's allowed ("At least 10 characters."), not what the field is.
+
+### Dialogs
+Use a Dialog for a short, self-contained task that keeps the person on the current page (add, edit, reset). Anything longer than ~12 fields, or needing tabs, uploads in bulk, or other pages, is a page. Confirmations use AlertDialog.
+- **Anatomy**: `DialogHeader` (title + one-line description) → `DialogBody` (scrolls) → `DialogFooter`. The header and footer never scroll away; the dialog stops 16 px short of the viewport edges. A form wraps the body and footer so the footer's submit button belongs to it.
+- **Sizes** (`DialogContent size`): `sm` 448 px for notices and one-field tasks, `md` 512 px (default) for up to ~5 fields, `lg` 672 px for sectioned forms.
+- **Header**: title is the action and its object in sentence case ("Add user", "Edit Sample Officer", "Reset password for sample.admin"), 18 px semibold. The description is one plain sentence about the outcome, never a repeat of the title. The close button (32 px round, top right) appears unless closing would lose something that can't be shown again.
+- **Footer**: hairline top border on the `canvas` color. Buttons right-aligned: Cancel (outline) then the primary action (ink, or `danger` for a destructive one). On phones they stack full width with the primary on top.
+- **Behavior**: on open, focus goes to the dialog itself, so no field is highlighted or selected; the first Tab reaches the first field. Clicking outside never closes a form; Esc and Cancel do. Saving shows the button spinner and keeps the dialog open; a server error shows as an Alert at the top of the body plus field errors, with everything entered kept. On success, close and confirm with a toast, or move to a result step when there's something to show once (a temporary password), with the close button and Esc disabled until the person acknowledges it.
+- **Focus returns** to the control that opened the dialog, including a row's ⋯ menu button.
+- **Don't**: nest dialogs, put tabs or a second scroll area inside one, use a dialog for read-only detail, or end with two primary buttons.
+
+### Data tables
+Every list follows shadcn's data-table, server-driven through the URL:
+- **`DataTable`** (`components/data-table.tsx`): TanStack Table on the shadcn `Table`, bordered, 40 px rows, first column pinned, skeleton rows while loading. Sorting is server-side: pass `sorting` from the URL and `onSortingChange`.
+- **`DataTableColumnHeader`**: sortable columns (`enableSorting: true`) get a header button with Ascending and Descending, and the header carries `aria-sort`. Only columns the API can sort by are sortable; there is no separate "Sort by" select.
+- **Toolbar**: a 288 px search field (submit with Enter or the icon), then one **`DataTableFacetedFilter`** per filter: a dashed outline button with the filter's name that opens a searchable list and shows the chosen value as a pill. Single choice per filter unless the API accepts several. **Clear filters** (outline) appears only when something is applied.
+- **`DataTablePagination`**: rows per page, "Page x of y", and first, previous, next, and last as a `ButtonGroup` of outline icon buttons.
+- **Row actions** sit in a last, unlabeled column as a ⋯ `DropdownMenu`.
+
+### Detail pages
+A record's own page (`/admin/users/{id}`, later vehicles, drivers, job orders) reads first and edits on purpose.
+- **Header**: breadcrumb (list › identifier in mono), then the record's mark (initials circle for people, the plate chip for vehicles), its name at 24 px, and one meta line (identifier in mono · type or role · status badge). Actions sit on the right: secondary actions (outline), the primary **Edit** that opens the Edit Dialog, and a ⋯ menu for destructive or rare actions (Deactivate, Void).
+- **Body**: one `DetailCard` from `components/detail-list.tsx` holding `DetailSection`s whose titles match the form's sections, each a list of `DetailRow`s: label on the left (13 rem column, `ink-secondary`), value on the right; stacked on phones. Empty values show "—". Statuses inside rows use `StatusBadge`; a rule that explains a value goes under it in 13 px secondary text.
+- **No inline editing** on detail pages. Saving in the Edit Dialog updates the page in place from the saved record.
+- **Loading** shows the same header and rows as skeletons; not found and errors use `EmptyState` and `ErrorState`.
 
 ### Badges and alerts
-Tinted pill, 24 px, icon plus words, per the tone table. Driver pages: 28 px, 14 px semibold, and Danger is solid (white on `#B42318`, 5.8:1). Alerts use the same tones at 14 px radius, sit at the top of the record they concern, and carry the action that clears them.
+- **Status**: `StatusBadge` from `components/status-badge.tsx`, 26 px outline pill, 13 px text, 15 px icon, per the tone table. Pass `icon` only for the overrides listed there. Spinner-style icons never animate in lists.
+- **Driver pages** (`size="lg"`): 32 px, 14 px text, 17 px icon, and `danger` turns solid (white on `#B42318`, 5.8:1) so it reads in direct sun.
+- **Attributes that aren't statuses** ("Can approve") use the `neutral` Badge: `fill` pill, `ink-secondary` text, no icon.
+- **Alerts** use the tinted tones at 10 px radius, sit at the top of the record they concern, and carry the action that clears them.
 
 ### Cards / Containers
-White, 20 px radius, hairline, faint shadow, 24 to 28 px padding. Never nest cards.
+White, 12 px radius, hairline, faint shadow, 24 px padding. Never nest cards.
 
 ### Navigation
 Sidebar items 32 px, 10 px radius; the active item is a white surface with a hairline. Tabs are text with a 2 px ink underline that slides to the selected tab.
 
 ### Plate chip
-The plate number in Geist Mono 600, tracked 0.06em, inside a 1.5 px ink outline (2 px at the large size) with 4 px corners. Sizes: 24 px (tables, headers), 40 px (record title, driver Home). The wordmark "VMS" uses the same chip. Use it only for real plates and the wordmark.
+The plate number in Geist Mono 600, tracked 0.06em, inside a 1.5 px ink outline (2 px at the large size) with 4 px corners. Sizes: 24 px (tables, headers), 40 px (record title, driver Home). Use it only for real vehicle plates, never for the logo, tags, or counts.
+
+### Logo
+`AppLogoMark` from `components/app-logo.tsx`: a white truck on a black tile with 10 px corners (32 px in the sidebar, 28 px in the driver header, 36 px on sign-in and change password), followed by "VMS" in semibold where there is room. The collapsed sidebar shows the tile alone.
 
 ### Driver inspection toggle
 Three 48 px pills (Good, Bad, For repair) with a `line-strong` border and no default. Selected Good or Bad is ink; selected For repair is `warning`. Built on ToggleGroup so it announces "Brakes: Good, selected". The step shows "x of 11 answered" and a progress bar.

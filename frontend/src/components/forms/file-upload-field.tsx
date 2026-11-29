@@ -145,7 +145,8 @@ function UploadField({
           </p>
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
+            size="sm"
             disabled={disabled || uploading}
             onClick={() => {
               setState({ status: 'idle' });

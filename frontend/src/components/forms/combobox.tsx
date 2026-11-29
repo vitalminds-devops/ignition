@@ -14,8 +14,8 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { useId, useState } from 'react';
-import type { JSX } from 'react';
-import { Label } from '@/components/ui/label';
+import type { JSX, ReactNode } from 'react';
+import { describedBy, FormField } from './form-field';
 import { Button } from '@/components/ui/button';
 
 interface Option {
@@ -31,6 +31,8 @@ export function Combobox({
   onChange,
   disabled,
   error,
+  optional,
+  hint,
 }: {
   label: string;
   options: readonly Option[];
@@ -38,22 +40,29 @@ export function Combobox({
   onChange: (value: string) => void;
   disabled?: boolean;
   error?: string;
+  optional?: boolean;
+  hint?: ReactNode;
 }): JSX.Element {
   const id = useId();
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value);
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <FormField
+      id={id}
+      label={label}
+      optional={optional}
+      hint={hint}
+      error={error}
+    >
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
             id={id}
-            variant="outline"
+            variant="secondary"
             disabled={disabled}
             aria-invalid={!!error}
-            aria-describedby={error ? id + '-error' : undefined}
-            className="h-11 w-full justify-between"
+            aria-describedby={describedBy(id, { hint, error })}
+            className="h-11 w-full justify-between rounded-lg px-4 font-normal active:scale-100 aria-invalid:border aria-invalid:border-danger aria-invalid:bg-danger-tint sm:h-10"
           >
             <span className="truncate">
               {selected?.label ?? 'Choose an option'}
@@ -95,11 +104,6 @@ export function Combobox({
           </Command>
         </PopoverContent>
       </Popover>
-      {error && (
-        <p id={id + '-error'} role="alert">
-          {error}
-        </p>
-      )}
-    </div>
+    </FormField>
   );
 }

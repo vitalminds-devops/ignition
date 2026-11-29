@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { setupRadixDom } from '@/test/radix';
 import type { UserAccount } from './api';
-import { UserActions } from './user-actions';
+import { UserActions, UserRowActions } from './user-actions';
+
+setupRadixDom();
 
 vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
@@ -55,7 +59,7 @@ it('keeps the deactivation dialog open with a LAST_ADMIN error', async () => {
     }),
   );
   show();
-  await userEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+  await chooseStatusAction('Deactivate');
   const dialog = await screen.findByRole('alertdialog');
   await userEvent.click(
     within(dialog).getByRole('button', { name: 'Deactivate user' }),
@@ -68,7 +72,7 @@ it('keeps the deactivation dialog open with a LAST_ADMIN error', async () => {
 it('activates an inactive user after confirmation', async () => {
   request.mockResolvedValue(account);
   show({ ...account, isActive: false });
-  await userEvent.click(screen.getByRole('button', { name: 'Activate' }));
+  await chooseStatusAction('Activate');
   await userEvent.click(
     within(await screen.findByRole('alertdialog')).getByRole('button', {
       name: 'Activate user',
@@ -138,3 +142,85 @@ it('keeps the self-reset password visible until the Admin acknowledges sign-out'
   );
   expect(refresh).toHaveBeenCalledTimes(1);
 });
+
+function showRow(user = account): void {
+  vi.mocked(getBrowserApi).mockReturnValue({
+    request,
+    list: vi.fn().mockResolvedValue([]),
+    upload: vi.fn(),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <UserRowActions user={user} csrfToken="csrf" actorId="actor" />
+    </QueryClientProvider>,
+  );
+}
+
+async function openRowMenu(): Promise<HTMLElement> {
+  const menuButton = screen.getByRole('button', {
+    name: 'Actions for sample.admin',
+  });
+  menuButton.focus();
+  await userEvent.keyboard('{Enter}');
+  await screen.findByRole('menu');
+  return menuButton;
+}
+
+it('offers the account actions in the row menu (TC-UI-02)', async () => {
+  showRow();
+  await openRowMenu();
+  const menu = screen.getByRole('menu');
+  expect(
+    within(menu)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent?.trim()),
+  ).toEqual(['Edit', 'Reset password', 'View details', 'Deactivate']);
+  expect(
+    within(menu).getByRole('menuitem', { name: 'View details' }),
+  ).toHaveAttribute('href', '/admin/users/account');
+});
+
+it('opens reset password from the row menu and returns focus to the menu button (TC-UI-02)', async () => {
+  showRow();
+  const menuButton = await openRowMenu();
+  await userEvent.click(
+    screen.getByRole('menuitem', { name: 'Reset password' }),
+  );
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Reset password for sample.admin',
+  });
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await vi.waitFor(() => expect(menuButton).toHaveFocus());
+});
+
+it('opens the edit dialog from the row menu (TC-UI-02)', async () => {
+  showRow();
+  await openRowMenu();
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+  expect(
+    await screen.findByRole('dialog', { name: 'Edit Sample Admin' }),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText('Username')).toHaveValue('sample.admin');
+});
+
+it('confirms deactivation from the row menu (TC-UI-02)', async () => {
+  request.mockResolvedValue({ ...account, isActive: false });
+  showRow();
+  await openRowMenu();
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Deactivate' }));
+  await userEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Deactivate user',
+    }),
+  );
+  expect(request).toHaveBeenCalledWith('/users/account/deactivate', {
+    method: 'POST',
+    csrfToken: 'csrf',
+  });
+});
+
+async function chooseStatusAction(name: string): Promise<void> {
+  screen.getByRole('button', { name: 'More actions' }).focus();
+  await userEvent.keyboard('{Enter}');
+  await userEvent.click(await screen.findByRole('menuitem', { name }));
+}

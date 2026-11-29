@@ -44,13 +44,23 @@ function show(user?: UserAccount): (next: UserAccount) => void {
   });
   const view = render(
     <QueryClientProvider client={client}>
-      <UserForm user={user} actorId="admin" csrfToken="csrf" />
+      <UserForm
+        user={user}
+        actorId="admin"
+        csrfToken="csrf"
+        onCancel={vi.fn()}
+      />
     </QueryClientProvider>,
   );
   return (next) =>
     view.rerender(
       <QueryClientProvider client={client}>
-        <UserForm user={next} actorId="admin" csrfToken="csrf" />
+        <UserForm
+          user={next}
+          actorId="admin"
+          csrfToken="csrf"
+          onCancel={vi.fn()}
+        />
       </QueryClientProvider>,
     );
 }
@@ -136,11 +146,23 @@ it('leaves refreshed account fields alone when saving an unrelated edit', async 
   } as const;
   refresh(updated);
   request.mockResolvedValue({ ...updated, jobTitle: 'Dispatcher' });
-  await userEvent.type(screen.getByLabelText('Job title'), 'Dispatcher');
+  await userEvent.type(screen.getByLabelText(/^Job title/), 'Dispatcher');
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(request).toHaveBeenCalledWith('/users/account', {
     method: 'PATCH',
     csrfToken: 'csrf',
     json: { jobTitle: 'Dispatcher' },
   });
+});
+
+it('generates a readable temporary password without the username', async () => {
+  show();
+  await userEvent.type(screen.getByLabelText('Username'), 'abcd');
+  await userEvent.click(screen.getByRole('button', { name: 'Generate' }));
+  const field = screen.getByLabelText<HTMLInputElement>('Temporary password');
+  expect(field.value).toMatch(
+    /^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/,
+  );
+  expect(field.value).not.toContain('abcd');
+  expect(field.type).toBe('text');
 });

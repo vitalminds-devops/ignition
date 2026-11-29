@@ -101,7 +101,7 @@ app/
 - **Error:** *app* ErrorState with the API `message`, the request id in small text, and a Retry button.
 - **Forbidden:** *app* ForbiddenState: "You don't have access to this page" and a link home (PRD F1 edge case).
 - **Not found:** a 404 from the API (missing or hidden record) → `not-found.tsx`: "This record doesn't exist or you can't see it."
-- **Lists:** filters, sort, and page live in URL query parameters, so links can be shared and Back works. Tables are built on TanStack Table with *app* DataTable, Pagination, and a FilterBar.
+- **Lists:** filters, sort, and page live in URL query parameters, so links can be shared and Back works. Tables follow shadcn's data-table: *app* DataTable (TanStack Table on the shadcn Table, server-side sorting through DataTableColumnHeader), a toolbar of a search field, DataTableFacetedFilter buttons, and Clear filters, and DataTablePagination.
 
 ### `/login`: Sign in
 - Roles: public
@@ -146,7 +146,7 @@ app/
 - Actions: New vehicle → `/vehicles/new` (create Vehicle); row → profile
 - Columns: plate, brand and model, category, status (*app* VehicleStatusBadge), current driver, compliance (*app* ComplianceBadge), latest odometer
 - Empty: "No vehicles yet. Register the first one." Filtered empty: "No vehicles match these filters" plus Clear filters.
-- Components: Tabs, DataTable, FilterBar, Badge, Input (search)
+- Components: Tabs, DataTable, DataTableFacetedFilter, Badge, Input (search)
 - Stories: US-08
 
 ### `/vehicles/new` and `/vehicles/{id}/edit`: Vehicle form
@@ -218,7 +218,7 @@ app/
 - Columns: date, consumer, odometer, liters, actual amount, price/L, PO no., invoice (a "Missing" warning badge when empty), department
 - Actions: New entry → `/fuel/new` (§4.9); row → `/fuel/{id}`, which shows the details with an Edit mode. A quick "Add invoice" action sits on rows that lack one.
 - Empty: "No fuel entries this month."
-- Components: DataTable, FilterBar, Switch, Badge, *app* MoneyText
+- Components: DataTable, DataTableFacetedFilter, Switch, Badge, *app* MoneyText
 - Stories: US-14 to US-16
 
 ### `/job-orders`: Job orders
@@ -317,11 +317,14 @@ app/
 ### `/admin/users`, `/admin/users/new`, `/admin/users/{id}`
 - Roles: Admin
 - Data: `GET /users` (search, role, active, approver) · `GET /users/{id}` · `GET /drivers?isActive=true` (driver link picker)
-- The directory shows **New user** beside the page title. Its filter row groups search, role, status, job order approval, and sort with spacing on the page surface. Search is labeled **Search users**, with **Name or username** as its hint. The row wraps on smaller screens.
-- **Clear filters** appears at the end of the filter row when a search or filter is applied. **No matching users** also offers the action. Clearing returns to page one and keeps the selected sort and rows per page.
-- Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button)
+- The directory shows the user count under the page title and **Add user** beside it. Its toolbar holds a search field (accessible name **Search users**, placeholder **Search name or username**) and **Role**, **Status**, and **Approval** faceted filter buttons (single choice each; the chosen value shows in the button). The row wraps on smaller screens.
+- **Clear filters** appears at the end of the filter row when a search or filter is applied. **No matching users** also offers the action. Clearing returns to page one and keeps the sort and rows per page. Sorting uses the Name and Username column headers (Ascending or Descending) and is kept in the URL; the default is last name A to Z.
+- Columns: Name (links to `/admin/users/{id}`; sortable by last name), Username (mono; sortable), Role, Department, Job order approval ("Can approve" pill or blank), Status (Active with the done check, Inactive with the neutral minus), and **Actions**. Loading shows skeleton rows at the real row height.
+- **Add user** opens a Dialog with the user form (§4.2). After a successful create, the Dialog shows the temporary password once with a copy button, then offers **Done** and **Open user**; the new row appears in the list. A failed save keeps the entered values. `/admin/users/new` redirects to `/admin/users`.
+- Each row's **Actions** menu (DropdownMenu, labeled "Actions for {username}") offers Edit (the user form in a Dialog, sending only changed fields), Reset password, Deactivate or Activate, and View details. When a Dialog opened from the menu closes, focus returns to the menu button.
+- Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button). `/admin/users/{id}` is a read-only summary: a header with initials, the full name, the username (mono), role, and status, with Reset password, **Edit user** (the Edit Dialog), and a ⋯ menu holding Deactivate or Activate; then Person, Sign-in, and Access sections as label and value rows ("—" when empty). Sign-in shows whether the password is still temporary (warning tone); Access shows the role and job order approval with its rule. Loading shows skeleton rows in the same layout.
 - Errors: LAST_ADMIN, DRIVER_ALREADY_LINKED → Alert in the form
-- Components: DataTable, Form, Select, Switch, Combobox, Dialog, AlertDialog
+- Components: DataTable, Form, Select, Switch, Combobox, Dialog, AlertDialog, DropdownMenu
 - Stories: US-03
 
 ### `/admin/lookups`
@@ -407,7 +410,7 @@ Rules for every form:
 | New password | Input password | 10–64, must not contain the username | strength hint text, no character-mix rule (BR-02) |
 | Confirm new password | Input password | must match | client-only |
 
-### 4.2 User (`/admin/users/new`, `/admin/users/{id}`)
+### 4.2 User (Add user and Edit Dialogs on `/admin/users`, and `/admin/users/{id}`)
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Username | Input | required, 3–50, letters, digits, `.` `_` `-` | CONFLICT → "Username already taken" |
@@ -417,7 +420,9 @@ Rules for every form:
 | Role | Select | required | |
 | Linked driver | Combobox | required when role is Driver; hidden otherwise | DRIVER_ALREADY_LINKED |
 | Can approve job orders | Switch | disabled when role is Driver | BR-04 |
-| Temporary password | Input with Generate button | 10–64, create only | shown once |
+| Temporary password | Input with show/hide inside and Generate in the label row; full width | 10–64, create only | shown once; Generate makes a readable password such as `k7mp-4xra-93tq` |
+
+The form groups fields into sections: **Person** (first, middle, last name; job title; department), **Sign-in** (username; temporary password on create, full width, with show/hide inside the field and Generate in its label row), and **Access** (role, linked driver, and the approval switch with its explanation).
 
 ### 4.3 Vehicle (`/vehicles/new`, `/vehicles/{id}/edit`)
 | Field | Input | Validation | Notes |
@@ -751,27 +756,27 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
 - **Light, soft monochrome theme.**
   - Compose the shared UI from shadcn/ui components in the **Maia** style (soft and rounded), keeping Geist and Lucide instead of the style's default font and icons. Use the Chart component with grayscale series for data visualizations.
   - Cool neutrals with no brand hue: canvas and sidebar `#F5F6F6`, content `#FFFFFF`, ink `#14191B` for text and primary buttons, secondary text `#4A5357`, meta and placeholder text `#626B6F`, dividers `#E3E6E7`, field and secondary-button fill `#F1F3F3`.
-  - Shape: pill buttons, pill single-line fields filled with `#F1F3F3` and no border, 16 px radius on multi-line fields, 20 px on cards, 14 px on tables, alerts, and toasts inside them. Cards have a hairline border and a faint 1 px shadow; menus, popovers, dialogs, and toasts carry the only real shadow.
+  - Shape: pill buttons, badges, and filter chips; fields and selects filled with `#F1F3F3`, no border, 10 px radius; 12 px on cards and dialogs; 10 px on tables, alerts, menus, and toasts. Cards have a hairline border and a faint 1 px shadow; menus, popovers, dialogs, and toasts carry the only real shadow.
   - Focus darkens a field's edge and adds a soft ring; buttons and toggles get a 2 px ink outline with an offset. Text selection, caret, checkbox, and scrollbar colors come from the same tokens.
   - Geist Sans via `next/font`, 14 px office base and 16 px driver base, fixed type scale 12 / 13 / 14 / 16 / 20 / 24 px. **Geist Mono** for identifiers and measurements read character by character or compared down a column: plates, JO numbers, odometer readings, liters, money in tables, and request IDs. Tabular figures everywhere.
-- **Plate chip.** The plate is VMS's signature element: the plate number in Geist Mono, semibold, slightly tracked, inside a thin ink outline with small square corners like a real plate. It is the wordmark ("VMS" in the same chip, in the sidebar and on sign-in), the first column of every vehicle list, the vehicle profile title, the driver Home vehicle, and plate search results. Use it only for real plates and the wordmark. It is the one control-sized element without rounded corners.
-- **List controls.** Page header (title, one-line description, one primary action on the right), then a filter row of pill search and pill selects (an active filter turns ink with white text) with Clear filters, then a bordered table and Pagination. Filters, tab, and page live in the URL.
+- **Plate chip.** The plate is VMS's signature element: the plate number in Geist Mono, semibold, slightly tracked, inside a thin ink outline with small square corners like a real plate. It is the first column of every vehicle list, the vehicle profile title, the driver Home vehicle, and plate search results. Use it only for real plates; the app logo is the truck tile with "VMS" (`AppLogoMark`). It is the one control-sized element without rounded corners.
+- **List controls.** Page header (title, one-line description, one primary action on the right), then a toolbar (search field, `DataTableFacetedFilter` buttons that show their chosen value, and Clear filters when anything is applied), then the shadcn data table with sortable column headers, then `DataTablePagination`. Filters, sort, tab, and page live in the URL.
 - **Status and feedback.**
-  - Color appears only on exceptions. Healthy records show a plain fact in secondary text ("Valid to 14 Mar 2027", Available, Active); voided periods are struck through. Everything else uses a tinted pill Badge with an icon and its wording, so it still reads in grayscale.
-  - Tones (text on tint, all at least 5.6:1):
+  - Healthy records show a plain fact in secondary text ("Valid to 14 Mar 2027", Available); voided periods are struck through. Every other status uses `StatusBadge`: an outline pill with dark text and the tone's color only in its icon, so it still reads in grayscale.
+  - Tones (icon colors):
 
-    | Tone | Means | States |
-    |---|---|---|
-    | Red `#B42318` on `#FDEEEC` | Wrong today | Expired, Missing (no compliance record), Issues, Overdue, Low stock |
-    | Amber `#8A4B00` on `#FDF3E1` | Wrong soon unless someone acts | Expiring soon ("Expires in 12 days"), On hold, Returned, Missing invoice |
-    | Blue `#1F4F8F` on `#EBF1F9` | Moving through a workflow | For approval, In progress, Open trip |
-    | Green `#0B6B35` on `#EAF5EE` | Confirms a change just made, in toasts and the record just saved | Approved, Completed, Saved |
-    | Neutral (fill pill, secondary text) | Lifecycle state that needs nothing | Draft, Approved and Completed in lists, Cancelled, Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed, Inactive |
+    | Tone | Icon | Means | States |
+    |---|---|---|---|
+    | `danger` `#D92D20` | filled alert, bold text | Wrong today | Expired, Missing (no compliance record), Issues, Overdue, Low stock |
+    | `warning` `#D97706` | filled clock (pause for On hold) | Wrong soon unless someone acts | Expiring soon ("Expires in 12 days"), On hold, Returned, Missing invoice |
+    | `progress` `#2563EB` | loader (dot for For approval) | Moving through a workflow | For approval, In progress, Open trip |
+    | `done` `#16A34A` | filled check | Finished, approved, or active | Approved, Completed, Active (accounts) |
+    | `neutral` `#8A9296` | dashed or minus circle | Lifecycle state that needs nothing | Draft, Cancelled, Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed, Inactive |
 
   - A new status takes a tone from this table; never add a color. Under repair and Under maintenance stay neutral because the job order already carries the In progress tone.
   - State status as a dated fact: "Expired 24 Nov 2026", "Expires in 12 days". Spell units out.
-  - Alerts use the same tones, sit at the top of the record they concern, and carry the action that clears them.
-  - On driver pages, badges are 28 px tall with 14 px semibold text, and the red tone is solid (white on `#B42318`) to stay readable in direct sun.
+  - Alerts keep tinted backgrounds in the matching tone, sit at the top of the record they concern, and carry the action that clears them.
+  - On driver pages, badges are 32 px tall with 14 px text, and `danger` is solid (white on `#B42318`) to stay readable in direct sun.
   - Label chart series and values so they can be read in grayscale.
 - **Motion and smoothness.** Motion only explains a change of state; nothing animates on page load or scroll.
   - Timing: 100 ms press feedback (buttons and toggles scale to 98%), 150 ms hover and focus, 200 ms state changes (badges, tab underline, progress, inline errors), 240 ms for menus, popovers, sheets, dialogs, and toasts entering, 140 ms for anything leaving. One ease-out curve, `cubic-bezier(0.16, 1, 0.3, 1)`, no bounce.
@@ -796,6 +801,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Playwright with axe runs on sign-in, checklist, car wash, fuel entry, and job order flows.
   - Review the office layouts at 1280 px and narrower widths. Review the driver layouts at 320 px and on the planned Android and iPhone viewports, including upload failure, save retry, and the sticky action bar with the keyboard open.
 - **Formatting (NFR-12):** dates like "24 Nov 2026" (Asia/Manila), money as "₱1,234.50", liters to 3 decimals, odometer as "48,231.5 km".
+- **Forms and dialogs:** follow `DESIGN.md` (Forms, Dialogs). Forms use `FormField`, `FormSection`, and `SwitchField` from `components/forms/form-field.tsx`, mark optional fields "(optional)", and group fields into titled sections. Dialogs are `DialogHeader` → scrolling `DialogBody` → `DialogFooter` (Cancel then the primary action, right-aligned, on a tinted bar), sized `sm`, `md`, or `lg`. Clicking outside never closes a form, and a one-time result (a temporary password) gets its own step. Forms longer than ~12 fields are pages, not dialogs.
 - **Feedback:** sonner toasts for success (short) and unexpected errors (with the request id). Destructive or irreversible actions (deactivate, void, cancel, anonymize, remove receipt) use AlertDialog with a clear verb on the button. A failed save keeps everything entered. Closing a Dialog or Sheet returns focus to the control that opened it.
 - **Permission-aware UI:** menus and buttons use the `/auth/me` rules (`<Can>`). Record-level buttons on job orders and checklists use `allowedActions`. The API still checks every request.
 

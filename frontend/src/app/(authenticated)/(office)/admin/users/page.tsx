@@ -14,7 +14,7 @@ export default async function UsersPage({
   const client = await prefetchUsers(await searchParams);
   return (
     <HydrationBoundary state={dehydrate(client)}>
-      <UsersList />
+      <UsersList actorId={session.user.id} csrfToken={session.csrfToken} />
     </HydrationBoundary>
   );
 }

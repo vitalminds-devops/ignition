@@ -2,12 +2,14 @@
 
 import { AbilityProvider, useAbility } from '@casl/react';
 import { useMutation } from '@tanstack/react-query';
-import { Bell, ChevronsUpDown, Search, Truck, UserRound } from 'lucide-react';
+import { Bell, ChevronsUpDown, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import { AppLogoMark } from '@/components/app-logo';
+import { UserAvatar } from '@/components/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -137,12 +139,12 @@ function AccountMenu({ session }: { session: Session }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-11 gap-2 px-2">
-          <span
-            aria-hidden
-            className="grid size-7 place-items-center rounded-md bg-muted text-xs font-semibold"
-          >
-            <UserRound className="size-4" />
-          </span>
+          <UserAvatar
+            firstName={user.firstName}
+            lastName={user.lastName}
+            size="sm"
+            className="size-7 text-xs"
+          />
           <span className="hidden max-w-40 truncate sm:inline">{fullName}</span>
           <span className="sr-only">Account menu</span>
           <ChevronsUpDown
@@ -217,9 +219,7 @@ function OfficeShell({
                 className="group-data-[collapsible=icon]:mx-auto"
               >
                 <Link href="/dashboard">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
-                    <Truck aria-hidden className="size-4" />
-                  </span>
+                  <AppLogoMark />
                   <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:sr-only">
                     <span className="font-semibold">VMS</span>
                     <span className="truncate text-xs text-muted-foreground">
@@ -249,9 +249,9 @@ function OfficeShell({
             className="mr-1 hidden data-[orientation=vertical]:h-5 sm:block"
           />
           <Button
-            variant="outline"
+            variant="secondary"
             disabled
-            className="hidden sm:inline-flex"
+            className="hidden w-64 justify-start rounded-lg font-normal text-subtle-foreground disabled:opacity-100 sm:inline-flex"
             aria-label="Search by plate (unavailable)"
           >
             <Search aria-hidden /> Search by plate
@@ -304,7 +304,7 @@ function DriverShell({
         <div className="mx-auto flex h-14 max-w-lg items-center justify-between px-4">
           <Button variant="ghost" asChild className="h-11 px-2 text-base">
             <Link href="/m">
-              <Truck aria-hidden /> VMS
+              <AppLogoMark className="size-7" /> VMS
             </Link>
           </Button>
           <AccountMenu session={session} />

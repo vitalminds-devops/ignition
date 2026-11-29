@@ -22,7 +22,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from '@/components/ui/input-group';
-import { Label } from '@/components/ui/label';
+import { describedBy, FormField } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { loginSchema, passwordSchema, profileSchema } from './schemas';
@@ -68,6 +68,7 @@ function showError<T extends FieldValues>(
   setError('root', { message: 'Unable to reach VMS. Please try again.' });
 }
 
+/** A sign-in or account field on the shared form layer (DESIGN.md, Forms). */
 function Field({
   label,
   registration,
@@ -75,6 +76,8 @@ function Field({
   error,
   password,
   maxLength,
+  optional,
+  hint,
 }: {
   label: string;
   registration: UseFormRegisterReturn;
@@ -82,48 +85,50 @@ function Field({
   error?: string;
   password?: boolean;
   maxLength?: number;
+  optional?: boolean;
+  hint?: string;
 }) {
   const [visible, setVisible] = useState(false);
   const id = registration.name;
   const Control = password ? InputGroupInput : Input;
-  const Group = password ? InputGroup : 'div';
+  const control = (
+    <Control
+      {...registration}
+      id={id}
+      type={password && !visible ? 'password' : 'text'}
+      autoComplete={autoComplete}
+      autoCapitalize={autoComplete === 'username' ? 'none' : undefined}
+      spellCheck={password || autoComplete === 'username' ? false : undefined}
+      maxLength={maxLength}
+      aria-invalid={!!error}
+      aria-describedby={describedBy(id, { hint, error })}
+    />
+  );
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Group className="h-11">
-        <Control
-          {...registration}
-          id={id}
-          type={password && !visible ? 'password' : 'text'}
-          autoComplete={autoComplete}
-          autoCapitalize={autoComplete === 'username' ? 'none' : undefined}
-          spellCheck={
-            password || autoComplete === 'username' ? false : undefined
-          }
-          maxLength={maxLength}
-          aria-invalid={!!error}
-          aria-describedby={error ? id + '-error' : undefined}
-          className="h-11 text-base"
-        />
-        {password && (
+    <FormField
+      id={id}
+      label={label}
+      optional={optional}
+      hint={hint}
+      error={error}
+    >
+      {password ? (
+        <InputGroup>
+          {control}
           <InputGroupAddon align="inline-end">
             <InputGroupButton
               size="icon-sm"
               onClick={() => setVisible(!visible)}
               aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
-              className="size-11"
             >
               {visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
             </InputGroupButton>
           </InputGroupAddon>
-        )}
-      </Group>
-      {error && (
-        <p id={id + '-error'} role="alert" className="text-sm font-medium">
-          {error}
-        </p>
+        </InputGroup>
+      ) : (
+        control
       )}
-    </div>
+    </FormField>
   );
 }
 
@@ -173,7 +178,11 @@ export function LoginForm({ next }: { next?: string }) {
           error={errors.password?.message}
           password
         />
-        <Button className="h-11 w-full" type="submit">
+        <Button
+          className="h-11 w-full"
+          type="submit"
+          isPending={login.isPending}
+        >
           {login.isPending ? 'Signing in…' : 'Sign in'}
         </Button>
       </fieldset>
@@ -240,15 +249,13 @@ export function PasswordForm({
         />
         <Field
           label="New password"
+          hint="Use 10 to 64 characters and leave out your username."
           registration={form.register('newPassword')}
           autoComplete="new-password"
           maxLength={64}
           error={errors.newPassword?.message}
           password
         />
-        <p className="text-muted-foreground">
-          Use 10 to 64 characters and leave out your username.
-        </p>
         <Field
           label="Confirm new password"
           registration={form.register('confirmPassword')}
@@ -257,7 +264,11 @@ export function PasswordForm({
           error={errors.confirmPassword?.message}
           password
         />
-        <Button className="h-11 w-full" type="submit">
+        <Button
+          className="h-11 w-full"
+          type="submit"
+          isPending={change.isPending}
+        >
           {change.isPending ? 'Saving password…' : 'Save password'}
         </Button>
       </fieldset>
@@ -338,6 +349,7 @@ export function ProfileForm({ session }: { session: Session }) {
         />
         <Field
           label="Middle name"
+          optional
           registration={form.register('middleName')}
           autoComplete="additional-name"
           maxLength={100}
@@ -352,12 +364,13 @@ export function ProfileForm({ session }: { session: Session }) {
         />
         <Field
           label="Job title"
+          optional
           registration={form.register('jobTitle')}
           autoComplete="organization-title"
           maxLength={100}
           error={errors.jobTitle?.message}
         />
-        <Button type="submit">
+        <Button type="submit" isPending={save.isPending}>
           {save.isPending ? 'Saving profile…' : 'Save profile'}
         </Button>
       </fieldset>

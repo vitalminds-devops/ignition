@@ -1,12 +1,7 @@
-import { Truck } from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from '@/components/ui/card';
 import type { ReactNode } from 'react';
+import { AppLogoMark } from '@/components/app-logo';
 
+/** One centered column on white, no card: sign in and change password. */
 export function AccountCard({
   title,
   intro,
@@ -19,22 +14,19 @@ export function AccountCard({
   return (
     <main
       id="main-content"
-      className="grid min-h-svh place-items-center bg-sidebar px-5 py-10"
+      className="grid min-h-svh place-items-center bg-background px-4 py-12"
     >
-      <div className="w-full max-w-md">
-        <div className="mb-4 flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-md bg-primary text-primary-foreground">
-            <Truck className="size-5" aria-hidden />
-          </span>
-          <p className="text-base font-semibold">VMS</p>
-        </div>
-        <Card className="gap-5 shadow-none sm:py-8">
-          <CardHeader className="sm:px-8">
-            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-            {intro && <CardDescription>{intro}</CardDescription>}
-          </CardHeader>
-          <CardContent className="sm:px-8">{children}</CardContent>
-        </Card>
+      <div className="grid w-full max-w-90 gap-7">
+        <p className="flex items-center gap-2.5 text-base font-semibold">
+          <AppLogoMark className="size-9 [&_svg]:size-5" /> VMS
+        </p>
+        <header className="grid gap-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight text-balance">
+            {title}
+          </h1>
+          {intro && <p className="text-muted-foreground">{intro}</p>}
+        </header>
+        {children}
       </div>
     </main>
   );

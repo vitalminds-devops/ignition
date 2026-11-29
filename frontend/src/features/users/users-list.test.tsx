@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { UsersList } from './users-list';
+import { queryFromSorting, sortingFromQuery, UsersList } from './users-list';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { chooseSelectOption, setupRadixDom } from '@/test/radix';
 
@@ -37,7 +38,7 @@ function show(): void {
   });
   render(
     <QueryClientProvider client={client}>
-      <UsersList />
+      <UsersList actorId="admin" csrfToken="csrf" />
     </QueryClientProvider>,
   );
 }
@@ -50,7 +51,8 @@ it('shows an empty directory and resets paging when changing a filter', async ()
   show();
   expect(await screen.findByText('No users yet')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
-  await chooseSelectOption('Role', 'Viewer');
+  await userEvent.click(screen.getByRole('button', { name: 'Role' }));
+  await userEvent.click(await screen.findByRole('option', { name: 'Viewer' }));
   expect(navigation.replace).toHaveBeenCalledWith('/admin/users?role=VIEWER', {
     scroll: false,
   });
@@ -123,4 +125,47 @@ it('changes rows per page and returns to the first page', async () => {
   expect(navigation.replace).toHaveBeenCalledWith('/admin/users?pageSize=50', {
     scroll: false,
   });
+});
+
+it('sorts by a column header and keeps the order in the URL', async () => {
+  list.mockResolvedValue({
+    data: [
+      {
+        id: 'b6c0a1f2-3d4e-4f5a-8b6c-7d8e9f0a1b2c',
+        username: 'sample.viewer',
+        firstName: 'Sample',
+        lastName: 'Viewer',
+        middleName: null,
+        jobTitle: null,
+        department: null,
+        role: 'VIEWER',
+        isActive: true,
+        canApproveJobOrders: false,
+        mustChangePassword: false,
+      },
+    ],
+    meta: { page: 3, pageSize: 20, totalItems: 1, totalPages: 1 },
+  });
+  show();
+  const header = await screen.findByRole('columnheader', { name: /Username/ });
+  expect(header).toHaveAttribute('aria-sort', 'none');
+  await userEvent.click(within(header).getByRole('button'));
+  await userEvent.click(
+    await screen.findByRole('menuitem', { name: 'Descending' }),
+  );
+  expect(navigation.replace).toHaveBeenCalledWith(
+    '/admin/users?sort=username%3Adesc',
+    { scroll: false },
+  );
+});
+
+it('maps the URL sort to table sorting and back', () => {
+  expect(sortingFromQuery(null)).toEqual([{ id: 'name', desc: false }]);
+  expect(sortingFromQuery('username:desc')).toEqual([
+    { id: 'username', desc: true },
+  ]);
+  expect(sortingFromQuery('createdAt:desc')).toEqual([]);
+  expect(queryFromSorting([{ id: 'name', desc: false }])).toBe('');
+  expect(queryFromSorting([{ id: 'name', desc: true }])).toBe('lastName:desc');
+  expect(queryFromSorting([])).toBe('');
 });

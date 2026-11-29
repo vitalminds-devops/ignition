@@ -105,25 +105,53 @@ test('J1 seeded Admin changes the temporary password before reaching the dashboa
       .filter({ has: page.getByRole('cell', { name: admin, exact: true }) });
     await row.getByRole('link').click();
     await expect(page).toHaveURL(/\/admin\/users\/[a-f0-9-]+$/);
-    await expect(page.getByLabel('Username')).toHaveValue(admin);
-    const role = page.getByRole('combobox', { name: 'Role', exact: true });
-    await role.click();
+    const access = page.getByRole('region', { name: 'Access' });
+    await expect(page.getByRole('region', { name: 'Sign-in' })).toContainText(
+      admin,
+    );
+    await checkAccessibility(page);
+
+    await page.getByRole('button', { name: 'Edit user' }).click();
+    const edit = page.getByRole('dialog', { name: /^Edit / });
+    await expect(edit.getByLabel('Username')).toHaveValue(admin);
+    await edit.getByRole('combobox', { name: 'Role', exact: true }).click();
     await expect(page.getByRole('option', { name: 'Viewer' })).toBeVisible();
     await page.keyboard.press('Escape');
-    const approval = page.getByRole('switch', {
-      name: 'Can approve job orders',
-    });
-    await approval.click();
-    await page.getByLabel('Job title').fill('Office Administrator');
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await edit.getByRole('switch', { name: 'Can approve job orders' }).click();
+    await edit.getByLabel(/^Job title/).fill('Office Administrator');
+    await edit.getByRole('button', { name: 'Save changes' }).click();
     await expect(
       page.getByText('Changes saved', { exact: true }),
     ).toBeVisible();
+    await expect(edit).toBeHidden();
+
     await page.reload();
-    await expect(page.getByLabel('Job title')).toHaveValue(
+    await expect(page.getByRole('region', { name: 'Person' })).toContainText(
       'Office Administrator',
     );
-    await expect(approval).toBeChecked();
+    await expect(access).toContainText('Can approve');
+  });
+
+  await test.step('Admin adds an account from the directory dialog (TC-UI-01)', async () => {
+    await page.goto('/admin/users');
+    await page.getByRole('button', { name: 'Add user' }).click();
+    const form = page.getByRole('dialog', { name: 'Add user' });
+    const username = 'e2e.' + Date.now();
+    await form.getByLabel('Username').fill(username);
+    await form.getByLabel('First name').fill('Sample');
+    await form.getByLabel('Last name').fill('Dispatcher');
+    await form.getByRole('button', { name: 'Generate' }).click();
+    await form.getByRole('button', { name: 'Create user' }).click();
+
+    const created = page.getByRole('dialog', { name: 'User created' });
+    await expect(created.getByLabel('Temporary password')).not.toHaveValue('');
+    await checkAccessibility(page);
+    await created.getByRole('button', { name: 'Done' }).click();
+    await expect(
+      page
+        .getByRole('region', { name: 'User directory' })
+        .getByRole('cell', { name: username, exact: true }),
+    ).toBeVisible();
   });
 });
 
@@ -149,5 +177,5 @@ test('J1 Driver lands on the phone home and cannot enter the office shell', asyn
 
   await page.goto('/admin/users');
   await expect(page).toHaveURL(/\/m$/);
-  await expect(page.getByRole('link', { name: 'New user' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add user' })).toHaveCount(0);
 });
