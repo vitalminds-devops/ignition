@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
 export const idSchema = z.uuid();
+export const booleanQuerySchema = z
+  .enum(['true', 'false'])
+  .transform((value) => value === 'true')
+  .pipe(z.boolean());
 export const moneySchema = z.strictObject({
   amount: z.string().regex(/^-?\d{1,16}(\.\d{2})$/),
   currency: z.literal('PHP'),

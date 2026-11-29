@@ -5,6 +5,7 @@ import { AuditModule } from '#src/audit/audit.module.js';
 import { AuthModule } from '#src/auth/auth.module.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
 import type { AuthSession } from '#src/auth/sessions.service.js';
+import { LookupsModule } from '#src/lookups/lookups.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
 import { UsersController } from './users.controller.js';
 import { UsersService } from './users.service.js';
@@ -14,6 +15,7 @@ import { UsersService } from './users.service.js';
     PrismaModule,
     AuditModule,
     AuthModule,
+    LookupsModule,
     ThrottlerModule.forRootAsync({
       inject: [ClsService],
       useFactory: (cls: ClsService) => [

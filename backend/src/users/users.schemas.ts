@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { getNewPasswordSchema } from '#src/auth/password.js';
-import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
+import {
+  booleanQuerySchema,
+  idSchema,
+  paginationQuerySchema,
+} from '#src/common/schemas.js';
 import { UserRole } from '#src/generated/prisma/enums.js';
 
 const sortPairSchema = z.templateLiteral([
@@ -8,10 +12,6 @@ const sortPairSchema = z.templateLiteral([
   ':',
   z.enum(['asc', 'desc']),
 ]);
-const booleanQuerySchema = z
-  .enum(['true', 'false'])
-  .transform((value) => value === 'true')
-  .pipe(z.boolean());
 
 export const listUsersQuerySchema = paginationQuerySchema.extend({
   q: z.string().trim().max(100).optional(),

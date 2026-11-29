@@ -21,7 +21,9 @@ import { appConfig, validateEnv } from '#src/config/app-config.js';
 import { FilesModule } from '#src/files/files.module.js';
 import { HealthController } from '#src/health/health.controller.js';
 import { JobsModule } from '#src/jobs/jobs.module.js';
+import { LookupsModule } from '#src/lookups/lookups.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
+import { SettingsModule } from '#src/settings/settings.module.js';
 import { UsersModule } from '#src/users/users.module.js';
 
 @Module({
@@ -82,6 +84,8 @@ import { UsersModule } from '#src/users/users.module.js';
     JobsModule,
     FilesModule,
     UsersModule,
+    LookupsModule,
+    SettingsModule,
     TerminusModule.forRoot({ logger: false }),
   ],
   controllers: [HealthController],

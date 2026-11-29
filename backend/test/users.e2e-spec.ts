@@ -17,6 +17,7 @@ import { AppModule } from '#src/app.module.js';
 import { configureApp } from '#src/configure-app.js';
 import type { User } from '#src/generated/prisma/client.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
+import { createLookupValue } from './factories/lookup-value.factory.js';
 import { createUser } from './factories/user.factory.js';
 import { dataOf, errorOf } from './response-body.js';
 import { getTestDatabaseUrl } from './setup-database.js';
@@ -568,4 +569,53 @@ it('limits resets per Admin across targets and leaves another Admin unaffected',
     .expect(429);
   expect(errorOf(limited.body).code).toBe('RATE_LIMITED');
   await http().post(url).set(second).send({ temporaryPassword }).expect(204);
+});
+
+it('refuses a department of the wrong type or a deactivated one (TC-BR-34)', async () => {
+  const session = await adminSession();
+  const siteArea = await createLookupValue(prisma, { type: 'SITE_AREA' });
+  const inactive = await createLookupValue(prisma, { isActive: false });
+  const wrongType = await http()
+    .post(users)
+    .set(session)
+    .send({ ...newAccount(), departmentId: siteArea.id })
+    .expect(422);
+  expect(errorOf(wrongType.body)).toMatchObject({
+    code: 'LOOKUP_TYPE_MISMATCH',
+    details: [{ field: 'departmentId' }],
+  });
+  const target = await createUser(prisma);
+  const deactivated = await http()
+    .patch(`${users}/${target.id}`)
+    .set(session)
+    .send({ departmentId: inactive.id })
+    .expect(422);
+  expect(errorOf(deactivated.body)).toMatchObject({
+    code: 'INACTIVE_REFERENCE',
+    details: [{ field: 'departmentId' }],
+  });
+});
+
+it('keeps a deactivated department on a user and still saves the user (TC-37.1)', async () => {
+  const session = await adminSession();
+  const department = await createLookupValue(prisma);
+  const target = await createUser(prisma, {
+    department: { connect: { id: department.id } },
+  });
+  await prisma.lookupValue.update({
+    where: { id: department.id },
+    data: { isActive: false },
+  });
+  const fetched = await http()
+    .get(`${users}/${target.id}`)
+    .set(session)
+    .expect(200);
+  expect(dataOf(fetched.body)).toMatchObject({
+    department: { id: department.id, name: department.name },
+  });
+  await http()
+    .patch(`${users}/${target.id}`)
+    .set(session)
+    .send({ departmentId: department.id, jobTitle: 'Dispatcher' })
+    .expect(200);
 });

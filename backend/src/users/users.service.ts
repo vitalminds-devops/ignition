@@ -13,6 +13,7 @@ import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import type { Paginated } from '#src/common/schemas.js';
+import { LookupsService } from '#src/lookups/lookups.service.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import type { UserRole } from '#src/generated/prisma/enums.js';
 import type {
@@ -49,6 +50,7 @@ export class UsersService {
     private readonly cls: ClsService,
     private readonly audit: AuditService,
     private readonly sessions: SessionsService,
+    private readonly lookups: LookupsService,
   ) {}
 
   async list(query: ListUsersQuery): Promise<Paginated<UserView>> {
@@ -109,7 +111,7 @@ export class UsersService {
       fields.role,
       fields.canApproveJobOrders,
     );
-    await checkDepartment(tx, fields.departmentId);
+    await this.checkDepartment(tx, fields.departmentId);
     const passwordHash = await hash(temporaryPassword, { type: argon2id });
     const record = await saveUsername(() =>
       tx.user.create({
@@ -140,7 +142,7 @@ export class UsersService {
       before.canApproveJobOrders,
     );
     await ensureActiveAdminRemains(tx, before, role, before.isActive);
-    await checkDepartment(tx, fields.departmentId);
+    await this.checkDepartment(tx, fields.departmentId, before.department?.id);
     const after = await saveUsername(() =>
       tx.user.update({
         where: { id: userId },
@@ -223,6 +225,21 @@ export class UsersService {
     return record;
   }
 
+  private checkDepartment(
+    tx: Prisma.TransactionClient,
+    departmentId?: string | null,
+    currentId?: string,
+  ): Promise<void> {
+    return this.lookups.assertReferences(tx, [
+      {
+        field: 'departmentId',
+        type: 'DEPARTMENT',
+        id: departmentId,
+        currentId,
+      },
+    ]);
+  }
+
   private auditedUser(
     after: UserRecord,
     before?: UserRecord,
@@ -274,23 +291,6 @@ function resolveApproval(
     });
   }
   return false;
-}
-
-async function checkDepartment(
-  tx: Prisma.TransactionClient,
-  departmentId?: string | null,
-): Promise<void> {
-  if (!departmentId) return;
-  const department = await tx.lookupValue.findFirst({
-    where: { id: departmentId, type: 'DEPARTMENT' },
-    select: { id: true },
-  });
-  if (!department) {
-    throw new ApiException(400, 'VALIDATION_FAILED', {
-      message: 'Some fields are invalid.',
-      details: [{ field: 'departmentId', message: 'Select a department.' }],
-    });
-  }
 }
 
 async function ensureActiveAdminRemains(
