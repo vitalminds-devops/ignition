@@ -1,10 +1,10 @@
 # UI pages and flows: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.2 · Updated 2026-11-26 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
+> Status: Draft · Version 0.3 · Updated 2026-11-29 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
-Use [shadcn/ui New York components](https://ui.shadcn.com/docs/components) for all interactive controls in feature code. Shared app controls compose those components. Use Radix Select for fixed choices, Combobox for searchable choices, and Switch for on/off settings.
+Use [shadcn/ui components](https://ui.shadcn.com/docs/components) in the Maia style (§6) for all interactive controls in feature code. Shared app controls compose those components. Use Radix Select for fixed choices, Combobox for searchable choices, and Switch for on/off settings.
 
 ## 1. Navigation
 Office roles get a **grouped left sidebar** based on shadcn `sidebar-07`. It collapses to an icon rail with tooltips on desktop and opens as a Sheet on phones. The header holds global plate search, the reminder bell, and the user menu. The approval count appears beside its navigation link. Drivers get a **phone layout with a bottom tab bar** and no sidebar. Items a role can't use are hidden, using the CASL rules from `GET /auth/me`.
@@ -746,21 +746,47 @@ flowchart TD
 ```
 
 ## 6. Design notes
-- **Light monochrome theme.**
-  - Compose the shared UI from official shadcn/ui New York components. Use its Chart component and grayscale chart tokens for data visualizations.
-  - Use shadcn/ui theme tokens. The canvas and sidebar use `#F5F5F5`, content surfaces use `#FFFFFF`, primary text and buttons use `#171717`, and secondary text uses `#525252`. Primary buttons use white text.
-  - Use `#D4D4D4` for dividers and `#737373` for control boundaries where the outline identifies the control. Use a charcoal focus ring with an offset. Keep content surfaces flat and reserve stronger shadows for menus and dialogs.
-  - Use Geist Sans via `next/font`, with a 14 px office base and a 16 px driver base. Use tabular figures for counts, dates, money, and odometer readings. The wordmark is "VMS" in the sidebar and on sign-in.
-- **List controls.** Group related filters with spacing and alignment. Use matching heights, rounded corners, and subtle shadows on adjacent search fields, dropdowns, and outline buttons. Use soft neutral borders where visible labels, values, or icons identify the controls. Keep keyboard focus clear, use short transitions for hover and focus, and respect reduced motion. See the [Users directory example](assets/users-list-controls.png).
+The full design system (tokens, components, do and don't rules) is in [`DESIGN.md`](../DESIGN.md) at the repository root. This section records the decisions pages must follow.
+
+- **Light, soft monochrome theme.**
+  - Compose the shared UI from shadcn/ui components in the **Maia** style (soft and rounded), keeping Geist and Lucide instead of the style's default font and icons. Use the Chart component with grayscale series for data visualizations.
+  - Cool neutrals with no brand hue: canvas and sidebar `#F5F6F6`, content `#FFFFFF`, ink `#14191B` for text and primary buttons, secondary text `#4A5357`, meta and placeholder text `#626B6F`, dividers `#E3E6E7`, field and secondary-button fill `#F1F3F3`.
+  - Shape: pill buttons, pill single-line fields filled with `#F1F3F3` and no border, 16 px radius on multi-line fields, 20 px on cards, 14 px on tables, alerts, and toasts inside them. Cards have a hairline border and a faint 1 px shadow; menus, popovers, dialogs, and toasts carry the only real shadow.
+  - Focus darkens a field's edge and adds a soft ring; buttons and toggles get a 2 px ink outline with an offset. Text selection, caret, checkbox, and scrollbar colors come from the same tokens.
+  - Geist Sans via `next/font`, 14 px office base and 16 px driver base, fixed type scale 12 / 13 / 14 / 16 / 20 / 24 px. **Geist Mono** for identifiers and measurements read character by character or compared down a column: plates, JO numbers, odometer readings, liters, money in tables, and request IDs. Tabular figures everywhere.
+- **Plate chip.** The plate is VMS's signature element: the plate number in Geist Mono, semibold, slightly tracked, inside a thin ink outline with small square corners like a real plate. It is the wordmark ("VMS" in the same chip, in the sidebar and on sign-in), the first column of every vehicle list, the vehicle profile title, the driver Home vehicle, and plate search results. Use it only for real plates and the wordmark. It is the one control-sized element without rounded corners.
+- **List controls.** Page header (title, one-line description, one primary action on the right), then a filter row of pill search and pill selects (an active filter turns ink with white text) with Clear filters, then a bordered table and Pagination. Filters, tab, and page live in the URL.
 - **Status and feedback.**
-  - Use shared grayscale Badge and Alert variants. Routine states use a light fill and an explicit label. Warnings such as Expiring soon, On hold, Missing invoice, and Overdue use an outline and a warning icon. Urgent states such as Expired, Issues, and Low stock use a stronger border, bold text, and an alert icon.
-  - Keep the status wording visible. Express focus, selection, disabled controls, and errors through styling and accessible semantics. Label chart series and values so they can be read in grayscale.
+  - Color appears only on exceptions. Healthy records show a plain fact in secondary text ("Valid to 14 Mar 2027", Available, Active); voided periods are struck through. Everything else uses a tinted pill Badge with an icon and its wording, so it still reads in grayscale.
+  - Tones (text on tint, all at least 5.6:1):
+
+    | Tone | Means | States |
+    |---|---|---|
+    | Red `#B42318` on `#FDEEEC` | Wrong today | Expired, Missing (no compliance record), Issues, Overdue, Low stock |
+    | Amber `#8A4B00` on `#FDF3E1` | Wrong soon unless someone acts | Expiring soon ("Expires in 12 days"), On hold, Returned, Missing invoice |
+    | Blue `#1F4F8F` on `#EBF1F9` | Moving through a workflow | For approval, In progress, Open trip |
+    | Green `#0B6B35` on `#EAF5EE` | Confirms a change just made, in toasts and the record just saved | Approved, Completed, Saved |
+    | Neutral (fill pill, secondary text) | Lifecycle state that needs nothing | Draft, Approved and Completed in lists, Cancelled, Assigned, Under repair, Under maintenance, Out of service, For disposal, Disposed, Inactive |
+
+  - A new status takes a tone from this table; never add a color. Under repair and Under maintenance stay neutral because the job order already carries the In progress tone.
+  - State status as a dated fact: "Expired 24 Nov 2026", "Expires in 12 days". Spell units out.
+  - Alerts use the same tones, sit at the top of the record they concern, and carry the action that clears them.
+  - On driver pages, badges are 28 px tall with 14 px semibold text, and the red tone is solid (white on `#B42318`) to stay readable in direct sun.
+  - Label chart series and values so they can be read in grayscale.
+- **Motion and smoothness.** Motion only explains a change of state; nothing animates on page load or scroll.
+  - Timing: 100 ms press feedback (buttons and toggles scale to 98%), 150 ms hover and focus, 200 ms state changes (badges, tab underline, progress, inline errors), 240 ms for menus, popovers, sheets, dialogs, and toasts entering, 140 ms for anything leaving. One ease-out curve, `cubic-bezier(0.16, 1, 0.3, 1)`, no bounce.
+  - The designed moment is a flag clearing: when a save resolves an exception, its badge fades into the plain fact and the related counts update.
+  - Saving shows progress inside the button without changing its width. Saves of money, dates, and compliance wait for the server; never show them as done early.
+  - Loading uses Skeleton rows at the real row height so nothing shifts. No spinner in the middle of content.
+  - Reduced motion keeps color and opacity changes and drops movement, scale, blur, and pulsing.
+- **Copy.** Use the office's terms (LTO registration, OR/CR, job order, assignment, site area). Buttons name the action and its object ("Add registration period"). No greetings, slogans, exclamation marks, or emoji on working screens.
 - **Office pages:**
   - Design for 1280 px and wider, with a Sheet for office navigation on phones. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
   - Make the plate the strongest identifier on vehicle records and keep it visible in the profile header across tabs.
   - The global search in the header jumps to a vehicle by plate.
 - **Driver pages:**
   - Use one column, at least 44 px tap targets, and bottom tabs on browse screens. Reserve the bottom of forms for a sticky action bar. Keep the actions clear of the phone safe area and on-screen keyboard.
+  - Inspection choices are 48 px pill toggles with a visible border (`#D3D8D9`) so they hold up outdoors; the step shows "x of 11 answered" and its progress bar as the driver answers.
   - Put Start trip or End trip immediately below the assigned vehicle area. Keep Home to the vehicle summary, the trip action, and recent trips (NFR-02).
   - Show a title and progress label on each trip step. Let longer steps scroll, including the full 11-item inspection.
 - **Accessibility (NFR-10):**
@@ -770,7 +796,7 @@ flowchart TD
   - Playwright with axe runs on sign-in, checklist, car wash, fuel entry, and job order flows.
   - Review the office layouts at 1280 px and narrower widths. Review the driver layouts at 320 px and on the planned Android and iPhone viewports, including upload failure, save retry, and the sticky action bar with the keyboard open.
 - **Formatting (NFR-12):** dates like "24 Nov 2026" (Asia/Manila), money as "₱1,234.50", liters to 3 decimals, odometer as "48,231.5 km".
-- **Feedback:** sonner toasts for success (short) and unexpected errors (with the request id). Destructive or irreversible actions (deactivate, void, cancel, anonymize, remove receipt) use AlertDialog with a clear verb on the button.
+- **Feedback:** sonner toasts for success (short) and unexpected errors (with the request id). Destructive or irreversible actions (deactivate, void, cancel, anonymize, remove receipt) use AlertDialog with a clear verb on the button. A failed save keeps everything entered. Closing a Dialog or Sheet returns focus to the control that opened it.
 - **Permission-aware UI:** menus and buttons use the `/auth/me` rules (`<Can>`). Record-level buttons on job orders and checklists use `allowedActions`. The API still checks every request.
 
 ### Reference layouts
@@ -834,3 +860,4 @@ None.
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
 | 0.2 | 2026-11-26 | Record the approved light monochrome design, status cues, and reference layouts. |
+| 0.3 | 2026-11-29 | Replace the design notes with the soft monochrome direction: shadcn/ui Maia style, plate chip, exceptions-only status tones, motion rules, and copy rules. Details in `DESIGN.md`. |

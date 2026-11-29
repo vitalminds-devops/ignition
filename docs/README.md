@@ -41,7 +41,7 @@ A rebuild of the company's fleet management system in Oriental Mindoro, on a new
 | Tech design | [tech-design.md](tech-design.md) | Approved | 0.4 | 2026-11-27 |
 | Data model | [data-model.md](data-model.md) | Approved | 0.1 | 2026-11-26 |
 | API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.1 | 2026-11-26 |
-| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.2 | 2026-11-26 |
+| UI pages and flows | [ui-flows.md](ui-flows.md) | Draft | 0.3 | 2026-11-29 |
 | Test plan | [test-plan.md](test-plan.md) | Approved | 0.2 | 2026-11-27 |
 | Build plan | [build-plan.md](build-plan.md) | Approved | 0.3 | 2026-11-27 |
 
