@@ -55,31 +55,6 @@ const DIALOG_SIZES = {
   lg: 'sm:max-w-2xl',
 } as const;
 
-const FIRST_FIELD =
-  '[data-slot=dialog-body] :is(input:not([type=hidden]), textarea, select, button, [tabindex]:not([tabindex="-1"])):not(:disabled)';
-
-/**
- * Focus the first control in the body with the caret at the end. Radix would
- * select the text, so the first key typed in an edit form replaced the value.
- */
-function focusFirstField(content: HTMLElement): void {
-  const field = content.querySelector<HTMLElement>(FIRST_FIELD);
-  if (!field) {
-    content.focus();
-    return;
-  }
-  field.focus();
-  if (!(
-    field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
-  ))
-    return;
-  try {
-    field.setSelectionRange(field.value.length, field.value.length);
-  } catch {
-    // Some input types (email, number) don't support a caret position.
-  }
-}
-
 /**
  * Header and footer stay put; `DialogBody` scrolls between them. Compose as
  * DialogHeader → DialogBody → DialogFooter (a form may wrap body and footer).
@@ -101,12 +76,14 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-size={size}
+        // Focus the dialog itself on open, not its first field, so nothing is
+        // highlighted or selected; Tab then moves to the first field.
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event);
           if (event.defaultPrevented) return;
           event.preventDefault();
           if (event.currentTarget instanceof HTMLElement)
-            focusFirstField(event.currentTarget);
+            event.currentTarget.focus();
         }}
         className={cn(
           'fixed top-[50%] left-[50%] z-50 flex max-h-[calc(100svh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden rounded-xl border bg-background shadow-overlay duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]',

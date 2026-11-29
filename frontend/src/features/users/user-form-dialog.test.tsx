@@ -172,7 +172,7 @@ it('closes the edit dialog after a successful save (TC-UI-03)', async () => {
   await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 });
 
-it('puts the caret at the end of the first field instead of selecting it', async () => {
+it('focuses the dialog, not a field, when it opens; Tab reaches the first field', async () => {
   renderWithApi(
     <EditUserDialog
       user={created}
@@ -182,9 +182,12 @@ it('puts the caret at the end of the first field instead of selecting it', async
       onOpenChange={vi.fn()}
     />,
   );
-  const firstName =
-    await screen.findByLabelText<HTMLInputElement>('First name');
-  await vi.waitFor(() => expect(firstName).toHaveFocus());
-  expect(firstName.selectionStart).toBe(firstName.value.length);
-  expect(firstName.selectionEnd).toBe(firstName.value.length);
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Edit Sample Officer',
+  });
+  await vi.waitFor(() => expect(dialog).toHaveFocus());
+  expect(screen.getByLabelText('First name')).not.toHaveFocus();
+
+  await userEvent.tab();
+  expect(screen.getByLabelText('First name')).toHaveFocus();
 });
