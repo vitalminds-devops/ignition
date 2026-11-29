@@ -37,7 +37,8 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { listDepartments, userKeys, userRoles, userUrl } from './api';
+import { lookupKeys, listActiveLookups } from '@/features/lookups/api';
+import { userKeys, userRoles, userUrl } from './api';
 import type { UserAccount } from './api';
 import {
   createUserFormSchema,
@@ -217,8 +218,8 @@ function TextField({
 
 function PersonSection({ form, user }: { form: Form; user?: UserAccount }) {
   const departments = useQuery({
-    queryKey: userKeys.departments,
-    queryFn: ({ signal }) => listDepartments(signal),
+    queryKey: lookupKeys.list('DEPARTMENT', true),
+    queryFn: ({ signal }) => listActiveLookups('DEPARTMENT', signal),
     retry: false,
   });
   const options = [

@@ -166,3 +166,32 @@ it('generates a readable temporary password without the username', async () => {
   expect(field.value).not.toContain('abcd');
   expect(field.type).toBe('text');
 });
+
+it('keeps a deactivated department on the user while the picker offers only active ones', async () => {
+  const list = vi.fn().mockResolvedValue({
+    data: [{ id: 'roxas', name: 'Roxas' }],
+    meta: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+  });
+  vi.mocked(getBrowserApi).mockReturnValue({ request, list, upload: vi.fn() });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <UserForm
+        user={account}
+        actorId="admin"
+        csrfToken="csrf"
+        onCancel={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  const picker = await screen.findByRole('button', { name: /^Department/ });
+  await vi.waitFor(() =>
+    expect((picker as HTMLButtonElement).disabled).toBe(false),
+  );
+  expect(picker.textContent).toContain('Fleet');
+  await userEvent.click(picker);
+  expect(await screen.findByRole('option', { name: 'Roxas' })).toBeTruthy();
+  expect(list).toHaveBeenCalledWith(
+    '/lookups?type=DEPARTMENT&pageSize=100&page=1&isActive=true',
+    expect.anything(),
+  );
+});
