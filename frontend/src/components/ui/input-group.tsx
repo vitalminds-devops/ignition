@@ -80,7 +80,8 @@ function InputGroupAddon({
 }
 
 const inputGroupButtonVariants = cva(
-  'flex items-center gap-2 text-sm shadow-none',
+  // Buttons inside a field have no container of their own: only the icon darkens on hover.
+  'flex items-center gap-2 text-sm text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground active:scale-100 aria-expanded:bg-transparent',
   {
     variants: {
       size: {
@@ -136,7 +137,8 @@ function InputGroupInput({
     <Input
       data-slot="input-group-control"
       className={cn(
-        'flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent',
+        // The group paints the field; the input inside stays transparent in every state.
+        'flex-1 rounded-none border-0 bg-transparent shadow-none hover:bg-transparent focus-visible:bg-transparent focus-visible:ring-0 aria-invalid:bg-transparent',
         className,
       )}
       {...props}

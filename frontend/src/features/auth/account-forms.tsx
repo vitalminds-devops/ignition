@@ -111,7 +111,7 @@ function Field({
               size="icon-sm"
               onClick={() => setVisible(!visible)}
               aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
-              className="size-11"
+              className="size-10 sm:size-9"
             >
               {visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
             </InputGroupButton>
