@@ -1,6 +1,6 @@
 # Build plan: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.3 · Updated 2026-11-27 · Based on PRD v0.1, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.2, test plan v0.2
+> Status: Approved · Version 0.4 · Updated 2026-11-30 · Based on PRD v0.1, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.3, test plan v0.2
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -45,6 +45,7 @@
 | T-0.12 | App shell: sign-in, layouts, navigation, route protection | frontend | T-0.4, T-0.8 | US-01, US-02, UI flows §1–3 | #13 |
 | T-0.13 | Shared form kit: uploads, confirmations, money and date inputs | frontend | T-0.11, T-0.12 | UI flows §4 | #14 |
 | T-0.14 | Native Windows development setup and smoke checks | infra | T-0.5, T-0.6, T-0.12 | Local runbook | #15 |
+| T-0.15 | Let the Prisma CLI read `.env.local` | infra | T-0.3, T-0.14 | backend README | #88 |
 
 #### T-0.1: Set up branches, protection rules, and `development` as default
 - **What:** Create `development` and `staging` from `main`, make `development` the default, and add labels for the planned issues.
@@ -197,6 +198,15 @@
 - **Verification:** [Development CI](https://github.com/vitalminds-devops/myfi-vms/actions/runs/45942255054) passed on commit `4c6c5d6`, including both J1 journeys with axe. All three Windows health endpoints returned HTTP 200 with `"status":"ok"`.
 - **Refs:** tech design §10, §11, Docker standards. Claude writes the runbook; the dev deploys.
 
+#### T-0.15: Let the Prisma CLI read `.env.local`
+- **What:** `backend/prisma.config.ts` loads `.env.local`, then `.env`, when they exist, so local Prisma commands run as `pnpm exec prisma migrate dev`, `pnpm exec prisma db seed`, and `pnpm exec prisma migrate reset --force`. Variables already set win, so servers, Docker, and CI are unchanged. The backend README uses these commands.
+- **Acceptance criteria:**
+  - [x] With `.env.local` present, `pnpm exec prisma migrate status` reaches the local database.
+  - [x] Without either file, only real env vars are read.
+  - [x] The README shows the pnpm commands for migrate, seed, and reset.
+- **Verification:** PR #90 merged with CI green (backend, frontend, Playwright, Docker smoke).
+- **Refs:** backend README, Prisma 7 configuration. Added at sprint planning 2026-11-30 from planning issue #88.
+
 ### M1. Vehicles and papers
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
@@ -210,6 +220,7 @@
 | T-1.8 | Vehicle profile, compliance tab, and compliance board | frontend | T-1.6, T-1.7 | US-06, US-09 to US-12 | #23 |
 | T-1.9 | Reminders API, mail module, and daily digest | backend | T-1.7, T-0.10 | US-13 | #24 |
 | T-1.10 | Expiring page, reminder bell, and settings run status | frontend | T-1.9, T-1.8 | US-13 | #25 |
+| T-1.11 | Design system and Users redesign | frontend | T-1.2, T-0.13 | UI flows §3 `/admin/users*`, §4.2, §6, `DESIGN.md` | #87 |
 
 #### T-1.1: Users API
 - **What:** `/users` list, create, get, update; deactivate and activate; reset password. Covers unique username (lowercased), the last-Admin guard, and the approval flag rules (BR-04). Session revocation on deactivation and reset. Audited. Driver linking (AC-03.3) comes in T-4.1.
@@ -297,6 +308,22 @@
 - **Acceptance criteria:**
   - [ ] Component test for the bell (TC-13.1). Empty state shows the reminder window.
 - **Refs:** US-13, UI flows `/expiring`, `/admin/settings`
+
+#### T-1.11: Design system and Users redesign
+- **What:** Apply the approved design direction (`DESIGN.md`, UI flows §6 v0.3) to the shared frontend:
+  - tokens (neutrals, status icon colors, radii, motion);
+  - shadcn components restyled to the Mixed shape, plus Field, Avatar, Breadcrumb, Spinner, Sonner, ButtonGroup, and Checkbox;
+  - `StatusBadge`, `PlateChip`, `AppLogoMark`, and the `DetailCard` rows;
+  - the dialog anatomy;
+  - the shadcn data-table pieces (sortable headers, faceted filters, `DataTablePagination`).
+
+  On top of that, the Users pages are redesigned: Add and Edit dialogs, row actions, and a read-only detail page. Sign-in, change password, profile, and the shell are restyled.
+- **Acceptance criteria:**
+  - [x] TC-UI-01 to TC-UI-04 pass.
+  - [x] J1 passes with axe.
+  - [x] `DESIGN.md` documents Forms, Dialogs, Data tables, Detail pages, Badges, and Buttons for later pages.
+- **Verification:** PR #89 merged with CI green (backend, frontend, Playwright, Docker smoke).
+- **Refs:** US-03, UI flows §3 `/admin/users*`, §4.2, §6, test plan TC-UI-01 to TC-UI-04, `DESIGN.md`. Added at sprint planning 2026-11-30 from planning issue #87.
 
 ### M2. Drivers and fuel
 | ID | Task | Area | Depends on | Refs | Issue |
@@ -648,6 +675,7 @@
 - Permissions declared on every new route, with access tests for each role.
 - Docs updated if behavior or contracts changed (`sync-docs` check mode before the PR; change note in `docs/changes/`).
 - Schema changes, packages, Compose, CI, and `.env.example` edits approved by the dev first.
+- Frontend work follows `DESIGN.md` and builds from its shared pieces (shadcn components, `DataTable` and its toolbar, `FormField`, Dialog anatomy, `DetailCard`, `StatusBadge`), from T-1.11 on.
 - PR reviewed and squash-merged into `development`.
 
 ## 5. Critical path
@@ -687,3 +715,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.1 | 2026-11-26 | First draft |
 | 0.2 | 2026-11-26 | Align T-0.4 with the approved monochrome theme in UI flows §6. |
 | 0.3 | 2026-11-27 | Record the Windows development workflow and the Milestone 0 monitoring and branch-protection waivers. |
+| 0.4 | 2026-11-30 | Sprint planning: add T-0.15 (#88, Prisma reads `.env.local`) and T-1.11 (#87, design system and Users redesign), both done; frontend tasks follow `DESIGN.md`. |
