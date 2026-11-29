@@ -1,3 +1,4 @@
+import { HeaderCountsRegistry } from './header-counts.registry.js';
 import {
   Body,
   Controller,
@@ -56,6 +57,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly sessions: SessionsService,
     private readonly cls: ClsService,
+    private readonly headerCounts: HeaderCountsRegistry,
   ) {}
 
   @Post('login')
@@ -82,13 +84,13 @@ export class AuthController {
   @Get('me')
   @Header('Cache-Control', 'no-store')
   @AllowTemporaryPassword()
-  getMe(): MeResponse {
+  async getMe(): Promise<MeResponse> {
     const session = this.cls.get<AuthSession>(REQUEST_SESSION);
-    return this.auth.getMe(
-      session.user,
-      session.csrfToken,
-      this.cls.get<AppAbility>(REQUEST_ABILITY),
-    );
+    const ability = this.cls.get<AppAbility>(REQUEST_ABILITY);
+    const me = this.auth.getMe(session.user, session.csrfToken, ability);
+    if (!ability.can('read', 'Reminder')) return me;
+    const expiringItems = await this.headerCounts.expiringItems();
+    return { ...me, counts: { ...me.counts, expiringItems } };
   }
 
   @Patch('profile')

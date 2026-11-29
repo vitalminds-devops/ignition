@@ -100,6 +100,7 @@ describe('backend foundation', () => {
         origin: 'http://localhost:3000',
         uploadsDir: uploads,
         logLevel: 'silent',
+        mail: { port: 587, secure: false },
       })
       .compile();
     app = module.createNestApplication<NestExpressApplication>();

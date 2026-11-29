@@ -58,3 +58,43 @@ describe('startup environment', () => {
     ).toThrow('PORT');
   });
 });
+
+describe('mail settings', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://vms_app@localhost/vms_test',
+    APP_ORIGIN: 'http://localhost:3000',
+    UPLOADS_DIR: tmpdir(),
+  };
+
+  it('leaves email off when no transport is set', () => {
+    expect(validateEnv(base).MAIL_TRANSPORT).toBeUndefined();
+  });
+
+  it('requires the SMTP host and sender when SMTP is chosen', () => {
+    expect(() => validateEnv({ ...base, MAIL_TRANSPORT: 'smtp' })).toThrow(
+      'Invalid environment settings: SMTP_HOST, MAIL_FROM',
+    );
+  });
+
+  it('rejects an invalid redirect address', () => {
+    expect(() =>
+      validateEnv({ ...base, MAIL_REDIRECT_TO: 'not-an-email' }),
+    ).toThrow('MAIL_REDIRECT_TO');
+  });
+});
+
+it('treats empty optional mail settings as unset', () => {
+  const env = validateEnv({
+    DATABASE_URL: 'postgresql://vms_app@localhost/vms_test',
+    APP_ORIGIN: 'http://localhost:3000',
+    UPLOADS_DIR: tmpdir(),
+    MAIL_TRANSPORT: 'smtp',
+    SMTP_HOST: '127.0.0.1',
+    MAIL_FROM: 'VMS <reminders@example.test>',
+    SMTP_USER: '',
+    SMTP_PASSWORD: '',
+    MAIL_REDIRECT_TO: '',
+  });
+  expect(env.SMTP_USER).toBeUndefined();
+  expect(env.MAIL_REDIRECT_TO).toBeUndefined();
+});

@@ -24,6 +24,7 @@ import { HealthController } from '#src/health/health.controller.js';
 import { JobsModule } from '#src/jobs/jobs.module.js';
 import { LookupsModule } from '#src/lookups/lookups.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
+import { RemindersModule } from '#src/reminders/reminders.module.js';
 import { SettingsModule } from '#src/settings/settings.module.js';
 import { UsersModule } from '#src/users/users.module.js';
 import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
@@ -90,6 +91,7 @@ import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
     SettingsModule,
     VehiclesModule,
     ComplianceModule,
+    RemindersModule,
     TerminusModule.forRoot({ logger: false }),
   ],
   controllers: [HealthController],
