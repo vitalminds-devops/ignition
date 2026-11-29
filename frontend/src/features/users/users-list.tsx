@@ -287,7 +287,6 @@ export function UsersList() {
             columns={columns}
             rows={users.data.data}
             rowId={(user) => user.id}
-            striped
           />
         ) : (
           <EmptyState

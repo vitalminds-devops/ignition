@@ -74,10 +74,7 @@ export function FilterBar({ filters }: { filters: Filter[] }) {
                   : allFilterOptions
               }
             >
-              <SelectTrigger
-                id={filterId + '-' + name}
-                className="h-10 bg-background"
-              >
+              <SelectTrigger id={filterId + '-' + name}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper">
@@ -92,14 +89,13 @@ export function FilterBar({ filters }: { filters: Filter[] }) {
           ) : (
             <Input
               id={filterId + '-' + name}
-              className="h-10 bg-background"
               name={name}
               defaultValue={current.get(name) ?? ''}
             />
           )}
         </div>
       ))}
-      <Button type="submit" className="h-10">
+      <Button type="submit" size="lg">
         Apply filters
       </Button>
     </form>
