@@ -1,45 +1,27 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type { ColumnDef } from '@tanstack/react-table';
-import {
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
-  Search,
-} from 'lucide-react';
+import type { ColumnDef, SortingState } from '@tanstack/react-table';
+import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { DataTable } from '@/components/data-table';
+import { DataTableColumnHeader } from '@/components/data-table-column-header';
+import { DataTableFacetedFilter } from '@/components/data-table-faceted-filter';
+import { DataTablePagination } from '@/components/data-table-pagination';
 import {
   EmptyState,
   ErrorState,
   ForbiddenState,
 } from '@/components/page-states';
-import { AccountStatus } from './account-status';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-} from '@/components/ui/pagination';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError } from '@/lib/api-client';
-import type { PageMeta } from '@/lib/api-client';
-import { cn } from '@/lib/utils';
+import { AccountStatus } from './account-status';
 import {
   listUsers,
   userKeys,
@@ -53,13 +35,44 @@ import { UserRowActions } from './user-actions';
 import { AddUserDialog } from './user-form-dialog';
 
 const FILTER_KEYS = ['q', 'role', 'isActive', 'canApproveJobOrders'];
-// An applied filter turns ink so it's clear the list is narrowed (DESIGN.md).
-const ACTIVE_FILTER_CLASS =
-  'bg-primary text-primary-foreground hover:bg-primary/85 [&_svg:not([class*=text-])]:text-primary-foreground';
+const DEFAULT_SORT = 'lastName:asc';
+// Sortable columns and the API field each one sorts by.
+const SORT_FIELDS: Record<string, string> = {
+  name: 'lastName',
+  username: 'username',
+};
+const ROLE_OPTIONS = userRoles.map((role) => ({
+  value: role,
+  label: roleLabels[role],
+}));
+const STATUS_OPTIONS = [
+  { value: 'true', label: 'Active' },
+  { value: 'false', label: 'Inactive' },
+];
+const APPROVAL_OPTIONS = [
+  { value: 'true', label: 'Can approve' },
+  { value: 'false', label: 'Cannot approve' },
+];
 
 interface SessionProps {
   actorId: string;
   csrfToken: string;
+}
+
+/** The URL's `sort` (e.g. "username:desc") as TanStack sorting state. */
+export function sortingFromQuery(sort: string | null): SortingState {
+  const [field, direction] = (sort || DEFAULT_SORT).split(':');
+  const id = Object.keys(SORT_FIELDS).find((key) => SORT_FIELDS[key] === field);
+  return id ? [{ id, desc: direction === 'desc' }] : [];
+}
+
+/** TanStack sorting state as the URL's `sort`; the default order is left out. */
+export function queryFromSorting(sorting: SortingState): string {
+  const [first] = sorting;
+  const field = first && SORT_FIELDS[first.id];
+  if (!field) return '';
+  const sort = field + ':' + (first.desc ? 'desc' : 'asc');
+  return sort === DEFAULT_SORT ? '' : sort;
 }
 
 function getColumns({
@@ -69,7 +82,10 @@ function getColumns({
   return [
     {
       id: 'name',
-      header: 'Name',
+      enableSorting: true,
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title="Name" />
+      ),
       cell: ({ row: { original: user } }) => (
         <Link
           className="block max-w-40 truncate font-medium underline-offset-4 hover:underline sm:max-w-56"
@@ -82,7 +98,10 @@ function getColumns({
     },
     {
       accessorKey: 'username',
-      header: 'Username',
+      enableSorting: true,
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title="Username" />
+      ),
       cell: ({ row }) => (
         <span className="font-mono text-[13px] text-muted-foreground">
           {row.original.username}
@@ -175,7 +194,7 @@ export function UsersList({ actorId, csrfToken }: SessionProps) {
     return <ForbiddenState />;
   const page = users.data?.meta;
   const clearButton = hasFilters && (
-    <Button variant="outline" size="lg" onClick={clearFilters}>
+    <Button variant="outline" onClick={clearFilters}>
       Clear filters
     </Button>
   );
@@ -197,12 +216,7 @@ export function UsersList({ actorId, csrfToken }: SessionProps) {
       <div
         role="group"
         aria-label="User filters"
-        className={cn(
-          'grid items-end gap-x-3 gap-y-4 sm:grid-cols-2',
-          hasFilters
-            ? 'xl:grid-cols-[minmax(14rem,1.4fr)_repeat(4,minmax(0,1fr))_auto]'
-            : 'xl:grid-cols-[minmax(14rem,1.4fr)_repeat(4,minmax(0,1fr))]',
-        )}
+        className="flex flex-wrap items-center gap-2"
       >
         <form
           key={params.get('q') ?? ''}
@@ -214,83 +228,64 @@ export function UsersList({ actorId, csrfToken }: SessionProps) {
               String(new FormData(event.currentTarget).get('q') ?? '').trim(),
             );
           }}
-          className="space-y-1.5"
+          className="relative w-full sm:w-72"
         >
-          <Label htmlFor="users-search">Search users</Label>
-          <div className="relative">
-            <Input
-              ref={searchInput}
-              id="users-search"
-              name="q"
-              placeholder="Name or username"
-              maxLength={100}
-              defaultValue={params.get('q') ?? ''}
-              className={cn(
-                'pr-11',
-                params.get('q') && 'border-subtle-foreground bg-background',
-              )}
-            />
-            <Button
-              type="submit"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Search"
-              className="absolute top-1/2 right-1.5 -translate-y-1/2 active:-translate-y-1/2"
-            >
-              <Search aria-hidden />
-            </Button>
-          </div>
+          <Input
+            ref={searchInput}
+            name="q"
+            aria-label="Search users"
+            placeholder="Search name or username"
+            maxLength={100}
+            defaultValue={params.get('q') ?? ''}
+            className="h-9 pr-10 sm:h-9"
+          />
+          <Button
+            type="submit"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Search"
+            className="absolute top-1/2 right-1 size-7 -translate-y-1/2 active:-translate-y-1/2"
+          >
+            <Search aria-hidden />
+          </Button>
         </form>
-        <UserFilter
-          label="Role"
+        <DataTableFacetedFilter
+          title="Role"
+          options={ROLE_OPTIONS}
           value={params.get('role') ?? ''}
           onChange={(value) => change('role', value)}
-          options={[
-            ['', 'All roles'],
-            ...userRoles.map((role) => [role, roleLabels[role]] as const),
-          ]}
         />
-        <UserFilter
-          label="Status"
+        <DataTableFacetedFilter
+          title="Status"
+          options={STATUS_OPTIONS}
           value={params.get('isActive') ?? ''}
           onChange={(value) => change('isActive', value)}
-          options={[
-            ['', 'All statuses'],
-            ['true', 'Active'],
-            ['false', 'Inactive'],
-          ]}
         />
-        <UserFilter
-          label="Job order approval"
+        <DataTableFacetedFilter
+          title="Approval"
+          options={APPROVAL_OPTIONS}
           value={params.get('canApproveJobOrders') ?? ''}
           onChange={(value) => change('canApproveJobOrders', value)}
-          options={[
-            ['', 'Any permission'],
-            ['true', 'Can approve'],
-            ['false', 'Cannot approve'],
-          ]}
         />
-        <UserFilter
-          label="Sort by"
-          isFilter={false}
-          value={params.get('sort') ?? ''}
-          onChange={(value) => change('sort', value)}
-          options={[
-            ['', 'Last name (A–Z)'],
-            ['lastName:desc', 'Last name (Z–A)'],
-            ['username:asc', 'Username (A–Z)'],
-            ['createdAt:desc', 'Newest first'],
-          ]}
-        />
-        {clearButton && <div className="justify-self-start">{clearButton}</div>}
+        {clearButton}
       </div>
       <UsersTable
         users={users}
         columns={columns}
+        sorting={sortingFromQuery(params.get('sort'))}
+        onSortingChange={(sorting) => change('sort', queryFromSorting(sorting))}
         emptyTitle={hasFilters ? 'No matching users' : 'No users yet'}
         emptyAction={clearButton}
       />
-      {page && <UsersPagination page={page} change={change} />}
+      {page && (
+        <DataTablePagination
+          label="User pages"
+          page={page}
+          pageSizes={usersPageSizes}
+          onPageChange={(target) => change('page', String(target))}
+          onPageSizeChange={(size) => change('pageSize', String(size))}
+        />
+      )}
     </section>
   );
 }
@@ -298,11 +293,15 @@ export function UsersList({ actorId, csrfToken }: SessionProps) {
 function UsersTable({
   users,
   columns,
+  sorting,
+  onSortingChange,
   emptyTitle,
   emptyAction,
 }: {
   users: ReturnType<typeof useUsersQuery>;
   columns: ColumnDef<UserAccount>[];
+  sorting: SortingState;
+  onSortingChange: (sorting: SortingState) => void;
   emptyTitle: string;
   emptyAction: ReactNode;
 }) {
@@ -324,6 +323,8 @@ function UsersTable({
       rows={users.data?.data ?? []}
       rowId={(user) => user.id}
       isLoading={users.isPending}
+      sorting={sorting}
+      onSortingChange={onSortingChange}
     />
   );
 }
@@ -335,128 +336,4 @@ function useUsersQuery(query: string) {
     retry: false,
     staleTime: 30_000,
   });
-}
-
-function UsersPagination({
-  page,
-  change,
-}: {
-  page: PageMeta;
-  change: (key: string, value: string) => void;
-}) {
-  const totalPages = Math.max(1, page.totalPages);
-  const controls = [
-    {
-      label: 'First page',
-      icon: ChevronsLeft,
-      target: 1,
-      disabled: page.page <= 1,
-    },
-    {
-      label: 'Previous page',
-      icon: ChevronLeft,
-      target: Math.min(page.page - 1, totalPages),
-      disabled: page.page <= 1,
-    },
-    {
-      label: 'Next page',
-      icon: ChevronRight,
-      target: page.page + 1,
-      disabled: page.page >= totalPages,
-    },
-    {
-      label: 'Last page',
-      icon: ChevronsRight,
-      target: totalPages,
-      disabled: page.page >= totalPages,
-    },
-  ];
-  return (
-    <Pagination aria-label="User pages" className="justify-start">
-      <PaginationContent className="w-full flex-wrap items-center justify-end gap-x-5 gap-y-3">
-        <PaginationItem className="flex items-center gap-2">
-          <Label htmlFor="users-page-size" className="whitespace-nowrap">
-            Rows per page
-          </Label>
-          <Select
-            value={String(page.pageSize)}
-            onValueChange={(value) => change('pageSize', value)}
-          >
-            <SelectTrigger id="users-page-size" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              {usersPageSizes.map((size) => (
-                <SelectItem key={size} value={String(size)}>
-                  {size}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </PaginationItem>
-        <PaginationItem
-          aria-current="page"
-          className="text-sm whitespace-nowrap text-muted-foreground"
-        >
-          Page {page.page} of {totalPages}
-        </PaginationItem>
-        <PaginationItem className="flex gap-1">
-          {controls.map(({ label, icon: Icon, target, disabled }) => (
-            <Button
-              key={label}
-              variant="ghost"
-              size="icon-sm"
-              aria-label={label}
-              title={label}
-              disabled={disabled}
-              onClick={() => change('page', String(target))}
-            >
-              <Icon aria-hidden />
-            </Button>
-          ))}
-        </PaginationItem>
-      </PaginationContent>
-    </Pagination>
-  );
-}
-
-function UserFilter({
-  label,
-  value,
-  onChange,
-  options,
-  isFilter = true,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: readonly (readonly [string, string])[];
-  isFilter?: boolean;
-}) {
-  const id = 'users-' + label.toLowerCase().replaceAll(' ', '-');
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Select
-        value={value || 'all'}
-        onValueChange={(selected) =>
-          onChange(selected === 'all' ? '' : selected)
-        }
-      >
-        <SelectTrigger
-          id={id}
-          className={cn('w-full', isFilter && value && ACTIVE_FILTER_CLASS)}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent position="popper">
-          {options.map(([key, name]) => (
-            <SelectItem key={key} value={key || 'all'}>
-              {name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
 }

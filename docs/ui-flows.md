@@ -101,7 +101,7 @@ app/
 - **Error:** *app* ErrorState with the API `message`, the request id in small text, and a Retry button.
 - **Forbidden:** *app* ForbiddenState: "You don't have access to this page" and a link home (PRD F1 edge case).
 - **Not found:** a 404 from the API (missing or hidden record) → `not-found.tsx`: "This record doesn't exist or you can't see it."
-- **Lists:** filters, sort, and page live in URL query parameters, so links can be shared and Back works. Tables are built on TanStack Table with *app* DataTable, Pagination, and a FilterBar.
+- **Lists:** filters, sort, and page live in URL query parameters, so links can be shared and Back works. Tables follow shadcn's data-table: *app* DataTable (TanStack Table on the shadcn Table, server-side sorting through DataTableColumnHeader), a toolbar of a search field, DataTableFacetedFilter buttons, and Clear filters, and DataTablePagination.
 
 ### `/login`: Sign in
 - Roles: public
@@ -146,7 +146,7 @@ app/
 - Actions: New vehicle → `/vehicles/new` (create Vehicle); row → profile
 - Columns: plate, brand and model, category, status (*app* VehicleStatusBadge), current driver, compliance (*app* ComplianceBadge), latest odometer
 - Empty: "No vehicles yet. Register the first one." Filtered empty: "No vehicles match these filters" plus Clear filters.
-- Components: Tabs, DataTable, FilterBar, Badge, Input (search)
+- Components: Tabs, DataTable, DataTableFacetedFilter, Badge, Input (search)
 - Stories: US-08
 
 ### `/vehicles/new` and `/vehicles/{id}/edit`: Vehicle form
@@ -218,7 +218,7 @@ app/
 - Columns: date, consumer, odometer, liters, actual amount, price/L, PO no., invoice (a "Missing" warning badge when empty), department
 - Actions: New entry → `/fuel/new` (§4.9); row → `/fuel/{id}`, which shows the details with an Edit mode. A quick "Add invoice" action sits on rows that lack one.
 - Empty: "No fuel entries this month."
-- Components: DataTable, FilterBar, Switch, Badge, *app* MoneyText
+- Components: DataTable, DataTableFacetedFilter, Switch, Badge, *app* MoneyText
 - Stories: US-14 to US-16
 
 ### `/job-orders`: Job orders
@@ -317,9 +317,9 @@ app/
 ### `/admin/users`, `/admin/users/new`, `/admin/users/{id}`
 - Roles: Admin
 - Data: `GET /users` (search, role, active, approver) · `GET /users/{id}` · `GET /drivers?isActive=true` (driver link picker)
-- The directory shows the user count under the page title and **Add user** beside it. Its filter row groups search, role, status, job order approval, and sort as filled controls. Search is labeled **Search users**, with **Name or username** as its hint. The row wraps on smaller screens.
-- **Clear filters** appears at the end of the filter row when a search or filter is applied. **No matching users** also offers the action. Clearing returns to page one and keeps the selected sort and rows per page.
-- Columns: Name (links to `/admin/users/{id}`), Username (mono), Role, Department, Job order approval ("Can approve" pill or blank), Status (Active with the done check, Inactive with the neutral minus), and **Actions**. Loading shows skeleton rows at the real row height.
+- The directory shows the user count under the page title and **Add user** beside it. Its toolbar holds a search field (accessible name **Search users**, placeholder **Search name or username**) and **Role**, **Status**, and **Approval** faceted filter buttons (single choice each; the chosen value shows in the button). The row wraps on smaller screens.
+- **Clear filters** appears at the end of the filter row when a search or filter is applied. **No matching users** also offers the action. Clearing returns to page one and keeps the sort and rows per page. Sorting uses the Name and Username column headers (Ascending or Descending) and is kept in the URL; the default is last name A to Z.
+- Columns: Name (links to `/admin/users/{id}`; sortable by last name), Username (mono; sortable), Role, Department, Job order approval ("Can approve" pill or blank), Status (Active with the done check, Inactive with the neutral minus), and **Actions**. Loading shows skeleton rows at the real row height.
 - **Add user** opens a Dialog with the user form (§4.2). After a successful create, the Dialog shows the temporary password once with a copy button, then offers **Done** and **Open user**; the new row appears in the list. A failed save keeps the entered values. `/admin/users/new` redirects to `/admin/users`.
 - Each row's **Actions** menu (DropdownMenu, labeled "Actions for {username}") offers Edit (the user form in a Dialog, sending only changed fields), Reset password, Deactivate or Activate, and View details. When a Dialog opened from the menu closes, focus returns to the menu button.
 - Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button). `/admin/users/{id}` is a read-only summary: a header with initials, the full name, the username (mono), role, and status, with Reset password, **Edit user** (the Edit Dialog), and a ⋯ menu holding Deactivate or Activate; then Person, Sign-in, and Access sections as label and value rows ("—" when empty). Sign-in shows whether the password is still temporary (warning tone); Access shows the role and job order approval with its rule. Loading shows skeleton rows in the same layout.
@@ -760,7 +760,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Focus darkens a field's edge and adds a soft ring; buttons and toggles get a 2 px ink outline with an offset. Text selection, caret, checkbox, and scrollbar colors come from the same tokens.
   - Geist Sans via `next/font`, 14 px office base and 16 px driver base, fixed type scale 12 / 13 / 14 / 16 / 20 / 24 px. **Geist Mono** for identifiers and measurements read character by character or compared down a column: plates, JO numbers, odometer readings, liters, money in tables, and request IDs. Tabular figures everywhere.
 - **Plate chip.** The plate is VMS's signature element: the plate number in Geist Mono, semibold, slightly tracked, inside a thin ink outline with small square corners like a real plate. It is the first column of every vehicle list, the vehicle profile title, the driver Home vehicle, and plate search results. Use it only for real plates; the app logo is the truck tile with "VMS" (`AppLogoMark`). It is the one control-sized element without rounded corners.
-- **List controls.** Page header (title, one-line description, one primary action on the right), then a filter row of filled search and selects (an active filter turns ink with white text) with Clear filters, then a bordered table and Pagination. Filters, tab, and page live in the URL.
+- **List controls.** Page header (title, one-line description, one primary action on the right), then a toolbar (search field, `DataTableFacetedFilter` buttons that show their chosen value, and Clear filters when anything is applied), then the shadcn data table with sortable column headers, then `DataTablePagination`. Filters, sort, tab, and page live in the URL.
 - **Status and feedback.**
   - Healthy records show a plain fact in secondary text ("Valid to 14 Mar 2027", Available); voided periods are struck through. Every other status uses `StatusBadge`: an outline pill with dark text and the tone's color only in its icon, so it still reads in grayscale.
   - Tones (icon colors):

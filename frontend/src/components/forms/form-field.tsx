@@ -1,7 +1,18 @@
 import { CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Label } from '@/components/ui/label';
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError as ShadcnFieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@/components/ui/field';
 import { cn } from '@/lib/utils';
+
+// VMS's form layer on shadcn's Field primitives (DESIGN.md, Forms). It fixes the
+// label size, "(optional)" marker, hint-or-error line, and ids for aria-describedby.
 
 /** The `aria-describedby` value for a control rendered inside `FormField`. */
 export function describedBy(
@@ -13,9 +24,9 @@ export function describedBy(
 }
 
 /**
- * Label above, control, then a hint or an error (DESIGN.md, Forms). Optional
- * fields say so in the label; required ones say nothing. A field's secondary
- * action (e.g. Generate) sits at the right end of the label row.
+ * Label above, control, then a hint or an error. Optional fields say so in the
+ * label; required ones say nothing. A field's secondary action (e.g. Generate)
+ * sits at the right end of the label row.
  */
 export function FormField({
   id,
@@ -37,16 +48,16 @@ export function FormField({
   children: ReactNode;
 }) {
   const labelElement = (
-    <Label htmlFor={id} className="text-[13px]">
+    <FieldLabel htmlFor={id} className="text-[13px]">
       {label}
       {optional && ' '}
       {optional && (
         <span className="font-normal text-subtle-foreground">(optional)</span>
       )}
-    </Label>
+    </FieldLabel>
   );
   return (
-    <div className={cn('grid min-w-0 content-start gap-1.5', className)}>
+    <Field className={cn('min-w-0 content-start gap-1.5', className)}>
       {action ? (
         <div className="-my-1 flex min-h-6 items-center justify-between gap-2">
           {labelElement}
@@ -59,27 +70,20 @@ export function FormField({
       {error ? (
         <FieldError id={id + '-error'} message={error} />
       ) : (
-        hint && (
-          <p id={id + '-hint'} className="text-[13px] text-subtle-foreground">
-            {hint}
-          </p>
-        )
+        hint && <FieldDescription id={id + '-hint'}>{hint}</FieldDescription>
       )}
-    </div>
+    </Field>
   );
 }
 
+/** An announced field error with an icon; renders nothing without a message. */
 export function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return (
-    <p
-      id={id}
-      role="alert"
-      className="flex items-start gap-1.5 text-[13px] text-destructive"
-    >
+    <ShadcnFieldError id={id} className="flex items-start gap-1.5">
       <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
       {message}
-    </p>
+    </ShadcnFieldError>
   );
 }
 
@@ -96,17 +100,13 @@ export function FormSection({
   children: ReactNode;
 }) {
   return (
-    <fieldset className={cn('grid min-w-0 gap-4', className)}>
-      <legend className="mb-3 grid gap-0.5">
-        <span className="text-sm font-semibold">{title}</span>
-        {description && (
-          <span className="text-[13px] text-muted-foreground">
-            {description}
-          </span>
-        )}
-      </legend>
+    <FieldSet className={cn('min-w-0 gap-4', className)}>
+      <FieldLegend className="mb-0">{title}</FieldLegend>
+      {description && (
+        <FieldDescription className="-mt-3">{description}</FieldDescription>
+      )}
       {children}
-    </fieldset>
+    </FieldSet>
   );
 }
 
@@ -123,19 +123,17 @@ export function SwitchField({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 rounded-lg border px-4 py-3.5">
-      <div className="grid gap-0.5">
-        <Label htmlFor={id} className="text-sm">
-          {label}
-        </Label>
-        <p
-          id={id + '-description'}
-          className="text-[13px] text-muted-foreground"
-        >
+    <Field
+      orientation="horizontal"
+      className="items-start justify-between gap-4 rounded-lg border px-4 py-3.5"
+    >
+      <FieldContent className="gap-0.5">
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldDescription id={id + '-description'}>
           {description}
-        </p>
-      </div>
+        </FieldDescription>
+      </FieldContent>
       {children}
-    </div>
+    </Field>
   );
 }

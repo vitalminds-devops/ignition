@@ -1,7 +1,6 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
 import {
@@ -10,7 +9,16 @@ import {
   ForbiddenState,
 } from '@/components/page-states';
 import { StatusBadge } from '@/components/status-badge';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
 import { Skeleton } from '@/components/ui/skeleton';
+import { UserAvatar } from '@/components/user-avatar';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { AccountStatus } from './account-status';
@@ -41,7 +49,7 @@ export function UserDetails({
   if (error?.status === 403) return <ForbiddenState />;
   return (
     <section className="grid max-w-4xl gap-6">
-      <Breadcrumb current={user.data?.username} />
+      <UsersBreadcrumb current={user.data?.username} />
       {user.isPending && <DetailSkeleton />}
       {error?.status === 404 && <EmptyState title="User not found" />}
       {user.isError && error?.status !== 404 && (
@@ -64,30 +72,25 @@ export function UserDetails({
   );
 }
 
-function Breadcrumb({ current }: { current?: string }) {
+function UsersBreadcrumb({ current }: { current?: string }) {
   return (
-    <nav aria-label="Breadcrumb">
-      <ol className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <li>
-          <Link
-            href={usersPath}
-            className="underline-offset-4 hover:text-foreground hover:underline"
-          >
-            Users
-          </Link>
-        </li>
+    <Breadcrumb>
+      <BreadcrumbList>
+        <BreadcrumbItem>
+          <BreadcrumbLink asChild>
+            <Link href={usersPath}>Users</Link>
+          </BreadcrumbLink>
+        </BreadcrumbItem>
         {current && (
           <>
-            <li aria-hidden>
-              <ChevronRight className="size-3.5" />
-            </li>
-            <li aria-current="page" className="font-mono text-foreground">
-              {current}
-            </li>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage className="font-mono">{current}</BreadcrumbPage>
+            </BreadcrumbItem>
           </>
         )}
-      </ol>
-    </nav>
+      </BreadcrumbList>
+    </Breadcrumb>
   );
 }
 
@@ -100,16 +103,15 @@ function UserHeader({
   actorId: string;
   csrfToken: string;
 }) {
-  const initials = (user.firstName[0] ?? '') + (user.lastName[0] ?? '');
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="flex min-w-0 items-center gap-4">
-        <span
-          aria-hidden
-          className="grid size-12 shrink-0 place-items-center rounded-full bg-fill text-base font-semibold"
-        >
-          {initials.toUpperCase()}
-        </span>
+        <UserAvatar
+          firstName={user.firstName}
+          lastName={user.lastName}
+          size="lg"
+          className="size-12 text-base"
+        />
         <div className="grid min-w-0 gap-1">
           <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
             {user.firstName} {user.lastName}

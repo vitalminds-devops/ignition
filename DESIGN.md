@@ -202,7 +202,7 @@ Flat by default. Cards and frames: a `line` hairline plus `0 1px 2px rgba(20,25,
 - The plate chip keeps 4 px corners (6 px at the large size) to look like a real plate. It is the only control-sized element that is not rounded.
 
 ## Components
-All from shadcn/ui (Maia style, with Geist and Lucide), changed only through tokens and variants.
+All from shadcn/ui (Maia shape, with Geist and Lucide), changed only through tokens and variants. Before building anything custom, use the shadcn component: Field for forms, Avatar for people, Breadcrumb for record trails, Spinner for progress, ButtonGroup for joined buttons, Checkbox, Sonner for toasts (`components/ui/sonner.tsx`, light only). Only `PlateChip`, `AppLogoMark`, and the `DetailCard` rows are VMS-specific.
 
 ### Buttons
 Primary ink pill with white text, one per view. Secondary `fill` pill. Outline: white pill with `line-strong` border. **Every standalone text action must look clickable before it is hovered**: use outline (Clear filters, Remove file, Cancel) or secondary (Generate), never ghost. Ghost is only for icon buttons in rows and toolbars (⋯ menus, pagination arrows, the search icon in a field) and header chrome. Everything clickable shows the pointer cursor (set globally in `globals.css`, because Tailwind v4 removed it). Danger: solid `danger`. Height 36 px office, 44 to 52 px driver. Press scales to 98% in 100 ms. Saving shows a small spinner and "Saving" inside the button without changing its width. Labels name the action and its object ("Add registration period").
@@ -211,7 +211,7 @@ Primary ink pill with white text, one per view. Secondary `fill` pill. Outline: 
 `fill` background, 10 px radius, 40 px (44 px on phones), no border, visible label above. Hover `fill-hover`. Focus: white background, `ink-tertiary` edge, 3 px ring at 12% ink. Error: `danger-tint` background, `danger` edge, message below with an icon, linked with `aria-describedby`.
 
 ### Forms
-Build every form, on a page or in a Dialog, from `components/forms/form-field.tsx`:
+Build every form, on a page or in a Dialog, from `components/forms/form-field.tsx`, which wraps shadcn's `Field` primitives (`components/ui/field.tsx`):
 - **`FormField`**: 13 px medium label above the control, then one line below: a hint in `ink-tertiary`, or the error (icon + `danger` text, `role="alert"`) in its place. Wire the control with `aria-describedby={describedBy(id, { hint, error })}`.
 - **Optional, not required, is marked.** Optional fields add "(optional)" to the label; required fields say nothing.
 - **`FormSection`**: a titled group (14 px semibold title, optional one-line description). Sections are separated by 32 px of space, never by rules. Group by what the person is deciding, e.g. Person, Sign-in, Access.
@@ -229,6 +229,14 @@ Use a Dialog for a short, self-contained task that keeps the person on the curre
 - **Behavior**: on open, focus goes to the dialog itself, so no field is highlighted or selected; the first Tab reaches the first field. Clicking outside never closes a form; Esc and Cancel do. Saving shows the button spinner and keeps the dialog open; a server error shows as an Alert at the top of the body plus field errors, with everything entered kept. On success, close and confirm with a toast, or move to a result step when there's something to show once (a temporary password), with the close button and Esc disabled until the person acknowledges it.
 - **Focus returns** to the control that opened the dialog, including a row's ⋯ menu button.
 - **Don't**: nest dialogs, put tabs or a second scroll area inside one, use a dialog for read-only detail, or end with two primary buttons.
+
+### Data tables
+Every list follows shadcn's data-table, server-driven through the URL:
+- **`DataTable`** (`components/data-table.tsx`): TanStack Table on the shadcn `Table`, bordered, 40 px rows, first column pinned, skeleton rows while loading. Sorting is server-side: pass `sorting` from the URL and `onSortingChange`.
+- **`DataTableColumnHeader`**: sortable columns (`enableSorting: true`) get a header button with Ascending and Descending, and the header carries `aria-sort`. Only columns the API can sort by are sortable; there is no separate "Sort by" select.
+- **Toolbar**: a 288 px search field (submit with Enter or the icon), then one **`DataTableFacetedFilter`** per filter: a dashed outline button with the filter's name that opens a searchable list and shows the chosen value as a pill. Single choice per filter unless the API accepts several. **Clear filters** (outline) appears only when something is applied.
+- **`DataTablePagination`**: rows per page, "Page x of y", and first, previous, next, and last as a `ButtonGroup` of outline icon buttons.
+- **Row actions** sit in a last, unlabeled column as a ⋯ `DropdownMenu`.
 
 ### Detail pages
 A record's own page (`/admin/users/{id}`, later vehicles, drivers, job orders) reads first and edits on purpose.

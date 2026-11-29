@@ -282,13 +282,14 @@ function DepartmentStatus({
   return (
     <>
       Departments could not be loaded.{' '}
-      <button
+      <Button
         type="button"
+        variant="link"
         onClick={retry}
-        className="font-medium text-foreground underline underline-offset-2 hover:no-underline"
+        className="h-auto p-0 text-[13px] font-medium text-foreground underline"
       >
         Retry
-      </button>
+      </Button>
     </>
   );
 }

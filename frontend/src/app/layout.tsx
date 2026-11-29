@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
-import { Toaster } from 'sonner';
 import { QueryProvider } from '@/components/query-provider';
+import { Toaster } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 import './globals.css';
 
@@ -26,13 +26,7 @@ export default function RootLayout({
     <html lang="en" className={cn(geist.variable, geistMono.variable)}>
       <body className="min-h-screen bg-sidebar font-sans text-sm text-foreground antialiased">
         <QueryProvider>{children}</QueryProvider>
-        <Toaster
-          theme="light"
-          position="top-right"
-          closeButton
-          className="[--border-radius:var(--radius)]"
-          toastOptions={{ classNames: { toast: 'shadow-overlay!' } }}
-        />
+        <Toaster position="top-right" closeButton />
       </body>
     </html>
   );

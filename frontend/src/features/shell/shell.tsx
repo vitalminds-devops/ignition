@@ -2,13 +2,14 @@
 
 import { AbilityProvider, useAbility } from '@casl/react';
 import { useMutation } from '@tanstack/react-query';
-import { Bell, ChevronsUpDown, Search, UserRound } from 'lucide-react';
+import { Bell, ChevronsUpDown, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { AppLogoMark } from '@/components/app-logo';
+import { UserAvatar } from '@/components/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -138,12 +139,12 @@ function AccountMenu({ session }: { session: Session }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-11 gap-2 px-2">
-          <span
-            aria-hidden
-            className="grid size-7 place-items-center rounded-full bg-fill text-xs font-semibold"
-          >
-            <UserRound className="size-4" />
-          </span>
+          <UserAvatar
+            firstName={user.firstName}
+            lastName={user.lastName}
+            size="sm"
+            className="size-7 text-xs"
+          />
           <span className="hidden max-w-40 truncate sm:inline">{fullName}</span>
           <span className="sr-only">Account menu</span>
           <ChevronsUpDown
