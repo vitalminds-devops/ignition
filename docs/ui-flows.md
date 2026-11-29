@@ -144,7 +144,8 @@ app/
 - Roles: office roles
 - Data: `GET /vehicles` (q, ownership tabs Company/Personal, status, category, company, partner, compliance; plate ascending)
 - Actions: New vehicle → `/vehicles/new` (create Vehicle); row → profile
-- Columns: plate, brand and model, category, status (*app* VehicleStatusBadge), current driver, compliance (*app* ComplianceBadge), latest odometer
+- Columns: plate, brand and model, category, status (*app* VehicleStatusBadge), current driver, compliance (*app* ComplianceBadge, from T-1.8; "—" until then), latest odometer. The Personal tab shows plate, brand and model, owner, and department.
+- Filters: status, category, company, and partner (faceted, single choice), plus compliance from T-1.8.
 - Empty: "No vehicles yet. Register the first one." Filtered empty: "No vehicles match these filters" plus Clear filters.
 - Components: Tabs, DataTable, DataTableFacetedFilter, Badge, Input (search)
 - Stories: US-08
@@ -438,7 +439,7 @@ The form groups fields into sections: **Person** (first, middle, last name; job 
 | Has top load | Switch | | |
 | Owner first, middle, last name | Input | first and last required (Personal), ≤ 100 | |
 | Owner department | Combobox | required (Personal) | DEPARTMENT |
-| First registration / first insurance | Collapsible sections with the §4.6 fields | optional, create only, Company | saved together (AC-04.4) |
+| First registration / first insurance | Collapsible sections with the §4.6 fields | optional, create only, Company | saved together (AC-04.4); added in T-1.8, once the periods API exists |
 
 ### 4.4 Manual status (Dialog)
 | Field | Input | Validation | Notes |
