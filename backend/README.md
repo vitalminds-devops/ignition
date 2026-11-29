@@ -39,10 +39,10 @@ try {
 }
 ```
 
-To start over locally, reset the database (this deletes all its data and reapplies the migrations), then run the seed above again. Check that the command names your local database before it runs.
+To start over locally, reset the database (this deletes all its data and reapplies the migrations; Prisma 7 no longer seeds during a reset), then run the seed above again. Check that the command names your local database before it runs.
 
 ```powershell
-pnpm exec prisma migrate reset --force --skip-seed
+pnpm exec prisma migrate reset --force
 ```
 
 ## Run the API
