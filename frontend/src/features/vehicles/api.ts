@@ -1,0 +1,106 @@
+import { getBrowserApi } from '@/lib/api-client';
+
+export const vehiclesPath = '/vehicles';
+export const vehiclesPageSizes = [10, 20, 50, 100] as const;
+
+export type VehicleOwnership = 'COMPANY' | 'PERSONAL';
+export const vehicleStatuses = [
+  'AVAILABLE',
+  'ASSIGNED',
+  'UNDER_REPAIR',
+  'UNDER_MAINTENANCE',
+  'OUT_OF_SERVICE',
+  'FOR_DISPOSAL',
+  'DISPOSED',
+] as const;
+export type VehicleStatus = (typeof vehicleStatuses)[number];
+
+export const vehicleStatusLabels: Record<VehicleStatus, string> = {
+  AVAILABLE: 'Available',
+  ASSIGNED: 'Assigned',
+  UNDER_REPAIR: 'Under repair',
+  UNDER_MAINTENANCE: 'Under maintenance',
+  OUT_OF_SERVICE: 'Out of service',
+  FOR_DISPOSAL: 'For disposal',
+  DISPOSED: 'Disposed',
+};
+
+interface NamedRef {
+  id: string;
+  name: string;
+}
+
+export interface Vehicle {
+  id: string;
+  ownership: VehicleOwnership;
+  plateNumber: string;
+  brand: string;
+  model: string;
+  company: NamedRef | null;
+  category: NamedRef | null;
+  partner: NamedRef | null;
+  mvNumber: string | null;
+  orNumber: string | null;
+  hasTopLoad: boolean;
+  owner: {
+    firstName: string;
+    middleName: string | null;
+    lastName: string;
+    department: NamedRef;
+  } | null;
+  status: VehicleStatus | null;
+  manualStatusReason: string | null;
+  currentDriver: NamedRef | null;
+  latestOdometer: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const vehicleKeys = {
+  lists: ['vehicles', 'list'] as const,
+  list: (query: string) => ['vehicles', 'list', query] as const,
+  detail: (id: string) => ['vehicles', 'detail', id] as const,
+};
+
+const FILTER_IDS = ['categoryId', 'companyId', 'partnerId'] as const;
+const SORT_PATTERN = /^(plateNumber|brand|status|updatedAt):(asc|desc)$/;
+const UUID_PATTERN = /^[0-9a-f-]{36}$/i;
+
+/** The URL's search params, kept to what `GET /vehicles` accepts. */
+export function vehiclesQuery(input: URLSearchParams): URLSearchParams {
+  const query = new URLSearchParams();
+  if (input.get('ownership') === 'PERSONAL') query.set('ownership', 'PERSONAL');
+  const q = input.get('q')?.trim().slice(0, 100);
+  if (q) query.set('q', q);
+  const status = vehicleStatuses.find((value) => value === input.get('status'));
+  if (status && !query.has('ownership')) query.set('status', status);
+  for (const key of FILTER_IDS) {
+    const value = input.get(key);
+    if (value && UUID_PATTERN.test(value)) query.set(key, value);
+  }
+  const sort = input.get('sort');
+  if (sort && SORT_PATTERN.test(sort)) query.set('sort', sort);
+  const page = Number(input.get('page'));
+  if (Number.isSafeInteger(page) && page > 1) query.set('page', String(page));
+  const pageSize = vehiclesPageSizes.find(
+    (size) => String(size) === input.get('pageSize'),
+  );
+  if (pageSize && pageSize !== 20) query.set('pageSize', String(pageSize));
+  return query;
+}
+
+export function vehiclesUrl(query: string): string {
+  return query ? '/vehicles?' + query : '/vehicles';
+}
+
+export function vehicleUrl(id: string): string {
+  return '/vehicles/' + encodeURIComponent(id);
+}
+
+export function listVehicles(query: string, signal?: AbortSignal) {
+  return getBrowserApi().list<Vehicle>(vehiclesUrl(query), { signal });
+}
+
+export function getVehicle(id: string, signal?: AbortSignal) {
+  return getBrowserApi().request<Vehicle>(vehicleUrl(id), { signal });
+}
