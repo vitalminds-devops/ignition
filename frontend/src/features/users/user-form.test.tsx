@@ -44,13 +44,23 @@ function show(user?: UserAccount): (next: UserAccount) => void {
   });
   const view = render(
     <QueryClientProvider client={client}>
-      <UserForm user={user} actorId="admin" csrfToken="csrf" />
+      <UserForm
+        user={user}
+        actorId="admin"
+        csrfToken="csrf"
+        onCancel={vi.fn()}
+      />
     </QueryClientProvider>,
   );
   return (next) =>
     view.rerender(
       <QueryClientProvider client={client}>
-        <UserForm user={next} actorId="admin" csrfToken="csrf" />
+        <UserForm
+          user={next}
+          actorId="admin"
+          csrfToken="csrf"
+          onCancel={vi.fn()}
+        />
       </QueryClientProvider>,
     );
 }

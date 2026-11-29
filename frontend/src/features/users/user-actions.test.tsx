@@ -59,7 +59,7 @@ it('keeps the deactivation dialog open with a LAST_ADMIN error', async () => {
     }),
   );
   show();
-  await userEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+  await chooseStatusAction('Deactivate');
   const dialog = await screen.findByRole('alertdialog');
   await userEvent.click(
     within(dialog).getByRole('button', { name: 'Deactivate user' }),
@@ -72,7 +72,7 @@ it('keeps the deactivation dialog open with a LAST_ADMIN error', async () => {
 it('activates an inactive user after confirmation', async () => {
   request.mockResolvedValue(account);
   show({ ...account, isActive: false });
-  await userEvent.click(screen.getByRole('button', { name: 'Activate' }));
+  await chooseStatusAction('Activate');
   await userEvent.click(
     within(await screen.findByRole('alertdialog')).getByRole('button', {
       name: 'Activate user',
@@ -218,3 +218,9 @@ it('confirms deactivation from the row menu (TC-UI-02)', async () => {
     csrfToken: 'csrf',
   });
 });
+
+async function chooseStatusAction(name: string): Promise<void> {
+  screen.getByRole('button', { name: 'More actions' }).focus();
+  await userEvent.keyboard('{Enter}');
+  await userEvent.click(await screen.findByRole('menuitem', { name }));
+}

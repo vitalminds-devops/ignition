@@ -15,3 +15,4 @@
 - DESIGN.md Buttons: standalone text actions use outline or secondary, never ghost; clickable elements show the pointer cursor.
 - DESIGN.md Forms: buttons inside a field have no container of their own; the field keeps one rounded shape on hover.
 - DESIGN.md and UI flows §6: the app logo is the truck tile with "VMS" again (`AppLogoMark`); the plate chip is only for real plates.
+- UI flows §3: `/admin/users/{id}` becomes a read-only detail page with Edit in a Dialog and Deactivate in a ⋯ menu. Test plan: added TC-UI-04. DESIGN.md: added the Detail pages pattern (DetailCard, DetailSection, DetailRow).

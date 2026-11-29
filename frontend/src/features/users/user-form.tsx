@@ -3,7 +3,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, EyeOff, Sparkles } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -38,13 +37,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import {
-  listDepartments,
-  userKeys,
-  userRoles,
-  usersPath,
-  userUrl,
-} from './api';
+import { listDepartments, userKeys, userRoles, userUrl } from './api';
 import type { UserAccount } from './api';
 import {
   createUserFormSchema,
@@ -92,24 +85,22 @@ function payload(
 }
 
 /**
- * Create or edit form, grouped into Person, Sign-in, and Access sections. In a
- * Dialog (`layout="dialog"`) it renders DialogBody and DialogFooter itself, and
+ * Create or edit form for the Add and Edit user Dialogs, grouped into Person,
+ * Sign-in, and Access sections. It renders DialogBody and DialogFooter itself;
  * the parent owns what happens after a save (`onSaved`) and on `onCancel`.
  */
 export function UserForm({
   user,
   actorId,
   csrfToken,
-  layout = 'page',
   onSaved,
   onCancel,
 }: {
   user?: UserAccount;
   actorId: string;
   csrfToken: string;
-  layout?: 'page' | 'dialog';
   onSaved?: (saved: UserAccount, temporaryPassword?: string) => void;
-  onCancel?: () => void;
+  onCancel: () => void;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -171,46 +162,22 @@ export function UserForm({
       </fieldset>
     </>
   );
-  const actions = (
-    <>
-      {onCancel ? (
-        <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
-          Cancel
-        </Button>
-      ) : (
-        <Button asChild variant="outline">
-          <Link href={usersPath}>Cancel</Link>
-        </Button>
-      )}
-      <Button type="submit" isPending={isSubmitting}>
-        {user ? 'Save changes' : 'Create user'}
-      </Button>
-    </>
-  );
-
-  if (layout === 'dialog')
-    return (
-      <form
-        method="post"
-        onSubmit={form.handleSubmit(submit)}
-        noValidate
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        <DialogBody>{fields}</DialogBody>
-        <DialogFooter>{actions}</DialogFooter>
-      </form>
-    );
   return (
     <form
       method="post"
       onSubmit={form.handleSubmit(submit)}
       noValidate
-      className="grid max-w-3xl gap-5"
+      className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="grid gap-6 rounded-xl border bg-card p-4 shadow-surface sm:p-6">
-        {fields}
-      </div>
-      <div className="flex flex-wrap justify-end gap-2">{actions}</div>
+      <DialogBody>{fields}</DialogBody>
+      <DialogFooter>
+        <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" isPending={isSubmitting}>
+          {user ? 'Save changes' : 'Create user'}
+        </Button>
+      </DialogFooter>
     </form>
   );
 }

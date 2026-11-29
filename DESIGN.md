@@ -230,6 +230,13 @@ Use a Dialog for a short, self-contained task that keeps the person on the curre
 - **Focus returns** to the control that opened the dialog, including a row's ⋯ menu button.
 - **Don't**: nest dialogs, put tabs or a second scroll area inside one, use a dialog for read-only detail, or end with two primary buttons.
 
+### Detail pages
+A record's own page (`/admin/users/{id}`, later vehicles, drivers, job orders) reads first and edits on purpose.
+- **Header**: breadcrumb (list › identifier in mono), then the record's mark (initials circle for people, the plate chip for vehicles), its name at 24 px, and one meta line (identifier in mono · type or role · status badge). Actions sit on the right: secondary actions (outline), the primary **Edit** that opens the Edit Dialog, and a ⋯ menu for destructive or rare actions (Deactivate, Void).
+- **Body**: one `DetailCard` from `components/detail-list.tsx` holding `DetailSection`s whose titles match the form's sections, each a list of `DetailRow`s: label on the left (13 rem column, `ink-secondary`), value on the right; stacked on phones. Empty values show "—". Statuses inside rows use `StatusBadge`; a rule that explains a value goes under it in 13 px secondary text.
+- **No inline editing** on detail pages. Saving in the Edit Dialog updates the page in place from the saved record.
+- **Loading** shows the same header and rows as skeletons; not found and errors use `EmptyState` and `ErrorState`.
+
 ### Badges and alerts
 - **Status**: `StatusBadge` from `components/status-badge.tsx`, 26 px outline pill, 13 px text, 15 px icon, per the tone table. Pass `icon` only for the overrides listed there. Spinner-style icons never animate in lists.
 - **Driver pages** (`size="lg"`): 32 px, 14 px text, 17 px icon, and `danger` turns solid (white on `#B42318`, 5.8:1) so it reads in direct sun.

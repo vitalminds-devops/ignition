@@ -105,25 +105,31 @@ test('J1 seeded Admin changes the temporary password before reaching the dashboa
       .filter({ has: page.getByRole('cell', { name: admin, exact: true }) });
     await row.getByRole('link').click();
     await expect(page).toHaveURL(/\/admin\/users\/[a-f0-9-]+$/);
-    await expect(page.getByLabel('Username')).toHaveValue(admin);
-    const role = page.getByRole('combobox', { name: 'Role', exact: true });
-    await role.click();
+    const access = page.getByRole('region', { name: 'Access' });
+    await expect(page.getByRole('region', { name: 'Sign-in' })).toContainText(
+      admin,
+    );
+    await checkAccessibility(page);
+
+    await page.getByRole('button', { name: 'Edit user' }).click();
+    const edit = page.getByRole('dialog', { name: /^Edit / });
+    await expect(edit.getByLabel('Username')).toHaveValue(admin);
+    await edit.getByRole('combobox', { name: 'Role', exact: true }).click();
     await expect(page.getByRole('option', { name: 'Viewer' })).toBeVisible();
     await page.keyboard.press('Escape');
-    const approval = page.getByRole('switch', {
-      name: 'Can approve job orders',
-    });
-    await approval.click();
-    await page.getByLabel('Job title').fill('Office Administrator');
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await edit.getByRole('switch', { name: 'Can approve job orders' }).click();
+    await edit.getByLabel(/^Job title/).fill('Office Administrator');
+    await edit.getByRole('button', { name: 'Save changes' }).click();
     await expect(
       page.getByText('Changes saved', { exact: true }),
     ).toBeVisible();
+    await expect(edit).toBeHidden();
+
     await page.reload();
-    await expect(page.getByLabel('Job title')).toHaveValue(
+    await expect(page.getByRole('region', { name: 'Person' })).toContainText(
       'Office Administrator',
     );
-    await expect(approval).toBeChecked();
+    await expect(access).toContainText('Can approve');
   });
 
   await test.step('Admin adds an account from the directory dialog (TC-UI-01)', async () => {

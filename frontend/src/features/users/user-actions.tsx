@@ -65,28 +65,65 @@ interface DialogControl {
 
 type RowDialog = 'edit' | 'reset' | 'status';
 
-/** Buttons on the user detail page. */
+/**
+ * Header actions on the user detail page: Reset password, Edit user (primary),
+ * and a ⋯ menu that keeps Deactivate or Activate out of the main row.
+ */
 export function UserActions(props: ActionProps) {
+  const { user } = props;
   const [dialog, setDialog] = useState<RowDialog | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  function focusEditButton(): void {
+    editButton.current?.focus();
+  }
+  function focusMenuButton(): void {
+    menuButton.current?.focus();
+  }
   const control = (name: RowDialog) => ({
     open: dialog === name,
     onOpenChange: (open: boolean) => setDialog(open ? name : null),
   });
   return (
-    <div className="flex flex-wrap gap-2">
-      <StatusDialog
-        {...props}
-        {...control('status')}
-        trigger={
-          <Button variant="outline">
-            {props.user.isActive ? 'Deactivate' : 'Activate'}
-          </Button>
-        }
-      />
+    <div className="flex flex-wrap items-center gap-2">
       <ResetPasswordDialog
         {...props}
         {...control('reset')}
         trigger={<Button variant="outline">Reset password</Button>}
+      />
+      <Button ref={editButton} onClick={() => setDialog('edit')}>
+        <Pencil aria-hidden /> Edit user
+      </Button>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={menuButton}
+            variant="outline"
+            size="icon"
+            aria-label="More actions"
+          >
+            <Ellipsis aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuItem
+            variant={user.isActive ? 'destructive' : 'default'}
+            onSelect={() => setDialog('status')}
+          >
+            {user.isActive ? <UserX aria-hidden /> : <UserCheck aria-hidden />}
+            {user.isActive ? 'Deactivate' : 'Activate'}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <EditUserDialog
+        {...props}
+        {...control('edit')}
+        returnFocus={focusEditButton}
+      />
+      <StatusDialog
+        {...props}
+        {...control('status')}
+        returnFocus={focusMenuButton}
       />
     </div>
   );

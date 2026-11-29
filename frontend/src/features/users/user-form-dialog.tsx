@@ -125,7 +125,6 @@ export function AddUserDialog({ actorId, csrfToken }: SessionProps) {
               </DialogDescription>
             </DialogHeader>
             <UserForm
-              layout="dialog"
               actorId={actorId}
               csrfToken={csrfToken}
               onCancel={() => setOpen(false)}
@@ -215,7 +214,6 @@ export function EditUserDialog({
           </DialogDescription>
         </DialogHeader>
         <UserForm
-          layout="dialog"
           user={user}
           actorId={actorId}
           csrfToken={csrfToken}
