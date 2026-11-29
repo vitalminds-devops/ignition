@@ -366,7 +366,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-BR-05 | BR-05 | Unit, API | `plateKey` normalization: "nbc-1234", "NBC 1234", "NBC1234" collide; check runs on create and edit |
 | TC-BR-07 | BR-07 | Unit | Status priority table: manual > repair > maintenance > assigned > available; repair beats maintenance with two open job orders |
 | TC-BR-07a | BR-07a | API | Personal vehicles are refused by assignments, job orders, checklists, car washes, compliance, and stock issue (422 VEHICLE_NOT_COMPANY) |
-| TC-BR-08 | BR-08, BR-09 | Unit | Table-driven: Missing, Upcoming, Active, Expiring (30 days, and a changed window), Expired; end date today is Active and tomorrow Expired; continuous coverage across an Upcoming period |
+| TC-BR-08 | BR-08, BR-09 | Unit | Table-driven: Missing, Upcoming, Active, Expiring (30 days, and a changed window), Expired; end date today is still covered (Expiring soon, 0 days left) and tomorrow Expired; overall maps Upcoming to Missing; continuous coverage across an Upcoming period |
 | TC-BR-10 | BR-10 | API, DB | Voided periods stay listed, can't be edited (422 PERIOD_VOIDED), and their document stays downloadable |
 | TC-BR-15 | BR-15 | Unit | km/L with readings before and inside the range, with only in-range readings, and with fewer than two readings (null) |
 | TC-BR-16 | BR-16, BR-25, BR-30, BR-33 | API | No delete endpoints exist for fuel entries, drivers, assignments, car washes, vendors, mechanics, lookups (405/404 on DELETE) |

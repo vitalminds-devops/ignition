@@ -183,7 +183,10 @@ Registration and insurance periods. Serves: US-09 to US-12, US-13
 | voidedAt | timestamptz | optional | |
 | voidedById | UUID | FK users, optional | |
 
-- Exclusion constraint (raw SQL): no overlapping `daterange(startDate, endDate, '[]')` per `(vehicleId, type)` among ACTIVE rows (AC-09.3).
+- Exclusion constraint (raw SQL): no overlapping `daterange(startDate, endDate, '[)')` per `(vehicleId, type)` among ACTIVE rows (AC-09.3). The upper bound is open so a renewal may start on the previous end date (AC-10.1); coverage still includes the end date (BR-08).
+- CHECK: `endDate > startDate`; `status = 'VOIDED'` exactly when `voidReason`, `voidedAt`, and `voidedById` are set.
+- Grant: `vms_app` may select, insert, and update periods, never delete (BR-10).
+- `btree_gist` is installed `WITH SCHEMA public`, and the constraint names its operator classes with the schema (`public.gist_uuid_ops`, `public.gist_enum_ops`).
 - Relations: vehicle → Restrict; document → Restrict; voidedBy → Restrict.
 - Indexes: `(vehicleId, type, status, endDate)` for compliance status, `(type, status, endDate)` for reminders, `documentFileId`, `voidedById`.
 

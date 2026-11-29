@@ -971,7 +971,7 @@ Vehicles and the vehicle profile (F2).
 
 #### `POST /vehicles`: Register a vehicle
 - Permission: `create Vehicle`
-- Notes: 409 CONFLICT when the plate is taken (BR-05), with the message "Plate number already registered to {plate} ({brand} {model})" and a `plateNumber` field detail. 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together.
+- Notes: 409 CONFLICT when the plate is taken (BR-05), with the message "Plate number already registered to {plate} ({brand} {model})" and a `plateNumber` field detail. 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together (at most one per type, Company only).
 - Request:
 ```json
 {
@@ -1372,7 +1372,7 @@ Registration and insurance (F3).
 #### `GET /compliance`: Compliance status per company vehicle
 - Permission: `read CompliancePeriod`
 - Query: `overall`, `type`, `status`, `page`, `pageSize`, `sort`, `q`
-- Notes: Default sort: most urgent first (daysLeft:asc). Disposed vehicles excluded.
+- Notes: Default sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; `sort=plateNumber:asc` also works. Disposed vehicles excluded. `daysLeft` counts to the end of continuous coverage and is negative once Expired; it is null when Missing. `status` filters one type and needs `type`.
 - Response 200:
 ```json
 {

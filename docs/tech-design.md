@@ -68,7 +68,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 | `mechanics` | Mechanics | F11 | audit |
 | `files` | Store, read, and thumbnail uploads; type and size checks; the private volume | F3, F6, F7, F8, F9 | – |
 | `vehicles` (in `src/vehicles/`) | Company and personal vehicles, plate uniqueness, manual status, derived status (BR-07), vehicle profile summary. Assignments and job orders report a vehicle's current driver and open job orders through `VehicleActivityRegistry`, so vehicles never imports them. | F2 | lookups, audit |
-| `compliance` | Registration and insurance periods, overlap and void rules, compliance status (BR-08) | F3 | vehicles, files, settings, audit |
+| `compliance` (in `src/compliance/`) | Registration and insurance periods, overlap and void rules, compliance status (BR-08). Feeds vehicle responses, the vehicle `compliance` filter, and `initialPeriods` through `VehicleComplianceRegistry`, so vehicles never imports it. | F3 | vehicles, files, settings, audit |
 | `drivers` | Driver records, licenses, deactivation | F7 | lookups, files, assignments, audit |
 | `assignments` | Assign, transfer, release, history, one current per driver and per vehicle | F7 | drivers, vehicles, audit |
 | `fuel` | Fuel entries, odometer order, price per liter, km per liter (BR-15) | F5 | vehicles, lookups, drivers, audit |
@@ -100,7 +100,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
   - Partial unique indexes on `(driver_id) WHERE ended_at IS NULL` and `(vehicle_id) WHERE ended_at IS NULL` guarantee one current assignment per driver and per vehicle.
   - The form sends the version it saw. A mismatch returns 409 `ASSIGNMENT_CHANGED` (AC-26.4).
 - **Open checklist (BR-27):** a partial unique index on `(vehicle_id) WHERE status = 'OPEN'`.
-- **Period overlap (AC-09.3):** a PostgreSQL exclusion constraint on `(vehicle_id, type, daterange(start, end, '[]'))` for non-voided periods, plus a service check that returns a friendly message.
+- **Period overlap (AC-09.3):** a PostgreSQL exclusion constraint on `(vehicle_id, type, daterange(start, end, '[)'))` for non-voided periods (a renewal may start on the previous end date), plus a service check that returns a friendly message.
 
 ## 5. Authentication and authorization
 - **Authentication:** username and password, verified with argon2id. On success, the API creates a random 32-byte session token, stores its SHA-256 hash in `sessions`, and sets the token in a cookie `vms_session`: HttpOnly, Secure, SameSite=Lax, Path=/. See [ADR-0002](adr/0002-auth-server-sessions.md).
