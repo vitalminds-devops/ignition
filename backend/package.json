@@ -17,7 +17,7 @@
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
-    "start:dev": "nest start --watch",
+    "start:dev": "nest start --watch --env-file .env.local",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main.js",
     "db:generate": "prisma generate",
