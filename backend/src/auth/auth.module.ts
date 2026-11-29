@@ -1,3 +1,4 @@
+import { HeaderCountsRegistry } from './header-counts.registry.js';
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthzModule } from '#src/authz/authz.module.js';
@@ -37,8 +38,15 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1_000;
     CsrfGuard,
     TemporaryPasswordGuard,
     LoginOriginGuard,
+    HeaderCountsRegistry,
   ],
-  exports: [SessionsService, SessionGuard, CsrfGuard, TemporaryPasswordGuard],
+  exports: [
+    SessionsService,
+    SessionGuard,
+    CsrfGuard,
+    TemporaryPasswordGuard,
+    HeaderCountsRegistry,
+  ],
 })
 export class AuthModule {}
 

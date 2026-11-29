@@ -21,5 +21,20 @@ services:
     logging:
       driver: json-file
       options: { max-size: '10m', max-file: '5' }
+  # For the reminder digest API test (MAILPIT_URL=http://127.0.0.1:18025, MAILPIT_SMTP_PORT=11025).
+  # Ports differ from docker-compose.dev.yml so both can run at once.
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    restart: unless-stopped
+    ports: ['127.0.0.1:11025:1025', '127.0.0.1:18025:8025']
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: '10m', max-file: '5' }
 volumes:
   test-postgres:

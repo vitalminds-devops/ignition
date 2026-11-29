@@ -23,6 +23,7 @@ import type {
 } from '#src/vehicles/vehicle-compliance.registry.js';
 import { searchWhere } from '#src/vehicles/vehicle-list.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
+import type { ReminderItem } from '#src/reminders/reminder-digest.js';
 import { manilaDate } from './compliance-status.js';
 import type { Day } from './compliance-status.js';
 import {
@@ -81,6 +82,44 @@ export class ComplianceService implements VehicleComplianceProvider {
         ),
       ]),
     );
+  }
+
+  /**
+   * Registration and insurance that are Expiring soon or Expired on active,
+   * non-Disposed Company vehicles (BR-12). Runs without a user, for the digest too.
+   */
+  async dueItems(): Promise<ReminderItem[]> {
+    const vehicles = await this.prisma.vehicle.findMany({
+      where: {
+        ownership: 'COMPANY',
+        OR: [{ manualStatus: null }, { manualStatus: { not: 'DISPOSED' } }],
+      },
+      select: { id: true, plateNumber: true, brand: true, model: true },
+    });
+    const compliance = await this.getCompliance(
+      vehicles.map(({ id }) => id),
+      this.prisma,
+    );
+    return vehicles.flatMap((vehicle) => {
+      const state = compliance.get(vehicle.id) as VehicleCompliance;
+      return (['REGISTRATION', 'INSURANCE'] as const).flatMap((kind) => {
+        const { status, endDate, daysLeft } =
+          kind === 'REGISTRATION' ? state.registration : state.insurance;
+        if (status !== 'EXPIRING_SOON' && status !== 'EXPIRED') return [];
+        if (endDate === null || daysLeft === null) return [];
+        return [
+          {
+            kind,
+            status,
+            dueDate: endDate,
+            daysLeft,
+            vehicle,
+            driver: null,
+            recordId: vehicle.id,
+          },
+        ];
+      });
+    });
   }
 
   // shortcut: computed in memory for every active Company vehicle; fine for a fleet of hundreds, move to SQL if it grows to thousands.
@@ -360,7 +399,7 @@ export class ComplianceService implements VehicleComplianceProvider {
   private async context(
     client: Tx = this.prisma,
   ): Promise<{ today: Day; windowDays: number }> {
-    const { reminderWindowDays } = await this.settings.get(client);
+    const { reminderWindowDays } = await this.settings.values(client);
     return { today: manilaDate(this.clock()), windowDays: reminderWindowDays };
   }
 

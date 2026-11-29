@@ -74,4 +74,26 @@ export class JobRunsService {
     else this.logger.info(result);
     return status;
   }
+
+  /** The most recent run of a job, for status pages; null before the first run. */
+  async latest(jobName: string): Promise<{
+    runDate: string;
+    status: JobRunStatus;
+    attempts: number;
+    lastError: string | null;
+    finishedAt: Date | null;
+  } | null> {
+    const run = await this.prisma.jobRun.findFirst({
+      where: { jobName },
+      orderBy: { runDate: 'desc' },
+      select: {
+        runDate: true,
+        status: true,
+        attempts: true,
+        lastError: true,
+        finishedAt: true,
+      },
+    });
+    return run && { ...run, runDate: run.runDate.toISOString().slice(0, 10) };
+  }
 }

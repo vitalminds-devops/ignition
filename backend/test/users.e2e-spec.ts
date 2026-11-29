@@ -619,3 +619,39 @@ it('keeps a deactivated department on a user and still saves the user (TC-37.1)'
     .send({ departmentId: department.id, jobTitle: 'Dispatcher' })
     .expect(200);
 });
+
+it('stores an optional email lowercased and keeps it unique', async () => {
+  const session = await adminSession();
+  const email = `Person.${randomUUID().slice(0, 8)}@Example.TEST`;
+  const created = await http()
+    .post(users)
+    .set(session)
+    .send({ ...newAccount(), email: '  ' + email + ' ' })
+    .expect(201);
+  expect(dataOf(created.body)).toMatchObject({ email: email.toLowerCase() });
+  const taken = await http()
+    .post(users)
+    .set(session)
+    .send({ ...newAccount(), email: email.toUpperCase() })
+    .expect(409);
+  expect(errorOf(taken.body)).toMatchObject({
+    code: 'CONFLICT',
+    details: [{ field: 'email' }],
+  });
+  await http()
+    .post(users)
+    .set(session)
+    .send({ ...newAccount(), email: 'not-an-email' })
+    .expect(400);
+  const other = await createUser(prisma);
+  await http()
+    .patch(`${users}/${other.id}`)
+    .set(session)
+    .send({ email: email.toLowerCase() })
+    .expect(409);
+  await http()
+    .patch(`${users}/${other.id}`)
+    .set(session)
+    .send({ email: null })
+    .expect(200);
+});

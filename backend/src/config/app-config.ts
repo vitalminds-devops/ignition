@@ -3,6 +3,13 @@ import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { postgresUrlSchema } from './postgres-url.js';
 
+// Copied env templates leave optional values empty; treat `KEY=` as unset.
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    schema.optional(),
+  );
+
 const envSchema = z.object({
   DATABASE_URL: postgresUrlSchema,
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
@@ -33,12 +40,35 @@ const envSchema = z.object({
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
+  // Email is optional: without MAIL_TRANSPORT the digest is recorded as failed, and in-app reminders still work (AC-13.4).
+  MAIL_TRANSPORT: optional(z.enum(['smtp'])),
+  SMTP_HOST: optional(z.string().min(1)),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: optional(z.string().min(1)),
+  SMTP_PASSWORD: optional(z.string().min(1)),
+  SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  MAIL_FROM: optional(z.string().min(3)),
+  MAIL_REDIRECT_TO: optional(z.email()),
+});
+const checkedEnvSchema = envSchema.superRefine((env, ctx) => {
+  if (env.MAIL_TRANSPORT !== 'smtp') return;
+  for (const name of ['SMTP_HOST', 'MAIL_FROM'] as const) {
+    if (!env[name])
+      ctx.addIssue({
+        code: 'custom',
+        path: [name],
+        message: 'Required for SMTP',
+      });
+  }
 });
 
 export function validateEnv(
   input: Record<string, unknown>,
-): z.infer<typeof envSchema> {
-  const result = envSchema.safeParse(input);
+): z.infer<typeof checkedEnvSchema> {
+  const result = checkedEnvSchema.safeParse(input);
   if (!result.success) {
     const fields = result.error.issues.map(({ path }) => path.join('.'));
     throw new Error(`Invalid environment settings: ${fields.join(', ')}`);
@@ -59,5 +89,15 @@ export const appConfig = registerAs('app', () => {
     origin: env.APP_ORIGIN,
     uploadsDir: env.UPLOADS_DIR,
     logLevel: env.NODE_ENV === 'production' ? 'info' : env.LOG_LEVEL,
+    mail: {
+      transport: env.MAIL_TRANSPORT,
+      host: env.SMTP_HOST,
+      port: env.SMTP_PORT,
+      user: env.SMTP_USER,
+      password: env.SMTP_PASSWORD,
+      secure: env.SMTP_SECURE,
+      from: env.MAIL_FROM,
+      redirectTo: env.MAIL_REDIRECT_TO,
+    },
   };
 });

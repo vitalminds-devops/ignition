@@ -46,6 +46,14 @@ const accountFields = {
   middleName: z.string().trim().max(100).nullable().optional(),
   lastName: requiredName,
   jobTitle: z.string().trim().max(100).nullable().optional(),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(254)
+    .pipe(z.email('Enter a valid email address.'))
+    .nullable()
+    .optional(),
   departmentId: idSchema.nullable().optional(),
   role: z.enum(UserRole),
   canApproveJobOrders: z.boolean().optional(),

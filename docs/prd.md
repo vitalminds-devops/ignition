@@ -73,7 +73,7 @@ Everyone signs in with a username and password. Access is decided on the server 
 - **AC-02.3** Given a user whose password was reset by an Admin, when they next sign in, then they must set a new password before doing anything else.
 
 **US-03** As an Admin, I want to create, edit, and deactivate users so that only current staff have access.
-- **AC-03.1** Given the new-user form, when the Admin saves a unique username, names, role, department, job title, and a temporary password, then the user is created as Active.
+- **AC-03.1** Given the new-user form, when the Admin saves a unique username, names, role, department, job title, an optional email address, and a temporary password, then the user is created as Active. An email address is unique and is where reminder digests go (AC-13.2).
 - **AC-03.2** Given an existing username (compared case-insensitively), when the Admin creates or renames a user to it, then the save is refused with "Username already taken".
 - **AC-03.3** Given a user with the Driver role, when the Admin saves them, then they must be linked to exactly one driver record that isn't linked to another user.
 - **AC-03.4** Given a user, when the Admin deactivates them, then they can't sign in, and their past records still show their name.
@@ -170,7 +170,7 @@ Edge cases and errors
 ### F4. Expiry reminders
 **US-13** As a Fleet Officer, I want to be reminded before registrations, insurance, and driver licenses expire so that I renew them on time.
 - **AC-13.1** Given periods or licenses that are Expiring soon or Expired, when an office user opens the app, then a reminder count shows in the header and links to the "Expiring" page.
-- **AC-13.2** Given at least one item Expiring soon or Expired, when the daily reminder runs at 07:00 Asia/Manila, then every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links to the records.
+- **AC-13.2** Given at least one item Expiring soon or Expired, when the daily reminder runs at 07:00 Asia/Manila, then every active Admin and Fleet Officer with an email address receives one email digest grouped by type, with days left and links to the records.
 - **AC-13.3** Given nothing Expiring soon or Expired, when the daily reminder runs, then no email is sent.
 - **AC-13.4** Given the email service is down, when the daily reminder runs, then the failure is logged and retried, and the in-app reminders still work.
 

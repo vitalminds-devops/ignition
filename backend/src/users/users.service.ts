@@ -30,6 +30,7 @@ const userSelect = {
   middleName: true,
   lastName: true,
   jobTitle: true,
+  email: true,
   department: { select: { id: true, name: true } },
   role: true,
   isActive: true,
@@ -112,6 +113,7 @@ export class UsersService {
       fields.canApproveJobOrders,
     );
     await this.checkDepartment(tx, fields.departmentId);
+    await assertEmailFree(tx, fields.email);
     const passwordHash = await hash(temporaryPassword, { type: argon2id });
     const record = await saveUsername(() =>
       tx.user.create({
@@ -143,6 +145,7 @@ export class UsersService {
     );
     await ensureActiveAdminRemains(tx, before, role, before.isActive);
     await this.checkDepartment(tx, fields.departmentId, before.department?.id);
+    await assertEmailFree(tx, fields.email, userId);
     const after = await saveUsername(() =>
       tx.user.update({
         where: { id: userId },
@@ -291,6 +294,25 @@ function resolveApproval(
     });
   }
   return false;
+}
+
+/** Reminder digests go to this address (AC-13.2), so two accounts can't share it. */
+async function assertEmailFree(
+  tx: Prisma.TransactionClient,
+  email?: string | null,
+  exceptId?: string,
+): Promise<void> {
+  if (!email) return;
+  const taken = await tx.user.findFirst({
+    where: { email, id: exceptId ? { not: exceptId } : undefined },
+    select: { id: true },
+  });
+  if (!taken) return;
+  const message = 'Email already used by another account';
+  throw new ApiException(409, 'CONFLICT', {
+    message,
+    details: [{ field: 'email', message }],
+  });
 }
 
 async function ensureActiveAdminRemains(
