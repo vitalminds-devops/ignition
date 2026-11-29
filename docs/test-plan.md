@@ -453,7 +453,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | J2 | Driver trip: start trip (vehicle, odometer photo, 11 items, tools, remarks), then end trip with odometer out | US-27, US-28 | `e2e/driver-trip.spec.ts` | Pixel 7, iPhone 14 |
 | J3 | Job order: create with a stock part, submit, approve as a second user, start, complete (stock issued, vehicle status changes), attach receipt, print PDF | US-17 to US-23 | `e2e/job-order-lifecycle.spec.ts` | desktop Chromium |
 | J4 | Fuel entry with an odometer jump confirmation, then add the sales invoice | US-14, US-15 | `e2e/fuel-entry.spec.ts` | desktop Chromium |
-| J5 | Registration renewal: expiring vehicle on the dashboard, add the next period, badge returns to Compliant | US-09, US-10, US-12 | `e2e/compliance-renewal.spec.ts` | desktop Chromium |
+| J5 | Registration renewal: expiring vehicle on the Compliance board (the dashboard step joins with T-5.2), add the next period, badge returns to Compliant | US-09, US-10, US-12 | `e2e/compliance-renewal.spec.ts` | desktop Chromium |
 | J6 | Driver car wash with a photo | US-31 | `e2e/driver-car-wash.spec.ts` | Pixel 7, iPhone 14 |
 | J7 | Assign, transfer, and release a driver; vehicle status follows | US-26 | `e2e/assignments.spec.ts` | desktop Chromium |
 | J8 | Download each report type the role may use; file is a valid .xlsx | US-39 | `e2e/reports.spec.ts` | desktop Chromium |

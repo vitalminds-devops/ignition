@@ -180,6 +180,8 @@ app/
   | History | `GET /vehicles/{id}/history` | Plain-word change log (AC-40.3) |
 
 - Personal vehicles show only Overview (fuel only), Fuel, and History, with no status or compliance (BR-07a).
+- Each tab appears once its data exists: M1 ships Compliance and History (History only for Personal vehicles); the others join with their tasks.
+- ComplianceBadge: Active or Compliant is plain secondary text ("Valid to 14 Mar 2027"); Expiring soon is `warning` ("Expires in 12 days"); Expired ("Expired 24 Nov 2026") and Missing are `danger`; Upcoming is `neutral` ("Starts 11 Dec 2026").
 - States: tab-level loading, empty ("No fuel entries for this vehicle in this range"), and error. A Disposed vehicle gets a banner, and the create actions are hidden (AC-07.5).
 - Components: Card, Tabs, Badge, DataTable, Dialog, AlertDialog, Chart (fuel by month), DropdownMenu (actions), *app* HistoryList, *app* FileLink
 - Stories: US-06, US-07, US-09 to US-11, AC-35.3, AC-40.3
@@ -439,7 +441,7 @@ The form groups fields into sections: **Person** (first, middle, last name; job 
 | Has top load | Switch | | |
 | Owner first, middle, last name | Input | first and last required (Personal), ≤ 100 | |
 | Owner department | Combobox | required (Personal) | DEPARTMENT |
-| First registration / first insurance | Collapsible sections with the §4.6 fields | optional, create only, Company | saved together (AC-04.4); added in T-1.8, once the periods API exists |
+| First registration / first insurance | Collapsible sections with the §4.6 fields | optional, create only, Company | saved together (AC-04.4) |
 
 ### 4.4 Manual status (Dialog)
 | Field | Input | Validation | Notes |
