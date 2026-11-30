@@ -21,7 +21,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api-client';
 import { getVehicle, vehicleKeys, vehiclesPath } from './api';
 import type { Vehicle } from './api';
-import { VehicleForm } from './vehicle-form';
 import { VehicleProfileView } from './vehicle-profile';
 import type { ProfilePermissions } from './vehicle-profile';
 
@@ -34,7 +33,7 @@ function useVehicle(vehicleId: string) {
   });
 }
 
-function VehicleBreadcrumb({ plate, page }: { plate?: string; page?: string }) {
+function VehicleBreadcrumb({ plate }: { plate?: string }) {
   return (
     <Breadcrumb>
       <BreadcrumbList>
@@ -49,12 +48,6 @@ function VehicleBreadcrumb({ plate, page }: { plate?: string; page?: string }) {
             <BreadcrumbPage className="font-mono">{plate}</BreadcrumbPage>
           </BreadcrumbItem>
         )}
-        {page && <BreadcrumbSeparator />}
-        {page && (
-          <BreadcrumbItem>
-            <BreadcrumbPage>{page}</BreadcrumbPage>
-          </BreadcrumbItem>
-        )}
       </BreadcrumbList>
     </Breadcrumb>
   );
@@ -63,11 +56,9 @@ function VehicleBreadcrumb({ plate, page }: { plate?: string; page?: string }) {
 /** Loading, not found, forbidden, and error states around one vehicle. */
 function VehicleLoader({
   vehicleId,
-  page,
   children,
 }: {
   vehicleId: string;
-  page?: string;
   children: (vehicle: Vehicle) => ReactNode;
 }) {
   const vehicle = useVehicle(vehicleId);
@@ -75,7 +66,7 @@ function VehicleLoader({
   if (error?.status === 403) return <ForbiddenState />;
   return (
     <section className="grid max-w-4xl gap-6">
-      <VehicleBreadcrumb plate={vehicle.data?.plateNumber} page={page} />
+      <VehicleBreadcrumb plate={vehicle.data?.plateNumber} />
       {vehicle.isPending && (
         <Skeleton aria-label="Loading vehicle" className="h-48" />
       )}
@@ -151,41 +142,5 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
         </DetailSection>
       )}
     </DetailCard>
-  );
-}
-
-export function NewVehiclePage({ csrfToken }: { csrfToken: string }) {
-  return (
-    <section className="grid max-w-4xl gap-6">
-      <VehicleBreadcrumb page="New vehicle" />
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">New vehicle</h1>
-        <p className="text-muted-foreground">
-          Register a Company vehicle or a staff-owned Personal vehicle.
-        </p>
-      </header>
-      <VehicleForm csrfToken={csrfToken} />
-    </section>
-  );
-}
-
-export function EditVehiclePage({
-  vehicleId,
-  csrfToken,
-}: {
-  vehicleId: string;
-  csrfToken: string;
-}) {
-  return (
-    <VehicleLoader vehicleId={vehicleId} page="Edit">
-      {(vehicle) => (
-        <>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Edit {vehicle.plateNumber}
-          </h1>
-          <VehicleForm vehicle={vehicle} csrfToken={csrfToken} />
-        </>
-      )}
-    </VehicleLoader>
   );
 }

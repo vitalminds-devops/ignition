@@ -1,8 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Ellipsis, Pencil } from 'lucide-react';
-import Link from 'next/link';
+import { Ellipsis } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -38,6 +37,7 @@ import {
 } from './api';
 import type { Vehicle } from './api';
 import { HistoryTab } from './history-tab';
+import { EditVehicleButton } from './vehicle-form-dialog';
 import { VehicleStatusBadge } from './vehicle-status-badge';
 
 export interface ProfilePermissions extends CompliancePermissions {
@@ -181,12 +181,7 @@ function ProfileHeader({
       </div>
       {canUpdate && (
         <div className="flex items-center gap-2">
-          <Button asChild>
-            <Link href={vehiclesPath + '/' + vehicle.id + '/edit'}>
-              <Pencil aria-hidden />
-              Edit vehicle
-            </Link>
-          </Button>
+          <EditVehicleButton vehicle={vehicle} csrfToken={csrfToken} />
           {vehicle.ownership === 'COMPANY' && (
             <ManualStatusMenu vehicle={vehicle} csrfToken={csrfToken} />
           )}
