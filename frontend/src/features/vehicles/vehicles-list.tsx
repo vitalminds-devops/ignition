@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Plus, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DataTable } from '@/components/data-table';
@@ -31,6 +31,7 @@ import {
   vehicleStatusLabels,
   vehicleStatuses,
 } from './api';
+import { AddVehicleDialog } from './vehicle-form-dialog';
 import type { Vehicle } from './api';
 import { VehicleStatusBadge } from './vehicle-status-badge';
 import { ComplianceBadge } from '@/features/compliance/compliance-badge';
@@ -174,7 +175,13 @@ function useFilterOptions(type: LookupType) {
 }
 
 /** `/vehicles`: Company and Personal tabs, with filters and paging in the URL. */
-export function VehiclesList({ canCreate }: { canCreate: boolean }) {
+export function VehiclesList({
+  canCreate,
+  csrfToken,
+}: {
+  canCreate: boolean;
+  csrfToken: string;
+}) {
   const params = vehiclesQuery(useSearchParams());
   const router = useRouter();
   const isPersonal = params.get('ownership') === 'PERSONAL';
@@ -230,14 +237,7 @@ export function VehiclesList({ canCreate }: { canCreate: boolean }) {
                 (hasFilters ? ' match these filters' : '')}
           </p>
         </div>
-        {canCreate && (
-          <Button asChild>
-            <Link href={vehiclesPath + '/new'}>
-              <Plus aria-hidden />
-              New vehicle
-            </Link>
-          </Button>
-        )}
+        {canCreate && <AddVehicleDialog csrfToken={csrfToken} />}
       </header>
       <Tabs
         value={isPersonal ? 'PERSONAL' : 'COMPANY'}

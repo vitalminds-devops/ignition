@@ -43,9 +43,9 @@ app/
     │   ├── dashboard/                  /dashboard
     │   ├── expiring/                   /expiring
     │   ├── vehicles/                   /vehicles
-    │   │   ├── new/                    /vehicles/new
+    │   │   ├── new/                    /vehicles/new             redirects to /vehicles
     │   │   └── [vehicleId]/            /vehicles/{id}            profile with tabs (?tab=)
-    │   │       └── edit/               /vehicles/{id}/edit
+    │   │       └── edit/               /vehicles/{id}/edit       redirects to the profile
     │   ├── compliance/                 /compliance
     │   ├── drivers/                    /drivers
     │   │   ├── new/                    /drivers/new
@@ -143,24 +143,25 @@ app/
 ### `/vehicles`: Vehicles
 - Roles: office roles
 - Data: `GET /vehicles` (q, ownership tabs Company/Personal, status, category, company, partner, compliance; plate ascending)
-- Actions: New vehicle → `/vehicles/new` (create Vehicle); row → profile
+- Actions: New vehicle opens the New vehicle Dialog (create Vehicle, §4.3) and opens the profile after a save; row → profile
 - Columns: plate, brand and model, category, status (*app* VehicleStatusBadge), current driver, compliance (*app* ComplianceBadge, from T-1.8; "—" until then), latest odometer. The Personal tab shows plate, brand and model, owner, and department.
 - Filters: status, category, company, and partner (faceted, single choice), plus compliance from T-1.8.
 - Empty: "No vehicles yet. Register the first one." Filtered empty: "No vehicles match these filters" plus Clear filters.
 - Components: Tabs, DataTable, DataTableFacetedFilter, Badge, Input (search)
 - Stories: US-08
 
-### `/vehicles/new` and `/vehicles/{id}/edit`: Vehicle form
+### New vehicle and Edit vehicle Dialogs: Vehicle form
 - Roles: Admin, Fleet Officer
-- Data: `GET /lookups` (VEHICLE_COMPANY, VEHICLE_CATEGORY, PARTNER, DEPARTMENT); edit also `GET /vehicles/{id}`
-- Actions: `POST /vehicles` / `PATCH /vehicles/{id}`. Form: §4.3.
+- Opened from **New vehicle** on `/vehicles` and **Edit vehicle** on `/vehicles/{id}`, like the Add user and Edit Dialogs. Outside clicks don't close them, so typed values are kept. `/vehicles/new` redirects to `/vehicles` and `/vehicles/{id}/edit` to the profile.
+- Data: `GET /lookups` (VEHICLE_COMPANY, VEHICLE_CATEGORY, PARTNER, DEPARTMENT); edit uses the loaded vehicle
+- Actions: `POST /vehicles` / `PATCH /vehicles/{id}`. Form: §4.3. Edit closes the Dialog and the profile shows the saved values.
 - Stories: US-04, US-05
 
 ### `/vehicles/{id}`: Vehicle profile (the hub)
 - Roles: office roles
 - **Header:** `GET /vehicles/{id}`: plate, brand and model, status badge, manual-status reason, current driver (link), compliance badges with days left, latest odometer.
 - **Header actions:**
-  - Edit (update Vehicle).
+  - Edit vehicle: Dialog, §4.3 (update Vehicle).
   - Set or clear manual status: Dialog → `PUT` / `DELETE /vehicles/{id}/manual-status`.
   - Assign or transfer a driver: Dialog, §4.8.
   - New job order: `/job-orders/new?vehicleId=`.
@@ -428,7 +429,9 @@ Rules for every form:
 
 The form groups fields into sections: **Person** (first, middle, last name; job title; department), **Sign-in** (username; temporary password on create, full width, with show/hide inside the field and Generate in its label row), and **Access** (role, linked driver, and the approval switch with its explanation).
 
-### 4.3 Vehicle (`/vehicles/new`, `/vehicles/{id}/edit`)
+### 4.3 Vehicle (New vehicle and Edit vehicle Dialogs)
+A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle, company fields), **Registration**, and **Insurance** (the first periods). A failed submit opens the tab with the first invalid field. Personal vehicles and edits have no tabs.
+
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Ownership | RadioGroup (Company, Personal) | required; locked on edit | switches the field set |
@@ -441,7 +444,7 @@ The form groups fields into sections: **Person** (first, middle, last name; job 
 | Has top load | Switch | | |
 | Owner first, middle, last name | Input | first and last required (Personal), ≤ 100 | |
 | Owner department | Combobox | required (Personal) | DEPARTMENT |
-| First registration / first insurance | Collapsible sections with the §4.6 fields | optional, create only, Company | saved together (AC-04.4) |
+| First registration / first insurance | Registration and Insurance tabs with the §4.6 fields | optional, create only, Company | saved together (AC-04.4) |
 
 ### 4.4 Manual status (Dialog)
 | Field | Input | Validation | Notes |

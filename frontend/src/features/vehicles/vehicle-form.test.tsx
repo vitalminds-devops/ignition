@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { chooseSelectOption, setupRadixDom } from '@/test/radix';
 import type { Vehicle } from './api';
-import { VehicleForm, vehiclePayload } from './vehicle-form';
+import { tabWithError, VehicleForm, vehiclePayload } from './vehicle-form';
 
 setupRadixDom();
 
@@ -15,8 +15,7 @@ vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
   getBrowserApi: vi.fn(),
 }));
-const navigation = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => navigation }));
+const onSaved = vi.fn();
 
 const ids = {
   company: '11111111-1111-4111-8111-111111111111',
@@ -75,7 +74,12 @@ function show(vehicle?: Vehicle): void {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <VehicleForm vehicle={vehicle} csrfToken="csrf" />
+      <VehicleForm
+        vehicle={vehicle}
+        csrfToken="csrf"
+        onSaved={onSaved}
+        onCancel={vi.fn()}
+      />
     </QueryClientProvider>,
   );
 }
@@ -183,7 +187,9 @@ it('locks ownership on edit and sends only changed fields (TC-05.2)', async () =
     csrfToken: 'csrf',
     json: { model: 'L300 FB' },
   });
-  expect(navigation.push).toHaveBeenCalledWith('/vehicles/vehicle-1');
+  expect(onSaved).toHaveBeenCalledWith(
+    expect.objectContaining({ model: 'L300 FB' }),
+  );
 });
 
 it('never sends ownership or the other ownership fields on edit', () => {
@@ -269,20 +275,40 @@ it('sends included first periods with a new Company vehicle (AC-04.4)', () => {
   );
 });
 
-it('shows first-period sections only when creating a Company vehicle', async () => {
+it('puts first periods on tabs only when creating a Company vehicle', async () => {
   show();
   await userEvent.click(
-    await screen.findByRole('switch', { name: /Add the first registration/ }),
+    await screen.findByRole('tab', { name: 'Registration' }),
+  );
+  await userEvent.click(
+    screen.getByRole('switch', { name: /Add the first registration/ }),
   );
   expect(screen.getByLabelText('Registration number')).toBeInTheDocument();
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Register vehicle' }),
-  );
-  expect(await screen.findByText('Attach the document.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('tab', { name: 'Vehicle' }));
   await userEvent.click(screen.getByRole('radio', { name: 'Personal' }));
+  expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   expect(screen.queryByText('First registration')).not.toBeInTheDocument();
   cleanup();
   show(existing);
   await screen.findByRole('radio', { name: 'Company' });
-  expect(screen.queryByText('First registration')).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+});
+
+it('opens the tab with the first invalid field on submit', async () => {
+  show();
+  await userEvent.click(await screen.findByRole('tab', { name: 'Insurance' }));
+  await userEvent.click(
+    screen.getByRole('switch', { name: /Add the first insurance/ }),
+  );
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Register vehicle' }),
+  );
+  expect(screen.getByRole('tab', { name: 'Vehicle' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(tabWithError({ firstPeriods: { INSURANCE: {} } })).toBe('INSURANCE');
+  expect(
+    tabWithError({ firstPeriods: { REGISTRATION: {}, INSURANCE: {} } }),
+  ).toBe('REGISTRATION');
 });

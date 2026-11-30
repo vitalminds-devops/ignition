@@ -2,10 +2,10 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import type { UseFormReturn } from 'react-hook-form';
+import type { FieldErrors, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Combobox } from '@/components/forms/combobox';
 import { showFormError } from '@/components/forms/form-errors';
@@ -16,6 +16,7 @@ import {
   SwitchField,
 } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
+import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
@@ -25,13 +26,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
 import { listActiveLookups, lookupKeys } from '@/features/lookups/api';
 import type { LookupType } from '@/features/lookups/api';
 import { getBrowserApi } from '@/lib/api-client';
-import { vehicleKeys, vehiclesPath, vehicleUrl } from './api';
+import { vehicleKeys, vehicleUrl } from './api';
 import type { Vehicle } from './api';
 import { FirstPeriodSection } from './first-period-section';
 import { renewalDates } from '@/features/compliance/period-dialog';
@@ -131,27 +132,51 @@ export function vehiclePayload(
   return initialPeriods.length ? { ...body, initialPeriods } : body;
 }
 
-/** §4.3: one form for create and edit; ownership switches the fields and is locked on edit. */
+type FormTab = 'vehicle' | (typeof FIRST_PERIOD_TYPES)[number];
+const TAB_LABELS: Record<FormTab, string> = {
+  vehicle: 'Vehicle',
+  REGISTRATION: 'Registration',
+  INSURANCE: 'Insurance',
+};
+
+/** The tab holding the first invalid field, so a failed submit shows its error. */
+export function tabWithError(errors: FieldErrors<VehicleFormValues>): FormTab {
+  const { firstPeriods, ...vehicleErrors } = errors;
+  if (Object.keys(vehicleErrors).length || !firstPeriods) return 'vehicle';
+  return FIRST_PERIOD_TYPES.find((type) => firstPeriods[type]) ?? 'vehicle';
+}
+
+/**
+ * §4.3: one form for the Add and Edit vehicle Dialogs; ownership switches the
+ * fields and is locked on edit. A new Company vehicle puts its first periods
+ * on their own tabs. It renders DialogBody and DialogFooter itself; the parent
+ * owns what happens after a save (`onSaved`) and on `onCancel`.
+ */
 export function VehicleForm({
   vehicle,
   csrfToken,
+  onSaved,
+  onCancel,
 }: {
   vehicle?: Vehicle;
   csrfToken: string;
+  onSaved: (saved: Vehicle) => void;
+  onCancel: () => void;
 }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState<FormTab>('vehicle');
   const form = useForm<VehicleFormValues>({
     resolver: zodResolver(vehicleFormSchema),
     defaultValues: defaults(vehicle),
   });
   const ownership = useWatch({ control: form.control, name: 'ownership' });
   const { isSubmitting, dirtyFields } = form.formState;
+  const hasPeriodTabs = !vehicle && ownership === 'COMPANY';
 
   async function submit(values: VehicleFormValues): Promise<void> {
     const json = vehiclePayload(values, vehicle ? dirtyFields : undefined);
     if (vehicle && !Object.keys(json).length) {
-      router.push(vehiclesPath + '/' + vehicle.id);
+      onCancel();
       return;
     }
     try {
@@ -164,18 +189,88 @@ export function VehicleForm({
       toast.success(
         vehicle ? 'Vehicle saved' : saved.plateNumber + ' registered',
       );
-      router.push(vehiclesPath + '/' + saved.id);
+      onSaved(saved);
     } catch (error) {
+      setTab('vehicle');
       showFormError(error, FIELDS, form.setError);
     }
   }
 
+  const vehicleFields = <VehicleFields form={form} vehicle={vehicle} />;
   return (
     <form
       noValidate
-      onSubmit={(event) => void form.handleSubmit(submit)(event)}
-      className="max-w-3xl space-y-8"
+      onSubmit={(event) =>
+        void form.handleSubmit(submit, (errors) =>
+          setTab(tabWithError(errors)),
+        )(event)
+      }
+      className="flex min-h-0 flex-1 flex-col"
     >
+      {hasPeriodTabs ? (
+        <Tabs
+          value={tab}
+          onValueChange={(value) => setTab(value as FormTab)}
+          className="min-h-0 flex-1 gap-0"
+        >
+          <TabsList className="mx-6 mb-6 shrink-0">
+            {(Object.keys(TAB_LABELS) as FormTab[]).map((value) => (
+              <TabsTrigger key={value} value={value}>
+                {TAB_LABELS[value]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <DialogBody>
+            <TabContent value="vehicle">{vehicleFields}</TabContent>
+            {FIRST_PERIOD_TYPES.map((type) => (
+              <TabContent key={type} value={type}>
+                <FirstPeriodSection
+                  form={form}
+                  type={type}
+                  csrfToken={csrfToken}
+                />
+              </TabContent>
+            ))}
+          </DialogBody>
+        </Tabs>
+      ) : (
+        <DialogBody className="gap-8">{vehicleFields}</DialogBody>
+      )}
+      <DialogFooter>
+        <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" isPending={isSubmitting}>
+          {vehicle ? 'Save changes' : 'Register vehicle'}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** Hidden tabs stay mounted so their uploads, values, and errors survive. */
+function TabContent({
+  value,
+  children,
+}: {
+  value: FormTab;
+  children: ReactNode;
+}) {
+  return (
+    <TabsContent
+      value={value}
+      forceMount
+      className="grid gap-8 data-[state=inactive]:hidden"
+    >
+      {children}
+    </TabsContent>
+  );
+}
+
+function VehicleFields({ form, vehicle }: { form: Form; vehicle?: Vehicle }) {
+  const ownership = useWatch({ control: form.control, name: 'ownership' });
+  return (
+    <>
       <OwnershipField form={form} isLocked={Boolean(vehicle)} />
       <FormSection title="Vehicle">
         <div className="grid gap-4 sm:grid-cols-3">
@@ -209,37 +304,11 @@ export function VehicleForm({
         />
       </FormSection>
       {ownership === 'COMPANY' ? (
-        <>
-          <CompanySection form={form} vehicle={vehicle} />
-          {!vehicle &&
-            FIRST_PERIOD_TYPES.map((type) => (
-              <FirstPeriodSection
-                key={type}
-                form={form}
-                type={type}
-                csrfToken={csrfToken}
-              />
-            ))}
-        </>
+        <CompanySection form={form} vehicle={vehicle} />
       ) : (
         <OwnerSection form={form} vehicle={vehicle} />
       )}
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="outline" asChild>
-          <Link href={vehicle ? vehiclesPath + '/' + vehicle.id : vehiclesPath}>
-            Cancel
-          </Link>
-        </Button>
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting && <Spinner />}
-          {isSubmitting
-            ? 'Saving'
-            : vehicle
-              ? 'Save changes'
-              : 'Register vehicle'}
-        </Button>
-      </div>
-    </form>
+    </>
   );
 }
 

@@ -78,7 +78,7 @@ function show(canCreate = true): void {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <VehiclesList canCreate={canCreate} />
+      <VehiclesList canCreate={canCreate} csrfToken="csrf" />
     </QueryClientProvider>,
   );
 }
@@ -99,10 +99,9 @@ it('lists Company vehicles with plate chips and status badges', async () => {
     screen.getByText('Out of service').closest('[data-tone]'),
   ).toHaveAttribute('data-tone', 'neutral');
   expect(screen.getByText('Available').closest('[data-tone]')).toBeNull();
-  expect(screen.getByRole('link', { name: /New vehicle/ })).toHaveAttribute(
-    'href',
-    '/vehicles/new',
-  );
+  expect(
+    screen.getByRole('button', { name: /New vehicle/ }),
+  ).toBeInTheDocument();
   expect(vehicles).toHaveBeenCalledWith('/vehicles');
 });
 
