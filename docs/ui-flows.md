@@ -1,6 +1,6 @@
 # UI pages and flows: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.3 · Updated 2026-11-30 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
+> Status: Approved · Version 0.4 · Updated 2026-11-30 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
@@ -48,13 +48,13 @@ app/
     │   │       └── edit/               /vehicles/{id}/edit       redirects to the profile
     │   ├── compliance/                 /compliance
     │   ├── drivers/                    /drivers
-    │   │   ├── new/                    /drivers/new
+    │   │   ├── new/                    /drivers/new              redirects to /drivers
     │   │   └── [driverId]/             /drivers/{id}
-    │   │       └── edit/               /drivers/{id}/edit
+    │   │       └── edit/               /drivers/{id}/edit        redirects to the driver
     │   ├── assignments/                /assignments
     │   ├── fuel/                       /fuel
-    │   │   ├── new/                    /fuel/new
-    │   │   └── [fuelEntryId]/          /fuel/{id}                view and edit
+    │   │   ├── new/                    /fuel/new                 redirects to /fuel
+    │   │   └── [fuelEntryId]/          /fuel/{id}                details; edit in a Dialog
     │   ├── job-orders/                 /job-orders               (?awaitingMyApproval=true)
     │   │   ├── new/                    /job-orders/new           (?fromChecklist={id})
     │   │   └── [jobOrderId]/           /job-orders/{id}
@@ -62,10 +62,10 @@ app/
     │   ├── checklists/                 /checklists
     │   │   └── [checklistId]/          /checklists/{id}
     │   ├── car-washes/                 /car-washes
-    │   │   ├── new/                    /car-washes/new
+    │   │   ├── new/                    /car-washes/new           redirects to /car-washes
     │   │   └── [carWashId]/            /car-washes/{id}
     │   ├── spare-parts/                /spare-parts
-    │   │   ├── new/                    /spare-parts/new
+    │   │   ├── new/                    /spare-parts/new          redirects to /spare-parts
     │   │   └── [sparePartId]/          /spare-parts/{id}         details and ledger
     │   ├── vendors/                    /vendors                  list with create/edit dialogs
     │   ├── mechanics/                  /mechanics                list with create/edit dialogs
@@ -165,7 +165,7 @@ app/
   - Set or clear manual status: Dialog → `PUT` / `DELETE /vehicles/{id}/manual-status`.
   - Assign or transfer a driver: Dialog, §4.8.
   - New job order: `/job-orders/new?vehicleId=`.
-  - Record fuel: `/fuel/new?vehicleId=`.
+  - Record fuel: the New fuel entry Dialog (§4.9) with the vehicle prefilled.
 - **Tabs** (`?tab=`); each loads its own data:
 
   | Tab | Data | Notes |
@@ -195,12 +195,13 @@ app/
 - Components: DataTable, ComplianceBadge, Tabs (All · Expired · Expiring soon · Missing)
 - Stories: US-12
 
-### `/drivers`, `/drivers/new`, `/drivers/{id}`, `/drivers/{id}/edit`
+### `/drivers` and `/drivers/{id}`
 - Roles: office roles read; Admin and Fleet Officer create and edit
+- New driver on `/drivers` and Edit on `/drivers/{id}` open Dialogs (§4.7); each row's ⋯ menu has Edit and View details. `/drivers/new` redirects to `/drivers` and `/drivers/{id}/edit` to the driver.
 - Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
 - Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images (front and back, through `GET /files/{id}`).
 - Actions:
-  - Edit (§4.7).
+  - Edit: Dialog, §4.7.
   - Deactivate: AlertDialog warns "This also ends the current assignment" → `POST /drivers/{id}/deactivate`.
   - Activate.
   - Anonymize (Admin, inactive only): AlertDialog asking to type the driver's last name → `POST /drivers/{id}/anonymize`.
@@ -216,13 +217,13 @@ app/
 - Components: DataTable, Combobox filters, Dialog, AlertDialog
 - Stories: US-26
 
-### `/fuel`, `/fuel/new`, `/fuel/{id}`
+### `/fuel` and `/fuel/{id}`
 - Roles: Admin and Fleet Officer (create and edit), Viewer (read)
 - List data: `GET /fuel-entries`: date range (default current month), consumer type, vehicle, container, department, site area, station, driver, "Missing invoice" toggle, and search on PO or invoice. A totals strip shows liters, PO amount, and actual amount from `meta.totals` (AC-16.1).
 - Columns: date, consumer, odometer, liters, actual amount, price/L, PO no., invoice (a "Missing" warning badge when empty), department
-- Actions: New entry → `/fuel/new` (§4.9); row → `/fuel/{id}`, which shows the details with an Edit mode. A quick "Add invoice" action sits on rows that lack one.
+- Actions: New entry opens the New fuel entry Dialog (§4.9); row → `/fuel/{id}`, a detail page whose Edit opens the same Dialog. Each row's ⋯ menu has Edit and View details, plus "Add invoice" on rows that lack one (a small Dialog with the invoice field). `/fuel/new` redirects to `/fuel`.
 - Empty: "No fuel entries this month."
-- Components: DataTable, DataTableFacetedFilter, Switch, Badge, *app* MoneyText
+- Components: DataTable, DataTableFacetedFilter, Switch, Badge, Dialog, DropdownMenu (row actions), *app* MoneyText
 - Stories: US-14 to US-16
 
 ### `/job-orders`: Job orders
@@ -287,18 +288,18 @@ app/
 - Components: DataTable, Badge, Card, Dialog, *app* InspectionGrid
 - Stories: US-29, US-30
 
-### `/car-washes`, `/car-washes/new`, `/car-washes/{id}`
+### `/car-washes` and `/car-washes/{id}`
 - Roles: office roles (Admin and Maintenance Officer create and edit)
 - Data: `GET /car-washes` (vehicle, driver, dates) · `GET /car-washes/{id}`
-- Actions: New (§4.12, with a driver picker for office roles), edit
+- Actions: New and Edit open the Car wash Dialog (§4.12, with a driver picker for office roles). `/car-washes/new` redirects to `/car-washes`. Drivers file car washes on the phone page `/m/wash/new`.
 - Components: DataTable (with thumbnail column), Card, Dialog
 - Stories: US-32
 
-### `/spare-parts`, `/spare-parts/new`, `/spare-parts/{id}`
+### `/spare-parts` and `/spare-parts/{id}`
 - Roles: Admin and Maintenance Officer (manage), Viewer (read)
 - List data: `GET /spare-parts` (search, "Low stock" toggle, active, vendor). Columns: code, name, unit, condition, current stock (red when at or below minimum), last unit price.
 - Detail: `GET /spare-parts/{id}` and `GET /stock-movements?sparePartId=`. Part card plus the ledger table: type, quantity change (+/−), stock after, vehicle or vendor, job order, by, date.
-- Actions: Edit details (§4.13). Record movement: a Dialog with type tabs Receive · Issue · Return · Adjust (§4.14).
+- Actions: New spare part on the list and Edit details on the part open Dialogs (§4.13); `/spare-parts/new` redirects to `/spare-parts`. Record movement: a Dialog with type tabs Receive · Issue · Return · Adjust (§4.14).
 - Empty ledger: "No stock movements yet. Record the first delivery."
 - Components: DataTable, Card, Dialog, Tabs, Badge, Switch
 - Stories: US-33 to US-35
@@ -468,7 +469,9 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 
 Errors: PERIOD_OVERLAP shows the conflicting dates under the date fields.
 
-### 4.7 Driver (`/drivers/new`, `/drivers/{id}/edit`)
+### 4.7 Driver (New driver and Edit Dialogs)
+Two tabs: **Person** (names, birthdate, contact, partner) and **License** (number, type, dates, front and back images). Uploads stay on the License tab while switching.
+
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | First, middle, last name | Input | first and last required, ≤ 100 | |
@@ -489,7 +492,9 @@ Errors: PERIOD_OVERLAP shows the conflicting dates under the date fields.
 
 Hidden fields carry the current assignment ids the dialog loaded, as `expectedDriverAssignmentId` and `expectedVehicleAssignmentId`. A driver who already has a vehicle shows "This transfers {driver} from {old plate}." Errors: 409 ASSIGNMENT_CHANGED → "This assignment changed. Refresh and try again." with a Refresh button. LICENSE_EXPIRED arrives as a confirmation.
 
-### 4.9 Fuel entry (`/fuel/new`, `/fuel/{id}`)
+### 4.9 Fuel entry (New fuel entry and Edit Dialogs)
+One `lg` Dialog without tabs, because every field is needed on each entry: sections **Purchase** (date, charged to, vehicle or container, odometer, driver), **Payment** (PO, amounts, liters, invoice, station), and **Charge to** (department, site area, note).
+
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Purchase date | Date | required, not in the future | default today |
@@ -537,7 +542,7 @@ On an approved job order, a scope or cost change returns APPROVAL_WILL_RESET as 
 
 **End trip** (`POST /checklists/{id}/complete`): odometer out (≥ odometer in) and photo, with the distance shown live. TRIP_DISTANCE_HIGH arrives as a confirmation.
 
-### 4.12 Car wash
+### 4.12 Car wash (office Dialog; driver phone page `/m/wash/new`)
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Vehicle | Combobox (company, not disposed) | required | default: the assigned vehicle (driver) |
@@ -547,7 +552,7 @@ On an approved job order, a scope or cost change returns APPROVAL_WILL_RESET as 
 | Notes | Textarea | ≤ 2000 | |
 | Photo | CameraField (JPG, PNG ≤ 5 MB) | required on create | CAR_WASH_PHOTO |
 
-### 4.13 Spare part
+### 4.13 Spare part (New spare part and Edit Dialogs)
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Name | Input | required, ≤ 150 | code is generated |
@@ -625,7 +630,7 @@ flowchart TD
 ### Flow 4: Record fuel with an odometer check (US-14, US-15)
 ```mermaid
 flowchart TD
-  a([/fuel/new]) --> b[Pick vehicle: last fuel odometer shown]
+  a([/fuel: New entry Dialog]) --> b[Pick vehicle: last fuel odometer shown]
   b --> c[Enter odometer, amounts, liters, lookups]
   c --> s[POST /fuel-entries with Idempotency-Key]
   s -- 422 ODOMETER_BELOW_PREVIOUS --> e[Error on odometer with previous reading and date] --> c
@@ -748,7 +753,7 @@ flowchart TD
 ### Flow 12: Admin creates a Driver login (US-03, AC-03.3)
 ```mermaid
 flowchart TD
-  a([/admin/users/new]) --> b[Role: Driver]
+  a([/admin/users: Add user Dialog]) --> b[Role: Driver]
   b --> c[Link driver record: required; approval switch disabled]
   c --> d[Generate temporary password] --> s[POST /users]
   s -- 409 username taken --> e[Field error] --> b
@@ -808,7 +813,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Playwright with axe runs on sign-in, checklist, car wash, fuel entry, and job order flows.
   - Review the office layouts at 1280 px and narrower widths. Review the driver layouts at 320 px and on the planned Android and iPhone viewports, including upload failure, save retry, and the sticky action bar with the keyboard open.
 - **Formatting (NFR-12):** dates like "24 Nov 2026" (Asia/Manila), money as "₱1,234.50", liters to 3 decimals, odometer as "48,231.5 km".
-- **Forms and dialogs:** follow `DESIGN.md` (Forms, Dialogs). Forms use `FormField`, `FormSection`, and `SwitchField` from `components/forms/form-field.tsx`, mark optional fields "(optional)", and group fields into titled sections. Dialogs are `DialogHeader` → scrolling `DialogBody` → `DialogFooter` (Cancel then the primary action, right-aligned, on a tinted bar), sized `sm`, `md`, or `lg`. Clicking outside never closes a form, and a one-time result (a temporary password) gets its own step. Forms longer than ~12 fields are pages, not dialogs.
+- **Forms and dialogs:** follow `DESIGN.md` (Forms, Dialogs). Forms use `FormField`, `FormSection`, and `SwitchField` from `components/forms/form-field.tsx`, mark optional fields "(optional)", and group fields into titled sections. Dialogs are `DialogHeader` → scrolling `DialogBody` → `DialogFooter` (Cancel then the primary action, right-aligned, on a tinted bar), sized `sm`, `md`, or `lg`. Clicking outside never closes a form, and a one-time result (a temporary password) gets its own step. Every office create and edit form is a Dialog; long ones split into tabs that keep one height (`DESIGN.md`, Dialogs). Only the job order form is a page; driver phone forms under `/m` are pages. Lists put Edit and View details in a ⋯ row menu.
 - **Feedback:** sonner toasts for success (short) and unexpected errors (with the request id). Destructive or irreversible actions (deactivate, void, cancel, anonymize, remove receipt) use AlertDialog with a clear verb on the button. A failed save keeps everything entered. Closing a Dialog or Sheet returns focus to the control that opened it.
 - **Permission-aware UI:** menus and buttons use the `/auth/me` rules (`<Can>`). Record-level buttons on job orders and checklists use `allowedActions`. The API still checks every request.
 
@@ -873,4 +878,5 @@ None.
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
 | 0.2 | 2026-11-26 | Record the approved light monochrome design, status cues, and reference layouts. |
+| 0.4 | 2026-11-30 | Office create and edit forms open in Dialogs: Driver, Fuel entry, Spare part, and office Car wash join User and Vehicle; their `/new` and `/edit` routes redirect. Long Dialog forms use tabs with a steady height. Job order stays a page; driver phone forms stay pages. |
 | 0.3 | 2026-11-29 | Replace the design notes with the soft monochrome direction: shadcn/ui Maia style, plate chip, exceptions-only status tones, motion rules, and copy rules. Details in `DESIGN.md`. |
