@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { FileText } from 'lucide-react';
+import { CarFront, FileText } from 'lucide-react';
 import Link from 'next/link';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
 import { HistoryList } from '@/components/history-list';
@@ -22,6 +22,8 @@ import {
 } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AssignDialog } from '@/features/assignments/assign-dialog';
+import { AssignmentHistory } from '@/features/assignments/assignment-history';
 import { fileUrl } from '@/features/compliance/api';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
@@ -40,6 +42,8 @@ import { DriverStatusText, LicenseStatusBadge } from './license-status-badge';
 
 export interface DriverPagePermissions extends DriverPermissions {
   canReadHistory: boolean;
+  canReadAssignments: boolean;
+  canAssign: boolean;
 }
 
 /** `/drivers/{id}`: the driver, their license, and the change history (US-25). */
@@ -138,11 +142,28 @@ export function DriverView({
             <LicenseStatusBadge driver={driver} />
           </div>
         </div>
-        <DriverActions
-          driver={driver}
-          csrfToken={csrfToken}
-          permissions={permissions}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {permissions.canAssign && driver.isActive && !driver.anonymizedAt && (
+            <AssignDialog
+              csrfToken={csrfToken}
+              driver={{ id: driver.id, label: driverName(driver) }}
+              title={
+                driver.currentVehicle ? 'Transfer driver' : 'Assign vehicle'
+              }
+              trigger={
+                <Button variant="outline">
+                  <CarFront aria-hidden />
+                  {driver.currentVehicle ? 'Transfer' : 'Assign vehicle'}
+                </Button>
+              }
+            />
+          )}
+          <DriverActions
+            driver={driver}
+            csrfToken={csrfToken}
+            permissions={permissions}
+          />
+        </div>
       </header>
       <DetailCard>
         <DetailSection title="Person">
@@ -160,7 +181,12 @@ export function DriverView({
           <DetailRow label="Partner">{driver.partner?.name}</DetailRow>
           <DetailRow label="Current vehicle">
             {driver.currentVehicle && (
-              <PlateChip>{driver.currentVehicle.plateNumber}</PlateChip>
+              <Link
+                href={'/vehicles/' + driver.currentVehicle.id}
+                className="inline-block rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <PlateChip>{driver.currentVehicle.plateNumber}</PlateChip>
+              </Link>
             )}
           </DetailRow>
         </DetailSection>
@@ -187,6 +213,18 @@ export function DriverView({
           )}
         </DetailSection>
       </DetailCard>
+      {permissions.canReadAssignments && (
+        <section aria-labelledby="driver-assignments" className="grid gap-3">
+          <h2 id="driver-assignments" className="text-base font-semibold">
+            Assignments
+          </h2>
+          <AssignmentHistory
+            filter={{ driverId: driver.id }}
+            csrfToken={csrfToken}
+            canRelease={permissions.canAssign}
+          />
+        </section>
+      )}
       {permissions.canReadHistory && (
         <section aria-labelledby="driver-history" className="grid gap-3">
           <h2 id="driver-history" className="text-base font-semibold">

@@ -1,7 +1,8 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis, UserPlus } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -37,6 +38,8 @@ import {
 } from './api';
 import type { Vehicle } from './api';
 import { HistoryList } from '@/components/history-list';
+import { AssignDialog } from '@/features/assignments/assign-dialog';
+import { AssignmentHistory } from '@/features/assignments/assignment-history';
 import { EditVehicleButton } from './vehicle-form-dialog';
 import { VehicleStatusBadge } from './vehicle-status-badge';
 
@@ -44,12 +47,15 @@ export interface ProfilePermissions extends CompliancePermissions {
   canUpdateVehicle: boolean;
   canReadCompliance: boolean;
   canReadHistory: boolean;
+  canReadAssignments: boolean;
+  canAssign: boolean;
 }
 
 const MANUAL_STATUSES = ['OUT_OF_SERVICE', 'FOR_DISPOSAL', 'DISPOSED'] as const;
 type ManualStatus = (typeof MANUAL_STATUSES)[number];
 const TAB_LABELS: Record<string, string> = {
   compliance: 'Compliance',
+  assignments: 'Assignments',
   history: 'History',
 };
 
@@ -57,6 +63,9 @@ function tabsFor(vehicle: Vehicle, permissions: ProfilePermissions): string[] {
   return [
     vehicle.ownership === 'COMPANY' && permissions.canReadCompliance
       ? 'compliance'
+      : '',
+    vehicle.ownership === 'COMPANY' && permissions.canReadAssignments
+      ? 'assignments'
       : '',
     permissions.canReadHistory ? 'history' : '',
   ].filter(Boolean);
@@ -91,6 +100,7 @@ export function VehicleProfileView({
         vehicle={vehicle}
         csrfToken={csrfToken}
         canUpdate={permissions.canUpdateVehicle}
+        canAssign={permissions.canAssign}
       />
       {tab && (
         <Tabs
@@ -116,6 +126,13 @@ export function VehicleProfileView({
               permissions={permissions}
             />
           </TabsContent>
+          <TabsContent value="assignments">
+            <AssignmentHistory
+              filter={{ vehicleId: vehicle.id }}
+              csrfToken={csrfToken}
+              canRelease={permissions.canAssign}
+            />
+          </TabsContent>
           <TabsContent value="history">
             <HistoryList
               url={vehicleUrl(vehicle.id)}
@@ -132,10 +149,12 @@ function ProfileHeader({
   vehicle,
   csrfToken,
   canUpdate,
+  canAssign,
 }: {
   vehicle: Vehicle;
   csrfToken: string;
   canUpdate: boolean;
+  canAssign: boolean;
 }) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
@@ -150,7 +169,15 @@ function ProfileHeader({
           </span>
           {vehicle.status && <VehicleStatusBadge status={vehicle.status} />}
           {vehicle.currentDriver && (
-            <span>Driver: {vehicle.currentDriver.name}</span>
+            <span>
+              Driver:{' '}
+              <Link
+                href={'/drivers/' + vehicle.currentDriver.id}
+                className="text-foreground hover:underline"
+              >
+                {vehicle.currentDriver.name}
+              </Link>
+            </span>
           )}
           {vehicle.latestOdometer && (
             <span className="font-mono">
@@ -182,10 +209,27 @@ function ProfileHeader({
           </dl>
         )}
       </div>
-      {canUpdate && (
+      {(canUpdate || canAssign) && (
         <div className="flex items-center gap-2">
-          <EditVehicleButton vehicle={vehicle} csrfToken={csrfToken} />
-          {vehicle.ownership === 'COMPANY' && (
+          {canAssign &&
+            vehicle.ownership === 'COMPANY' &&
+            !vehicle.currentDriver &&
+            vehicle.status !== 'DISPOSED' && (
+              <AssignDialog
+                csrfToken={csrfToken}
+                vehicle={{ id: vehicle.id, label: vehicle.plateNumber }}
+                trigger={
+                  <Button variant="outline">
+                    <UserPlus aria-hidden />
+                    Assign driver
+                  </Button>
+                }
+              />
+            )}
+          {canUpdate && (
+            <EditVehicleButton vehicle={vehicle} csrfToken={csrfToken} />
+          )}
+          {canUpdate && vehicle.ownership === 'COMPANY' && (
             <ManualStatusMenu vehicle={vehicle} csrfToken={csrfToken} />
           )}
         </div>

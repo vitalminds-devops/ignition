@@ -30,11 +30,15 @@ const officer: DriverPagePermissions = {
   canUpdate: true,
   canAnonymize: false,
   canReadHistory: true,
+  canReadAssignments: true,
+  canAssign: false,
 };
 const readOnly: DriverPagePermissions = {
   canUpdate: false,
   canAnonymize: false,
   canReadHistory: true,
+  canReadAssignments: true,
+  canAssign: false,
 };
 
 beforeEach(() => {
