@@ -10,6 +10,13 @@ import { accessibleBy } from '#src/authz/casl-prisma.js';
 import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
+import { CLOCK } from '#src/common/clock.js';
+import type { Clock } from '#src/common/clock.js';
+import { rangeOrMonth } from '#src/common/date-range.js';
+import { manilaDate } from '#src/compliance/compliance-status.js';
+import { fromDay } from '#src/compliance/compliance-view.js';
+import { summarizeFuel } from './fuel-summary.js';
+import type { FuelSummary } from './fuel-summary.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { LookupsService } from '#src/lookups/lookups.service.js';
@@ -33,6 +40,7 @@ import type {
   HistoryQuery,
   ListVehiclesQuery,
   SetManualStatusInput,
+  SummaryQuery,
   UpdateVehicleInput,
 } from './vehicles.schemas.js';
 import { vehicleListOrder, vehicleListWhere } from './vehicle-list.js';
@@ -48,6 +56,7 @@ export class VehiclesService {
     private readonly lookups: LookupsService,
     private readonly activity: VehicleActivityRegistry,
     private readonly compliance: VehicleComplianceRegistry,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async list(query: ListVehiclesQuery): Promise<Paginated<VehicleView>> {
@@ -119,6 +128,51 @@ export class VehiclesService {
   ): Promise<Paginated<HistoryEntry>> {
     await this.findReadable(this.prisma, vehicleId);
     return this.audit.listHistory('Vehicle', vehicleId, query);
+  }
+
+  /** AC-06.2, AC-06.3: fuel totals and km per liter (BR-15) for a range; maintenance joins in M3. */
+  async summary(
+    vehicleId: string,
+    query: SummaryQuery,
+  ): Promise<VehicleSummary> {
+    await this.findReadable(this.prisma, vehicleId);
+    const { from, to } = rangeOrMonth(query, manilaDate(this.clock()));
+    const fillSelect = {
+      odometer: true,
+      liters: true,
+      actualAmount: true,
+    } as const;
+    const [before, inRange] = await Promise.all([
+      from
+        ? this.prisma.fuelEntry.findFirst({
+            where: { vehicleId, purchaseDate: { lt: fromDay(from) } },
+            orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
+            select: fillSelect,
+          })
+        : null,
+      this.prisma.fuelEntry.findMany({
+        where: {
+          vehicleId,
+          purchaseDate: {
+            gte: from ? fromDay(from) : undefined,
+            lte: to ? fromDay(to) : undefined,
+          },
+        },
+        orderBy: [{ purchaseDate: 'asc' }, { createdAt: 'asc' }],
+        select: fillSelect,
+      }),
+    ]);
+    const fuel = summarizeFuel(before, inRange);
+    return {
+      from: from ?? null,
+      to: to ?? null,
+      fuel: { ...fuel, spend: { amount: fuel.spend, currency: 'PHP' } },
+      // shortcut: job orders arrive in M3 and fill these in.
+      maintenance: {
+        jobOrders: 0,
+        totalCost: { amount: '0.00', currency: 'PHP' },
+      },
+    };
   }
 
   async create({
@@ -423,4 +477,16 @@ async function savePlate(
       throw plateTaken('another vehicle');
     throw error;
   }
+}
+
+interface Money {
+  amount: string;
+  currency: 'PHP';
+}
+
+export interface VehicleSummary {
+  from: string | null;
+  to: string | null;
+  fuel: Omit<FuelSummary, 'spend'> & { spend: Money };
+  maintenance: { jobOrders: number; totalCost: Money };
 }

@@ -10,7 +10,9 @@ const expired = {
 
 describe('assertConfirmed (TC-CONF-01)', () => {
   it('passes when nothing needs confirming', () => {
-    expect(() => { assertConfirmed([], []); }).not.toThrow();
+    expect(() => {
+      assertConfirmed([], []);
+    }).not.toThrow();
   });
 
   it('asks for confirmation of each unconfirmed warning', () => {
@@ -28,6 +30,8 @@ describe('assertConfirmed (TC-CONF-01)', () => {
   });
 
   it('passes once the warning is confirmed', () => {
-    expect(() => { assertConfirmed([expired], ['LICENSE_EXPIRED']); }).not.toThrow();
+    expect(() => {
+      assertConfirmed([expired], ['LICENSE_EXPIRED']);
+    }).not.toThrow();
   });
 });
