@@ -5057,7 +5057,6 @@ The health routes use the `/api` base URL.
 | `DRIVER_INACTIVE` | 422 | The driver is inactive |
 | `DRIVER_ACTIVE` | 422 | Only inactive drivers can be anonymized |
 | `DRIVER_ANONYMIZED` | 422 | An anonymized driver can't be reactivated |
-| `DRIVER_LINK_REQUIRED` | 422 | A Driver user needs a linked driver record (until T-4.1, the DRIVER role can.t be set through `/users`) |
 | `VEHICLE_ALREADY_ASSIGNED` | 422 | The vehicle has another current driver |
 | `ODOMETER_BELOW_PREVIOUS` | 422 | Reading is below the previous reading for that vehicle (AC-14.3, AC-27.4) |
 | `ODOMETER_OUT_BELOW_IN` | 422 | Odometer out is below odometer in (AC-28.2) |
