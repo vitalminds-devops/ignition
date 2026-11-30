@@ -101,9 +101,14 @@ export function FormSection({
 }) {
   return (
     <FieldSet className={cn('min-w-0 gap-4', className)}>
-      <FieldLegend className="mb-0">{title}</FieldLegend>
+      {/* A legend isn't a flex item, so the fieldset gap skips it; its margin sets the space below. */}
+      <FieldLegend className={description ? 'mb-1' : 'mb-4'}>
+        {title}
+      </FieldLegend>
       {description && (
-        <FieldDescription className="-mt-3">{description}</FieldDescription>
+        <FieldDescription className="[[data-variant=legend]+&]:mt-0">
+          {description}
+        </FieldDescription>
       )}
       {children}
     </FieldSet>
