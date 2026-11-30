@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 
 // The workflow seeds the role accounts with the same password as admin.test.
@@ -21,33 +21,6 @@ async function login(
   return data.csrfToken;
 }
 
-/** A Company vehicle created as the Fleet Officer. */
-async function seedVehicle(api: APIRequestContext, csrf: string) {
-  const lookup = async (type: string) => {
-    const response = await api.get(
-      `${API}/lookups?type=${type}&isActive=true&pageSize=1`,
-    );
-    const { data } = (await response.json()) as { data: { id: string }[] };
-    expect(data, `an active ${type} lookup is seeded`).toHaveLength(1);
-    return data[0].id;
-  };
-  const plateNumber = 'JO ' + randomBytes(3).toString('hex').toUpperCase();
-  const vehicle = await api.post(API + '/vehicles', {
-    headers: { 'X-CSRF-Token': csrf },
-    data: {
-      ownership: 'COMPANY',
-      plateNumber,
-      brand: 'Isuzu',
-      model: 'Elf',
-      companyId: await lookup('VEHICLE_COMPANY'),
-      categoryId: await lookup('VEHICLE_CATEGORY'),
-    },
-  });
-  expect(vehicle.status()).toBe(201);
-  const { data } = (await vehicle.json()) as { data: { id: string } };
-  return { id: data.id, plateNumber };
-}
-
 async function checkAccessibility(page: Page) {
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -59,9 +32,15 @@ test('creates a job order with materials, edits it, and finds it in the list', a
   page,
   baseURL,
 }) => {
-  const fleetCsrf = await login(page, baseURL, 'fleet.test');
-  const vehicle = await seedVehicle(page.request, fleetCsrf);
   await login(page, baseURL, 'maintenance.test');
+  // The workflow seeds TEST STOCK; using it keeps fleet.test under its login limit.
+  const listing = await page.request.get(API + '/vehicles?pageSize=100');
+  const { data } = (await listing.json()) as {
+    data: { id: string; plateNumber: string }[];
+  };
+  const vehicle = data.find(({ plateNumber }) => plateNumber === 'TEST STOCK');
+  if (!vehicle)
+    throw new Error('The TEST STOCK vehicle is seeded by the workflow.');
   const complaint = 'Brake noise ' + randomBytes(4).toString('hex');
 
   await page.goto(`/job-orders/new?vehicleId=${vehicle.id}`);

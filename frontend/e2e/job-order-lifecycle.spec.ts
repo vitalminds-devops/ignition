@@ -41,12 +41,16 @@ async function checkAccessibility(page: Page) {
   expect(violations.map(({ id, impact }) => ({ id, impact }))).toEqual([]);
 }
 
-/** A Company vehicle (Fleet Officer) and a stocked part (Maintenance Officer). */
-async function seed(page: Page, baseURL: string | undefined) {
-  const fleet = await login(page.request, baseURL, 'fleet.test');
+/**
+ * A Company vehicle (Fleet Officer) and a stocked part (Maintenance Officer).
+ * fleet.test signs in once, in the approver context, to stay under the
+ * per-username login limit shared with the other seeded specs.
+ */
+async function seed(page: Page, approver: Page, baseURL: string | undefined) {
+  const fleet = await login(approver.request, baseURL, 'fleet.test');
   const lookup = async (type: string) => {
     const rows = await dataOf<{ id: string }[]>(
-      await page.request.get(
+      await approver.request.get(
         `${API}/lookups?type=${type}&isActive=true&pageSize=1`,
       ),
     );
@@ -54,7 +58,7 @@ async function seed(page: Page, baseURL: string | undefined) {
   };
   const plateNumber = 'J3 ' + randomBytes(3).toString('hex').toUpperCase();
   const vehicle = await dataOf<{ id: string }>(
-    await page.request.post(API + '/vehicles', {
+    await approver.request.post(API + '/vehicles', {
       headers: fleet,
       data: {
         ownership: 'COMPANY',
@@ -98,7 +102,9 @@ test('J3 runs a job order from request to completion with stock, receipt, and PD
   browser,
   baseURL,
 }) => {
-  const { vehicle, part } = await seed(page, baseURL);
+  const context = await browser.newContext();
+  const approver = await context.newPage();
+  const { vehicle, part } = await seed(page, approver, baseURL);
   let orderUrl = '';
   let number = '';
 
@@ -127,9 +133,6 @@ test('J3 runs a job order from request to completion with stock, receipt, and PD
   });
 
   await test.step('a second user approves', async () => {
-    const context = await browser.newContext();
-    const approver = await context.newPage();
-    await login(approver.request, baseURL, 'fleet.test');
     await approver.goto('/job-orders?awaitingMyApproval=true');
     await approver.getByRole('link', { name: number }).click();
     await expect(approver).toHaveURL((url) => url.pathname === orderUrl);
