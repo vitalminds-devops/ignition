@@ -64,7 +64,7 @@ test('creates a job order with materials, edits it, and finds it in the list', a
   await page.getByRole('button', { name: 'Create job order' }).click();
   expect((await created).status()).toBe(201);
   await expect(page).toHaveURL(/\/job-orders\/[0-9a-f-]{36}$/);
-  await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+  await expect(page.locator('[aria-current="step"]')).toHaveText('Draft');
   const number =
     (await page.getByRole('heading', { level: 1 }).textContent()) ?? '';
   expect(number).toMatch(/^JO-\d{4}-\d{4}$/);
