@@ -220,7 +220,7 @@ export function VehicleForm({
               </TabsTrigger>
             ))}
           </TabsList>
-          <DialogBody>
+          <DialogBody className="grid">
             <TabContent value="vehicle">{vehicleFields}</TabContent>
             {FIRST_PERIOD_TYPES.map((type) => (
               <TabContent key={type} value={type}>
@@ -248,7 +248,12 @@ export function VehicleForm({
   );
 }
 
-/** Hidden tabs stay mounted so their uploads, values, and errors survive. */
+/**
+ * Hidden tabs stay mounted so their uploads, values, and errors survive. All
+ * tabs share one grid cell, so the body keeps the tallest tab's height and the
+ * Dialog doesn't resize when switching; `invisible` also drops the hidden ones
+ * from focus and the accessibility tree.
+ */
 function TabContent({
   value,
   children,
@@ -260,7 +265,7 @@ function TabContent({
     <TabsContent
       value={value}
       forceMount
-      className="grid gap-8 data-[state=inactive]:hidden"
+      className="col-start-1 row-start-1 grid content-start gap-8 data-[state=inactive]:invisible"
     >
       {children}
     </TabsContent>
