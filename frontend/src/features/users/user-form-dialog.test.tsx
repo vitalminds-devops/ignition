@@ -27,6 +27,7 @@ const created: UserAccount = {
   lastName: 'Officer',
   middleName: null,
   jobTitle: null,
+  email: null,
   department: null,
   role: 'FLEET_OFFICER',
   isActive: true,

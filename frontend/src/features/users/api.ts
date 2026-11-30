@@ -14,6 +14,7 @@ export const userRoles: readonly Role[] = [
 export interface UserAccount extends AuthUser {
   isActive: boolean;
   canApproveJobOrders: boolean;
+  email: string | null;
 }
 
 export const userKeys = {

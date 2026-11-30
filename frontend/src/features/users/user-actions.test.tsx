@@ -26,6 +26,7 @@ const account: UserAccount = {
   lastName: 'Admin',
   middleName: null,
   jobTitle: null,
+  email: null,
   department: null,
   role: 'ADMIN',
   isActive: true,

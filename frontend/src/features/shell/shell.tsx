@@ -2,15 +2,15 @@
 
 import { AbilityProvider, useAbility } from '@casl/react';
 import { useMutation } from '@tanstack/react-query';
-import { Bell, ChevronsUpDown, Search } from 'lucide-react';
+import { ChevronsUpDown, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { AppLogoMark } from '@/components/app-logo';
+import { ReminderBell } from './reminder-bell';
 import { UserAvatar } from '@/components/user-avatar';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -258,21 +258,7 @@ function OfficeShell({
           </Button>
           <div className="ml-auto flex items-center gap-1">
             {ability.can('read', 'Reminder') && (
-              <Button asChild variant="ghost" className="h-11">
-                <Link
-                  href="/expiring"
-                  aria-label={
-                    'Reminders, ' +
-                    session.counts.expiringItems +
-                    ' expiring items'
-                  }
-                >
-                  <Bell aria-hidden />
-                  <Badge variant="secondary" aria-hidden>
-                    {session.counts.expiringItems}
-                  </Badge>
-                </Link>
-              </Button>
+              <ReminderBell count={session.counts.expiringItems} />
             )}
             <AccountMenu session={session} />
           </div>

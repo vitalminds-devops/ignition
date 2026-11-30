@@ -26,6 +26,7 @@ const account: UserAccount = {
   lastName: 'Viewer',
   middleName: null,
   jobTitle: null,
+  email: null,
   department: { id: '05524cca-521f-4f9e-b13d-fbd5f2d59552', name: 'Fleet' },
   role: 'VIEWER',
   isActive: true,
@@ -194,4 +195,41 @@ it('keeps a deactivated department on the user while the picker offers only acti
     '/lookups?type=DEPARTMENT&pageSize=100&page=1&isActive=true',
     expect.anything(),
   );
+});
+
+it('saves an optional email and shows a taken one on the field', async () => {
+  request.mockRejectedValueOnce(
+    new ApiError(409, {
+      code: 'CONFLICT',
+      message: 'Email already used by another account',
+      details: [
+        { field: 'email', message: 'Email already used by another account' },
+      ],
+    }),
+  );
+  show(account);
+  const email = await screen.findByLabelText(/^Email/);
+  await userEvent.type(email, ' fleet@example.test ');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(
+    await screen.findByText('Email already used by another account'),
+  ).toBeTruthy();
+  await vi.waitFor(() =>
+    expect(screen.getByLabelText(/^Email/).getAttribute('aria-invalid')).toBe(
+      'true',
+    ),
+  );
+  expect(request).toHaveBeenCalledWith('/users/account', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { email: 'fleet@example.test' },
+  });
+});
+
+it('refuses an invalid email before sending', async () => {
+  show(account);
+  await userEvent.type(await screen.findByLabelText(/^Email/), 'not-an-email');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('Enter a valid email address.')).toBeTruthy();
+  expect(request).not.toHaveBeenCalled();
 });

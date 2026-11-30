@@ -11,6 +11,14 @@ export const userFormSchema = z.strictObject({
   middleName: z.string().trim().max(100),
   lastName: z.string().trim().min(1, 'Enter a last name.').max(100),
   jobTitle: z.string().trim().max(100),
+  email: z
+    .string()
+    .trim()
+    .max(254, 'Use 254 characters or fewer.')
+    .refine(
+      (value) => !value || z.email().safeParse(value).success,
+      'Enter a valid email address.',
+    ),
   departmentId: z.union([z.uuid(), z.literal('')]),
   role: z.enum([
     'ADMIN',

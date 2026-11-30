@@ -49,7 +49,7 @@ import type { UserFormValues } from './schemas';
 
 type Form = UseFormReturn<UserFormValues>;
 type TextFieldName =
-  'username' | 'firstName' | 'middleName' | 'lastName' | 'jobTitle';
+  'username' | 'email' | 'firstName' | 'middleName' | 'lastName' | 'jobTitle';
 
 function defaults(user?: UserAccount): UserFormValues {
   return {
@@ -58,6 +58,7 @@ function defaults(user?: UserAccount): UserFormValues {
     middleName: user?.middleName ?? '',
     lastName: user?.lastName ?? '',
     jobTitle: user?.jobTitle ?? '',
+    email: user?.email ?? '',
     departmentId: user?.department?.id ?? '',
     role: user?.role ?? 'VIEWER',
     canApproveJobOrders: user?.canApproveJobOrders ?? false,
@@ -74,6 +75,7 @@ function payload(
     ...fields,
     middleName: fields.middleName || null,
     jobTitle: fields.jobTitle || null,
+    email: fields.email || null,
     departmentId: fields.departmentId || null,
     canApproveJobOrders: fields.role !== 'DRIVER' && fields.canApproveJobOrders,
   };
@@ -129,8 +131,12 @@ export function UserForm({
       if (saved.id === actorId) router.refresh();
     } catch (error) {
       if (error instanceof ApiError && error.code === 'CONFLICT') {
+        // A taken email names its field; a taken username doesn't.
+        const field = error.details.some(({ field }) => field === 'email')
+          ? 'email'
+          : 'username';
         form.setError(
-          'username',
+          field,
           { type: 'server', message: error.message },
           { shouldFocus: true },
         );
@@ -311,6 +317,13 @@ function SignInSection({ form, isNew }: { form: Form; isNew: boolean }) {
           name="username"
           label="Username"
           hint="Letters, digits, and . _ - only."
+        />
+        <TextField
+          form={form}
+          name="email"
+          label="Email"
+          optional
+          hint="Where reminder emails go (Admins and Fleet Officers)."
         />
       </div>
       {isNew && <TemporaryPasswordInput form={form} />}
