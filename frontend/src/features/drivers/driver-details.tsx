@@ -1,0 +1,233 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { FileText } from 'lucide-react';
+import Link from 'next/link';
+import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
+import { HistoryList } from '@/components/history-list';
+import {
+  EmptyState,
+  ErrorState,
+  ForbiddenState,
+} from '@/components/page-states';
+import { PlateChip } from '@/components/plate-chip';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { fileUrl } from '@/features/compliance/api';
+import { ApiError } from '@/lib/api-client';
+import { formatManilaDate } from '@/lib/formatters';
+import {
+  driverKeys,
+  driverName,
+  driversPath,
+  driverUrl,
+  getDriver,
+  licenseTypeLabels,
+} from './api';
+import type { Driver, FileRef } from './api';
+import { DriverActions } from './driver-actions';
+import type { DriverPermissions } from './driver-actions';
+import { DriverStatusText, LicenseStatusBadge } from './license-status-badge';
+
+export interface DriverPagePermissions extends DriverPermissions {
+  canReadHistory: boolean;
+}
+
+/** `/drivers/{id}`: the driver, their license, and the change history (US-25). */
+export function DriverDetails({
+  driverId,
+  csrfToken,
+  permissions,
+}: {
+  driverId: string;
+  csrfToken: string;
+  permissions: DriverPagePermissions;
+}) {
+  const driver = useQuery({
+    queryKey: driverKeys.detail(driverId),
+    queryFn: ({ signal }) => getDriver(driverId, signal),
+    retry: false,
+    staleTime: 30_000,
+  });
+  const error = driver.error instanceof ApiError ? driver.error : undefined;
+  if (error?.status === 403) return <ForbiddenState />;
+  return (
+    <section className="grid max-w-4xl gap-6">
+      <DriverBreadcrumb name={driver.data && driverName(driver.data)} />
+      {driver.isPending && (
+        <Skeleton aria-label="Loading driver" className="h-48" />
+      )}
+      {error?.status === 404 && <EmptyState title="Driver not found" />}
+      {driver.isError && error?.status !== 404 && (
+        <ErrorState
+          retry={() => void driver.refetch()}
+          requestId={error?.requestId}
+        />
+      )}
+      {driver.data && (
+        <DriverView
+          driver={driver.data}
+          csrfToken={csrfToken}
+          permissions={permissions}
+        />
+      )}
+    </section>
+  );
+}
+
+function DriverBreadcrumb({ name }: { name?: string }) {
+  return (
+    <Breadcrumb>
+      <BreadcrumbList>
+        <BreadcrumbItem>
+          <BreadcrumbLink asChild>
+            <Link href={driversPath}>Drivers</Link>
+          </BreadcrumbLink>
+        </BreadcrumbItem>
+        {name && <BreadcrumbSeparator />}
+        {name && (
+          <BreadcrumbItem>
+            <BreadcrumbPage>{name}</BreadcrumbPage>
+          </BreadcrumbItem>
+        )}
+      </BreadcrumbList>
+    </Breadcrumb>
+  );
+}
+
+export function DriverView({
+  driver,
+  csrfToken,
+  permissions,
+}: {
+  driver: Driver;
+  csrfToken: string;
+  permissions: DriverPagePermissions;
+}) {
+  const fullName = [driver.firstName, driver.middleName, driver.lastName]
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <>
+      {driver.anonymizedAt && (
+        <Alert>
+          <AlertTitle>This driver was anonymized</AlertTitle>
+          <AlertDescription>
+            Their personal data was removed on{' '}
+            {formatManilaDate(driver.anonymizedAt)}. Their trips, fuel, and
+            assignments stay.
+          </AlertDescription>
+        </Alert>
+      )}
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {driverName(driver)}
+          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <DriverStatusText isActive={driver.isActive} />
+            <LicenseStatusBadge driver={driver} />
+          </div>
+        </div>
+        <DriverActions
+          driver={driver}
+          csrfToken={csrfToken}
+          permissions={permissions}
+        />
+      </header>
+      <DetailCard>
+        <DetailSection title="Person">
+          <DetailRow label="Full name">{fullName}</DetailRow>
+          {'birthdate' in driver && (
+            <DetailRow label="Birthdate">
+              {driver.birthdate && formatManilaDate(driver.birthdate)}
+            </DetailRow>
+          )}
+          {'contactNumber' in driver && (
+            <DetailRow label="Contact number">
+              <span className="font-mono">{driver.contactNumber}</span>
+            </DetailRow>
+          )}
+          <DetailRow label="Partner">{driver.partner?.name}</DetailRow>
+          <DetailRow label="Current vehicle">
+            {driver.currentVehicle && (
+              <PlateChip>{driver.currentVehicle.plateNumber}</PlateChip>
+            )}
+          </DetailRow>
+        </DetailSection>
+        <DetailSection title="License">
+          <DetailRow label="License number">
+            <span className="font-mono">{driver.licenseNumber}</span>
+          </DetailRow>
+          <DetailRow label="Type">
+            {licenseTypeLabels[driver.licenseType]}
+          </DetailRow>
+          <DetailRow label="Issued on">
+            {formatManilaDate(driver.licenseIssuedOn)}
+          </DetailRow>
+          <DetailRow label="Expires on">
+            {formatManilaDate(driver.licenseExpiresOn)}
+          </DetailRow>
+          {'licenseFront' in driver && (
+            <DetailRow label="License images">
+              <LicenseImages
+                front={driver.licenseFront}
+                back={driver.licenseBack}
+              />
+            </DetailRow>
+          )}
+        </DetailSection>
+      </DetailCard>
+      {permissions.canReadHistory && (
+        <section aria-labelledby="driver-history" className="grid gap-3">
+          <h2 id="driver-history" className="text-base font-semibold">
+            History
+          </h2>
+          <HistoryList
+            url={driverUrl(driver.id)}
+            queryKey={driverKeys.history(driver.id)}
+          />
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Only Admins and Fleet Officers get these fields; the API checks each download too (AC-25.4). */
+function LicenseImages({
+  front,
+  back,
+}: {
+  front?: FileRef | null;
+  back?: FileRef | null;
+}) {
+  const images = [
+    ['View front', front],
+    ['View back', back],
+  ] as const;
+  if (!front && !back) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {images.map(
+        ([label, file]) =>
+          file && (
+            <Button key={label} variant="outline" size="sm" asChild>
+              <a href={fileUrl(file.id)} target="_blank" rel="noreferrer">
+                <FileText aria-hidden />
+                {label}
+              </a>
+            </Button>
+          ),
+      )}
+    </div>
+  );
+}

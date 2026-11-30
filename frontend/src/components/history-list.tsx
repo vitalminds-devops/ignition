@@ -7,7 +7,6 @@ import { EmptyState, ErrorState } from '@/components/page-states';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
-import { vehicleKeys, vehicleUrl } from './api';
 
 interface HistoryEntry {
   id: string;
@@ -25,15 +24,21 @@ const timeFormat = new Intl.DateTimeFormat('en-PH', {
   minute: '2-digit',
 });
 
-/** The plain-word change log of a vehicle (AC-40.3). */
-export function HistoryTab({ vehicleId }: { vehicleId: string }) {
+/** A record's plain-word change log (AC-40.3), from its `/history` endpoint. */
+export function HistoryList({
+  url,
+  queryKey,
+}: {
+  url: string;
+  queryKey: readonly unknown[];
+}) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(20);
   const history = useQuery({
-    queryKey: [...vehicleKeys.history(vehicleId, page), pageSize],
+    queryKey: [...queryKey, page, pageSize],
     queryFn: ({ signal }) =>
       getBrowserApi().list<HistoryEntry>(
-        `${vehicleUrl(vehicleId)}/history?page=${page}&pageSize=${pageSize}`,
+        `${url}/history?page=${page}&pageSize=${pageSize}`,
         { signal },
       ),
     retry: false,

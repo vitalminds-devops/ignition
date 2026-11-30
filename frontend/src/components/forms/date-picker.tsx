@@ -26,6 +26,7 @@ export function DatePicker({
   max,
   disabled,
   error,
+  yearRange,
 }: {
   label: string;
   value?: string | null;
@@ -34,6 +35,8 @@ export function DatePicker({
   max?: string;
   disabled?: boolean;
   error?: string;
+  /** Adds month and year dropdowns for dates far from today, like birthdates. */
+  yearRange?: [number, number];
 }): JSX.Element {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -66,6 +69,11 @@ export function DatePicker({
           <Calendar
             mode="single"
             timeZone={MANILA_TIME_ZONE}
+            {...(yearRange && {
+              captionLayout: 'dropdown' as const,
+              startMonth: new Date(yearRange[0], 0),
+              endMonth: new Date(yearRange[1], 11),
+            })}
             autoFocus
             selected={selected}
             defaultMonth={selected ?? minDate ?? maxDate}
