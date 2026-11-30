@@ -230,6 +230,7 @@ One fuel purchase. Serves: US-14 to US-16, AC-06.2, AC-38.4
 | driverId | UUID | FK drivers, optional | |
 | note | text | optional | |
 
+- CHECKs: VEHICLE entries have `vehicleId` and `odometer` and no `containerId`; CONTAINER entries have `containerId` and no `vehicleId` or `odometer`; `poAmount`, `actualAmount`, and `liters` are above zero.
 - Price per liter is computed on read (actualAmount ÷ liters), not stored.
 - Relations: all → Restrict. Entries are never deleted (BR-16).
 - Indexes: `purchaseDate`, `(vehicleId, purchaseDate, createdAt)` for odometer order and km/L, `(containerId, purchaseDate)`, `departmentId`, `siteAreaId`, `fuelStationId`, `driverId`, `poNumber`, `salesInvoice`.
@@ -484,6 +485,22 @@ Append-only audit trail (F14). Serves: US-40, AC-38.5, NFR-07
 - The app's database role has INSERT and SELECT only on this table (raw SQL grant, AC-40.5).
 - Relations: actor → Restrict.
 - Indexes: `(entityType, entityId, createdAt)` for history tabs, `(actorId, createdAt)`, `(action, createdAt)`, `createdAt`.
+
+### IdempotencyKey (`idempotency_keys`)
+Replays of create requests sent with an `Idempotency-Key` header (API conventions). Serves: TC-IDEM-01
+
+| Field | Type | Constraints | Notes |
+|---|---|---|---|
+| userId | UUID | FK users, required; unique with key | Keys are per user |
+| key | UUID | required | The client's `Idempotency-Key` |
+| method | varchar(10) | required | |
+| path | varchar(200) | required | A key reused on another path is refused |
+| statusCode | integer | optional | Null while the first request is still running |
+| responseBody | jsonb | optional | The first response, replayed on repeats |
+| expiresAt | timestamptz | required | 24 hours after the first request |
+
+- Relations: user → Cascade (keys are disposable).
+- Indexes: `(userId, key)` (unique), `expiresAt` for the nightly purge.
 
 ### JobRun (`job_runs`)
 Scheduled job log (ADR-0006). Serves: US-13
@@ -1397,6 +1414,25 @@ model AuditLog {
   @@index([action, createdAt])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model IdempotencyKey {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  key          String    @db.Uuid
+  method       String    @db.VarChar(10)
+  path         String    @db.VarChar(200)
+  statusCode   Int?      @map("status_code")
+  responseBody Json?     @map("response_body")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
 }
 
 model JobRun {
