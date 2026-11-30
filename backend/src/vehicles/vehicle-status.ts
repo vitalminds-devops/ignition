@@ -10,6 +10,7 @@ export type VehicleStatus = DerivedVehicleStatus | ManualVehicleStatus;
 /** What other modules report about a vehicle: its current driver and open job orders. */
 export interface VehicleActivity {
   hasCurrentDriver: boolean;
+  hasOpenJobOrders?: boolean;
   openJobOrderTypes: readonly JobOrderServiceType[];
 }
 

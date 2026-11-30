@@ -308,9 +308,9 @@ export class VehiclesService {
   }
 
   private async assertNoOpenWork(tx: Tx, vehicleId: string): Promise<void> {
-    const { hasCurrentDriver, openJobOrderTypes } =
+    const { hasCurrentDriver, hasOpenJobOrders } =
       await this.activity.getActivity(vehicleId, tx);
-    if (hasCurrentDriver || openJobOrderTypes.length) {
+    if (hasCurrentDriver || hasOpenJobOrders) {
       throw new ApiException(422, 'VEHICLE_HAS_OPEN_WORK', {
         message:
           "Can't dispose a vehicle with a current driver or an open job order.",

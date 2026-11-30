@@ -8,6 +8,16 @@ import {
 import { JobOrderStatus, ServiceType } from '#src/generated/prisma/enums.js';
 
 const date = z.iso.date();
+export const returnOrderSchema = z.strictObject({
+  note: z.string().trim().min(1).max(2000),
+});
+export const reasonSchema = z.strictObject({
+  reason: z.string().trim().min(1).max(500),
+});
+export const startOrderSchema = z
+  .strictObject({ dateStarted: date.optional() })
+  .default({});
+export const completeOrderSchema = z.strictObject({ dateCompleted: date });
 const text = z.string().trim().max(5000).nullish();
 const money = z.string().regex(/^\d{1,16}(\.\d{1,2})?$/);
 const quantity = z

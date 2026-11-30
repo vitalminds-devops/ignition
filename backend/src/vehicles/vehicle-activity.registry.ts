@@ -30,6 +30,10 @@ export class VehicleActivityRegistry {
     );
     return {
       hasCurrentDriver: parts.some((part) => part.hasCurrentDriver === true),
+      hasOpenJobOrders: parts.some(
+        ({ hasOpenJobOrders, openJobOrderTypes }) =>
+          hasOpenJobOrders === true || (openJobOrderTypes?.length ?? 0) > 0,
+      ),
       openJobOrderTypes: parts.flatMap(
         (part): readonly JobOrderServiceType[] => part.openJobOrderTypes ?? [],
       ),

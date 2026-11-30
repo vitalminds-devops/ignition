@@ -1,6 +1,8 @@
 import { formatPersonName } from '#src/audit/audit.service.js';
 import { toDay } from '#src/compliance/compliance-view.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
+import type { AppAbility } from '#src/authz/casl-prisma.js';
+import { allowedOrderActions } from './job-order-transitions.js';
 
 const personSelect = {
   id: true,
@@ -56,7 +58,7 @@ export function listView(order: ListOrder) {
   };
 }
 
-export function detailView(order: DetailOrder, mayEdit: boolean) {
+export function detailView(order: DetailOrder, ability?: AppAbility) {
   return {
     ...listView(order),
     driver: person(order.driver),
@@ -93,7 +95,7 @@ export function detailView(order: DetailOrder, mayEdit: boolean) {
     completedBy: person(order.completedBy),
     completedAt: order.completedAt?.toISOString() ?? null,
     receiptCount: 0,
-    allowedActions: mayEdit && order.status === 'DRAFT' ? ['update'] : [],
+    allowedActions: allowedOrderActions(order, ability),
     updatedAt: order.updatedAt.toISOString(),
   };
 }

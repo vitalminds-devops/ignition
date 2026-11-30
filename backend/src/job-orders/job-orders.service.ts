@@ -9,9 +9,11 @@ import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
-import type { WarningCode } from '#src/common/confirmations.js';
+import type { Warning } from '#src/common/confirmations.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
+import { approvalQueueWhere } from './approval-queue.js';
+import { isLocked, resetForScopeChange } from './job-order-transitions.js';
 import {
   detailInclude,
   detailView,
@@ -44,8 +46,8 @@ export class JobOrdersService {
     return this.cls.get<AuthSession>(REQUEST_SESSION).user;
   }
 
-  private canEdit() {
-    return this.cls.get<AppAbility>(REQUEST_ABILITY).can('update', 'JobOrder');
+  private ability() {
+    return this.cls.get<AppAbility>(REQUEST_ABILITY);
   }
 
   async list({
@@ -75,13 +77,7 @@ export class JobOrdersService {
           ? { gte: from && new Date(from), lte: to && new Date(to) }
           : undefined,
       OR: search ? [{ number: search }, { complaint: search }] : undefined,
-      AND: awaitingMyApproval
-        ? {
-            status: 'FOR_APPROVAL',
-            OR: [{ submittedById: null }, { submittedById: { not: user.id } }],
-            ...(!user.canApproveJobOrders ? { id: { in: [] } } : {}),
-          }
-        : undefined,
+      AND: awaitingMyApproval ? approvalQueueWhere(user) : undefined,
     };
     const [field, direction] = sort.split(':') as [
       'dateRequested' | 'number' | 'totalCost' | 'submittedAt',
@@ -109,7 +105,7 @@ export class JobOrdersService {
   }
 
   async get(id: string) {
-    return detailView(await this.find(this.prisma, id), this.canEdit());
+    return detailView(await this.find(this.prisma, id), this.ability());
   }
 
   async create(input: OrderCreate) {
@@ -131,7 +127,10 @@ export class JobOrdersService {
       );
     await this.requireVehicle(tx, details.vehicleId);
     await this.checkPeople(tx, details.driverId, details.mechanicId);
-    await this.checkOdometer(tx, details.vehicleId, odometer, confirmWarnings);
+    assertConfirmed(
+      await this.odometerWarnings(tx, details.vehicleId, odometer),
+      confirmWarnings,
+    );
     const lines = await this.lines(tx, materials ?? [], []);
     const totals = orderCosts(lines, new Prisma.Decimal(otherCost ?? 0));
     const numberYear = Number(dateRequested.slice(0, 4));
@@ -165,7 +164,7 @@ export class JobOrdersService {
     const tx = this.audit.getTransaction();
     await tx.$queryRaw`SELECT id FROM job_orders WHERE id = ${id}::uuid FOR UPDATE`;
     const before = await this.find(tx, id);
-    if (before.status !== 'DRAFT')
+    if (isLocked(before.status))
       throw new ApiException(422, 'JOB_ORDER_LOCKED', {
         message: 'This job order cannot be edited.',
       });
@@ -180,23 +179,23 @@ export class JobOrdersService {
       ...details
     } = input;
     const vehicleId = details.vehicleId ?? before.vehicleId;
-    await this.requireVehicle(tx, vehicleId);
+    for (const related of [...new Set([vehicleId, before.vehicleId])].sort()) {
+      if (related === vehicleId) await this.requireVehicle(tx, related);
+      else await this.vehicles.lockReadable(tx, related);
+    }
     await this.checkPeople(
       tx,
       details.driverId !== before.driverId ? details.driverId : undefined,
       details.mechanicId !== before.mechanicId ? details.mechanicId : undefined,
     );
+    const warnings: Warning[] = [];
     if (details.odometer !== undefined || vehicleId !== before.vehicleId) {
       const reading =
         details.odometer !== undefined
           ? details.odometer
           : before.odometer?.toFixed(1);
-      await this.checkOdometer(
-        tx,
-        vehicleId,
-        reading,
-        confirmWarnings ?? [],
-        id,
+      warnings.push(
+        ...(await this.odometerWarnings(tx, vehicleId, reading, id)),
       );
     }
     const lines =
@@ -205,6 +204,35 @@ export class JobOrdersService {
       lines ?? before.materials,
       new Prisma.Decimal(otherCost ?? before.otherCost),
     );
+    const scopeChanged =
+      (details.serviceType !== undefined &&
+        details.serviceType !== before.serviceType) ||
+      vehicleId !== before.vehicleId ||
+      (details.workDescription !== undefined &&
+        details.workDescription !== before.workDescription) ||
+      !totals.otherCost.eq(before.otherCost) ||
+      (lines !== undefined &&
+        (lines.length !== before.materials.length ||
+          lines.some((line, index) => {
+            const old = before.materials[index];
+            return (
+              line.description !== old.description ||
+              line.unit !== old.unit ||
+              (line.sparePartId ?? null) !== old.sparePartId ||
+              (line.remarks ?? null) !== old.remarks ||
+              !line.quantity.eq(old.quantity) ||
+              !line.unitPrice.eq(old.unitPrice)
+            );
+          })));
+    const reset = scopeChanged ? resetForScopeChange(before.status) : null;
+    if (reset)
+      warnings.push({
+        code: 'APPROVAL_WILL_RESET',
+        field: 'status',
+        message: 'Saving sends this job order back for approval.',
+      });
+    assertConfirmed(warnings, confirmWarnings ?? []);
+    const actorId = this.actor().id;
     const after = await tx.jobOrder.update({
       where: { id },
       data: {
@@ -214,9 +242,30 @@ export class JobOrdersService {
         dateStarted: dateStarted ? new Date(dateStarted) : dateStarted,
         dateCompleted: dateCompleted ? new Date(dateCompleted) : dateCompleted,
         materials: lines ? { deleteMany: {}, create: lines } : undefined,
+        ...(reset && {
+          status: reset,
+          approvedById: null,
+          approvedAt: null,
+          submittedById: reset === 'FOR_APPROVAL' ? actorId : null,
+          submittedAt: reset === 'FOR_APPROVAL' ? new Date() : null,
+          holdReason: null,
+          events: {
+            create: {
+              action: 'REOPEN_FOR_CHANGE',
+              fromStatus: before.status,
+              toStatus: reset,
+              actorId,
+            },
+          },
+        }),
       },
       include: detailInclude,
     });
+    if (reset || vehicleId !== before.vehicleId) {
+      await this.vehicles.recalculateStatus(before.vehicleId, tx);
+      if (vehicleId !== before.vehicleId)
+        await this.vehicles.recalculateStatus(vehicleId, tx);
+    }
     return this.audited(after, before);
   }
 
@@ -270,34 +319,31 @@ export class JobOrdersService {
     }
   }
 
-  private async checkOdometer(
+  private async odometerWarnings(
     tx: Tx,
     vehicleId: string,
     reading: string | null | undefined,
-    confirmations: WarningCode[],
     exclude?: string,
-  ) {
-    if (reading == null) return;
+  ): Promise<Warning[]> {
+    if (reading == null) return [];
     const latest = await this.vehicles.getLatestOdometer(
       vehicleId,
       tx,
       exclude,
     );
     if (latest && latest.gt(reading)) {
-      assertConfirmed(
-        [
-          {
-            field: 'odometer',
-            code: 'ODOMETER_BELOW_LATEST',
-            message:
-              'Latest known odometer: ' +
-              latest.toFixed(1) +
-              ' km. Confirm the lower reading.',
-          },
-        ],
-        confirmations,
-      );
+      return [
+        {
+          field: 'odometer',
+          code: 'ODOMETER_BELOW_LATEST',
+          message:
+            'Latest known odometer: ' +
+            latest.toFixed(1) +
+            ' km. Confirm the lower reading.',
+        },
+      ];
     }
+    return [];
   }
 
   private async lines(
@@ -356,15 +402,15 @@ export class JobOrdersService {
     after: DetailOrder,
     before?: DetailOrder,
   ): AuditedResult<ReturnType<typeof detailView>> {
-    const value = detailView(after, this.canEdit());
+    const value = detailView(after, this.ability());
     return {
       value,
       audit: {
         entityType: 'JobOrder',
         entityId: after.id,
         actorId: this.actor().id,
-        before: before && detailView(before, false),
-        after: detailView(after, false),
+        before: before && detailView(before),
+        after: detailView(after),
       },
     };
   }
