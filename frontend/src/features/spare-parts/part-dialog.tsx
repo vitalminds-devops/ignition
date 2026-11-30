@@ -208,6 +208,7 @@ export function PartDialog({
                 id={id + '-name'}
                 name="name"
                 maxLength={150}
+                placeholder="Brake pads, front (Hilux)"
                 defaultValue={part?.name}
                 aria-invalid={!!errors.name}
                 aria-describedby={describedBy(id + '-name', {
@@ -234,6 +235,7 @@ export function PartDialog({
                   id={id + '-minimum'}
                   name="minimumStock"
                   inputMode="decimal"
+                  placeholder="4"
                   defaultValue={part?.minimumStock ?? '0.00'}
                   aria-invalid={!!errors.minimumStock}
                   aria-describedby={describedBy(id + '-minimum', {
@@ -258,6 +260,7 @@ export function PartDialog({
                 id={id + '-remarks'}
                 name="remarks"
                 maxLength={2000}
+                placeholder="Fits 2018 to 2024 Hilux"
                 defaultValue={part?.remarks ?? ''}
               />
             </FormField>

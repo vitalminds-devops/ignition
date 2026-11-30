@@ -24,6 +24,14 @@ import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { directories, formSchema, formValues, saveBody } from './directory';
 import type { Directory, DirectoryRecord, FormValues } from './directory';
 
+const PLACEHOLDERS = {
+  name: 'Mindoro Auto Supply',
+  firstName: 'Juan',
+  middleName: 'Santos',
+  lastName: 'Dela Cruz',
+  contactNumber: '09171234567',
+} as const;
+
 const fields = [
   'name',
   'firstName',
@@ -105,6 +113,7 @@ export function DirectoryFormDialog({
         <Input
           id={id}
           type={field === 'contactNumber' ? 'tel' : 'text'}
+          placeholder={PLACEHOLDERS[field]}
           aria-invalid={!!error}
           aria-describedby={describedBy(id, {
             error,
@@ -173,6 +182,7 @@ export function DirectoryFormDialog({
             >
               <Textarea
                 id={addressId}
+                placeholder="J.P. Rizal St., Calapan City, Oriental Mindoro"
                 aria-invalid={!!errors.address}
                 aria-describedby={describedBy(addressId, {
                   error: errors.address?.message,

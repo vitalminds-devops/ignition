@@ -382,6 +382,7 @@ function PurchaseSection({
                 id="odometer"
                 label="Odometer (km)"
                 decimalPlaces={1}
+                placeholder="45210.5"
                 value={field.value}
                 onChange={field.onChange}
                 error={fieldState.error?.message}
@@ -445,6 +446,7 @@ function PaymentSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
         <FormField id="poNumber" label="PO number" error={poError}>
           <Input
             id="poNumber"
+            placeholder="PO-26-0001"
             aria-invalid={Boolean(poError)}
             aria-describedby={describedBy('poNumber', { error: poError })}
             {...form.register('poNumber')}
@@ -457,6 +459,7 @@ function PaymentSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
             <MoneyInput
               id="poAmount"
               label="PO amount"
+              placeholder="0.00"
               value={field.value}
               onChange={field.onChange}
               error={fieldState.error?.message}
@@ -472,6 +475,7 @@ function PaymentSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
             <MoneyInput
               id="actualAmount"
               label="Actual amount"
+              placeholder="0.00"
               value={field.value}
               onChange={field.onChange}
               error={fieldState.error?.message}
@@ -486,6 +490,7 @@ function PaymentSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
               id="liters"
               label="Liters"
               decimalPlaces={3}
+              placeholder="0.000"
               value={field.value}
               onChange={field.onChange}
               error={fieldState.error?.message}
@@ -508,6 +513,7 @@ function PaymentSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
         >
           <Input
             id="salesInvoice"
+            placeholder="SI-000123"
             aria-invalid={Boolean(invoiceError)}
             aria-describedby={describedBy('salesInvoice', {
               error: invoiceError,
@@ -578,6 +584,7 @@ function ChargeSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
           id="fuel-note"
           rows={3}
           maxLength={2000}
+          placeholder="Anything the fleet office should know about this purchase"
           aria-invalid={Boolean(noteError)}
           aria-describedby={describedBy('fuel-note', { error: noteError })}
           {...form.register('note')}

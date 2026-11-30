@@ -51,6 +51,15 @@ type Form = UseFormReturn<UserFormValues>;
 type TextFieldName =
   'username' | 'email' | 'firstName' | 'middleName' | 'lastName' | 'jobTitle';
 
+const PLACEHOLDERS: Record<TextFieldName, string> = {
+  username: 'jdelacruz',
+  email: 'jdelacruz@example.com',
+  firstName: 'Juan',
+  middleName: 'Santos',
+  lastName: 'Dela Cruz',
+  jobTitle: 'Fleet Officer',
+};
+
 function defaults(user?: UserAccount): UserFormValues {
   return {
     username: user?.username ?? '',
@@ -214,6 +223,7 @@ function TextField({
       <Input
         id={name}
         autoComplete="off"
+        placeholder={PLACEHOLDERS[name]}
         {...form.register(name)}
         aria-invalid={!!error}
         aria-describedby={describedBy(name, { hint, error })}

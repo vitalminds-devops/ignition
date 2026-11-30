@@ -29,6 +29,22 @@ export function allowedUploadTypes(category: FileCategory): string {
   return UPLOAD_TYPES[category].join(',');
 }
 
+function uploadLimitMb(category: FileCategory): number {
+  return category === 'ODOMETER_PHOTO' ? 10 : 5;
+}
+
+/** What a category accepts, e.g. "PDF, JPG, or PNG, up to 5 MB." */
+export function describeUploadRule(category: FileCategory): string {
+  const names = UPLOAD_TYPES[category].map((type) =>
+    EXTENSIONS[type][0].toUpperCase(),
+  );
+  const list =
+    names.length > 2
+      ? names.slice(0, -1).join(', ') + ', or ' + names.at(-1)
+      : names.join(' or ');
+  return `${list}, up to ${uploadLimitMb(category)} MB.`;
+}
+
 export async function resizeToJpeg(file: File): Promise<File> {
   if (file.type === 'application/pdf') return file;
   let image: ImageBitmap;
@@ -94,7 +110,7 @@ export async function uploadFile(
       code: 'FILE_TYPE_NOT_ALLOWED',
       message: 'Choose a supported file type.',
     });
-  const limit = category === 'ODOMETER_PHOTO' ? 10 : 5;
+  const limit = uploadLimitMb(category);
   if (file.size > limit * MIB)
     throw new ApiError(422, {
       code: 'FILE_TOO_LARGE',

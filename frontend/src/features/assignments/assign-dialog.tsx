@@ -289,6 +289,7 @@ function AssignForm({
             id="assignment-note"
             rows={3}
             maxLength={500}
+            placeholder="Covers the Calapan route this week"
             aria-invalid={Boolean(noteError)}
             aria-describedby={describedBy('assignment-note', {
               error: noteError,

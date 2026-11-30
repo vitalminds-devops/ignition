@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   renderHook,
   screen,
@@ -99,6 +100,44 @@ it('retries an upload and keeps another form value intact', async () => {
   expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue(
     'Keep the draft',
   );
+});
+
+it('uploads a file dropped on the field and lets the person remove it', async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  vi.mocked(uploadFile).mockResolvedValueOnce('dropped-file-id');
+  const { rerender } = render(
+    <FileUploadField
+      label="Document"
+      category="COMPLIANCE_DOCUMENT"
+      onChange={onChange}
+      csrfToken="test-only"
+    />,
+  );
+  expect(screen.getByText('PDF, JPG, or PNG, up to 5 MB.')).toBeVisible();
+  const zone = screen
+    .getByText('Choose a file')
+    .closest('[data-slot="attachment"]');
+  if (!zone) throw new Error('drop zone missing');
+  const file = new File(['fixture'], 'or-cr.pdf', { type: 'application/pdf' });
+  fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith('dropped-file-id'));
+  expect(uploadFile).toHaveBeenCalledWith(
+    file,
+    expect.objectContaining({ category: 'COMPLIANCE_DOCUMENT' }),
+  );
+  rerender(
+    <FileUploadField
+      label="Document"
+      category="COMPLIANCE_DOCUMENT"
+      value="dropped-file-id"
+      onChange={onChange}
+      csrfToken="test-only"
+    />,
+  );
+  expect(screen.getByRole('status')).toHaveTextContent('or-cr.pdf');
+  await user.click(screen.getByRole('button', { name: 'Remove file' }));
+  expect(onChange).toHaveBeenLastCalledWith(null);
 });
 
 it('requests the rear camera and passes its picture through the upload field', async () => {
