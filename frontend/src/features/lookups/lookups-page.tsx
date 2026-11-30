@@ -22,6 +22,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowDownAZ, GripVertical, Pencil } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useContext, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table';
 import type { DataTableRowProps } from '@/components/data-table';
@@ -68,6 +69,7 @@ const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 /** `/admin/lookups`: one tab per list, synced to `?type=`. */
 export function LookupsPage({ csrfToken }: { csrfToken: string }) {
   const router = useRouter();
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const type = toLookupType(useSearchParams().get('type'));
   return (
     <section className="min-w-0 space-y-6">
@@ -83,16 +85,25 @@ export function LookupsPage({ csrfToken }: { csrfToken: string }) {
           router.replace(lookupsPath + '?type=' + value, { scroll: false })
         }
       >
-        <TabsList aria-label="Lists">
-          {lookupTypes.map(({ value, label }) => (
-            <TabsTrigger key={value} value={value}>
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <div className="flex items-center gap-4 shadow-[inset_0_-1px_0_var(--color-border)]">
+          <TabsList aria-label="Lists" className="min-w-0 flex-1">
+            {lookupTypes.map(({ value, label }) => (
+              <TabsTrigger key={value} value={value}>
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {/* The open list renders its own toolbar here. */}
+          <div ref={setToolbar} className="flex shrink-0 gap-2" />
+        </div>
         {lookupTypes.map(({ value, label }) => (
           <TabsContent key={value} value={value} className="space-y-4">
-            <LookupList type={value} label={label} csrfToken={csrfToken} />
+            <LookupList
+              type={value}
+              label={label}
+              csrfToken={csrfToken}
+              toolbar={toolbar}
+            />
           </TabsContent>
         ))}
       </Tabs>
@@ -104,10 +115,13 @@ function LookupList({
   type,
   label,
   csrfToken,
+  toolbar,
 }: {
   type: LookupType;
   label: string;
   csrfToken: string;
+  /** Slot at the end of the tab row; only the open tab's list is mounted. */
+  toolbar: HTMLElement | null;
 }) {
   const queryClient = useQueryClient();
   const values = useQuery({
@@ -267,15 +281,16 @@ function LookupList({
 
   return (
     <>
-      {rows.length > 0 && (
-        <div className="flex justify-end">
+      {toolbar &&
+        rows.length > 0 &&
+        createPortal(
           <SortDialog
             label={label}
             disabled={isSaving}
             onSort={() => void sortAll()}
-          />
-        </div>
-      )}
+          />,
+          toolbar,
+        )}
       {values.data && !rows.length ? (
         <EmptyState
           title={'No ' + label.toLowerCase() + ' yet'}
