@@ -463,6 +463,8 @@ Each journey seeds its own data through the API (or uses the seeded role account
 
 The vendor and mechanic directory workflow (US-36) is covered by `e2e/maintenance-directory.spec.ts` on desktop Chromium. It exercises creation, search, editing, deactivation, and reactivation.
 
+The spare parts workflow (US-33–US-35) is covered by `e2e/spare-parts.spec.ts` on desktop Chromium. It covers catalog creation and editing, the four movement types, filtering, and the Company vehicle Parts tab.
+
 The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin and Driver. The Admin starts with a temporary password so J1 can exercise the forced-change flow before the Admin user-management API is built. The browser reaches both built apps at one HTTPS origin.
 
 J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation.
