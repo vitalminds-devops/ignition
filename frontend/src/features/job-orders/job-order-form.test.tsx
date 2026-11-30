@@ -188,3 +188,61 @@ it('sends every line in full and empty optional fields as null', () => {
   });
   expect(jobOrderPayload(values)).not.toHaveProperty('dateStarted');
 });
+
+const line = (description: string, lineNo: number) => ({
+  lineNo,
+  id: 'line-' + description,
+  sparePart: null,
+  description,
+  quantity: '1',
+  unit: 'Pieces',
+  unitPrice: money('10.00'),
+  lineTotal: money('10.00'),
+  remarks: null,
+});
+
+// jsdom has no layout; give each material line a 100 px tall row so the
+// keyboard sensor can find its neighbors.
+function layOutMaterialLines(): void {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+    function (this: Element) {
+      const row = this.closest('li');
+      const index = row?.parentElement
+        ? Array.from(row.parentElement.children).indexOf(row)
+        : 0;
+      const top = index * 100;
+      return DOMRect.fromRect({ x: 0, y: top, width: 800, height: 100 });
+    },
+  );
+}
+
+it('moves a line with the keyboard and saves the new order', async () => {
+  layOutMaterialLines();
+  request.mockResolvedValueOnce(order);
+  show({
+    order: { ...order, materials: [line('Rag', 1), line('Grease', 2)] },
+  });
+  const handle = screen.getByRole('button', { name: 'Reorder line 1' });
+  handle.focus();
+  await userEvent.keyboard(' ');
+  await userEvent.keyboard('{ArrowDown}');
+  await userEvent.keyboard(' ');
+  await vi.waitFor(() =>
+    expect(
+      within(
+        screen.getByRole('group', { name: 'Material line 1' }),
+      ).getByLabelText('Material'),
+    ).toHaveValue('Grease'),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await vi.waitFor(() => expect(request).toHaveBeenCalled());
+  const [, { json }] = request.mock.calls[0] as [
+    string,
+    { json: { materials: { description: string }[] } },
+  ];
+  expect(json.materials.map(({ description }) => description)).toEqual([
+    'Grease',
+    'Rag',
+  ]);
+  vi.restoreAllMocks();
+});

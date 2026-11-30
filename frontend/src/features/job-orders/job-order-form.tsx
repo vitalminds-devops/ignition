@@ -13,7 +13,7 @@ import {
   useWarningConfirmation,
 } from '@/components/forms/confirm-warnings-dialog';
 import { DatePicker } from '@/components/forms/date-picker';
-import { DecimalInput, MoneyInput } from '@/components/forms/decimal-input';
+import { DecimalInput } from '@/components/forms/decimal-input';
 import { showFormError } from '@/components/forms/form-errors';
 import {
   describedBy,
@@ -227,7 +227,10 @@ export function JobOrderForm({
       </Card>
       <Card>
         <CardContent>
-          <FormSection title="Materials">
+          <FormSection
+            title="Materials and cost"
+            description="Drag a line by its handle to change the order. Picking a spare part fills in the name, unit, and last price."
+          >
             <MaterialsEditor form={form} />
           </FormSection>
         </CardContent>
@@ -452,33 +455,20 @@ function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
 
 function WorkSection({ form, isEdit }: { form: Form; isEdit: boolean }) {
   return (
-    <FormSection title="Work and cost">
-      <TextArea form={form} name="diagnosis" label="Diagnosis" optional />
-      <TextArea
-        form={form}
-        name="workDescription"
-        label="Work description"
-        optional
-      />
-      <TextArea form={form} name="remarks" label="Remarks" optional />
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Controller
-          name="otherCost"
-          control={form.control}
-          render={({ field, fieldState }) => (
-            <MoneyInput
-              id="otherCost"
-              label="Other cost"
-              optional
-              value={field.value}
-              onChange={field.onChange}
-              onBlur={field.onBlur}
-              error={fieldState.error?.message}
-            />
-          )}
+    <FormSection title="Work">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <TextArea form={form} name="diagnosis" label="Diagnosis" optional />
+        <TextArea
+          form={form}
+          name="workDescription"
+          label="Work description"
+          optional
         />
-        {isEdit &&
-          (['dateStarted', 'dateCompleted'] as const).map((name) => (
+      </div>
+      <TextArea form={form} name="remarks" label="Remarks" optional />
+      {isEdit && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          {(['dateStarted', 'dateCompleted'] as const).map((name) => (
             <Controller
               key={name}
               name={name}
@@ -497,7 +487,8 @@ function WorkSection({ form, isEdit }: { form: Form; isEdit: boolean }) {
               )}
             />
           ))}
-      </div>
+        </div>
+      )}
     </FormSection>
   );
 }
