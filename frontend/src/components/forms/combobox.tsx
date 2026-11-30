@@ -80,7 +80,7 @@ export function Combobox({
               aria-label={'Search ' + label}
               placeholder="Search…"
             />
-            <CommandList className="max-h-60">
+            <CommandList className="max-h-60 [scrollbar-width:none]">
               <CommandEmpty>No matching options</CommandEmpty>
               {options
                 .filter((option) => option.isActive !== false)
