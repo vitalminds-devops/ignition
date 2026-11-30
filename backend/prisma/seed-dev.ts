@@ -1408,6 +1408,15 @@ try {
         jobOrders: new Map(),
         files: [],
       };
+      if (
+        !(await tx.lookupValue.findFirst({
+          where: { type: 'DEPARTMENT' },
+          select: { id: true },
+        }))
+      )
+        throw new Error(
+          'Reference data is missing. Run `pnpm run db:seed` first.',
+        );
       await loadLookups(ctx);
       await createAccounts(
         ctx,

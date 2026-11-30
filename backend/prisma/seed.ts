@@ -6,7 +6,9 @@ import { createPrismaClient } from '../src/prisma/prisma-client.js';
 import type { LookupType } from '../src/generated/prisma/enums.js';
 import { postgresUrlSchema } from '../src/config/postgres-url.js';
 
-if (existsSync('.env')) process.loadEnvFile('.env');
+// Same order as prisma.config.ts: real env vars win, then .env.local, then .env.
+for (const file of ['.env.local', '.env'])
+  if (existsSync(file)) process.loadEnvFile(file);
 
 const referenceLists: Partial<Record<LookupType, string[]>> = {
   DEPARTMENT: [
