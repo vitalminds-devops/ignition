@@ -128,7 +128,7 @@ Driver records and licenses. Serves: US-25, US-26, US-13
 | contactNumber | varchar(16) | required | E.164 (`+639…`); field rule restricted |
 | partnerId | UUID | FK lookup_values, optional | Type PARTNER (BR-35) |
 | licenseNumber | varchar(30) | required | Field rule restricted; masked elsewhere |
-| licenseKey | varchar(30) | unique | Uppercase, no spaces (AC-25.2) |
+| licenseKey | varchar(50) | unique | Uppercase, no spaces (AC-25.2) |
 | licenseType | LicenseType | required | |
 | licenseIssuedOn | date | required | |
 | licenseExpiresOn | date | required | CHECK > licenseIssuedOn (AC-25.3) |
@@ -552,7 +552,7 @@ Compliance status (MISSING, UPCOMING, ACTIVE, EXPIRING_SOON, EXPIRED) and the ef
 - **Tenant isolation:** single tenant. No `tenantId`.
 - **Retention:**
   - Records are kept for at least 5 years and never purged automatically (NFR-08).
-  - Anonymizing a driver replaces names, birthdate, contact number, and license number with placeholders, clears the license file ids (the files are deleted), and sets `anonymizedAt`. It's audited, and the `licenseKey` becomes `ANON-{id}` to keep uniqueness.
+  - Anonymizing a driver replaces names, birthdate, contact number, and license number with placeholders ("Anonymized", 1900-01-01, +639000000000, "ANONYMIZED"), clears the license file ids (the files are deleted), and sets `anonymizedAt`. It's audited, and the `licenseKey` becomes `ANON-{id}` to keep uniqueness.
   - Sessions are purged 7 days after expiry. Job runs are kept for one year.
 
 ## 6. Prisma schema draft
@@ -896,7 +896,7 @@ model Driver {
   contactNumber      String      @map("contact_number") @db.VarChar(16)
   partnerId          String?     @map("partner_id") @db.Uuid
   licenseNumber      String      @map("license_number") @db.VarChar(30)
-  licenseKey         String      @unique @map("license_key") @db.VarChar(30)
+  licenseKey         String      @unique @map("license_key") @db.VarChar(50)
   licenseType        LicenseType @map("license_type")
   licenseIssuedOn    DateTime    @map("license_issued_on") @db.Date
   licenseExpiresOn   DateTime    @map("license_expires_on") @db.Date
