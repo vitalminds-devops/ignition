@@ -420,7 +420,7 @@ it('completes and issues every linked line atomically, reporting all shortages f
   expect(dataOf(finished.body)).toMatchObject({
     status: 'COMPLETED',
     dateCompleted,
-    allowedActions: [],
+    allowedActions: ['attachReceipt'],
   });
   await complete().expect(409);
   expect(

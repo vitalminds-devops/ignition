@@ -18,6 +18,7 @@ export const listInclude = {
 } as const;
 export const detailInclude = {
   ...listInclude,
+  _count: { select: { receipts: true } },
   driver: { select: personSelect },
   createdBy: { select: personSelect },
   submittedBy: { select: personSelect },
@@ -94,7 +95,7 @@ export function detailView(order: DetailOrder, ability?: AppAbility) {
     approvedAt: order.approvedAt?.toISOString() ?? null,
     completedBy: person(order.completedBy),
     completedAt: order.completedAt?.toISOString() ?? null,
-    receiptCount: 0,
+    receiptCount: order._count.receipts,
     allowedActions: allowedOrderActions(order, ability),
     updatedAt: order.updatedAt.toISOString(),
   };

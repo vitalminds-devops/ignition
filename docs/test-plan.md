@@ -194,7 +194,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-05.2 | AC-05.2 | FE unit | an existing vehicle | the option isn't offered |
 | TC-06.1 | AC-06.1 | API | a Company vehicle | it shows its details, current status, current driver, registration and insurance status with days left, latest known odometer, and tabs for job orders, fuel, trips, car washes, parts issued, assignment history, and change history |
 | TC-06.2 | AC-06.2 | Unit, API | the profile's fuel tab | it shows liters, spend, distance, and km per liter for that range (BR-15) (unit: BR-15 km/L calculator) |
-| TC-06.3 | AC-06.3 | API | the profile's job orders tab | it shows each job order's number, type, status, and total cost, plus the vehicle's total maintenance cost for the selected range |
+| TC-06.3 | AC-06.3 | API | the profile's job orders tab | it shows each job order's number, type, status, and total cost, plus the vehicle's total maintenance cost for non-cancelled orders requested within the selected range |
 | TC-06.4 | AC-06.4 | FE unit, API | a Driver assigned to the vehicle | they see its details, compliance status, and their own recent trips, and nothing else |
 | TC-07.1 | AC-07.1 | Unit, API | a vehicle with a job order that is Approved, In progress, or On hold | it reads "Under repair" or "Under maintenance", depending on the job order's service type (unit: Derived status calculator) |
 | TC-07.2 | AC-07.2 | Unit, API | a vehicle with no open job order and a current driver | it reads "Assigned" (unit: Derived status calculator) |
@@ -393,7 +393,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-JOB-01 | ADR-0006 | Unit, API | Reminder digest runs once per day even when triggered twice in parallel; FAILED runs retry on the next tick; the run log shows status and attempts |
 | TC-JOB-02 | Tech design §8 | Unit | Nightly status check repairs a drifted `derivedStatus` and logs `vehicle.status_drift` |
 | TC-RPT-01 | AC-39.2 | API | Every report type returns a valid .xlsx (opened with exceljs in the test) with the expected sheets and headers; personal fields masked for Viewer and Maintenance Officer |
-| TC-PDF-01 | AC-23.1 | API | The job order PDF is a valid one-page A4 PDF containing the number, materials, totals, approval status, and signature labels |
+| TC-PDF-01 | AC-23.1 | API | The job order PDF is a valid one-page A4 PDF containing the number, materials, totals, approval status, and signature labels. Long orders stay on one page and show an overflow note and full totals |
 | TC-UI-01 | AC-03.1, AC-03.2 | FE unit, E2E | Add user Dialog: a valid create shows the temporary password once with a copy button and adds the row; CONFLICT shows "Username already taken" on the field; a failed save keeps the entered values |
 | TC-UI-02 | AC-03.4, AC-03.6 | FE unit | Row Actions menu: Edit, Reset password, Deactivate or Activate, and View details open the right Dialog or page; focus returns to the menu button when the Dialog closes |
 | TC-UI-03 | AC-03.5, BR-01 | FE unit | Edit Dialog sends only changed fields; LAST_ADMIN shows as an Alert in the form and the Dialog stays open |

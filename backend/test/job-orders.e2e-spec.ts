@@ -85,7 +85,7 @@ it('creates twenty concurrent consecutive draft orders and restarts numbering ea
       const data = dataOf(response.body) as { number: string };
       expect(data).toMatchObject({
         status: 'DRAFT',
-        allowedActions: ['update', 'submit', 'cancel'],
+        allowedActions: ['update', 'submit', 'cancel', 'attachReceipt'],
       });
       return data.number;
     })
