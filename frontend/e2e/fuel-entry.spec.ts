@@ -97,7 +97,7 @@ test('J4 records fuel with an odometer jump confirmation, then adds the invoice'
     const dialog = page.getByRole('dialog', { name: 'New fuel entry' });
     await choose(page, /^Vehicle/, plate);
     await expect(
-      dialog.getByText('Last fuel odometer: 1,000.0 km'),
+      dialog.getByText('Last fuel odometer: 1,000 km'),
     ).toBeVisible();
     await dialog.getByLabel('Odometer (km)').fill('3500');
     await dialog.getByLabel('PO number').fill(poNumber);
