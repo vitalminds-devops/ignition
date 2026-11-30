@@ -53,7 +53,7 @@
 | PATCH | `/vehicles/{vehicleId}` | Edit a vehicle | `update Vehicle` | US-05 |
 | PUT | `/vehicles/{vehicleId}/manual-status` | Set a manual status | `update Vehicle` | AC-07.4, AC-07.5 |
 | DELETE | `/vehicles/{vehicleId}/manual-status` | Clear the manual status | `update Vehicle` | AC-07.4 |
-| GET | `/vehicles/{vehicleId}/summary` | Fuel and maintenance totals for a range | `read Vehicle` | AC-06.2, AC-06.3 |
+| GET | `/vehicles/{vehicleId}/summary` | Fuel and maintenance totals for a range | `read Vehicle (office roles)` | AC-06.2, AC-06.3 |
 | GET | `/vehicles/{vehicleId}/history` | Change history | `read History (office roles)` | AC-40.3 |
 | GET | `/compliance` | Compliance status per company vehicle | `read CompliancePeriod` | US-12 |
 | GET | `/vehicles/{vehicleId}/compliance-periods` | List a vehicle's periods | `read CompliancePeriod` | US-09, US-11 |
@@ -1298,9 +1298,9 @@ Vehicles and the vehicle profile (F2).
 - Stories: AC-07.4
 
 #### `GET /vehicles/{vehicleId}/summary`: Fuel and maintenance totals for a range
-- Permission: `read Vehicle`
+- Permission: `read Vehicle (office roles)`
 - Query: `from`, `to`
-- Notes: Default range: current month.
+- Notes: Default range: current month (Asia/Manila). 400 when `from` is after `to`. Drivers get 403, like `/history`. Distance and km per liter follow BR-15 and are null with fewer than two odometer readings. Maintenance totals are zero until job orders exist (M3).
 - Response 200:
 ```json
 {
