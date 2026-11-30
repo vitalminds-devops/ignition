@@ -98,7 +98,7 @@ it.each([
     await userEvent.click(
       screen.getByRole('button', { name: 'Record movement' }),
     );
-      await userEvent.click(screen.getByRole('tab', { name: tab }));
+    await userEvent.click(screen.getByRole('tab', { name: tab }));
     await userEvent.click(
       screen.getByRole('button', { name: 'Save movement' }),
     );

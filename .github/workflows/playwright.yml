@@ -112,6 +112,8 @@ jobs:
           SELECT gen_random_uuid(), 'maintenance.test', password_hash, 'Test', 'Maintenance',
             'MAINTENANCE_OFFICER', CURRENT_TIMESTAMP
           FROM users WHERE username = 'admin.test';
+          -- J3 approves as a second user: maintenance.test submits, fleet.test approves.
+          UPDATE users SET can_approve_job_orders = true WHERE username = 'fleet.test';
           -- The seed has no vehicle companies yet (client list pending); J5 needs one.
           INSERT INTO lookup_values (id, type, name, name_key, sort_order, updated_at)
           VALUES (gen_random_uuid(), 'VEHICLE_COMPANY', 'Test Company', 'test company', 0, CURRENT_TIMESTAMP);

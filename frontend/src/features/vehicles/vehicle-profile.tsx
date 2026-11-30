@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Ellipsis, UserPlus } from 'lucide-react';
+import { Ellipsis, UserPlus, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -45,6 +45,7 @@ import { RecordFuelButton } from '@/features/fuel/fuel-dialogs';
 import { StockLedger } from '@/features/spare-parts/stock-ledger';
 import { DatePicker } from '@/components/forms/date-picker';
 import { VehicleFuelTab } from './vehicle-fuel-tab';
+import { VehicleJobOrdersTab } from './vehicle-job-orders-tab';
 import { VehicleOverviewTab } from './vehicle-overview-tab';
 import { EditVehicleButton } from './vehicle-form-dialog';
 import { VehicleStatusBadge } from './vehicle-status-badge';
@@ -60,6 +61,8 @@ export interface ProfilePermissions extends CompliancePermissions {
   canReadFuel: boolean;
   canReadParts: boolean;
   canUpdateFuel: boolean;
+  canReadJobOrders: boolean;
+  canCreateJobOrder: boolean;
 }
 
 const MANUAL_STATUSES = ['OUT_OF_SERVICE', 'FOR_DISPOSAL', 'DISPOSED'] as const;
@@ -67,6 +70,7 @@ type ManualStatus = (typeof MANUAL_STATUSES)[number];
 const TAB_LABELS: Record<string, string> = {
   overview: 'Overview',
   compliance: 'Compliance',
+  jobOrders: 'Job orders',
   fuel: 'Fuel',
   assignments: 'Assignments',
   parts: 'Parts',
@@ -79,6 +83,9 @@ function tabsFor(vehicle: Vehicle, permissions: ProfilePermissions): string[] {
     permissions.canReadSummary ? 'overview' : '',
     vehicle.ownership === 'COMPANY' && permissions.canReadCompliance
       ? 'compliance'
+      : '',
+    vehicle.ownership === 'COMPANY' && permissions.canReadJobOrders
+      ? 'jobOrders'
       : '',
     permissions.canReadFuel ? 'fuel' : '',
     vehicle.ownership === 'COMPANY' && permissions.canReadAssignments
@@ -122,6 +129,7 @@ export function VehicleProfileView({
         canUpdate={permissions.canUpdateVehicle}
         canAssign={permissions.canAssign}
         canRecordFuel={permissions.canRecordFuel}
+        canCreateJobOrder={permissions.canCreateJobOrder}
       />
       {tab && (
         <Tabs
@@ -148,6 +156,10 @@ export function VehicleProfileView({
               range={range}
               canReadFuel={permissions.canReadFuel}
             />
+          </TabsContent>
+          <TabsContent value="jobOrders" className="grid gap-4">
+            <RangePicker vehicleId={vehicle.id} tab="jobOrders" range={range} />
+            <VehicleJobOrdersTab vehicleId={vehicle.id} range={range} />
           </TabsContent>
           <TabsContent value="fuel" className="grid gap-4">
             <RangePicker vehicleId={vehicle.id} tab="fuel" range={range} />
@@ -194,13 +206,19 @@ function ProfileHeader({
   canUpdate,
   canAssign,
   canRecordFuel,
+  canCreateJobOrder,
 }: {
   vehicle: Vehicle;
   csrfToken: string;
   canUpdate: boolean;
   canAssign: boolean;
   canRecordFuel: boolean;
+  canCreateJobOrder: boolean;
 }) {
+  const canStartJobOrder =
+    canCreateJobOrder &&
+    vehicle.ownership === 'COMPANY' &&
+    vehicle.status !== 'DISPOSED';
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-2">
@@ -254,8 +272,16 @@ function ProfileHeader({
           </dl>
         )}
       </div>
-      {(canUpdate || canAssign || canRecordFuel) && (
+      {(canUpdate || canAssign || canRecordFuel || canStartJobOrder) && (
         <div className="flex flex-wrap items-center gap-2">
+          {canStartJobOrder && (
+            <Button asChild variant="outline">
+              <Link href={`/job-orders/new?vehicleId=${vehicle.id}`}>
+                <Wrench aria-hidden />
+                New job order
+              </Link>
+            </Button>
+          )}
           {canRecordFuel && vehicle.status !== 'DISPOSED' && (
             <RecordFuelButton vehicle={vehicle} csrfToken={csrfToken} />
           )}

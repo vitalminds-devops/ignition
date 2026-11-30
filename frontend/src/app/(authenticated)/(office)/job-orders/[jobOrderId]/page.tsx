@@ -12,5 +12,5 @@ export default async function JobOrderPage({
   const ability = createAbility(session.rules);
   if (!ability.can('read', 'JobOrder')) return <ForbiddenState />;
   const { jobOrderId } = await params;
-  return <JobOrderDetail id={jobOrderId} />;
+  return <JobOrderDetail id={jobOrderId} csrfToken={session.csrfToken} />;
 }
