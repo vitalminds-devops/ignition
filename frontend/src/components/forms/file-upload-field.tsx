@@ -20,6 +20,7 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from '@/components/ui/attachment';
+import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -164,11 +165,14 @@ function UploadField({
                 ` ${Math.round(state.progress * 100)}%`}
             </AttachmentDescription>
           </AttachmentContent>
-          <progress
-            className="sr-only"
+          <Progress
+            className="h-1 basis-full"
             aria-label={label + ' upload progress'}
-            max={1}
-            value={state.progress}
+            value={
+              state.progress === undefined
+                ? null
+                : Math.round(state.progress * 100)
+            }
           />
         </Attachment>
       )}

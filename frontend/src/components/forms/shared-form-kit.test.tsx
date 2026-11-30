@@ -87,7 +87,7 @@ it('retries an upload and keeps another form value intact', async () => {
   await user.upload(screen.getByLabelText('Document'), file);
   expect(
     screen.getByRole('progressbar', { name: 'Document upload progress' }),
-  ).toHaveAttribute('value', '0.25');
+  ).toHaveAttribute('aria-valuenow', '25');
   await act(async () => fail(new Error('Network unavailable')));
   expect(screen.getByRole('alert')).toHaveTextContent('The upload failed');
   await user.click(screen.getByRole('button', { name: 'Retry upload' }));
