@@ -2336,7 +2336,7 @@ paths:
       summary: "Create a job order (Draft)"
       tags:
         - "JobOrders"
-      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2.\n\nNumber assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST)."
+      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2.\n\nNumber assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). Until checklist linking ships, a non-null sourceChecklistId returns 422 INACTIVE_REFERENCE."
       x-permission: "create JobOrder"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2392,6 +2392,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/JobOrder"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -2403,7 +2405,7 @@ paths:
       summary: "Edit a job order"
       tags:
         - "JobOrders"
-      description: "**Permission:** update JobOrder. **Stories:** US-18, AC-21.5, AC-21.6.\n\n422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL."
+      description: "**Permission:** update JobOrder. **Stories:** US-18, AC-21.5, AC-21.6.\n\n422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL. Lifecycle changes and approval resets are delivered in #38. Editing dateRequested preserves the allocated number."
       x-permission: "update JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -3641,7 +3643,7 @@ paths:
       summary: "Record stock received, issued, returned, or adjusted"
       tags:
         - "SpareParts"
-      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). Until #37 creates job orders, a supplied jobOrderId returns 404 and successful movements return jobOrder: null."
+      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle."
       x-permission: "create StockMovement"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -6373,7 +6375,7 @@ components:
               - "cancel"
               - "attachReceipt"
               - "removeReceipt"
-          description: "Worked out on the server for the current user"
+          description: "Worked out on the server for the current user. Before #38 this contains only available draft editing; receipts follow in #39."
         createdAt:
           "$ref": "#/components/schemas/Timestamp"
         updatedAt:

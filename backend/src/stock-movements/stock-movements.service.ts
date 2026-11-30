@@ -12,6 +12,7 @@ import type {
 } from './stock-movements.schemas.js';
 
 const include = {
+  jobOrder: { select: { id: true, number: true } },
   sparePart: { select: { id: true, code: true, name: true } },
   vendor: { select: { id: true, name: true } },
   vehicle: {
@@ -47,7 +48,7 @@ function view(record: Movement) {
       : null,
     vendor: record.vendor,
     vehicle: record.vehicle,
-    jobOrder: null,
+    jobOrder: record.jobOrder,
     reference: record.reference,
     reason: record.reason,
     createdBy: {
@@ -137,9 +138,26 @@ export class StockMovementsService {
   }
 
   async create(input: MovementCreate) {
-    if (input.type === 'ISSUED' && input.jobOrderId)
-      throw new NotFoundException('Job order not found.');
     const tx = this.audit.getTransaction();
+    if (input.type === 'ISSUED' && input.jobOrderId) {
+      await tx.$queryRaw`SELECT id FROM job_orders WHERE id = ${input.jobOrderId}::uuid FOR UPDATE`;
+      const order = await tx.jobOrder.findUnique({
+        where: { id: input.jobOrderId },
+        select: { status: true, vehicleId: true },
+      });
+      if (!order) throw new NotFoundException('Job order not found.');
+      if (
+        order.vehicleId !== input.vehicleId ||
+        order.status === 'COMPLETED' ||
+        order.status === 'CANCELLED'
+      ) {
+        const message = 'Choose an open job order for this vehicle.';
+        throw new ApiException(422, 'INACTIVE_REFERENCE', {
+          message,
+          details: [{ field: 'jobOrderId', message }],
+        });
+      }
+    }
     const user = this.cls.get<AuthSession>(REQUEST_SESSION).user;
     const change = new Prisma.Decimal(
       input.type === 'ADJUSTED' ? input.quantityChange : input.quantity,
@@ -151,6 +169,7 @@ export class StockMovementsService {
       movementDate: new Date(input.movementDate),
       createdById: user.id,
       vehicleId: 'vehicleId' in input ? input.vehicleId : undefined,
+      jobOrderId: 'jobOrderId' in input ? input.jobOrderId : undefined,
       vendorId: 'vendorId' in input ? input.vendorId : undefined,
       unitPrice: 'unitPrice' in input ? input.unitPrice : undefined,
       reference: 'reference' in input ? input.reference : undefined,

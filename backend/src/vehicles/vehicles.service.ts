@@ -271,14 +271,27 @@ export class VehiclesService {
     });
   }
 
-  // shortcut: fuel readings only; checklists and job orders add theirs (M3, M4) and this returns the highest.
-  async getLatestOdometer(vehicleId: string): Promise<Prisma.Decimal | null> {
-    const latest = await this.prisma.fuelEntry.findFirst({
+  async getLatestOdometer(
+    vehicleId: string,
+    tx: Tx = this.prisma,
+    excludeJobOrderId?: string,
+  ): Promise<Prisma.Decimal | null> {
+    const fuel = await tx.fuelEntry.aggregate({
       where: { vehicleId },
-      orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
-      select: { odometer: true },
+      _max: { odometer: true },
     });
-    return latest?.odometer ?? null;
+    const orders = await tx.jobOrder.aggregate({
+      where: {
+        vehicleId,
+        id: excludeJobOrderId ? { not: excludeJobOrderId } : undefined,
+      },
+      _max: { odometer: true },
+    });
+    const fuelReading = fuel._max.odometer;
+    const orderReading = orders._max.odometer;
+    if (orderReading && (!fuelReading || orderReading.gt(fuelReading)))
+      return orderReading;
+    return fuelReading;
   }
 
   /** For modules that start new work on a vehicle (AC-07.5). */

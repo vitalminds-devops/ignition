@@ -135,6 +135,11 @@ model User {
   assignmentsEnded   Assignment[]       @relation("AssignmentEndedBy")
   idempotencyKeys    IdempotencyKey[]
   stockMovements     StockMovement[]
+  jobOrdersCreated   JobOrder[]         @relation("JobOrderCreatedBy")
+  jobOrdersSubmitted JobOrder[]         @relation("JobOrderSubmittedBy")
+  jobOrdersApproved  JobOrder[]         @relation("JobOrderApprovedBy")
+  jobOrdersCompleted JobOrder[]         @relation("JobOrderCompletedBy")
+  jobOrderEvents     JobOrderEvent[]
 
   @@index([departmentId])
   @@index([role, isActive])
@@ -290,6 +295,7 @@ model Vehicle {
   assignments       Assignment[]
   fuelEntries       FuelEntry[]
   stockMovements    StockMovement[]
+  jobOrders         JobOrder[]
 
   @@index([ownership, manualStatus, derivedStatus])
   @@index([companyId])
@@ -353,6 +359,7 @@ model Driver {
   user        User?
   assignments Assignment[]
   fuelEntries FuelEntry[]
+  jobOrders   JobOrder[]
 
   @@index([partnerId])
   @@index([isActive, licenseExpiresOn])
@@ -460,15 +467,16 @@ model Vendor {
 }
 
 model Mechanic {
-  id            String   @id @default(uuid()) @db.Uuid
-  firstName     String   @map("first_name") @db.VarChar(100)
-  middleName    String?  @map("middle_name") @db.VarChar(100)
-  lastName      String   @map("last_name") @db.VarChar(100)
-  contactNumber String?  @map("contact_number") @db.VarChar(16)
-  address       String?  @db.VarChar(255)
-  isActive      Boolean  @default(true) @map("is_active")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            String     @id @default(uuid()) @db.Uuid
+  firstName     String     @map("first_name") @db.VarChar(100)
+  middleName    String?    @map("middle_name") @db.VarChar(100)
+  lastName      String     @map("last_name") @db.VarChar(100)
+  contactNumber String?    @map("contact_number") @db.VarChar(16)
+  address       String?    @db.VarChar(255)
+  isActive      Boolean    @default(true) @map("is_active")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  jobOrders     JobOrder[]
 
   @@index([isActive, lastName])
   @@map("mechanics")
@@ -523,8 +531,9 @@ model SparePart {
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  defaultVendor Vendor?         @relation(fields: [defaultVendorId], references: [id], onDelete: Restrict)
-  movements     StockMovement[]
+  defaultVendor     Vendor?            @relation(fields: [defaultVendorId], references: [id], onDelete: Restrict)
+  movements         StockMovement[]
+  jobOrderMaterials JobOrderMaterial[]
 
   @@index([name])
   @@index([defaultVendorId])
@@ -553,6 +562,7 @@ model StockMovement {
   vendor    Vendor?   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   vehicle   Vehicle?  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
   createdBy User      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  jobOrder  JobOrder? @relation(fields: [jobOrderId], references: [id], onDelete: Restrict)
 
   @@index([sparePartId, createdAt])
   @@index([vehicleId, sparePartId])
@@ -561,4 +571,159 @@ model StockMovement {
   @@index([createdById])
   @@index([movementDate])
   @@map("stock_movements")
+}
+
+enum ServiceType {
+  REPAIR
+  MAINTENANCE
+
+  @@map("service_type")
+}
+
+enum JobOrderStatus {
+  DRAFT
+  FOR_APPROVAL
+  APPROVED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+
+  @@map("job_order_status")
+}
+
+enum JobOrderAction {
+  CREATE
+  SUBMIT
+  RETURN
+  APPROVE
+  START
+  HOLD
+  RESUME
+  COMPLETE
+  CANCEL
+  REOPEN_FOR_CHANGE
+
+  @@map("job_order_action")
+}
+
+enum CounterType {
+  JOB_ORDER
+
+  @@map("counter_type")
+}
+
+model JobOrder {
+  id                String         @id @default(uuid()) @db.Uuid
+  number            String         @unique @db.VarChar(20)
+  numberYear        Int            @map("number_year")
+  numberSeq         Int            @map("number_seq")
+  serviceType       ServiceType    @map("service_type")
+  status            JobOrderStatus @default(DRAFT)
+  vehicleId         String         @map("vehicle_id") @db.Uuid
+  driverId          String?        @map("driver_id") @db.Uuid
+  mechanicId        String?        @map("mechanic_id") @db.Uuid
+  sourceChecklistId String?        @map("source_checklist_id") @db.Uuid
+  dateRequested     DateTime       @map("date_requested") @db.Date
+  dateStarted       DateTime?      @map("date_started") @db.Date
+  dateCompleted     DateTime?      @map("date_completed") @db.Date
+  odometer          Decimal?       @db.Decimal(10, 1)
+  complaint         String
+  diagnosis         String?
+  workDescription   String?        @map("work_description")
+  materialsCost     Decimal        @default(0) @map("materials_cost") @db.Decimal(18, 2)
+  otherCost         Decimal        @default(0) @map("other_cost") @db.Decimal(18, 2)
+  totalCost         Decimal        @default(0) @map("total_cost") @db.Decimal(18, 2)
+  remarks           String?
+  returnNote        String?        @map("return_note")
+  holdReason        String?        @map("hold_reason") @db.VarChar(500)
+  cancelReason      String?        @map("cancel_reason") @db.VarChar(500)
+  submittedById     String?        @map("submitted_by_id") @db.Uuid
+  submittedAt       DateTime?      @map("submitted_at") @db.Timestamptz(3)
+  approvedById      String?        @map("approved_by_id") @db.Uuid
+  approvedAt        DateTime?      @map("approved_at") @db.Timestamptz(3)
+  completedById     String?        @map("completed_by_id") @db.Uuid
+  completedAt       DateTime?      @map("completed_at") @db.Timestamptz(3)
+  createdById       String         @map("created_by_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle     Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver      Driver?   @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  mechanic    Mechanic? @relation(fields: [mechanicId], references: [id], onDelete: Restrict)
+  submittedBy User?     @relation("JobOrderSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  approvedBy  User?     @relation("JobOrderApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  completedBy User?     @relation("JobOrderCompletedBy", fields: [completedById], references: [id], onDelete: Restrict)
+  createdBy   User      @relation("JobOrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  materials      JobOrderMaterial[]
+  events         JobOrderEvent[]
+  stockMovements StockMovement[]
+
+  @@unique([numberYear, numberSeq])
+  @@index([status, dateRequested])
+  @@index([vehicleId, status])
+  @@index([vehicleId, dateRequested])
+  @@index([serviceType])
+  @@index([driverId])
+  @@index([mechanicId])
+  @@index([sourceChecklistId])
+  @@index([submittedById])
+  @@index([approvedById])
+  @@index([completedById])
+  @@index([createdById])
+  @@map("job_orders")
+}
+
+model JobOrderMaterial {
+  id          String   @id @default(uuid()) @db.Uuid
+  jobOrderId  String   @map("job_order_id") @db.Uuid
+  lineNo      Int      @map("line_no")
+  description String   @db.VarChar(200)
+  quantity    Decimal  @db.Decimal(12, 2)
+  unit        String   @db.VarChar(20)
+  unitPrice   Decimal  @map("unit_price") @db.Decimal(18, 2)
+  lineTotal   Decimal  @map("line_total") @db.Decimal(18, 2)
+  sparePartId String?  @map("spare_part_id") @db.Uuid
+  remarks     String?  @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  jobOrder  JobOrder   @relation(fields: [jobOrderId], references: [id], onDelete: Cascade)
+  sparePart SparePart? @relation(fields: [sparePartId], references: [id], onDelete: Restrict)
+
+  @@unique([jobOrderId, lineNo])
+  @@index([sparePartId])
+  @@map("job_order_materials")
+}
+
+model JobOrderEvent {
+  id         String          @id @default(uuid()) @db.Uuid
+  jobOrderId String          @map("job_order_id") @db.Uuid
+  action     JobOrderAction
+  fromStatus JobOrderStatus? @map("from_status")
+  toStatus   JobOrderStatus  @map("to_status")
+  note       String?
+  actorId    String          @map("actor_id") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  jobOrder JobOrder @relation(fields: [jobOrderId], references: [id], onDelete: Cascade)
+  actor    User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([jobOrderId, createdAt])
+  @@index([actorId])
+  @@map("job_order_events")
+}
+
+model DocumentCounter {
+  id        String      @id @default(uuid()) @db.Uuid
+  type      CounterType
+  year      Int
+  lastValue Int         @default(0) @map("last_value")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([type, year])
+  @@map("document_counters")
 }

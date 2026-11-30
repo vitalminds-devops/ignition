@@ -2574,7 +2574,7 @@ Job orders (F6).
 
 #### `POST /job-orders`: Create a job order (Draft)
 - Permission: `create JobOrder`
-- Notes: Number assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST).
+- Notes: Number assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). Until the checklist-to-job-order task ships, a non-null sourceChecklistId returns 422 INACTIVE_REFERENCE.
 - Request:
 ```json
 {
@@ -2601,7 +2601,7 @@ Job orders (F6).
     }
   ],
   "confirmWarnings": [
-    "ODOMETER_JUMP"
+    "ODOMETER_BELOW_LATEST"
   ]
 }
 ```
@@ -2784,12 +2784,12 @@ Job orders (F6).
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400, 401, 403, 404
 - Stories: US-18, US-24
 
 #### `PATCH /job-orders/{jobOrderId}`: Edit a job order
 - Permission: `update JobOrder`
-- Notes: 422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL.
+- Notes: 422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL. Lifecycle changes and approval resets are delivered in #38. Editing dateRequested preserves the allocated number.
 - Request:
 ```json
 {
@@ -2815,7 +2815,7 @@ Job orders (F6).
     }
   ],
   "confirmWarnings": [
-    "ODOMETER_JUMP"
+    "ODOMETER_BELOW_LATEST"
   ],
   "dateStarted": null,
   "dateCompleted": null
@@ -4779,7 +4779,7 @@ Spare parts and the stock ledger (F10).
 
 #### `POST /stock-movements`: Record stock received, issued, returned, or adjusted
 - Permission: `create StockMovement` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). Until #37 creates job orders, a supplied jobOrderId returns 404 and successful movements return jobOrder: null.
+- Notes: 422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle.
 - Request:
 ```json
 {

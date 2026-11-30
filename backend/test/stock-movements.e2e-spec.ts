@@ -348,6 +348,17 @@ it('rolls back all job-order material issues when any part is short', async () =
   const [first, second] = [a, b].sort((left, right) =>
     left.id.localeCompare(right.id),
   );
+  const order = await http()
+    .post('/api/v1/job-orders')
+    .set(session)
+    .send({
+      serviceType: 'REPAIR',
+      vehicleId: vehicle.id,
+      dateRequested: movementDate,
+      complaint: 'Stock rollback fixture',
+    })
+    .expect(201);
+  const { id: jobOrderId } = dataOf(order.body) as { id: string };
   await http()
     .post(movements)
     .set(session)
@@ -362,7 +373,7 @@ it('rolls back all job-order material issues when any part is short', async () =
   const data = {
     quantity: new Prisma.Decimal('1.00'),
     vehicleId: vehicle.id,
-    jobOrderId: randomUUID(),
+    jobOrderId,
     movementDate: new Date(movementDate),
     createdById: user.id,
   };

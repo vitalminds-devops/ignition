@@ -1,0 +1,456 @@
+import { randomUUID } from 'node:crypto';
+import { expect, it } from 'vitest';
+import { createLookupValue } from './factories/lookup-value.factory.js';
+import {
+  createCompanyVehicle,
+  uniquePlate,
+} from './factories/vehicle.factory.js';
+import { dataOf, errorOf } from './response-body.js';
+import { http, prisma, sessionFor } from './stock-api-harness.js';
+
+const orders = '/api/v1/job-orders';
+const movements = '/api/v1/stock-movements';
+
+it('refuses personal and disposed vehicles and unavailable references', async () => {
+  const [session, disposed, department, company] = await Promise.all([
+    sessionFor(),
+    createCompanyVehicle(prisma, {
+      manualStatus: 'DISPOSED',
+      manualStatusReason: 'Test disposition',
+    }),
+    createLookupValue(prisma, { type: 'DEPARTMENT' }),
+    createCompanyVehicle(prisma),
+  ]);
+  const plateNumber = uniquePlate();
+  const personal = await prisma.vehicle.create({
+    data: {
+      ownership: 'PERSONAL',
+      plateNumber,
+      plateKey: plateNumber.replaceAll(' ', ''),
+      brand: 'Test',
+      model: 'Car',
+      ownerFirstName: 'Test',
+      ownerLastName: 'Owner',
+      ownerDepartmentId: department.id,
+    },
+  });
+  const input = {
+    serviceType: 'REPAIR',
+    complaint: 'Ineligible vehicle',
+    dateRequested: '2059-01-01',
+  };
+  const create = (vehicleId: string, refs = {}) =>
+    http()
+      .post(orders)
+      .set(session)
+      .send({ vehicleId, ...input, ...refs })
+      .expect(422);
+  expect(errorOf((await create(personal.id)).body).code).toBe(
+    'VEHICLE_NOT_COMPANY',
+  );
+  expect(errorOf((await create(disposed.id)).body).code).toBe(
+    'VEHICLE_DISPOSED',
+  );
+  expect(
+    errorOf((await create(company.id, { driverId: randomUUID() })).body).code,
+  ).toBe('INACTIVE_REFERENCE');
+  expect(
+    errorOf((await create(company.id, { mechanicId: randomUUID() })).body).code,
+  ).toBe('INACTIVE_REFERENCE');
+  expect(await prisma.documentCounter.count({ where: { year: 2059 } })).toBe(0);
+});
+
+it('creates twenty concurrent consecutive draft orders and restarts numbering each year', async () => {
+  const [vehicle, session] = await Promise.all([
+    createCompanyVehicle(prisma),
+    sessionFor(),
+  ]);
+  const body = {
+    serviceType: 'REPAIR',
+    vehicleId: vehicle.id,
+    dateRequested: '2050-01-01',
+    complaint: 'Test complaint',
+  };
+  const create = (dateRequested: string) =>
+    http()
+      .post(orders)
+      .set(session)
+      .send({ ...body, dateRequested })
+      .expect(201);
+  const responses = await Promise.all(
+    Array.from({ length: 20 }, () => create(body.dateRequested)),
+  );
+  const numbers = responses
+    .map((response) => {
+      const data = dataOf(response.body) as { number: string };
+      expect(data).toMatchObject({
+        status: 'DRAFT',
+        allowedActions: ['update'],
+      });
+      return data.number;
+    })
+    .sort();
+  expect(numbers).toEqual(
+    Array.from(
+      { length: 20 },
+      (_, index) => 'JO-2050-' + String(index + 1).padStart(4, '0'),
+    ),
+  );
+  const nextYear = await create('2051-01-01');
+  expect(dataOf(nextYear.body)).toMatchObject({ number: 'JO-2051-0001' });
+});
+
+it('validates the four routes and enforces office authorization', async () => {
+  const record = orders + '/' + randomUUID();
+  const operations = [
+    () => http().get(orders),
+    () => http().post(orders).send({}),
+    () => http().get(record),
+    () => http().patch(record).send({}),
+  ];
+  const [fleet, viewer, admin] = await Promise.all([
+    sessionFor('FLEET_OFFICER'),
+    sessionFor('VIEWER'),
+    sessionFor('ADMIN'),
+  ]);
+  for (const [index, operation] of operations.entries()) {
+    await operation().expect(401);
+    await operation().set(fleet).expect(403);
+    await operation().set(viewer).expect([200, 403, 404, 403][index]);
+  }
+  await http().post(orders).set(admin).send({}).expect(400);
+  await http()
+    .get(orders + '/bad-id')
+    .set(admin)
+    .expect(400);
+  await http()
+    .patch(record)
+    .set(admin)
+    .send({ complaint: 'Unknown' })
+    .expect(404);
+  await http().get(orders).set(admin).query({ status: 'UNKNOWN' }).expect(400);
+});
+
+it('requires odometer confirmation without consuming a number and preserves the allocated number on edit', async () => {
+  const [vehicle, session] = await Promise.all([
+    createCompanyVehicle(prisma),
+    sessionFor(),
+  ]);
+  const input = {
+    vehicleId: vehicle.id,
+    serviceType: 'REPAIR',
+    complaint: 'Test odometer',
+    dateRequested: '2054-01-02',
+  };
+  const baseline = await http()
+    .post(orders)
+    .set(session)
+    .send({ ...input, odometer: '15000.0' })
+    .expect(201);
+  expect(dataOf(baseline.body)).toMatchObject({ number: 'JO-2054-0001' });
+  const refused = await http()
+    .post(orders)
+    .set(session)
+    .send({ ...input, odometer: '14999.0' })
+    .expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'CONFIRMATION_REQUIRED',
+    details: [{ field: 'odometer', code: 'ODOMETER_BELOW_LATEST' }],
+  });
+  const confirmed = await http()
+    .post(orders)
+    .set(session)
+    .send({
+      ...input,
+      odometer: '14999.0',
+      confirmWarnings: ['ODOMETER_BELOW_LATEST'],
+    })
+    .expect(201);
+  const { id } = dataOf(confirmed.body) as { id: string };
+  expect(dataOf(confirmed.body)).toMatchObject({ number: 'JO-2054-0002' });
+  const edit = await http()
+    .patch(orders + '/' + id)
+    .set(session)
+    .send({ dateRequested: '2055-01-01' })
+    .expect(200);
+  expect(dataOf(edit.body)).toMatchObject({
+    number: 'JO-2054-0002',
+    dateRequested: '2055-01-01',
+  });
+  await http()
+    .patch(orders + '/' + id)
+    .set(session)
+    .send({ number: 'JO-2055-9999' })
+    .expect(400);
+  await http()
+    .post(orders)
+    .set(session)
+    .send({ ...input, sourceChecklistId: randomUUID() })
+    .expect(422);
+  await http()
+    .post(orders)
+    .set(session)
+    .send({ ...input, vehicleId: randomUUID() })
+    .expect(422);
+  const event = await prisma.jobOrderEvent.findFirstOrThrow({
+    where: { jobOrderId: id },
+  });
+  expect(event).toMatchObject({
+    action: 'CREATE',
+    fromStatus: null,
+    toStatus: 'DRAFT',
+  });
+  const audits = await prisma.auditLog.findMany({
+    where: { entityType: 'JobOrder', entityId: id },
+  });
+  expect(audits.map(({ action }) => action).sort()).toEqual([
+    'job_order.created',
+    'job_order.updated',
+  ]);
+});
+
+it('uses the stock part snapshot on creation and preserves it when the part later changes', async () => {
+  const [vehicle, session, part] = await Promise.all([
+    createCompanyVehicle(prisma),
+    sessionFor(),
+    prisma.sparePart.create({
+      data: {
+        name: 'Test oil',
+        condition: 'NEW',
+        unit: 'LITER',
+        source: 'PURCHASED',
+        lastUnitPrice: '4.00',
+      },
+    }),
+  ]);
+  const input = {
+    vehicleId: vehicle.id,
+    serviceType: 'REPAIR',
+    complaint: 'Test snapshots',
+    dateRequested: '2056-01-01',
+  };
+  const material = {
+    sparePartId: part.id,
+    description: 'Client value',
+    unit: 'set',
+    unitPrice: '8.00',
+    quantity: '2.00',
+  };
+  const created = await http()
+    .post(orders)
+    .set(session)
+    .send({ ...input, materials: [material] })
+    .expect(201);
+  const { id } = dataOf(created.body) as { id: string };
+  expect(dataOf(created.body)).toMatchObject({
+    materials: [
+      {
+        description: 'Test oil',
+        unit: 'Liter',
+        unitPrice: { amount: '4.00' },
+        sparePart: { id: part.id },
+      },
+    ],
+    totalCost: { amount: '8.00' },
+  });
+  await prisma.sparePart.update({
+    where: { id: part.id },
+    data: { name: 'Updated oil', lastUnitPrice: '10.00', isActive: false },
+  });
+  const saved = await http()
+    .patch(orders + '/' + id)
+    .set(session)
+    .send({ materials: [{ ...material, quantity: '3.00' }] })
+    .expect(200);
+  expect(dataOf(saved.body)).toMatchObject({
+    materials: [{ description: 'Test oil', unitPrice: { amount: '4.00' } }],
+    totalCost: { amount: '12.00' },
+  });
+  await http()
+    .patch(orders + '/' + id)
+    .set(session)
+    .send({
+      complaint: 'Should roll back',
+      materials: [material, { ...material, sparePartId: randomUUID() }],
+    })
+    .expect(422);
+  const detail = await http()
+    .get(orders + '/' + id)
+    .set(session)
+    .expect(200);
+  expect(dataOf(detail.body)).toEqual(dataOf(saved.body));
+});
+
+it('filters the approval queue by eligibility and excludes the current approver’s submission', async () => {
+  const [vehicle, session, approver] = await Promise.all([
+    createCompanyVehicle(prisma),
+    sessionFor(),
+    sessionFor('FLEET_OFFICER', true),
+  ]);
+  const me = await http().get('/api/v1/auth/me').set(approver).expect(200);
+  const { user } = dataOf(me.body) as { user: { id: string } };
+  const input = {
+    vehicleId: vehicle.id,
+    serviceType: 'REPAIR',
+    complaint: 'Approval fixture',
+    dateRequested: '2057-01-01',
+    otherCost: '150.00',
+  };
+  const create = () => http().post(orders).set(session).send(input).expect(201);
+  const [a, b] = await Promise.all([create(), create()]);
+  const first = dataOf(a.body) as { id: string };
+  const second = dataOf(b.body) as { id: string };
+  await prisma.jobOrder.update({
+    where: { id: first.id },
+    data: { status: 'FOR_APPROVAL', submittedById: user.id },
+  });
+  await prisma.jobOrder.update({
+    where: { id: second.id },
+    data: {
+      status: 'FOR_APPROVAL',
+      submittedById: (
+        await prisma.jobOrder.findUniqueOrThrow({ where: { id: second.id } })
+      ).createdById,
+    },
+  });
+  const filters = {
+    awaitingMyApproval: true,
+    vehicleId: vehicle.id,
+    q: 'approval',
+    from: input.dateRequested,
+    to: input.dateRequested,
+    sort: 'totalCost:desc',
+  };
+  const result = await http()
+    .get(orders)
+    .set(approver)
+    .query(filters)
+    .expect(200);
+  expect(dataOf(result.body)).toMatchObject([
+    { id: second.id, totalCost: { amount: '150.00' } },
+  ]);
+  const filtered = await http()
+    .get(orders)
+    .set(session)
+    .query(filters)
+    .expect(200);
+  expect(dataOf(filtered.body)).toEqual([]);
+});
+
+it('links stock only to open job orders on the same vehicle', async () => {
+  const [vehicle, different, session, part] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma),
+    sessionFor(),
+    prisma.sparePart.create({
+      data: {
+        name: 'Test stock',
+        condition: 'NEW',
+        unit: 'LITER',
+        source: 'PURCHASED',
+      },
+    }),
+  ]);
+  const date = '2058-01-01';
+  const order = await http()
+    .post(orders)
+    .set(session)
+    .send({
+      vehicleId: vehicle.id,
+      serviceType: 'REPAIR',
+      complaint: 'Parts fixture',
+      dateRequested: date,
+    })
+    .expect(201);
+  const { id: jobOrderId, number } = dataOf(order.body) as {
+    id: string;
+    number: string;
+  };
+  const post = (input: object) =>
+    http()
+      .post(movements)
+      .set(session)
+      .send({ sparePartId: part.id, movementDate: date, ...input });
+  await post({ type: 'RECEIVED', quantity: '3.00', unitPrice: '5.00' }).expect(
+    201,
+  );
+  await post({
+    type: 'ISSUED',
+    quantity: '1.00',
+    vehicleId: different.id,
+    jobOrderId,
+  }).expect(422);
+  const issued = await post({
+    type: 'ISSUED',
+    quantity: '1.00',
+    vehicleId: vehicle.id,
+    jobOrderId,
+  }).expect(201);
+  expect(dataOf(issued.body)).toMatchObject({
+    jobOrder: { id: jobOrderId, number },
+  });
+  await prisma.jobOrder.update({
+    where: { id: jobOrderId },
+    data: { status: 'COMPLETED' },
+  });
+  await post({
+    type: 'ISSUED',
+    quantity: '1.00',
+    vehicleId: vehicle.id,
+    jobOrderId,
+  }).expect(422);
+  await http()
+    .patch(orders + '/' + jobOrderId)
+    .set(session)
+    .send({ complaint: 'Locked' })
+    .expect(422);
+  const ledger = await http()
+    .get(movements)
+    .set(session)
+    .query({ jobOrderId })
+    .expect(200);
+  expect(dataOf(ledger.body)).toEqual([dataOf(issued.body)]);
+});
+
+it('computes material totals and keeps existing lines if replacement validation fails', async () => {
+  const [vehicle, session] = await Promise.all([
+    createCompanyVehicle(prisma),
+    sessionFor(),
+  ]);
+  const material = {
+    description: 'Oil',
+    quantity: '1.25',
+    unit: 'L',
+    unitPrice: '5.55',
+  };
+  const response = await http()
+    .post(orders)
+    .set(session)
+    .send({
+      serviceType: 'MAINTENANCE',
+      vehicleId: vehicle.id,
+      dateRequested: '2050-02-01',
+      complaint: 'Test service',
+      materials: [material],
+      otherCost: '2.00',
+    })
+    .expect(201);
+  const { id } = dataOf(response.body) as { id: string };
+  expect(dataOf(response.body)).toMatchObject({
+    materials: [
+      { description: 'Oil', lineTotal: { amount: '6.94', currency: 'PHP' } },
+    ],
+    materialsCost: { amount: '6.94', currency: 'PHP' },
+    totalCost: { amount: '8.94', currency: 'PHP' },
+  });
+  await http()
+    .patch(orders + '/' + id)
+    .set(session)
+    .send({ materials: [{ ...material, quantity: '0.00' }] })
+    .expect(400);
+  const saved = await http()
+    .get(orders + '/' + id)
+    .set(session)
+    .expect(200);
+  expect(dataOf(saved.body)).toEqual(dataOf(response.body));
+});
