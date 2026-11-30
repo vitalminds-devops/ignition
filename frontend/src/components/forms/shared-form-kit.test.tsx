@@ -278,6 +278,20 @@ it('picks the Manila calendar day and respects a date bound', async () => {
   expect(select).toHaveBeenCalledWith('2026-11-25');
 });
 
+it('shows a date error on the field and links it to the trigger', () => {
+  render(
+    <DatePicker
+      label="Expiry date"
+      onChange={vi.fn()}
+      error="Enter the expiry date."
+    />,
+  );
+  const trigger = screen.getByLabelText('Expiry date');
+  expect(trigger).toHaveAttribute('aria-invalid', 'true');
+  expect(trigger).toHaveAccessibleDescription('Enter the expiry date.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Enter the expiry date.');
+});
+
 it('maps known fields and uses the request ID for other API errors', () => {
   const setError = vi.fn();
   showFormError(

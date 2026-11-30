@@ -26,7 +26,9 @@ import { Combobox } from '@/components/forms/combobox';
 import { DecimalInput, MoneyInput } from '@/components/forms/decimal-input';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 import { allOptions, partsKey, units } from '@/features/spare-parts/api';
 import type { SparePart } from '@/features/spare-parts/api';
 import { formatMoney } from '@/lib/formatters';
@@ -136,8 +138,12 @@ export function MaterialsEditor({ form }: { form: Form }) {
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           <ol className="divide-y rounded-[10px] border">
             {lines.fields.length === 0 && (
-              <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                No materials yet.
+              <li>
+                <Empty className="p-6 md:p-6">
+                  <EmptyHeader>
+                    <EmptyDescription>No materials yet.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               </li>
             )}
             {lines.fields.map((line, index) => (
@@ -256,34 +262,37 @@ function CostSummary({ form }: { form: Form }) {
   });
   const totals = previewOrderTotals(materials, otherCost);
   return (
-    <div className="grid gap-4 border-t pt-6 sm:grid-cols-3">
-      <Controller
-        name="otherCost"
-        control={form.control}
-        render={({ field, fieldState }) => (
-          <MoneyInput
-            id="otherCost"
-            label="Other cost"
-            optional
-            value={field.value}
-            onChange={field.onChange}
-            onBlur={field.onBlur}
-            error={fieldState.error?.message}
-          />
-        )}
-      />
-      <dl
-        aria-label="Totals"
-        className="grid gap-4 sm:col-span-2 sm:grid-cols-2"
-      >
-        <ReadOnlyValue label="Materials cost">
-          {peso(totals.materialsCost)}
-        </ReadOnlyValue>
-        <ReadOnlyValue label="Total" isEmphasized>
-          {peso(totals.totalCost)}
-        </ReadOnlyValue>
-      </dl>
-    </div>
+    <>
+      <Separator className="my-6" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Controller
+          name="otherCost"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <MoneyInput
+              id="otherCost"
+              label="Other cost"
+              optional
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+        <dl
+          aria-label="Totals"
+          className="grid gap-4 sm:col-span-2 sm:grid-cols-2"
+        >
+          <ReadOnlyValue label="Materials cost">
+            {peso(totals.materialsCost)}
+          </ReadOnlyValue>
+          <ReadOnlyValue label="Total" isEmphasized>
+            {peso(totals.totalCost)}
+          </ReadOnlyValue>
+        </dl>
+      </div>
+    </>
   );
 }
 
