@@ -22,6 +22,7 @@
     "start:prod": "node dist/main.js",
     "db:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:dev": "tsx prisma/seed-dev.ts",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
