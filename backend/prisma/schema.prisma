@@ -88,6 +88,13 @@ enum LicenseType {
   @@map("license_type")
 }
 
+enum FuelConsumerType {
+  VEHICLE
+  CONTAINER
+
+  @@map("fuel_consumer_type")
+}
+
 enum JobRunStatus {
   RUNNING
   SENT
@@ -126,6 +133,7 @@ model User {
   periodsVoided      CompliancePeriod[] @relation("PeriodVoidedBy")
   assignmentsStarted Assignment[]       @relation("AssignmentStartedBy")
   assignmentsEnded   Assignment[]       @relation("AssignmentEndedBy")
+  idempotencyKeys    IdempotencyKey[]
 
   @@index([departmentId])
   @@index([role, isActive])
@@ -161,12 +169,16 @@ model LookupValue {
   createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  usersInDepartment       User[]    @relation("UserDepartment")
-  vehicleCompanies        Vehicle[] @relation("VehicleCompany")
-  vehicleCategories       Vehicle[] @relation("VehicleCategory")
-  vehiclePartners         Vehicle[] @relation("VehiclePartner")
-  vehicleOwnerDepartments Vehicle[] @relation("VehicleOwnerDepartment")
-  driversAsPartner        Driver[]  @relation("DriverPartner")
+  usersInDepartment       User[]      @relation("UserDepartment")
+  vehicleCompanies        Vehicle[]   @relation("VehicleCompany")
+  vehicleCategories       Vehicle[]   @relation("VehicleCategory")
+  vehiclePartners         Vehicle[]   @relation("VehiclePartner")
+  vehicleOwnerDepartments Vehicle[]   @relation("VehicleOwnerDepartment")
+  driversAsPartner        Driver[]    @relation("DriverPartner")
+  fuelContainers          FuelEntry[] @relation("FuelContainer")
+  fuelStations            FuelEntry[] @relation("FuelStation")
+  fuelDepartments         FuelEntry[] @relation("FuelDepartment")
+  fuelSiteAreas           FuelEntry[] @relation("FuelSiteArea")
 
   @@unique([type, nameKey])
   @@index([type, isActive, sortOrder])
@@ -275,6 +287,7 @@ model Vehicle {
 
   compliancePeriods CompliancePeriod[]
   assignments       Assignment[]
+  fuelEntries       FuelEntry[]
 
   @@index([ownership, manualStatus, derivedStatus])
   @@index([companyId])
@@ -337,6 +350,7 @@ model Driver {
 
   user        User?
   assignments Assignment[]
+  fuelEntries FuelEntry[]
 
   @@index([partnerId])
   @@index([isActive, licenseExpiresOn])
@@ -366,4 +380,62 @@ model Assignment {
   @@index([startedById])
   @@index([endedById])
   @@map("assignments")
+}
+
+model FuelEntry {
+  id            String           @id @default(uuid()) @db.Uuid
+  purchaseDate  DateTime         @map("purchase_date") @db.Date
+  consumerType  FuelConsumerType @map("consumer_type")
+  vehicleId     String?          @map("vehicle_id") @db.Uuid
+  containerId   String?          @map("container_id") @db.Uuid
+  odometer      Decimal?         @db.Decimal(10, 1)
+  poNumber      String           @map("po_number") @db.VarChar(50)
+  poAmount      Decimal          @map("po_amount") @db.Decimal(18, 2)
+  actualAmount  Decimal          @map("actual_amount") @db.Decimal(18, 2)
+  liters        Decimal          @db.Decimal(10, 3)
+  salesInvoice  String?          @map("sales_invoice") @db.VarChar(50)
+  fuelStationId String           @map("fuel_station_id") @db.Uuid
+  departmentId  String           @map("department_id") @db.Uuid
+  siteAreaId    String           @map("site_area_id") @db.Uuid
+  driverId      String?          @map("driver_id") @db.Uuid
+  note          String?
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle     Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  container   LookupValue? @relation("FuelContainer", fields: [containerId], references: [id], onDelete: Restrict)
+  fuelStation LookupValue  @relation("FuelStation", fields: [fuelStationId], references: [id], onDelete: Restrict)
+  department  LookupValue  @relation("FuelDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  siteArea    LookupValue  @relation("FuelSiteArea", fields: [siteAreaId], references: [id], onDelete: Restrict)
+  driver      Driver?      @relation(fields: [driverId], references: [id], onDelete: Restrict)
+
+  @@index([purchaseDate])
+  @@index([vehicleId, purchaseDate, createdAt])
+  @@index([containerId, purchaseDate])
+  @@index([fuelStationId])
+  @@index([departmentId])
+  @@index([siteAreaId])
+  @@index([driverId])
+  @@index([poNumber])
+  @@index([salesInvoice])
+  @@map("fuel_entries")
+}
+
+model IdempotencyKey {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  key          String   @db.Uuid
+  method       String   @db.VarChar(10)
+  path         String   @db.VarChar(200)
+  statusCode   Int?     @map("status_code")
+  responseBody Json?    @map("response_body")
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
 }
