@@ -70,7 +70,7 @@ export function DataTableFacetedFilter({
             aria-label={'Search ' + title.toLowerCase()}
             placeholder={title}
           />
-          <CommandList>
+          <CommandList className="[scrollbar-width:none]">
             <CommandEmpty>No results</CommandEmpty>
             <CommandGroup>
               {options.map((option) => (

@@ -17,7 +17,8 @@ const errorEnvelope = z.object({
     requestId: z.string(),
   }),
 });
-const pageMetaSchema = z.object({
+// Loose: some lists add keys such as `totals` (fuel).
+const pageMetaSchema = z.looseObject({
   page: z.number().int().positive(),
   pageSize: z.number().int().positive(),
   totalItems: z.number().int().nonnegative(),

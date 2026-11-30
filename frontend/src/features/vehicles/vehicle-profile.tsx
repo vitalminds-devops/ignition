@@ -40,6 +40,7 @@ import type { Vehicle } from './api';
 import { HistoryList } from '@/components/history-list';
 import { AssignDialog } from '@/features/assignments/assign-dialog';
 import { AssignmentHistory } from '@/features/assignments/assignment-history';
+import { RecordFuelButton } from '@/features/fuel/fuel-dialogs';
 import { EditVehicleButton } from './vehicle-form-dialog';
 import { VehicleStatusBadge } from './vehicle-status-badge';
 
@@ -49,6 +50,7 @@ export interface ProfilePermissions extends CompliancePermissions {
   canReadHistory: boolean;
   canReadAssignments: boolean;
   canAssign: boolean;
+  canRecordFuel: boolean;
 }
 
 const MANUAL_STATUSES = ['OUT_OF_SERVICE', 'FOR_DISPOSAL', 'DISPOSED'] as const;
@@ -101,6 +103,7 @@ export function VehicleProfileView({
         csrfToken={csrfToken}
         canUpdate={permissions.canUpdateVehicle}
         canAssign={permissions.canAssign}
+        canRecordFuel={permissions.canRecordFuel}
       />
       {tab && (
         <Tabs
@@ -150,11 +153,13 @@ function ProfileHeader({
   csrfToken,
   canUpdate,
   canAssign,
+  canRecordFuel,
 }: {
   vehicle: Vehicle;
   csrfToken: string;
   canUpdate: boolean;
   canAssign: boolean;
+  canRecordFuel: boolean;
 }) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
@@ -209,8 +214,11 @@ function ProfileHeader({
           </dl>
         )}
       </div>
-      {(canUpdate || canAssign) && (
-        <div className="flex items-center gap-2">
+      {(canUpdate || canAssign || canRecordFuel) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {canRecordFuel && vehicle.status !== 'DISPOSED' && (
+            <RecordFuelButton vehicle={vehicle} csrfToken={csrfToken} />
+          )}
           {canAssign &&
             vehicle.ownership === 'COMPANY' &&
             !vehicle.currentDriver &&

@@ -6,11 +6,12 @@ const baseURL = externalUrl ?? 'http://localhost:3000';
 const testAuth =
   process.env.SEED_ADMIN_USERNAME && process.env.SEED_ADMIN_PASSWORD;
 const authTests = '**/auth.spec.ts';
-// J5 and J7 sign in with the seeded Fleet Officer, so they need the seed credentials too.
+// J4, J5, and J7 sign in with the seeded Fleet Officer, so they need the seed credentials too.
 const seededTests = [
   authTests,
   '**/compliance-renewal.spec.ts',
   '**/assignments.spec.ts',
+  '**/fuel-entry.spec.ts',
 ];
 
 if (process.env.CI && (!externalUrl || !testAuth)) {

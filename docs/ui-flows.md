@@ -55,6 +55,7 @@ app/
     │   ├── fuel/                       /fuel
     │   │   ├── new/                    /fuel/new                 redirects to /fuel
     │   │   └── [fuelEntryId]/          /fuel/{id}                details; edit in a Dialog
+    │   │       └── edit/               /fuel/{id}/edit           redirects to the entry
     │   ├── job-orders/                 /job-orders               (?awaitingMyApproval=true)
     │   │   ├── new/                    /job-orders/new           (?fromChecklist={id})
     │   │   └── [jobOrderId]/           /job-orders/{id}
