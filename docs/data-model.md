@@ -205,6 +205,7 @@ Driver–vehicle assignment history. Serves: US-26, AC-25.5
 | endReason | varchar(500) | optional | e.g. "Driver deactivated", transfer, release note |
 
 - Partial unique indexes (raw SQL): `(driverId) WHERE endedAt IS NULL` and `(vehicleId) WHERE endedAt IS NULL` (BR-24).
+- CHECKs: `endedAt` and `endedById` are set together, and `endedAt` is not before `startedAt`.
 - Relations: driver, vehicle, users → Restrict. History is never deleted (BR-25).
 - Indexes: `(driverId, startedAt)`, `(vehicleId, startedAt)`, `startedById`, `endedById`.
 
