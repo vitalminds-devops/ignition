@@ -125,7 +125,8 @@ function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="dialog-body"
       className={cn(
-        'flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6',
+        // Still scrolls on short screens (wheel, touch, keys), without a visible scrollbar.
+        'flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6 [scrollbar-width:none]',
         className,
       )}
       {...props}

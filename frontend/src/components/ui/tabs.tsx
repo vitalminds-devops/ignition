@@ -26,7 +26,9 @@ function TabsList({
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        'flex max-w-full items-center gap-5 overflow-x-auto border-b',
+        // The rule is an inset shadow, not a border: a border plus the triggers' overlap
+        // overflowed the box by 1 px and showed a scrollbar.
+        'flex max-w-full items-center gap-5 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-border)]',
         className,
       )}
       {...props}
@@ -42,7 +44,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        '-mb-px inline-flex h-9 shrink-0 items-center border-b-2 border-transparent text-sm font-medium whitespace-nowrap text-muted-foreground transition-[color,border-color] duration-200 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-foreground data-[state=active]:text-foreground',
+        'inline-flex h-9 shrink-0 items-center border-b-2 border-transparent text-sm font-medium whitespace-nowrap text-muted-foreground transition-[color,border-color] duration-200 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-foreground data-[state=active]:text-foreground',
         className,
       )}
       {...props}
