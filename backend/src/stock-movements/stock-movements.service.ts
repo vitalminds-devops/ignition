@@ -1,0 +1,288 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
+import type { AuditedResult } from '#src/audit/audit.interceptor.js';
+import { AuditService, formatPersonName } from '#src/audit/audit.service.js';
+import { REQUEST_SESSION } from '#src/auth/session.guards.js';
+import type { AuthSession } from '#src/auth/sessions.service.js';
+import { ApiException } from '#src/common/api-error.js';
+import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
+import type {
+  MovementCreate,
+  MovementList,
+} from './stock-movements.schemas.js';
+
+const include = {
+  sparePart: { select: { id: true, code: true, name: true } },
+  vendor: { select: { id: true, name: true } },
+  vehicle: {
+    select: { id: true, plateNumber: true, brand: true, model: true },
+  },
+  createdBy: {
+    select: { id: true, firstName: true, middleName: true, lastName: true },
+  },
+} as const;
+type Movement = Prisma.StockMovementGetPayload<{ include: typeof include }>;
+const zero = new Prisma.Decimal(0);
+const maxStock = new Prisma.Decimal('9999999999.99');
+
+export interface JobOrderIssueLine {
+  sparePartId: string;
+  quantity: Prisma.Decimal;
+  vehicleId: string;
+  jobOrderId: string;
+  movementDate: Date;
+  createdById: string;
+}
+
+function view(record: Movement) {
+  return {
+    id: record.id,
+    sparePart: record.sparePart,
+    type: record.type,
+    quantityChange: record.quantityChange.toFixed(2),
+    stockAfter: record.stockAfter.toFixed(2),
+    movementDate: record.movementDate.toISOString().slice(0, 10),
+    unitPrice: record.unitPrice
+      ? { amount: record.unitPrice.toFixed(2), currency: 'PHP' }
+      : null,
+    vendor: record.vendor,
+    vehicle: record.vehicle,
+    jobOrder: null,
+    reference: record.reference,
+    reason: record.reason,
+    createdBy: {
+      id: record.createdBy.id,
+      name: formatPersonName(record.createdBy),
+    },
+    createdAt: record.createdAt.toISOString(),
+  };
+}
+
+function audited(record: Movement): AuditedResult<ReturnType<typeof view>> {
+  return {
+    value: view(record),
+    audit: {
+      entityType: 'StockMovement',
+      entityId: record.id,
+      actorId: record.createdById,
+      after: {
+        sparePartId: record.sparePartId,
+        vehicleId: record.vehicleId,
+        vendorId: record.vendorId,
+        jobOrderId: record.jobOrderId,
+        type: record.type,
+        quantityChange: record.quantityChange.toFixed(2),
+        stockAfter: record.stockAfter.toFixed(2),
+        movementDate: record.movementDate,
+        unitPrice: record.unitPrice?.toFixed(2),
+        reason: record.reason,
+        reference: record.reference,
+      },
+    },
+  };
+}
+
+@Injectable()
+export class StockMovementsService {
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    private readonly audit: AuditService,
+    private readonly cls: ClsService,
+  ) {}
+
+  async list({
+    sparePartId,
+    vehicleId,
+    jobOrderId,
+    type,
+    from,
+    to,
+    sort,
+    page,
+    pageSize,
+  }: MovementList) {
+    const where: Prisma.StockMovementWhereInput = {
+      sparePartId,
+      vehicleId,
+      jobOrderId,
+      type,
+      movementDate:
+        from || to
+          ? { gte: from && new Date(from), lte: to && new Date(to) }
+          : undefined,
+    };
+    const [field, direction] = sort.split(':') as [
+      'movementDate' | 'createdAt',
+      'asc' | 'desc',
+    ];
+    const [rows, totalItems] = await Promise.all([
+      this.prisma.stockMovement.findMany({
+        where,
+        include,
+        orderBy: [{ [field]: direction }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.stockMovement.count({ where }),
+    ]);
+    return {
+      items: rows.map(view),
+      meta: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages: Math.ceil(totalItems / pageSize),
+      },
+    };
+  }
+
+  async create(input: MovementCreate) {
+    if (input.type === 'ISSUED' && input.jobOrderId)
+      throw new NotFoundException('Job order not found.');
+    const tx = this.audit.getTransaction();
+    const user = this.cls.get<AuthSession>(REQUEST_SESSION).user;
+    const change = new Prisma.Decimal(
+      input.type === 'ADJUSTED' ? input.quantityChange : input.quantity,
+    );
+    const movement = await this.record(tx, {
+      sparePartId: input.sparePartId,
+      type: input.type,
+      quantityChange: input.type === 'ISSUED' ? change.negated() : change,
+      movementDate: new Date(input.movementDate),
+      createdById: user.id,
+      vehicleId: 'vehicleId' in input ? input.vehicleId : undefined,
+      vendorId: 'vendorId' in input ? input.vendorId : undefined,
+      unitPrice: 'unitPrice' in input ? input.unitPrice : undefined,
+      reference: 'reference' in input ? input.reference : undefined,
+      reason: 'reason' in input ? input.reason : undefined,
+    });
+    return audited(movement);
+  }
+
+  async issueForJobOrder(
+    lines: JobOrderIssueLine[],
+    tx: Prisma.TransactionClient,
+  ) {
+    // Lock in part-ID order even when the work order presents the materials differently.
+    for (const line of [...lines].sort((a, b) =>
+      a.sparePartId.localeCompare(b.sparePartId),
+    )) {
+      if (!line.quantity.gt(zero) || line.quantity.decimalPlaces() > 2) {
+        throw new ApiException(400, 'VALIDATION_FAILED', {
+          message:
+            'Issue quantity must be positive with at most two decimal places.',
+        });
+      }
+      const { quantity, ...reference } = line;
+      const record = await this.record(tx, {
+        ...reference,
+        type: 'ISSUED',
+        quantityChange: quantity.negated(),
+      });
+      await this.audit.record(tx, {
+        ...audited(record).audit,
+        action: 'stock_movement.created',
+      });
+    }
+  }
+
+  private async record(
+    tx: Prisma.TransactionClient,
+    input: Omit<
+      Prisma.StockMovementUncheckedCreateInput,
+      'stockAfter' | 'quantityChange'
+    > & { quantityChange: Prisma.Decimal },
+  ): Promise<Movement> {
+    await tx.$queryRaw`SELECT id FROM spare_parts WHERE id = ${input.sparePartId}::uuid FOR UPDATE`;
+    const part = await tx.sparePart.findUnique({
+      where: { id: input.sparePartId },
+    });
+    if (!part) throw new NotFoundException();
+    if (!part.isActive)
+      throw new ApiException(422, 'PART_INACTIVE', {
+        message: 'This spare part is inactive.',
+      });
+
+    if (input.vehicleId) {
+      const vehicle = await tx.vehicle.findUnique({
+        where: { id: input.vehicleId },
+        select: { ownership: true },
+      });
+      if (!vehicle) throw new NotFoundException();
+      if (vehicle.ownership !== 'COMPANY') {
+        throw new ApiException(422, 'VEHICLE_NOT_COMPANY', {
+          message: 'Choose a company vehicle.',
+        });
+      }
+    }
+    if (input.vendorId) {
+      const vendor = await tx.vendor.findUnique({
+        where: { id: input.vendorId },
+        select: { isActive: true },
+      });
+      if (!vendor) throw new NotFoundException();
+      if (!vendor.isActive) {
+        throw new ApiException(422, 'INACTIVE_REFERENCE', {
+          message: 'Choose an active vendor.',
+        });
+      }
+    }
+    if (input.type === 'RETURNED') {
+      const { _sum } = await tx.stockMovement.aggregate({
+        where: {
+          sparePartId: part.id,
+          vehicleId: input.vehicleId,
+          type: { in: ['ISSUED', 'RETURNED'] },
+        },
+        _sum: { quantityChange: true },
+      });
+      const outstanding = (_sum.quantityChange ?? zero).negated();
+      if (input.quantityChange.gt(outstanding)) {
+        const message =
+          'Only ' +
+          outstanding.toFixed(2) +
+          ' is outstanding for this vehicle.';
+        throw new ApiException(422, 'RETURN_EXCEEDS_ISSUED', {
+          message,
+          details: [{ field: 'quantity', message }],
+        });
+      }
+    }
+    const stockAfter = part.currentStock.plus(input.quantityChange);
+    if (stockAfter.lt(zero)) {
+      const message = 'Available stock: ' + part.currentStock.toFixed(2) + '.';
+      const field = input.type === 'ADJUSTED' ? 'quantityChange' : 'quantity';
+      throw new ApiException(422, 'INSUFFICIENT_STOCK', {
+        message,
+        details: [{ field, message }],
+      });
+    }
+    if (stockAfter.gt(maxStock)) {
+      throw new ApiException(400, 'VALIDATION_FAILED', {
+        message: 'The resulting stock is too large.',
+      });
+    }
+
+    const movement = await tx.stockMovement.create({
+      data: { ...input, stockAfter },
+      include,
+    });
+    const latest =
+      input.type === 'RECEIVED'
+        ? await tx.stockMovement.findFirst({
+            where: { sparePartId: part.id, type: 'RECEIVED' },
+            orderBy: [
+              { movementDate: 'desc' },
+              { createdAt: 'desc' },
+              { id: 'desc' },
+            ],
+            select: { unitPrice: true },
+          })
+        : null;
+    await tx.sparePart.update({
+      where: { id: part.id },
+      data: { currentStock: stockAfter, lastUnitPrice: latest?.unitPrice },
+    });
+    return movement;
+  }
+}

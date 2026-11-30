@@ -4825,7 +4825,7 @@ Spare parts and the stock ledger (F10).
   }
 }
 ```
-- Errors: 400, 401, 403, 404, 422
+- Errors: 400, 401, 403, 404, 409 (idempotency request in progress), 422
 - Stories: US-34
 
 ### Dashboard
