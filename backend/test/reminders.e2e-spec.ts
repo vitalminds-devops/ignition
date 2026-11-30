@@ -16,6 +16,7 @@ import {
   DIGEST_RETRY_DELAYS,
   ReminderDigestJob,
 } from '#src/reminders/reminder-digest.job.js';
+import { createDriver } from './factories/driver.factory.js';
 import { createFile } from './factories/file.factory.js';
 import { createUser } from './factories/user.factory.js';
 import { createCompanyVehicle } from './factories/vehicle.factory.js';
@@ -123,7 +124,8 @@ interface ReminderBody {
   status: string;
   dueDate: string;
   daysLeft: number;
-  vehicle: { id: string };
+  vehicle: { id: string } | null;
+  driver: { id: string; name: string } | null;
 }
 
 describe('reminders API', () => {
@@ -146,7 +148,7 @@ describe('reminders API', () => {
       .query({ pageSize: 100 })
       .expect(200);
     const items = (dataOf(list.body) as ReminderBody[]).filter(
-      (item) => item.vehicle.id === vehicle.id,
+      (item) => item.vehicle?.id === vehicle.id,
     );
     expect(items).toEqual([
       expect.objectContaining({
@@ -163,7 +165,7 @@ describe('reminders API', () => {
       }),
     ]);
     const ids = (dataOf(list.body) as ReminderBody[]).map(
-      (item) => item.vehicle.id,
+      (item) => item.vehicle?.id,
     );
     expect(ids).not.toContain(healthy.id);
     expect(ids).not.toContain(disposed.id);
@@ -199,6 +201,52 @@ describe('reminders API', () => {
     });
   });
 
+  it('lists licenses of active drivers that are expiring or expired (TC-13.1, BR-12)', async () => {
+    await start();
+    const expiring = await createDriver(prisma, {
+      firstName: 'Lisa',
+      lastName: 'Expiring',
+      licenseExpiresOn: new Date('2026-12-05T00:00:00Z'),
+    });
+    const expired = await createDriver(prisma, {
+      licenseExpiresOn: new Date('2026-11-29T00:00:00Z'),
+    });
+    const inactive = await createDriver(prisma, {
+      isActive: false,
+      licenseExpiresOn: new Date('2026-11-29T00:00:00Z'),
+    });
+    const valid = await createDriver(prisma);
+
+    const viewer = await sessionFor('VIEWER');
+    const list = await http()
+      .get(api + '/reminders')
+      .set(viewer)
+      .query({ kind: 'DRIVER_LICENSE', pageSize: 100 })
+      .expect(200);
+    const items = dataOf(list.body) as ReminderBody[];
+    expect(items).toEqual(
+      expect.arrayContaining([
+        {
+          kind: 'DRIVER_LICENSE',
+          status: 'EXPIRING_SOON',
+          dueDate: '2026-12-05',
+          daysLeft: 5,
+          vehicle: null,
+          driver: { id: expiring.id, name: 'Lisa Expiring' },
+          recordId: expiring.id,
+        },
+        expect.objectContaining({
+          status: 'EXPIRED',
+          daysLeft: -1,
+          recordId: expired.id,
+        }),
+      ]),
+    );
+    const ids = items.map((item) => item.driver?.id);
+    expect(ids).not.toContain(inactive.id);
+    expect(ids).not.toContain(valid.id);
+  });
+
   it('keeps reminders from Drivers and signed-out users', async () => {
     await start();
     await http()
@@ -226,6 +274,11 @@ describe('daily digest', () => {
     const mail = capturingSender();
     await start({ mail });
     const vehicle = await dueVehicle();
+    const driver = await createDriver(prisma, {
+      firstName: 'Dina',
+      lastName: 'Digest',
+      licenseExpiresOn: new Date('2026-12-03T00:00:00Z'),
+    });
     const suffix = randomUUID().slice(0, 8);
     await createUser(prisma, {
       role: 'ADMIN',
@@ -262,6 +315,11 @@ describe('daily digest', () => {
     expect(message.text).toContain(
       `${origin}/vehicles/${vehicle.id}?tab=compliance`,
     );
+    // BR-13: the driver's name and dates, never the license number.
+    expect(message.text).toContain(
+      `Dina Digest license: Expires in 3 days (3 Dec 2026) ${origin}/drivers/${driver.id}`,
+    );
+    expect(message.text).not.toContain(driver.licenseNumber);
 
     const admin = await sessionFor('ADMIN');
     const settings = await http()

@@ -275,7 +275,7 @@ it.each([
   expect(errorOf(response.body).code).toBe('VALIDATION_FAILED');
 });
 
-it('changes roles and approvals on an existing session and clears approval when moved to Driver', async () => {
+it('changes roles and approvals on an existing session and refuses the Driver role until linking exists', async () => {
   const session = await adminSession();
   const target = await createUser(prisma, {
     passwordHash,
@@ -306,19 +306,17 @@ it('changes roles and approvals on an existing session and clears approval when 
     .patch(url)
     .set(session)
     .send({ role: 'DRIVER', middleName: null })
-    .expect(200);
-  expect(dataOf(driver.body)).toMatchObject({
-    role: 'DRIVER',
-    canApproveJobOrders: false,
-    middleName: null,
-  });
-  const driverMe = await http()
-    .get(`${auth}/me`)
-    .set(targetSession)
-    .expect(200);
-  expect(dataOf(driverMe.body)).toMatchObject({
-    user: { role: 'DRIVER', canApproveJobOrders: false },
-  });
+    .expect(422);
+  expect(errorOf(driver.body).code).toBe('DRIVER_LINK_REQUIRED');
+});
+
+it('refuses a new Driver account until driver linking exists', async () => {
+  const response = await http()
+    .post(users)
+    .set(await adminSession())
+    .send({ ...newAccount(), role: 'DRIVER' })
+    .expect(422);
+  expect(errorOf(response.body).code).toBe('DRIVER_LINK_REQUIRED');
 });
 
 it('rejects granting approval to a new Driver account', async () => {

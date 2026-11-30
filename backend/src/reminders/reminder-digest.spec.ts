@@ -25,6 +25,36 @@ function item(overrides: Partial<ReminderItem>): ReminderItem {
 }
 
 describe('buildDigest (TC-13.2)', () => {
+  it('lists a license by driver name with a link to the driver (BR-13)', () => {
+    const digest = buildDigest(
+      [
+        item({
+          kind: 'DRIVER_LICENSE',
+          dueDate: '2026-12-03',
+          daysLeft: 3,
+          vehicle: null,
+          driver: { id: 'd1', name: 'Juan D. Cruz' },
+          recordId: 'd1',
+        }),
+      ],
+      ORIGIN,
+    );
+    expect(digest.groups).toEqual([
+      {
+        title: 'Driver licenses',
+        lines: [
+          {
+            plate: 'Juan D. Cruz',
+            vehicle: 'license',
+            due: '3 Dec 2026',
+            when: 'Expires in 3 days',
+            url: `${ORIGIN}/drivers/d1`,
+          },
+        ],
+      },
+    ]);
+  });
+
   it('groups items by type, most urgent first, with days left and links', () => {
     const digest = buildDigest(
       [
@@ -159,7 +189,7 @@ describe('ReminderDigestJob send and retry (TC-13.3, TC-13.4)', () => {
         runOnce: (_name: string, work: () => Promise<string>) =>
           work().catch(() => 'FAILED'),
       } as never,
-      { dueItems: vi.fn().mockResolvedValue(items) } as never,
+      { list: vi.fn().mockResolvedValue(items) } as never,
       {} as never,
       new MailTemplates(),
       logger as never,

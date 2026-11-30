@@ -45,20 +45,28 @@ export class AuthService implements OnModuleInit {
   ): Promise<{ session: IssuedSession; me: MeResponse }> {
     const account = await this.prisma.user.findUnique({
       where: { username: input.username },
-      select: { id: true, isActive: true, passwordHash: true },
+      select: {
+        id: true,
+        isActive: true,
+        passwordHash: true,
+        driver: { select: { isActive: true } },
+      },
     });
     const matches = await verify(
       account?.passwordHash ?? this.dummyHash,
       input.password,
     );
     if (!account || !matches) throw invalidCredentials();
-    if (!account.isActive) throw inactiveAccount();
+    // AC-25.5: a deactivated driver's login counts as inactive too.
+    if (!account.isActive || account.driver?.isActive === false)
+      throw inactiveAccount();
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.user.updateMany({
         where: {
           id: account.id,
           isActive: true,
+          OR: [{ driverId: null }, { driver: { isActive: true } }],
           passwordHash: account.passwordHash,
         },
         data: { lastLoginAt: new Date() },

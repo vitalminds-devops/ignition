@@ -81,6 +81,13 @@ enum PeriodStatus {
   @@map("period_status")
 }
 
+enum LicenseType {
+  PROFESSIONAL
+  NON_PROFESSIONAL
+
+  @@map("license_type")
+}
+
 enum JobRunStatus {
   RUNNING
   SENT
@@ -111,6 +118,7 @@ model User {
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   department LookupValue? @relation("UserDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  driver     Driver?      @relation(fields: [driverId], references: [id], onDelete: Restrict)
 
   sessions      Session[]
   auditLogs     AuditLog[]
@@ -156,6 +164,7 @@ model LookupValue {
   vehicleCategories       Vehicle[] @relation("VehicleCategory")
   vehiclePartners         Vehicle[] @relation("VehiclePartner")
   vehicleOwnerDepartments Vehicle[] @relation("VehicleOwnerDepartment")
+  driversAsPartner        Driver[]  @relation("DriverPartner")
 
   @@unique([type, nameKey])
   @@index([type, isActive, sortOrder])
@@ -187,7 +196,9 @@ model File {
 
   uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
-  compliancePeriods CompliancePeriod[] @relation("PeriodDocument")
+  compliancePeriods  CompliancePeriod[] @relation("PeriodDocument")
+  driverLicenseFront Driver?            @relation("DriverLicenseFront")
+  driverLicenseBack  Driver?            @relation("DriverLicenseBack")
 
   @@index([uploadedById])
   @@index([createdAt])
@@ -295,4 +306,36 @@ model CompliancePeriod {
   @@index([documentFileId])
   @@index([voidedById])
   @@map("compliance_periods")
+}
+
+model Driver {
+  id                 String      @id @default(uuid()) @db.Uuid
+  firstName          String      @map("first_name") @db.VarChar(100)
+  middleName         String?     @map("middle_name") @db.VarChar(100)
+  lastName           String      @map("last_name") @db.VarChar(100)
+  birthdate          DateTime    @db.Date
+  contactNumber      String      @map("contact_number") @db.VarChar(16)
+  partnerId          String?     @map("partner_id") @db.Uuid
+  licenseNumber      String      @map("license_number") @db.VarChar(30)
+  licenseKey         String      @unique @map("license_key") @db.VarChar(50)
+  licenseType        LicenseType @map("license_type")
+  licenseIssuedOn    DateTime    @map("license_issued_on") @db.Date
+  licenseExpiresOn   DateTime    @map("license_expires_on") @db.Date
+  licenseFrontFileId String?     @unique @map("license_front_file_id") @db.Uuid
+  licenseBackFileId  String?     @unique @map("license_back_file_id") @db.Uuid
+  isActive           Boolean     @default(true) @map("is_active")
+  anonymizedAt       DateTime?   @map("anonymized_at") @db.Timestamptz(3)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  partner      LookupValue? @relation("DriverPartner", fields: [partnerId], references: [id], onDelete: Restrict)
+  licenseFront File?        @relation("DriverLicenseFront", fields: [licenseFrontFileId], references: [id], onDelete: Restrict)
+  licenseBack  File?        @relation("DriverLicenseBack", fields: [licenseBackFileId], references: [id], onDelete: Restrict)
+
+  user User?
+
+  @@index([partnerId])
+  @@index([isActive, licenseExpiresOn])
+  @@index([lastName, firstName])
+  @@map("drivers")
 }

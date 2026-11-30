@@ -18,6 +18,7 @@ import { FilesService } from '#src/files/files.service.js';
 import { OrphanUploadCleanupJob } from '#src/files/orphan-upload-cleanup.job.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { FileCategory, UserRole } from '#src/generated/prisma/client.js';
+import { createDriver } from './factories/driver.factory.js';
 import { createUser } from './factories/user.factory.js';
 import { dataOf, errorOf } from './response-body.js';
 
@@ -235,10 +236,11 @@ async function signIn(
   passwordHash: string,
   fixtureDriverId?: string,
 ) {
+  if (fixtureDriverId) await createDriver(prisma, { id: fixtureDriverId });
   const user = await createUser(prisma, {
     role,
     passwordHash,
-    driverId: fixtureDriverId,
+    ...(fixtureDriverId && { driver: { connect: { id: fixtureDriverId } } }),
   });
   const response = await request(app.getHttpServer())
     .post('/api/v1/auth/login')
