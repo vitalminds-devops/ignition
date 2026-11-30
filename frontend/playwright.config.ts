@@ -14,6 +14,7 @@ const seededTests = [
   '**/fuel-entry.spec.ts',
   '**/maintenance-directory.spec.ts',
   '**/spare-parts.spec.ts',
+  '**/job-orders.spec.ts',
 ];
 
 if (process.env.CI && (!externalUrl || !testAuth)) {
