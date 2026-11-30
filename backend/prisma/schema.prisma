@@ -439,3 +439,32 @@ model IdempotencyKey {
   @@index([expiresAt])
   @@map("idempotency_keys")
 }
+
+model Vendor {
+  id            String   @id @default(uuid()) @db.Uuid
+  code          String   @unique @default(dbgenerated()) @db.VarChar(10)
+  name          String   @db.VarChar(150)
+  nameKey       String   @unique @map("name_key") @db.VarChar(150)
+  contactNumber String?  @map("contact_number") @db.VarChar(16)
+  address       String?  @db.VarChar(255)
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("vendors")
+}
+
+model Mechanic {
+  id            String   @id @default(uuid()) @db.Uuid
+  firstName     String   @map("first_name") @db.VarChar(100)
+  middleName    String?  @map("middle_name") @db.VarChar(100)
+  lastName      String   @map("last_name") @db.VarChar(100)
+  contactNumber String?  @map("contact_number") @db.VarChar(16)
+  address       String?  @db.VarChar(255)
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([isActive, lastName])
+  @@map("mechanics")
+}

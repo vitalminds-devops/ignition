@@ -26,6 +26,8 @@ import { FilesModule } from '#src/files/files.module.js';
 import { HealthController } from '#src/health/health.controller.js';
 import { JobsModule } from '#src/jobs/jobs.module.js';
 import { LookupsModule } from '#src/lookups/lookups.module.js';
+import { MechanicsModule } from '#src/mechanics/mechanics.module.js';
+import { VendorsModule } from '#src/vendors/vendors.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
 import { RemindersModule } from '#src/reminders/reminders.module.js';
 import { SettingsModule } from '#src/settings/settings.module.js';
@@ -91,6 +93,8 @@ import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
     FilesModule,
     UsersModule,
     LookupsModule,
+    MechanicsModule,
+    VendorsModule,
     SettingsModule,
     VehiclesModule,
     ComplianceModule,
