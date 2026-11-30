@@ -25,6 +25,7 @@ import { appConfig, validateEnv } from '#src/config/app-config.js';
 import { FilesModule } from '#src/files/files.module.js';
 import { HealthController } from '#src/health/health.controller.js';
 import { JobsModule } from '#src/jobs/jobs.module.js';
+import { JobOrdersModule } from '#src/job-orders/job-orders.module.js';
 import { LookupsModule } from '#src/lookups/lookups.module.js';
 import { MechanicsModule } from '#src/mechanics/mechanics.module.js';
 import { VendorsModule } from '#src/vendors/vendors.module.js';
@@ -91,6 +92,7 @@ import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
     AuthzModule,
     AuthModule,
     JobsModule,
+    JobOrdersModule,
     FilesModule,
     UsersModule,
     LookupsModule,

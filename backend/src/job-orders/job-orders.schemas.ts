@@ -1,0 +1,80 @@
+import { z } from 'zod';
+import { confirmWarningsSchema } from '#src/common/confirmations.js';
+import {
+  booleanQuerySchema,
+  idSchema,
+  paginationQuerySchema,
+} from '#src/common/schemas.js';
+import { JobOrderStatus, ServiceType } from '#src/generated/prisma/enums.js';
+
+const date = z.iso.date();
+const text = z.string().trim().max(5000).nullish();
+const money = z.string().regex(/^\d{1,16}(\.\d{1,2})?$/);
+const quantity = z
+  .string()
+  .regex(/^\d{1,10}(\.\d{1,2})?$/)
+  .refine((value) => Number(value) > 0, 'Quantity must be positive.');
+const material = z.strictObject({
+  description: z.string().trim().min(1).max(200),
+  quantity,
+  unit: z.string().trim().min(1).max(20),
+  unitPrice: money,
+  sparePartId: idSchema.nullish(),
+  remarks: z.string().trim().max(500).nullish(),
+});
+const editable = z.strictObject({
+  serviceType: z.enum(ServiceType),
+  vehicleId: idSchema,
+  driverId: idSchema.nullish(),
+  mechanicId: idSchema.nullish(),
+  dateRequested: date,
+  odometer: z
+    .string()
+    .regex(/^\d{1,9}(\.\d)?$/)
+    .nullish(),
+  complaint: z.string().trim().min(1).max(5000),
+  diagnosis: text,
+  workDescription: text,
+  otherCost: money.optional(),
+  remarks: text,
+  materials: z.array(material).max(100).optional(),
+  confirmWarnings: confirmWarningsSchema,
+});
+export const orderCreateSchema = editable.extend({
+  sourceChecklistId: idSchema.nullish(),
+});
+export const orderUpdateSchema = editable
+  .partial()
+  .extend({ dateStarted: date.nullish(), dateCompleted: date.nullish() });
+export const orderListSchema = paginationQuerySchema
+  .extend({
+    status: z.enum(JobOrderStatus).optional(),
+    serviceType: z.enum(ServiceType).optional(),
+    vehicleId: idSchema.optional(),
+    mechanicId: idSchema.optional(),
+    awaitingMyApproval: booleanQuerySchema.optional(),
+    q: z.string().trim().optional(),
+    from: date.optional(),
+    to: date.optional(),
+    sort: z
+      .enum([
+        'dateRequested:asc',
+        'dateRequested:desc',
+        'number:asc',
+        'number:desc',
+        'totalCost:asc',
+        'totalCost:desc',
+        'submittedAt:asc',
+        'submittedAt:desc',
+      ])
+      .default('dateRequested:desc'),
+  })
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    path: ['to'],
+    error: 'End date must follow start date.',
+  });
+
+export type MaterialInput = z.infer<typeof material>;
+export type OrderCreate = z.infer<typeof orderCreateSchema>;
+export type OrderUpdate = z.infer<typeof orderUpdateSchema>;
+export type OrderList = z.infer<typeof orderListSchema>;

@@ -20,6 +20,7 @@ interface MovementInput {
   unitPrice?: string;
   quantityChange?: string;
   vehicleId?: string;
+  jobOrderId?: string;
   vendorId?: string;
   reason?: string;
   reference?: string;
@@ -100,7 +101,12 @@ export function movementBody(
           ...base,
           quantity,
           vehicleId: input.vehicleId,
-          ...(type === 'ISSUED' ? { reference } : { reason: reason || null }),
+          ...(type === 'ISSUED'
+            ? {
+                reference,
+                ...(input.jobOrderId ? { jobOrderId: input.jobOrderId } : {}),
+              }
+            : { reason: reason || null }),
         },
       };
 }

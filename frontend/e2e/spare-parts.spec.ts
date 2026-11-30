@@ -22,6 +22,9 @@ test('creates a spare part, records stock, and shows vehicle movements', async (
     },
   });
   expect(login.status()).toBe(200);
+  const {
+    data: { csrfToken },
+  } = (await login.json()) as { data: { csrfToken: string } };
   const name = 'Stock test ' + randomBytes(4).toString('hex');
   await page.goto('/spare-parts/new');
   await expect(page).toHaveURL('/spare-parts');
@@ -77,11 +80,41 @@ test('creates a spare part, records stock, and shows vehicle movements', async (
   await receive.panel.getByLabel('Unit price').fill('10.00');
   await saveMovement(receive.dialog, 'Received');
 
+  const listing = await page.request.get('/api/v1/vehicles?q=TEST%20STOCK');
+  expect(listing.ok()).toBe(true);
+  const { data } = (await listing.json()) as {
+    data: { id: string; plateNumber: string }[];
+  };
+  const vehicle = data.find(({ plateNumber }) => plateNumber === 'TEST STOCK');
+  if (!vehicle) throw new Error('Missing CI vehicle fixture.');
+  const order = await page.request.post('/api/v1/job-orders', {
+    headers: {
+      Origin: new URL(baseURL ?? 'http://localhost:3000').origin,
+      'X-CSRF-Token': csrfToken,
+    },
+    data: {
+      vehicleId: vehicle.id,
+      serviceType: 'REPAIR',
+      dateRequested: '2026-11-30',
+      complaint: name,
+    },
+  });
+  expect(order.status()).toBe(201);
+  const {
+    data: { number },
+  } = (await order.json()) as { data: { number: string } };
   const issue = await openMovement('Issue');
   await issue.panel.getByLabel('Quantity', { exact: true }).fill('1.25');
   await issue.panel.getByRole('button', { name: 'Company vehicle' }).click();
   await page.getByRole('option', { name: 'TEST STOCK', exact: true }).click();
+  await issue.panel
+    .getByRole('button', { name: 'Job order (optional)' })
+    .click();
+  await page.getByRole('option', { name: number, exact: true }).click();
   await saveMovement(issue.dialog, 'Issued');
+  await expect(
+    page.getByRole('row').filter({ hasText: 'Issued' }),
+  ).toContainText(number);
 
   const returned = await openMovement('Return');
   await returned.panel
@@ -98,14 +131,7 @@ test('creates a spare part, records stock, and shows vehicle movements', async (
   await adjust.panel.getByLabel('Reason').fill('Test count correction');
   await saveMovement(adjust.dialog, 'Adjusted');
 
-  const listing = await page.request.get('/api/v1/vehicles?q=TEST%20STOCK');
-  expect(listing.ok()).toBe(true);
-  const { data } = (await listing.json()) as {
-    data: { id: string; plateNumber: string }[];
-  };
-  const vehicle = data.find(({ plateNumber }) => plateNumber === 'TEST STOCK');
-  expect(vehicle).toBeDefined();
-  await page.goto('/vehicles/' + vehicle?.id + '?tab=parts');
+  await page.goto('/vehicles/' + vehicle.id + '?tab=parts');
   const ledger = page.getByRole('region', {
     name: 'Issued and returned parts',
   });

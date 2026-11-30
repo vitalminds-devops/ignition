@@ -1,0 +1,393 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
+import { randomUUID } from 'node:crypto';
+import type { AuditedResult } from '#src/audit/audit.interceptor.js';
+import { AuditService } from '#src/audit/audit.service.js';
+import { REQUEST_SESSION } from '#src/auth/session.guards.js';
+import type { AuthSession } from '#src/auth/sessions.service.js';
+import type { AppAbility } from '#src/authz/casl-prisma.js';
+import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
+import { ApiException } from '#src/common/api-error.js';
+import { assertConfirmed } from '#src/common/confirmations.js';
+import type { WarningCode } from '#src/common/confirmations.js';
+import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
+import { VehiclesService } from '#src/vehicles/vehicles.service.js';
+import {
+  detailInclude,
+  detailView,
+  listInclude,
+  listView,
+} from './job-order-view.js';
+import type { DetailOrder } from './job-order-view.js';
+import type {
+  MaterialInput,
+  OrderCreate,
+  OrderList,
+  OrderUpdate,
+} from './job-orders.schemas.js';
+import { materialTotal, orderCosts } from './order-costs.js';
+
+type Tx = Prisma.TransactionClient;
+type Line = Prisma.JobOrderMaterialCreateWithoutJobOrderInput;
+const unitLabels = { PIECES: 'Pieces', SET: 'Set', LITER: 'Liter' } as const;
+
+@Injectable()
+export class JobOrdersService {
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    private readonly audit: AuditService,
+    private readonly cls: ClsService,
+    private readonly vehicles: VehiclesService,
+  ) {}
+
+  private actor() {
+    return this.cls.get<AuthSession>(REQUEST_SESSION).user;
+  }
+
+  private canEdit() {
+    return this.cls.get<AppAbility>(REQUEST_ABILITY).can('update', 'JobOrder');
+  }
+
+  async list({
+    status,
+    serviceType,
+    vehicleId,
+    mechanicId,
+    awaitingMyApproval,
+    q,
+    from,
+    to,
+    sort,
+    page,
+    pageSize,
+  }: OrderList) {
+    const user = this.actor();
+    const search = q
+      ? { contains: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const }
+      : null;
+    const where: Prisma.JobOrderWhereInput = {
+      status,
+      serviceType,
+      vehicleId,
+      mechanicId,
+      dateRequested:
+        from || to
+          ? { gte: from && new Date(from), lte: to && new Date(to) }
+          : undefined,
+      OR: search ? [{ number: search }, { complaint: search }] : undefined,
+      AND: awaitingMyApproval
+        ? {
+            status: 'FOR_APPROVAL',
+            OR: [{ submittedById: null }, { submittedById: { not: user.id } }],
+            ...(!user.canApproveJobOrders ? { id: { in: [] } } : {}),
+          }
+        : undefined,
+    };
+    const [field, direction] = sort.split(':') as [
+      'dateRequested' | 'number' | 'totalCost' | 'submittedAt',
+      'asc' | 'desc',
+    ];
+    const [rows, totalItems] = await Promise.all([
+      this.prisma.jobOrder.findMany({
+        where,
+        include: listInclude,
+        orderBy: [{ [field]: direction }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.jobOrder.count({ where }),
+    ]);
+    return {
+      items: rows.map(listView),
+      meta: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages: Math.ceil(totalItems / pageSize),
+      },
+    };
+  }
+
+  async get(id: string) {
+    return detailView(await this.find(this.prisma, id), this.canEdit());
+  }
+
+  async create(input: OrderCreate) {
+    const tx = this.audit.getTransaction();
+    const createdById = this.actor().id;
+    const {
+      sourceChecklistId,
+      confirmWarnings,
+      materials,
+      dateRequested,
+      odometer,
+      otherCost,
+      ...details
+    } = input;
+    if (sourceChecklistId)
+      throw inactiveReference(
+        'sourceChecklistId',
+        'Checklist linking is not available yet.',
+      );
+    await this.requireVehicle(tx, details.vehicleId);
+    await this.checkPeople(tx, details.driverId, details.mechanicId);
+    await this.checkOdometer(tx, details.vehicleId, odometer, confirmWarnings);
+    const lines = await this.lines(tx, materials ?? [], []);
+    const totals = orderCosts(lines, new Prisma.Decimal(otherCost ?? 0));
+    const numberYear = Number(dateRequested.slice(0, 4));
+    const numberSeq = await nextOrderNumber(tx, numberYear);
+    const number =
+      'JO-' +
+      dateRequested.slice(0, 4) +
+      '-' +
+      String(numberSeq).padStart(4, '0');
+    const after = await tx.jobOrder.create({
+      data: {
+        ...details,
+        dateRequested: new Date(dateRequested),
+        odometer,
+        ...totals,
+        createdById,
+        number,
+        numberYear,
+        numberSeq,
+        materials: { create: lines },
+        events: {
+          create: { action: 'CREATE', toStatus: 'DRAFT', actorId: createdById },
+        },
+      },
+      include: detailInclude,
+    });
+    return this.audited(after);
+  }
+
+  async update(id: string, input: OrderUpdate) {
+    const tx = this.audit.getTransaction();
+    await tx.$queryRaw`SELECT id FROM job_orders WHERE id = ${id}::uuid FOR UPDATE`;
+    const before = await this.find(tx, id);
+    if (before.status !== 'DRAFT')
+      throw new ApiException(422, 'JOB_ORDER_LOCKED', {
+        message: 'This job order cannot be edited.',
+      });
+
+    const {
+      confirmWarnings,
+      materials,
+      dateRequested,
+      dateStarted,
+      dateCompleted,
+      otherCost,
+      ...details
+    } = input;
+    const vehicleId = details.vehicleId ?? before.vehicleId;
+    await this.requireVehicle(tx, vehicleId);
+    await this.checkPeople(
+      tx,
+      details.driverId !== before.driverId ? details.driverId : undefined,
+      details.mechanicId !== before.mechanicId ? details.mechanicId : undefined,
+    );
+    if (details.odometer !== undefined || vehicleId !== before.vehicleId) {
+      const reading =
+        details.odometer !== undefined
+          ? details.odometer
+          : before.odometer?.toFixed(1);
+      await this.checkOdometer(
+        tx,
+        vehicleId,
+        reading,
+        confirmWarnings ?? [],
+        id,
+      );
+    }
+    const lines =
+      materials && (await this.lines(tx, materials, before.materials));
+    const totals = orderCosts(
+      lines ?? before.materials,
+      new Prisma.Decimal(otherCost ?? before.otherCost),
+    );
+    const after = await tx.jobOrder.update({
+      where: { id },
+      data: {
+        ...details,
+        ...totals,
+        dateRequested: dateRequested && new Date(dateRequested),
+        dateStarted: dateStarted ? new Date(dateStarted) : dateStarted,
+        dateCompleted: dateCompleted ? new Date(dateCompleted) : dateCompleted,
+        materials: lines ? { deleteMany: {}, create: lines } : undefined,
+      },
+      include: detailInclude,
+    });
+    return this.audited(after, before);
+  }
+
+  private async find(tx: Tx, id: string) {
+    const order = await tx.jobOrder.findUnique({
+      where: { id },
+      include: detailInclude,
+    });
+    if (!order) throw new NotFoundException();
+    return order;
+  }
+
+  private async requireVehicle(tx: Tx, vehicleId: string) {
+    const vehicle = await this.vehicles
+      .lockReadable(tx, vehicleId)
+      .catch((error: unknown) => {
+        if (error instanceof NotFoundException)
+          throw inactiveReference('vehicleId', 'Choose an existing vehicle.');
+        throw error;
+      });
+    if (vehicle.ownership !== 'COMPANY') {
+      throw new ApiException(422, 'VEHICLE_NOT_COMPANY', {
+        message: 'Choose a company vehicle.',
+      });
+    }
+    await this.vehicles.assertNotDisposed(vehicleId, tx);
+  }
+
+  private async checkPeople(
+    tx: Tx,
+    driverId?: string | null,
+    mechanicId?: string | null,
+  ) {
+    if (
+      driverId &&
+      !(await tx.driver.findFirst({
+        where: { id: driverId, isActive: true },
+        select: { id: true },
+      }))
+    ) {
+      throw inactiveReference('driverId', 'Choose an active driver.');
+    }
+    if (
+      mechanicId &&
+      !(await tx.mechanic.findFirst({
+        where: { id: mechanicId, isActive: true },
+        select: { id: true },
+      }))
+    ) {
+      throw inactiveReference('mechanicId', 'Choose an active mechanic.');
+    }
+  }
+
+  private async checkOdometer(
+    tx: Tx,
+    vehicleId: string,
+    reading: string | null | undefined,
+    confirmations: WarningCode[],
+    exclude?: string,
+  ) {
+    if (reading == null) return;
+    const latest = await this.vehicles.getLatestOdometer(
+      vehicleId,
+      tx,
+      exclude,
+    );
+    if (latest && latest.gt(reading)) {
+      assertConfirmed(
+        [
+          {
+            field: 'odometer',
+            code: 'ODOMETER_BELOW_LATEST',
+            message:
+              'Latest known odometer: ' +
+              latest.toFixed(1) +
+              ' km. Confirm the lower reading.',
+          },
+        ],
+        confirmations,
+      );
+    }
+  }
+
+  private async lines(
+    tx: Tx,
+    inputs: MaterialInput[],
+    prior: DetailOrder['materials'],
+  ) {
+    const ids = [
+      ...new Set(
+        inputs.flatMap(({ sparePartId }) => (sparePartId ? [sparePartId] : [])),
+      ),
+    ];
+    const parts = new Map(
+      (ids.length
+        ? await tx.sparePart.findMany({ where: { id: { in: ids } } })
+        : []
+      ).map((part) => [part.id, part]),
+    );
+    const snapshots = new Map<string, DetailOrder['materials']>();
+    for (const line of prior) {
+      if (!line.sparePartId) continue;
+      const matching = snapshots.get(line.sparePartId) ?? [];
+      matching.push(line);
+      snapshots.set(line.sparePartId, matching);
+    }
+    return inputs.map((input, index) => {
+      const part = input.sparePartId ? parts.get(input.sparePartId) : undefined;
+      const snapshot = input.sparePartId
+        ? snapshots.get(input.sparePartId)?.shift()
+        : undefined;
+      if (input.sparePartId && !snapshot && !part?.isActive) {
+        throw inactiveReference(
+          'materials.' + String(index) + '.sparePartId',
+          'Choose an active spare part.',
+        );
+      }
+      const quantity = new Prisma.Decimal(input.quantity);
+      const unitPrice =
+        snapshot?.unitPrice ??
+        part?.lastUnitPrice ??
+        new Prisma.Decimal(input.unitPrice);
+      return {
+        lineNo: index + 1,
+        description: snapshot?.description ?? part?.name ?? input.description,
+        unit: snapshot?.unit ?? (part ? unitLabels[part.unit] : input.unit),
+        quantity,
+        unitPrice,
+        lineTotal: materialTotal(quantity, unitPrice),
+        sparePartId: input.sparePartId,
+        remarks: input.remarks,
+      } satisfies Omit<Line, 'sparePart'> & { sparePartId?: string | null };
+    });
+  }
+
+  private audited(
+    after: DetailOrder,
+    before?: DetailOrder,
+  ): AuditedResult<ReturnType<typeof detailView>> {
+    const value = detailView(after, this.canEdit());
+    return {
+      value,
+      audit: {
+        entityType: 'JobOrder',
+        entityId: after.id,
+        actorId: this.actor().id,
+        before: before && detailView(before, false),
+        after: detailView(after, false),
+      },
+    };
+  }
+}
+
+function inactiveReference(field: string, message: string) {
+  return new ApiException(422, 'INACTIVE_REFERENCE', {
+    message,
+    details: [{ field, message }],
+  });
+}
+
+async function nextOrderNumber(tx: Tx, year: number): Promise<number> {
+  await tx.$executeRaw`
+    INSERT INTO document_counters (id, type, year, last_value, updated_at)
+    VALUES (${randomUUID()}::uuid, 'JOB_ORDER', ${year}, 0, CURRENT_TIMESTAMP)
+    ON CONFLICT (type, year) DO NOTHING
+  `;
+  const [counter] = await tx.$queryRaw<{ last_value: number }[]>`
+    UPDATE document_counters
+    SET last_value = last_value + 1, updated_at = CURRENT_TIMESTAMP
+    WHERE type = 'JOB_ORDER' AND year = ${year}
+    RETURNING last_value
+  `;
+  return counter.last_value;
+}

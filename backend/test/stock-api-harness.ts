@@ -44,8 +44,15 @@ export function sparePartsService(): SparePartsService {
   return app.get(SparePartsService);
 }
 
-export async function sessionFor(role: UserRole = 'MAINTENANCE_OFFICER') {
-  const user = await createUser(prisma, { role, passwordHash });
+export async function sessionFor(
+  role: UserRole = 'MAINTENANCE_OFFICER',
+  canApproveJobOrders = false,
+) {
+  const user = await createUser(prisma, {
+    role,
+    passwordHash,
+    canApproveJobOrders,
+  });
   const response = await http()
     .post('/api/v1/auth/login')
     .set('Origin', origin)

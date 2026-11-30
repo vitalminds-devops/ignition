@@ -36,7 +36,12 @@ const labels = {
   ADJUSTED: 'Adjust',
 } as const;
 const types = Object.keys(labels) as MovementType[];
-type TabState = { date: string; vehicleId?: string; vendorId?: string };
+type TabState = {
+  date: string;
+  vehicleId?: string;
+  vendorId?: string;
+  jobOrderId?: string;
+};
 type TabsState = Record<MovementType, TabState>;
 
 export function RecordMovementButton({
@@ -130,6 +135,22 @@ export function MovementForm({
       ),
     enabled: tab === 'ISSUED',
   });
+  const issueVehicleId = fields.ISSUED.vehicleId;
+  const orders = useQuery({
+    queryKey: ['job-orders', 'stock-picker', issueVehicleId],
+    queryFn: async ({ signal }) => {
+      const rows = await allOptions<{
+        id: string;
+        number: string;
+        status: string;
+      }>('/job-orders', { vehicleId: issueVehicleId ?? '' }, signal);
+      return rows.filter(
+        ({ status }) => status !== 'COMPLETED' && status !== 'CANCELLED',
+      );
+    },
+    enabled: tab === 'ISSUED' && !!issueVehicleId,
+    retry: false,
+  });
   const returns = useQuery({
     queryKey: [...ledgerKey, part.id, 'outstanding'],
     queryFn: async ({ signal }) =>
@@ -145,7 +166,11 @@ export function MovementForm({
   function update(type: MovementType, field: keyof TabState, value: string) {
     setFields((current) => ({
       ...current,
-      [type]: { ...current[type], [field]: value },
+      [type]: {
+        ...current[type],
+        [field]: value,
+        ...(field === 'vehicleId' ? { jobOrderId: undefined } : {}),
+      },
     }));
   }
   function error(field: string, type: MovementType) {
@@ -211,6 +236,7 @@ export function MovementForm({
         reason: read('reason'),
         reference: read('reference'),
         vehicleId: state.vehicleId,
+        jobOrderId: state.jobOrderId,
         vendorId: state.vendorId,
       },
       part.currentStock,
@@ -351,6 +377,27 @@ export function MovementForm({
                     (vehicles.isError ? 'Unable to load vehicles.' : undefined)
                   }
                 />
+                {issueVehicleId && (
+                  <Combobox
+                    label="Job order"
+                    optional
+                    value={fields.ISSUED.jobOrderId}
+                    onChange={(value) => update('ISSUED', 'jobOrderId', value)}
+                    options={[
+                      { value: '', label: 'No job order' },
+                      ...(orders.data ?? []).map(({ id, number }) => ({
+                        value: id,
+                        label: number,
+                      })),
+                    ]}
+                    error={
+                      error('jobOrderId', 'ISSUED') ??
+                      (orders.isError
+                        ? 'Unable to load job orders.'
+                        : undefined)
+                    }
+                  />
+                )}
                 {text('ISSUED', 'reference', 'Reference', {
                   optional: true,
                   maxLength: 100,
