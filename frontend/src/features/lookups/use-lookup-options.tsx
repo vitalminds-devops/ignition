@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
 import { listActiveLookups, lookupKeys } from './api';
 import type { LookupType } from './api';
 
@@ -23,13 +24,14 @@ export function useLookupOptions(
   const hint = query.isError ? (
     <span>
       Couldn&apos;t load the list.{' '}
-      <button
+      <Button
         type="button"
-        className="underline"
+        variant="link"
         onClick={() => void query.refetch()}
+        className="h-auto p-0 text-[13px] font-medium text-foreground underline"
       >
         Retry
-      </button>
+      </Button>
     </span>
   ) : undefined;
   return { options, isPending: query.isPending, hint };

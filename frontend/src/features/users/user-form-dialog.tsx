@@ -15,8 +15,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group';
+import { describedBy, FormField } from '@/components/forms/form-field';
 import { roleLabels } from '@/features/auth/session';
 import { usersPath } from './api';
 import type { UserAccount } from './api';
@@ -54,28 +59,31 @@ export function TemporaryPasswordField({
   }
 
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <div className="flex flex-wrap gap-2">
-        <Input
+    <FormField id={id} label={label} error={copyError || undefined}>
+      <InputGroup>
+        <InputGroupInput
           id={id}
           readOnly
           autoComplete="off"
           value={password}
+          aria-describedby={describedBy(id, { error: copyError })}
           onFocus={(event) => event.currentTarget.select()}
-          className="min-w-40 flex-1 font-mono"
+          className="font-mono"
         />
-        <Button variant="secondary" onClick={() => void copy()}>
-          {isCopied ? <Check aria-hidden /> : <Copy aria-hidden />}
-          {isCopied ? 'Copied' : 'Copy'}
-        </Button>
-      </div>
-      {copyError && (
-        <p role="alert" className="text-sm text-destructive">
-          {copyError}
-        </p>
-      )}
-    </div>
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton
+            size="icon-xs"
+            aria-label={isCopied ? 'Password copied' : 'Copy password'}
+            onClick={() => void copy()}
+          >
+            {isCopied ? <Check aria-hidden /> : <Copy aria-hidden />}
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+      <span role="status" className="sr-only">
+        {isCopied ? 'Password copied' : ''}
+      </span>
+    </FormField>
   );
 }
 

@@ -25,6 +25,7 @@ import {
 import { PlateChip } from '@/components/plate-chip';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -333,17 +334,19 @@ export function TotalsStrip({ totals }: { totals?: FuelTotals }) {
     ['Actual amount', totals && formatMoney(totals.actualAmount)],
   ] as const;
   return (
-    <dl
-      aria-label="Totals for these filters"
-      className="grid gap-4 rounded-xl border bg-card px-5 py-4 shadow-surface sm:grid-cols-3"
-    >
-      {items.map(([label, value]) => (
-        <div key={label} className="grid gap-1">
-          <dt className="text-[13px] text-muted-foreground">{label}</dt>
-          <dd className="font-mono text-lg font-semibold">{value ?? '—'}</dd>
-        </div>
-      ))}
-    </dl>
+    <Card className="px-5 py-4">
+      <dl
+        aria-label="Totals for these filters"
+        className="grid gap-4 sm:grid-cols-3"
+      >
+        {items.map(([label, value]) => (
+          <div key={label} className="grid gap-1">
+            <dt className="text-[13px] text-muted-foreground">{label}</dt>
+            <dd className="font-mono text-lg font-semibold">{value ?? '—'}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   );
 }
 
