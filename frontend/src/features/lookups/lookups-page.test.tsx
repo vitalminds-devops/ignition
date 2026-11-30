@@ -144,42 +144,42 @@ it('renames a value in its row, and Cancel leaves it unchanged', async () => {
   });
 });
 
-it('moves a value down by swapping sortOrder with its neighbor', async () => {
-  list.mockResolvedValue(page([first, second]));
+// jsdom has no layout; give each table row a 40 px tall box so the
+// keyboard sensor can find its neighbors.
+function layOutRows(): void {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+    function (this: Element) {
+      const row = this.closest('tr');
+      const index = row?.parentElement
+        ? Array.from(row.parentElement.children).indexOf(row)
+        : 0;
+      return DOMRect.fromRect({ x: 0, y: index * 40, width: 800, height: 40 });
+    },
+  );
+}
+
+it('drags a value down with the keyboard and renumbers the changed values', async () => {
+  layOutRows();
+  const third = value({ name: 'Roxas', sortOrder: 2 });
+  list.mockResolvedValue(page([first, second, third]));
   request.mockResolvedValue(first);
   show();
-  expect(
-    await screen.findByRole('button', { name: 'Move Calapan up' }),
-  ).toBeDisabled();
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Move Calapan down' }),
-  );
-  expect(request).toHaveBeenCalledWith('/lookups/' + first.id, {
-    method: 'PATCH',
-    json: { sortOrder: 1 },
-    csrfToken: 'csrf',
-  });
+  (await screen.findByRole('button', { name: 'Reorder Calapan' })).focus();
+  await userEvent.keyboard(' ');
+  await userEvent.keyboard('{ArrowDown}');
+  await userEvent.keyboard(' ');
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   expect(request).toHaveBeenCalledWith('/lookups/' + second.id, {
     method: 'PATCH',
     json: { sortOrder: 0 },
     csrfToken: 'csrf',
   });
-});
-
-it('moves a value up past a neighbor with the same sortOrder', async () => {
-  const tied = value({ name: 'Victoria', sortOrder: 0 });
-  list.mockResolvedValue(page([first, tied]));
-  request.mockResolvedValue(first);
-  show();
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Move Victoria up' }),
-  );
-  expect(request).toHaveBeenCalledTimes(1);
   expect(request).toHaveBeenCalledWith('/lookups/' + first.id, {
     method: 'PATCH',
     json: { sortOrder: 1 },
     csrfToken: 'csrf',
   });
+  vi.restoreAllMocks();
 });
 
 it('deactivates a value with its switch', async () => {

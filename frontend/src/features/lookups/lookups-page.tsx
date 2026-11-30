@@ -1,12 +1,30 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import type { Announcements, DragEndEvent, Modifier } from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp, Pencil } from 'lucide-react';
+import { GripVertical, Pencil } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table';
+import type { DataTableRowProps } from '@/components/data-table';
 import {
   EmptyState,
   ErrorState,
@@ -14,8 +32,10 @@ import {
 } from '@/components/page-states';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ApiError } from '@/lib/api-client';
+import { cn } from '@/lib/utils';
 import {
   listAllLookups,
   lookupKeys,
@@ -25,6 +45,14 @@ import {
 } from './api';
 import type { LookupType, LookupValue } from './api';
 import { AddLookupForm, RenameLookupForm, useSaveLookup } from './lookup-forms';
+
+const SCREEN_READER_INSTRUCTIONS = {
+  draggable:
+    'To move a value, press Space, then use the up and down arrow keys. Press Space again to drop it, or Escape to cancel.',
+};
+
+// Values only move up and down, so keep the dragged row in its column.
+const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 /** `/admin/lookups`: one tab per list, synced to `?type=`. */
 export function LookupsPage({ csrfToken }: { csrfToken: string }) {
@@ -70,6 +98,7 @@ function LookupList({
   label: string;
   csrfToken: string;
 }) {
+  const queryClient = useQueryClient();
   const values = useQuery({
     queryKey: lookupKeys.list(type, false),
     queryFn: ({ signal }) => listAllLookups(type, { signal }),
@@ -78,6 +107,30 @@ function LookupList({
   const save = useSaveLookup(csrfToken);
   const [editingId, setEditingId] = useState<string>();
   const [isSaving, setIsSaving] = useState(false);
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+  const dndId = useId();
+  const rows = values.data ?? [];
+  const ids = rows.map((value) => value.id);
+  const nameOf = (id: string | number) =>
+    rows.find((value) => value.id === id)?.name ?? '';
+  const positionOf = (id: string | number) => ids.indexOf(String(id)) + 1;
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${nameOf(active.id)}.`,
+    onDragOver: ({ active, over }) =>
+      over
+        ? `${nameOf(active.id)} is over position ${positionOf(over.id)}.`
+        : `${nameOf(active.id)} is no longer over a position.`,
+    onDragEnd: ({ active, over }) =>
+      over
+        ? `${nameOf(active.id)} moved to position ${positionOf(over.id)}.`
+        : `${nameOf(active.id)} was dropped in place.`,
+    onDragCancel: ({ active }) => `Moving ${nameOf(active.id)} was cancelled.`,
+  };
 
   async function run(
     work: () => Promise<unknown>,
@@ -98,14 +151,21 @@ function LookupList({
     }
   }
 
-  function move(rows: LookupValue[], index: number, step: -1 | 1): void {
-    const value = rows[index];
-    const neighbor = rows[index + step];
-    if (!value || !neighbor) return;
-    void run(
-      () => Promise.all(swapOrder(value, neighbor, step, save)),
-      value.name + (step < 0 ? ' moved up' : ' moved down'),
+  async function drop({ active, over }: DragEndEvent): Promise<void> {
+    if (!over || active.id === over.id) return;
+    const moved = arrayMove(
+      rows,
+      positionOf(active.id) - 1,
+      positionOf(over.id) - 1,
     );
+    // Show the new order right away; the saves' refetch confirms it.
+    queryClient.setQueryData(lookupKeys.list(type, false), moved);
+    await run(
+      () => Promise.all(renumber(moved, save)),
+      nameOf(active.id) + ' moved',
+    );
+    // A failed save must not leave the optimistic order on screen.
+    await queryClient.invalidateQueries({ queryKey: lookupKeys.all });
   }
 
   if (values.error instanceof ApiError && values.error.status === 403)
@@ -119,8 +179,13 @@ function LookupList({
         }
       />
     );
-  const rows = values.data ?? [];
   const columns: ColumnDef<LookupValue>[] = [
+    {
+      id: 'order',
+      header: () => <span className="sr-only">Order</span>,
+      meta: { className: 'w-12 px-2' },
+      cell: ({ row: { original: value } }) => <DragHandle name={value.name} />,
+    },
     {
       id: 'name',
       header: 'Name',
@@ -139,32 +204,6 @@ function LookupList({
             {value.name}
           </span>
         ),
-    },
-    {
-      id: 'order',
-      header: 'Order',
-      cell: ({ row: { index, original: value } }) => (
-        <div className="flex gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={'Move ' + value.name + ' up'}
-            disabled={isSaving || index === 0}
-            onClick={() => move(rows, index, -1)}
-          >
-            <ArrowUp aria-hidden />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={'Move ' + value.name + ' down'}
-            disabled={isSaving || index === rows.length - 1}
-            onClick={() => move(rows, index, 1)}
-          >
-            <ArrowDown aria-hidden />
-          </Button>
-        </div>
-      ),
     },
     {
       id: 'active',
@@ -209,33 +248,96 @@ function LookupList({
           description="Add the first value below."
         />
       ) : (
-        <DataTable
-          caption={label}
-          columns={columns}
-          rows={rows}
-          rowId={(value) => value.id}
-          isLoading={values.isPending}
-        />
+        <DndContext
+          id={dndId}
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={[verticalOnly]}
+          onDragEnd={(event) => void drop(event)}
+          accessibility={{
+            announcements,
+            screenReaderInstructions: SCREEN_READER_INSTRUCTIONS,
+          }}
+        >
+          <SortableContext
+            items={ids}
+            strategy={verticalListSortingStrategy}
+            disabled={isSaving}
+          >
+            <DataTable
+              caption={label}
+              columns={columns}
+              rows={rows}
+              rowId={(value) => value.id}
+              isLoading={values.isPending}
+              rowAs={SortableRow}
+            />
+          </SortableContext>
+        </DndContext>
       )}
       <AddLookupForm type={type} typeLabel={label} csrfToken={csrfToken} />
     </>
   );
 }
 
-/** Swaps two neighbors' sortOrder; equal values move the later one after. */
-export function swapOrder(
-  value: LookupValue,
-  neighbor: LookupValue,
-  step: -1 | 1,
+type Handle = Pick<
+  ReturnType<typeof useSortable>,
+  'attributes' | 'listeners' | 'setActivatorNodeRef'
+>;
+const HandleContext = createContext<Handle | undefined>(undefined);
+
+/** A table row that moves while dragged; its handle cell reads the context. */
+function SortableRow({ id, className, children }: DataTableRowProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+  return (
+    <TableRow
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn(className, isDragging && 'relative z-20 shadow-overlay')}
+    >
+      <HandleContext.Provider
+        value={{ attributes, listeners, setActivatorNodeRef }}
+      >
+        {children}
+      </HandleContext.Provider>
+    </TableRow>
+  );
+}
+
+function DragHandle({ name }: { name: string }) {
+  const handle = useContext(HandleContext);
+  if (!handle) return null;
+  const { attributes, listeners, setActivatorNodeRef } = handle;
+  return (
+    <Button
+      ref={setActivatorNodeRef}
+      variant="ghost"
+      size="icon-sm"
+      aria-label={'Reorder ' + name}
+      disabled={attributes['aria-disabled']}
+      className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
+      {...attributes}
+      {...listeners}
+    >
+      <GripVertical aria-hidden />
+    </Button>
+  );
+}
+
+/** Saves sortOrder = position for every value whose order changed. */
+export function renumber(
+  rows: LookupValue[],
   save: ReturnType<typeof useSaveLookup>,
 ): Promise<LookupValue>[] {
-  // shortcut: equal sortOrders (only from manual data) are split by one; renumber the list if ties become common.
-  if (value.sortOrder === neighbor.sortOrder) {
-    const later = step < 0 ? neighbor : value;
-    return [save(later.id, { sortOrder: later.sortOrder + 1 })];
-  }
-  return [
-    save(value.id, { sortOrder: neighbor.sortOrder }),
-    save(neighbor.id, { sortOrder: value.sortOrder }),
-  ];
+  return rows.flatMap((value, index) =>
+    value.sortOrder === index ? [] : [save(value.id, { sortOrder: index })],
+  );
 }

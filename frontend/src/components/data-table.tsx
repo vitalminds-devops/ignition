@@ -11,6 +11,7 @@ import type {
   RowData,
   SortingState,
 } from '@tanstack/react-table';
+import type { ComponentType, ReactNode } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -36,6 +37,16 @@ declare module '@tanstack/react-table' {
 const DEFAULT_LOADING_ROWS = 5;
 const CELL_CLASS =
   'h-10 whitespace-nowrap bg-card px-4 first:sticky first:left-0 first:z-10';
+
+export interface DataTableRowProps {
+  id: string;
+  className: string;
+  children: ReactNode;
+}
+
+function PlainRow({ className, children }: DataTableRowProps) {
+  return <TableRow className={className}>{children}</TableRow>;
+}
 
 const ARIA_SORT = { asc: 'ascending', desc: 'descending' } as const;
 
@@ -63,6 +74,7 @@ export function DataTable<T>({
   loadingRows = DEFAULT_LOADING_ROWS,
   sorting = [],
   onSortingChange,
+  rowAs: Row = PlainRow,
 }: {
   caption: string;
   rows: T[];
@@ -72,6 +84,8 @@ export function DataTable<T>({
   loadingRows?: number;
   sorting?: SortingState;
   onSortingChange?: (sorting: SortingState) => void;
+  /** Body row component, e.g. a sortable row; gets the row's id. */
+  rowAs?: ComponentType<DataTableRowProps>;
 }) {
   // TanStack Table v8 returns methods read directly during render.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -143,8 +157,9 @@ export function DataTable<T>({
               </TableRow>
             ))
           : table.getRowModel().rows.map((row) => (
-              <TableRow
+              <Row
                 key={row.id}
+                id={row.id}
                 className="group/row border-b last:border-b-0 hover:bg-transparent"
               >
                 {row.getVisibleCells().map((cell) => (
@@ -159,7 +174,7 @@ export function DataTable<T>({
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
                 ))}
-              </TableRow>
+              </Row>
             ))}
       </TableBody>
     </Table>
