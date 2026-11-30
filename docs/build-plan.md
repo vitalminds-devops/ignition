@@ -1,6 +1,6 @@
 # Build plan: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.4 · Updated 2026-11-30 · Based on PRD v0.1, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.3, test plan v0.2
+> Status: Approved · Version 0.5 · Updated 2026-11-30 · Based on PRD v0.1, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.3, test plan v0.2
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -19,7 +19,7 @@
 | ID | Milestone | Goal | Target date | Exit criteria |
 |---|---|---|---|---|
 | M0 | Foundation | Running, secured skeleton on Windows with local PostgreSQL | TBD | CI green on `development`, three local health checks green, seeded Admin changes their temporary password and reaches the empty dashboard, and J1 passes with axe |
-| M1 | Vehicles and papers | Users and lookups managed; vehicles registered; registration and insurance tracked with reminders | TBD | US-03 to US-13 and US-37 accepted in development; J5 passes; reminder email arrives in Mailpit |
+| M1 | Vehicles and papers | Users and lookups managed; vehicles registered; registration and insurance tracked with reminders | TBD | The acceptance criteria of T-1.1 to T-1.11 accepted in development (US-03 to US-13 and US-37, except those scheduled later: AC-03.3 in T-4.1; AC-06.1 to AC-06.4 with the profile tabs in M2 and later; AC-07.1 to AC-07.3 and AC-07.5 with assignments, job orders, fuel, checklists, and car washes; license reminders in US-13 with T-2.1); J5 passes; reminder email arrives in Mailpit |
 | M2 | Drivers and fuel | Drivers with licenses, assignments, fuel usage with km/L | TBD | US-14 to US-16, US-25, US-26 accepted; J4 and J7 pass |
 | M3 | Maintenance | Vendors, mechanics, spare parts with ledger, job orders with full lifecycle, receipts, PDF | TBD | US-17 to US-24, US-33 to US-36 accepted; J3 passes |
 | M4 | Drivers' phone flows | Driver logins, trip checklists, car washes, flagged checklist to job order | TBD | US-27 to US-32 and AC-03.3 accepted; J2, J6, J9 pass on phone profiles |
@@ -716,3 +716,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.2 | 2026-11-26 | Align T-0.4 with the approved monochrome theme in UI flows §6. |
 | 0.3 | 2026-11-27 | Record the Windows development workflow and the Milestone 0 monitoring and branch-protection waivers. |
 | 0.4 | 2026-11-30 | Sprint planning: add T-0.15 (#88, Prisma reads `.env.local`) and T-1.11 (#87, design system and Users redesign), both done; frontend tasks follow `DESIGN.md`. |
+| 0.5 | 2026-11-30 | Sprint planning: M1's exit covers the criteria M1's tasks own; the parts of US-03, US-06, US-07, and US-13 scheduled in later tasks count there. |
