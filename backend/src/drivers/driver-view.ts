@@ -35,6 +35,15 @@ export const driverSelect = {
   isActive: true,
   anonymizedAt: true,
   user: { select: { id: true } },
+  assignments: {
+    where: { endedAt: null },
+    select: {
+      id: true,
+      vehicle: {
+        select: { id: true, plateNumber: true, brand: true, model: true },
+      },
+    },
+  },
   createdAt: true,
   updatedAt: true,
 } as const satisfies Prisma.DriverSelect;
@@ -64,7 +73,12 @@ export interface DriverView {
   licenseFront?: FileRef | null;
   licenseBack?: FileRef | null;
   isActive: boolean;
-  currentVehicle: null;
+  currentVehicle: {
+    id: string;
+    plateNumber: string;
+    brand: string;
+    model: string;
+  } | null;
   linkedUserId: string | null;
   anonymizedAt: Date | null;
   createdAt: Date;
@@ -110,7 +124,6 @@ function restrictedFields(
   };
 }
 
-// currentVehicle stays null until assignments exist (T-2.3).
 export function toDriverView(
   record: DriverRecord,
   ability: AppAbility,
@@ -129,7 +142,7 @@ export function toDriverView(
     licenseStatus: licenseStatus(licenseExpiresOn, today, windowDays),
     ...restrictedFields(record, ability),
     isActive: record.isActive,
-    currentVehicle: null,
+    currentVehicle: record.assignments.at(0)?.vehicle ?? null,
     linkedUserId: record.user?.id ?? null,
     anonymizedAt: record.anonymizedAt,
     createdAt: record.createdAt,

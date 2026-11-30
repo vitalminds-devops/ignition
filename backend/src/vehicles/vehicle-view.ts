@@ -1,3 +1,4 @@
+import { formatPersonName } from '#src/audit/audit.service.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
 import { effectiveStatus } from './vehicle-status.js';
 import type { VehicleStatus } from './vehicle-status.js';
@@ -26,6 +27,14 @@ export const vehicleSelect = {
   manualStatus: true,
   manualStatusReason: true,
   manualStatusSetAt: true,
+  assignments: {
+    where: { endedAt: null },
+    select: {
+      driver: {
+        select: { id: true, firstName: true, middleName: true, lastName: true },
+      },
+    },
+  },
   createdAt: true,
   updatedAt: true,
 } as const satisfies Prisma.VehicleSelect;
@@ -63,6 +72,11 @@ export interface VehicleView {
   updatedAt: Date;
 }
 
+function currentDriver(record: VehicleRecord): NamedRef | null {
+  const driver = record.assignments.at(0)?.driver;
+  return driver ? { id: driver.id, name: formatPersonName(driver) } : null;
+}
+
 function getOwner(record: VehicleRecord): VehicleView['owner'] {
   const { ownerFirstName, ownerMiddleName, ownerLastName, ownerDepartment } =
     record;
@@ -75,7 +89,7 @@ function getOwner(record: VehicleRecord): VehicleView['owner'] {
   };
 }
 
-// currentDriver and latestOdometer stay null until assignments, fuel, checklists, and job orders exist.
+// latestOdometer stays null until fuel, checklists, and job orders exist.
 export function toVehicleView(
   record: VehicleRecord,
   compliance: Map<string, VehicleCompliance>,
@@ -95,7 +109,7 @@ export function toVehicleView(
     owner: getOwner(record),
     status: effectiveStatus(record),
     manualStatusReason: record.manualStatusReason,
-    currentDriver: null,
+    currentDriver: currentDriver(record),
     compliance:
       record.ownership === 'PERSONAL'
         ? null
@@ -106,11 +120,15 @@ export function toVehicleView(
   };
 }
 
-/** The audited fields: the stored values, without timestamps. */
+/** The audited fields: the stored values, without timestamps or the current driver. */
 export function toAuditSnapshot({
   createdAt: _createdAt,
   updatedAt: _updatedAt,
+  assignments: _assignments,
   ...record
-}: VehicleRecord): Omit<VehicleRecord, 'createdAt' | 'updatedAt'> {
+}: VehicleRecord): Omit<
+  VehicleRecord,
+  'createdAt' | 'updatedAt' | 'assignments'
+> {
   return record;
 }

@@ -8,14 +8,19 @@ import { FilesModule } from '#src/files/files.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
 import { SettingsModule } from '#src/settings/settings.module.js';
 import { DriversController } from './drivers.controller.js';
+import { DriverDeactivationRegistry } from './driver-deactivation.registry.js';
 import { DriversService } from './drivers.service.js';
 import { licenseImageResolver } from './license-image.resolver.js';
 
 @Module({
   imports: [PrismaModule, AuditModule, AuthModule, FilesModule, SettingsModule],
   controllers: [DriversController],
-  providers: [DriversService, { provide: CLOCK, useValue: () => new Date() }],
-  exports: [DriversService],
+  providers: [
+    DriversService,
+    DriverDeactivationRegistry,
+    { provide: CLOCK, useValue: () => new Date() },
+  ],
+  exports: [DriversService, DriverDeactivationRegistry],
 })
 export class DriversModule implements OnModuleInit {
   constructor(private readonly files: FileOwnerRegistry) {}

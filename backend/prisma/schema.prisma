@@ -120,10 +120,12 @@ model User {
   department LookupValue? @relation("UserDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
   driver     Driver?      @relation(fields: [driverId], references: [id], onDelete: Restrict)
 
-  sessions      Session[]
-  auditLogs     AuditLog[]
-  uploadedFiles File[]
-  periodsVoided CompliancePeriod[] @relation("PeriodVoidedBy")
+  sessions           Session[]
+  auditLogs          AuditLog[]
+  uploadedFiles      File[]
+  periodsVoided      CompliancePeriod[] @relation("PeriodVoidedBy")
+  assignmentsStarted Assignment[]       @relation("AssignmentStartedBy")
+  assignmentsEnded   Assignment[]       @relation("AssignmentEndedBy")
 
   @@index([departmentId])
   @@index([role, isActive])
@@ -272,6 +274,7 @@ model Vehicle {
   ownerDepartment LookupValue? @relation("VehicleOwnerDepartment", fields: [ownerDepartmentId], references: [id], onDelete: Restrict)
 
   compliancePeriods CompliancePeriod[]
+  assignments       Assignment[]
 
   @@index([ownership, manualStatus, derivedStatus])
   @@index([companyId])
@@ -332,10 +335,35 @@ model Driver {
   licenseFront File?        @relation("DriverLicenseFront", fields: [licenseFrontFileId], references: [id], onDelete: Restrict)
   licenseBack  File?        @relation("DriverLicenseBack", fields: [licenseBackFileId], references: [id], onDelete: Restrict)
 
-  user User?
+  user        User?
+  assignments Assignment[]
 
   @@index([partnerId])
   @@index([isActive, licenseExpiresOn])
   @@index([lastName, firstName])
   @@map("drivers")
+}
+
+model Assignment {
+  id          String    @id @default(uuid()) @db.Uuid
+  driverId    String    @map("driver_id") @db.Uuid
+  vehicleId   String    @map("vehicle_id") @db.Uuid
+  startedAt   DateTime  @map("started_at") @db.Timestamptz(3)
+  startedById String    @map("started_by_id") @db.Uuid
+  endedAt     DateTime? @map("ended_at") @db.Timestamptz(3)
+  endedById   String?   @map("ended_by_id") @db.Uuid
+  endReason   String?   @map("end_reason") @db.VarChar(500)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  driver    Driver  @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  startedBy User    @relation("AssignmentStartedBy", fields: [startedById], references: [id], onDelete: Restrict)
+  endedBy   User?   @relation("AssignmentEndedBy", fields: [endedById], references: [id], onDelete: Restrict)
+
+  @@index([driverId, startedAt])
+  @@index([vehicleId, startedAt])
+  @@index([startedById])
+  @@index([endedById])
+  @@map("assignments")
 }
