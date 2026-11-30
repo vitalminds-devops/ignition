@@ -136,8 +136,8 @@ app/
 - Roles: office roles
 - Data: `GET /reminders` (kind, status; most urgent first)
 - Actions: open the vehicle's compliance tab, or the driver page
-- Empty: "Nothing is expiring in the next {window} days."
-- Components: DataTable, *app* ComplianceBadge, Tabs (All · Registration · Insurance · Licenses)
+- Empty: "Nothing is expiring soon." (the window is in Admin settings, which other office roles can't read)
+- Components: DataTable, *app* ComplianceBadge, Tabs (All · Registration · Insurance; Licenses joins with T-2.1)
 - Stories: US-13, AC-13.1
 
 ### `/vehicles`: Vehicles
@@ -341,7 +341,7 @@ app/
 
 ### `/admin/settings`
 - Roles: Admin
-- Data: `GET /settings`, which includes the last reminder run with status, attempts, and error (shown from T-1.10)
+- Data: `GET /settings`, which includes the last reminder run with status, attempts, and error. A "Last reminder email" section shows it; a failed run shows an Alert that in-app reminders still work and it retries every 30 minutes until 18:00.
 - Action: `PATCH /settings` (reminder window 1–180 days, send time)
 - Components: Card, Form, Input (number), Select (time), Alert (last run failed)
 - Stories: BR-09, AC-13.4
