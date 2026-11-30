@@ -657,7 +657,6 @@ const SITE_AREAS = [
   'Puerto Galera',
 ];
 const FILLS_PER_VEHICLE = 9;
-const lastOdometers = new Map<string, number>();
 
 function fuelAmounts(liters: Prisma.Decimal): {
   actualAmount: Prisma.Decimal;
@@ -683,7 +682,11 @@ async function createFuelEntries(ctx: Ctx): Promise<void> {
           poNumber: `PO-26-${String(sequence).padStart(4, '0')}`,
           ...fuelAmounts(liters),
           liters,
-          salesInvoice: `SI-${String(sequence).padStart(5, '0')}`,
+          // SOON 1003's latest fill has no invoice yet, for the Missing invoice flow.
+          salesInvoice:
+            plate === 'SOON 1003' && fill === FILLS_PER_VEHICLE - 1
+              ? null
+              : `SI-${String(sequence).padStart(5, '0')}`,
           fuelStationId: lookup(
             ctx,
             'FUEL_STATION',
@@ -700,7 +703,6 @@ async function createFuelEntries(ctx: Ctx): Promise<void> {
       });
       sequence++;
     }
-    lastOdometers.set(plate, odometer);
   }
   for (const offset of [-75, -45, -15]) {
     const liters = new Prisma.Decimal(60);
@@ -918,17 +920,10 @@ const MOVEMENTS: MovementSpec[] = [
     part: 'oilFilter',
     type: 'ISSUED',
     quantity: -2,
-    offset: -27,
+    // Linked parts leave stock when a job order completes (T-3.6), on day 4 of its events.
+    offset: -26,
     plate: 'OOS 1009',
     jobOrder: 'completed',
-  },
-  {
-    part: 'engineOil',
-    type: 'ISSUED',
-    quantity: -4,
-    offset: -2,
-    plate: 'CMP 1002',
-    jobOrder: 'inProgress',
   },
   {
     part: 'engineOil',
@@ -1211,9 +1206,7 @@ function approverFor(creator: string): string {
 }
 
 /** One event per day from the request date, so dates and events agree. */
-function plannedEvents(
-  spec: JobOrderSpec,
-): {
+function plannedEvents(spec: JobOrderSpec): {
   action: JobOrderAction;
   from: JobOrderStatus | null;
   to: JobOrderStatus;
@@ -1272,7 +1265,6 @@ async function createJobOrders(ctx: Ctx): Promise<void> {
     const complete = when('COMPLETE');
     const { lines, materialsCost } = orderLines(ctx, spec);
     const otherCost = new Prisma.Decimal(spec.otherCost ?? 0);
-    const lastOdometer = lastOdometers.get(spec.plate);
     const order = await ctx.tx.jobOrder.create({
       data: {
         number: `JO-${String(year)}-${String(sequence).padStart(4, '0')}`,
@@ -1286,10 +1278,6 @@ async function createJobOrders(ctx: Ctx): Promise<void> {
         dateRequested: requested,
         dateStarted: start ? day(start.offset) : null,
         dateCompleted: complete ? day(complete.offset) : null,
-        odometer:
-          lastOdometer === undefined
-            ? null
-            : new Prisma.Decimal(lastOdometer + 25),
         complaint: spec.complaint,
         diagnosis: spec.diagnosis ?? null,
         workDescription: spec.workDescription ?? null,
