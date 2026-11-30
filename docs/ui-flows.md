@@ -309,6 +309,7 @@ app/
 - Roles: Admin and Maintenance Officer (manage), Viewer (read)
 - Data: `GET /vendors`, `GET /mechanics` (search, active)
 - Actions: create and edit in a Dialog (§4.15); deactivate and reactivate with a Switch in the edit dialog
+- Legacy `/new` and `/{id}/edit` URLs redirect to their corresponding list.
 - Components: DataTable, Dialog, Form, Switch
 - Stories: US-36
 

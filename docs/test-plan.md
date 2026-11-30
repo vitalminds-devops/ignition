@@ -461,6 +461,8 @@ Expected status per role for a valid request. "own" means filtered to the user's
 
 Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6, J7 run `@axe-core/playwright` on each step (NFR-10). Photos come from fixture files with `setInputFiles`.
 
+The vendor and mechanic directory workflow (US-36) is covered by `e2e/maintenance-directory.spec.ts` on desktop Chromium. It exercises creation, search, editing, deactivation, and reactivation.
+
 The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin and Driver. The Admin starts with a temporary password so J1 can exercise the forced-change flow before the Admin user-management API is built. The browser reaches both built apps at one HTTPS origin.
 
 J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation.
