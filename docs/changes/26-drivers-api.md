@@ -4,3 +4,4 @@
 - Data model: `drivers.licenseKey` widened to varchar(50) so `ANON-{id}` fits; anonymize placeholder values listed
 - UI flows: none (`/expiring` Licenses tab already described)
 - Test plan: none (TC-25.1 to TC-25.4 and the NFR-08 test already listed)
+- Data model: the users role/driver CHECK enforces only "no driver link unless role is DRIVER" for now; "Driver users must link one" is added in T-4.1, once Driver users created before linking can be linked
