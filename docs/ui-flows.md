@@ -238,6 +238,7 @@ app/
 
 ### `/job-orders/new` and `/job-orders/{id}/edit`: Job order form
 - Roles: Admin, Maintenance Officer
+- Header: Breadcrumb (Job orders › New job order, or Job orders › {number} › Edit), then the title.
 - Data: `GET /vehicles?ownership=COMPANY`, `GET /drivers?isActive=true`, `GET /mechanics?isActive=true`, `GET /spare-parts?isActive=true` (part picker). With `?fromChecklist=`, also `GET /checklists/{id}` to prefill (AC-29.2).
 - Action: `POST /job-orders` / `PATCH /job-orders/{id}` (§4.10)
 - Stories: US-17, US-18, AC-21.5, AC-29.2
