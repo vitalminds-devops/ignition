@@ -31,6 +31,7 @@ import { VendorsModule } from '#src/vendors/vendors.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
 import { RemindersModule } from '#src/reminders/reminders.module.js';
 import { SettingsModule } from '#src/settings/settings.module.js';
+import { SparePartsModule } from '#src/spare-parts/spare-parts.module.js';
 import { UsersModule } from '#src/users/users.module.js';
 import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
 
@@ -96,6 +97,7 @@ import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
     MechanicsModule,
     VendorsModule,
     SettingsModule,
+    SparePartsModule,
     VehiclesModule,
     ComplianceModule,
     DriversModule,

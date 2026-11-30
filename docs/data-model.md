@@ -444,7 +444,7 @@ The stock ledger. Serves: US-34, US-35, BR-22, AC-35.3
 | unitPrice | decimal(18,2) | optional | RECEIVED |
 | vendorId | UUID | FK vendors, optional | RECEIVED |
 | vehicleId | UUID | FK vehicles, optional | Required for ISSUED and RETURNED |
-| jobOrderId | UUID | FK job_orders, optional | ISSUED for a job order |
+| jobOrderId | UUID | FK job_orders, optional | ISSUED for a job order. #35 adds the nullable column and index. #37 adds the foreign key after it creates `job_orders`. |
 | reference | varchar(100) | optional | e.g. receipt number |
 | reason | varchar(500) | optional | Required for ADJUSTED (AC-34.5) |
 | createdById | UUID | FK users, required | |
