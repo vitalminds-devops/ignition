@@ -440,6 +440,7 @@ function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
               label="Odometer (km)"
               optional
               decimalPlaces={1}
+              placeholder="45210.5"
               value={field.value}
               onChange={field.onChange}
               onBlur={field.onBlur}
@@ -493,6 +494,13 @@ function WorkSection({ form, isEdit }: { form: Form; isEdit: boolean }) {
   );
 }
 
+const TEXT_PLACEHOLDERS = {
+  complaint: 'Engine overheats after 20 minutes of driving',
+  diagnosis: 'Radiator hose leaking at the lower clamp',
+  workDescription: 'Replace the lower radiator hose and refill coolant',
+  remarks: 'Anything the approver should know',
+} as const;
+
 function TextArea({
   form,
   name,
@@ -510,6 +518,7 @@ function TextArea({
       <Textarea
         id={name}
         rows={3}
+        placeholder={TEXT_PLACEHOLDERS[name]}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy(name, { error })}
         {...form.register(name)}

@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
+import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
 /** The card that holds a record's read-only sections (DESIGN.md, Detail pages). */
@@ -11,14 +12,9 @@ export function DetailCard({
   children: ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        'divide-y overflow-hidden rounded-xl border bg-card shadow-surface',
-        className,
-      )}
-    >
+    <Card className={cn('gap-0 divide-y overflow-hidden py-0', className)}>
       {children}
-    </div>
+    </Card>
   );
 }
 

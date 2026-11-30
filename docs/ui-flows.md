@@ -108,6 +108,7 @@ app/
 - Roles: public
 - Data: none · Action: `POST /auth/login`, then `GET /auth/me`
 - States: submitting (button spinner, fields disabled) · INVALID_CREDENTIALS and ACCOUNT_INACTIVE shown as an Alert above the form · RATE_LIMITED shows "Too many attempts. Try again in a few minutes."
+- Layout: a white card on the canvas holding the logo, title, and form. Below it, one line of facts: today's Asia/Manila date, a Dev or Staging tag taken from the host (none on production), and "Forgot your password? Your administrator can reset it." `/change-password` uses the same card and line without the password note.
 - Components: Card, Form, Input, Button, Alert
 - Stories: US-01
 
@@ -404,6 +405,8 @@ Rules for every form:
   - Picking a file or taking a photo uploads it at once with `POST /files` and the right `category`, with a progress bar. The field stores the returned id, and the form sends the id.
   - Images are resized in the browser first: longest side 1600 px, JPEG.
   - CameraField uses `<input type="file" accept="image/*" capture="environment">`.
+  - The field is a drop zone (shadcn Attachment): a file dropped on it uploads just like a picked one, and goes through the same type and size checks. Job order receipts take up to 10 dropped files at once. The hint line below states the allowed types and size.
+- **Placeholders:** text inputs show a sample value in the expected shape (plate "ABC 1234", contact "09171234567", amounts "0.00"); free-text fields show a short example. Passwords, dates, and selects have none.
   - Client checks match the server: type and size per category (5 MB, or 10 MB for odometer photos).
   - FILE_TOO_LARGE and FILE_TYPE_NOT_ALLOWED show on the field. A failed upload can be retried without losing the rest of the form.
 - **Idempotency:** fuel, checklist, car wash, and stock movement forms make one UUID when the form opens and send it as `Idempotency-Key` on every retry of that submit.

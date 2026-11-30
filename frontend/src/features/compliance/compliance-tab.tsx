@@ -4,9 +4,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { ErrorState } from '@/components/page-states';
+import { EmptyState, ErrorState } from '@/components/page-states';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import { vehicleKeys } from '@/features/vehicles/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
@@ -134,7 +142,7 @@ function PeriodSection({
         )}
       </div>
       {rows.length ? (
-        <ol className="divide-y rounded-lg border bg-card">
+        <ItemGroup className="divide-y rounded-lg border bg-card">
           {rows.map((period) => (
             <PeriodRow
               key={period.id}
@@ -145,11 +153,9 @@ function PeriodSection({
               permissions={permissions}
             />
           ))}
-        </ol>
+        </ItemGroup>
       ) : (
-        <p className="rounded-lg border bg-card px-4 py-6 text-center text-muted-foreground">
-          No {label.toLowerCase()} periods yet.
-        </p>
+        <EmptyState title={`No ${label.toLowerCase()} periods yet.`} />
       )}
     </section>
   );
@@ -194,26 +200,26 @@ function PeriodRow({
   }
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <div className="min-w-0 space-y-1">
-        <p
+    <Item role="listitem" size="sm" className="rounded-none">
+      <ItemContent className="min-w-0">
+        <ItemTitle
           className={
-            isVoided ? 'text-muted-foreground line-through' : 'font-medium'
+            isVoided ? 'font-normal text-muted-foreground line-through' : ''
           }
         >
           {formatManilaDate(period.startDate)} –{' '}
           {formatManilaDate(period.endDate)}
-        </p>
-        <p className="font-mono text-[13px] text-muted-foreground">
+        </ItemTitle>
+        <ItemDescription className="font-mono text-[13px]">
           {period.referenceNumber}
-        </p>
+        </ItemDescription>
         {isVoided && period.voidReason && (
-          <p className="text-[13px] text-muted-foreground">
+          <ItemDescription className="text-[13px]">
             Voided: {period.voidReason}
-          </p>
+          </ItemDescription>
         )}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+      </ItemContent>
+      <ItemActions className="flex-wrap">
         <CoverageText period={period} />
         <Button variant="outline" size="sm" asChild>
           <a
@@ -255,7 +261,7 @@ function PeriodRow({
             }
           />
         )}
-      </div>
-    </li>
+      </ItemActions>
+    </Item>
   );
 }

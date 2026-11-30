@@ -9,7 +9,7 @@ import { CalendarDays } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { useId, useState } from 'react';
 import type { JSX } from 'react';
-import { Label } from '@/components/ui/label';
+import { describedBy, FormField } from './form-field';
 import { Button } from '@/components/ui/button';
 import {
   formatManilaDate,
@@ -44,10 +44,7 @@ export function DatePicker({
   const minDate = min ? parseManilaDate(min) : undefined;
   const maxDate = max ? parseManilaDate(max) : undefined;
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-[13px]">
-        {label}
-      </Label>
+    <FormField id={id} label={label} error={error}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
@@ -55,7 +52,7 @@ export function DatePicker({
             variant="secondary"
             disabled={disabled}
             aria-invalid={!!error}
-            aria-describedby={error ? id + '-error' : undefined}
+            aria-describedby={describedBy(id, { error })}
             className="h-11 w-full justify-start rounded-lg px-4 font-normal active:scale-100 aria-invalid:border aria-invalid:border-danger aria-invalid:bg-danger-tint sm:h-10"
           >
             <CalendarDays aria-hidden />
@@ -90,11 +87,6 @@ export function DatePicker({
           />
         </PopoverContent>
       </Popover>
-      {error && (
-        <p id={id + '-error'} role="alert">
-          {error}
-        </p>
-      )}
-    </div>
+    </FormField>
   );
 }

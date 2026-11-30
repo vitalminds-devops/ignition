@@ -97,6 +97,7 @@ export function ReasonDialog({
               id="reason"
               value={reason}
               maxLength={MAX_REASON}
+              placeholder="Say what was wrong, e.g. dates entered for the wrong vehicle"
               aria-invalid={Boolean(error)}
               aria-describedby={describedBy('reason', { error })}
               onChange={(event) => setReason(event.target.value)}

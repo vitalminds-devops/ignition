@@ -6,9 +6,17 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
 import { HistoryList } from '@/components/history-list';
-import { ErrorState, StatusPage } from '@/components/page-states';
+import { EmptyState, ErrorState, StatusPage } from '@/components/page-states';
 import { PlateChip } from '@/components/plate-chip';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -130,20 +138,23 @@ function Stepper({ status }: { status: JobOrderStatus }) {
         const isDone = index < current || status === 'COMPLETED';
         const isCurrent = index === current && status !== 'COMPLETED';
         return (
-          <li
+          <Badge
             key={step}
-            aria-current={isCurrent ? 'step' : undefined}
+            asChild
+            variant="outline"
             className={cn(
-              'flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px]',
+              'h-7 gap-1.5 px-3 text-[13px] font-normal',
               isCurrent
                 ? 'border-foreground font-semibold'
                 : 'text-muted-foreground',
             )}
           >
-            {isDone && <Check aria-hidden className="size-3.5" />}
-            {JOB_ORDER_STATUSES[step].label}
-            {isCurrent && status === 'ON_HOLD' && ' (on hold)'}
-          </li>
+            <li aria-current={isCurrent ? 'step' : undefined}>
+              {isDone && <Check aria-hidden className="size-3.5" />}
+              {JOB_ORDER_STATUSES[step].label}
+              {isCurrent && status === 'ON_HOLD' && ' (on hold)'}
+            </li>
+          </Badge>
         );
       })}
     </ol>
@@ -275,25 +286,30 @@ function Timeline({ orderId }: { orderId: string }) {
       ) : events.isError ? (
         <ErrorState retry={() => void events.refetch()} />
       ) : events.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Nothing has happened since it was created.
-        </p>
+        <EmptyState title="Nothing has happened since it was created." />
       ) : (
-        <ol className="space-y-3 border-l pl-4">
+        <ItemGroup className="divide-y rounded-lg border bg-card">
           {events.data.map((event) => (
-            <li key={event.id} className="space-y-0.5">
-              <p className="font-medium">
-                {EVENT_LABELS[event.action] ?? event.action}
-              </p>
-              <p className="text-[13px] text-muted-foreground">
-                {event.actor.name} · {formatManilaDate(event.createdAt)}
-              </p>
-              {event.note && (
-                <p className="text-sm whitespace-pre-wrap">{event.note}</p>
-              )}
-            </li>
+            <Item
+              key={event.id}
+              role="listitem"
+              size="sm"
+              className="rounded-none"
+            >
+              <ItemContent>
+                <ItemTitle>
+                  {EVENT_LABELS[event.action] ?? event.action}
+                </ItemTitle>
+                <ItemDescription className="text-[13px]">
+                  {event.actor.name} · {formatManilaDate(event.createdAt)}
+                </ItemDescription>
+                {event.note && (
+                  <p className="text-sm whitespace-pre-wrap">{event.note}</p>
+                )}
+              </ItemContent>
+            </Item>
           ))}
-        </ol>
+        </ItemGroup>
       )}
     </section>
   );

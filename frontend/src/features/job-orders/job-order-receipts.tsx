@@ -3,8 +3,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, Trash2, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
+import type { DragEvent } from 'react';
 import { toast } from 'sonner';
-import { allowedUploadTypes, uploadFile } from '@/components/forms/file-upload';
+import {
+  allowedUploadTypes,
+  describeUploadRule,
+  uploadFile,
+} from '@/components/forms/file-upload';
 import { EmptyState, ErrorState } from '@/components/page-states';
 import {
   AlertDialog,
@@ -16,11 +21,22 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import {
+  Attachment,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from '@/components/ui/attachment';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { fileUrl } from '@/features/compliance/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
+import { cn } from '@/lib/utils';
 import { jobOrderKeys, jobOrderUrl } from './api';
 import type { JobOrder } from './api';
 
@@ -95,67 +111,65 @@ export function JobOrderReceipts({
 
   return (
     <section aria-labelledby="receipts-heading" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="receipts-heading" className="text-base font-semibold">
-          Receipts
-        </h2>
-        {canAttach && (
-          <AttachReceipts url={url} csrfToken={csrfToken} onDone={refresh} />
-        )}
-      </div>
+      <h2 id="receipts-heading" className="text-base font-semibold">
+        Receipts
+      </h2>
       {receipts.isPending ? (
         <Skeleton className="h-24 w-full rounded-xl" />
       ) : receipts.isError ? (
         <ErrorState retry={() => void receipts.refetch()} />
-      ) : receipts.data.length === 0 ? (
+      ) : receipts.data.length === 0 && !canAttach ? (
         <EmptyState title="No receipts yet." />
-      ) : (
+      ) : receipts.data.length === 0 ? null : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {receipts.data.map((receipt) => (
-            <li
-              key={receipt.id}
-              className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3 shadow-surface"
-            >
-              {receipt.file.hasThumbnail ? (
-                // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated API image
-                <img
-                  src={fileUrl(receipt.file.id) + '/thumbnail'}
-                  alt=""
-                  className="size-12 shrink-0 rounded-md object-cover"
-                />
-              ) : (
-                <FileText
-                  aria-hidden
-                  className="size-12 shrink-0 p-2 text-muted-foreground"
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <a
-                  href={fileUrl(receipt.file.id)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block truncate font-medium hover:underline"
+            <li key={receipt.id} className="min-w-0">
+              <Attachment className="w-full shadow-surface">
+                <AttachmentMedia
+                  variant={receipt.file.hasThumbnail ? 'image' : 'icon'}
                 >
-                  {receipt.file.originalName}
-                </a>
-                <p className="text-[13px] text-muted-foreground">
-                  {formatManilaDate(receipt.createdAt)} ·{' '}
-                  {receipt.uploadedBy.name}
-                </p>
-              </div>
-              {canRemove && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Remove ${receipt.file.originalName}`}
-                  onClick={() => setRemoving(receipt)}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              )}
+                  {receipt.file.hasThumbnail ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated API image
+                    <img src={fileUrl(receipt.file.id) + '/thumbnail'} alt="" />
+                  ) : (
+                    <FileText aria-hidden />
+                  )}
+                </AttachmentMedia>
+                <AttachmentContent>
+                  <AttachmentTitle>
+                    <a
+                      href={fileUrl(receipt.file.id)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="hover:underline"
+                    >
+                      {receipt.file.originalName}
+                    </a>
+                  </AttachmentTitle>
+                  <AttachmentDescription>
+                    {formatManilaDate(receipt.createdAt)} ·{' '}
+                    {receipt.uploadedBy.name}
+                  </AttachmentDescription>
+                </AttachmentContent>
+                {canRemove && (
+                  <AttachmentActions>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove ${receipt.file.originalName}`}
+                      onClick={() => setRemoving(receipt)}
+                    >
+                      <Trash2 aria-hidden />
+                    </Button>
+                  </AttachmentActions>
+                )}
+              </Attachment>
             </li>
           ))}
         </ul>
+      )}
+      {canAttach && (
+        <AttachReceipts url={url} csrfToken={csrfToken} onDone={refresh} />
       )}
       <AlertDialog
         open={removing !== null}
@@ -196,6 +210,7 @@ function AttachReceipts({
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   async function attach(files: File[]): Promise<void> {
     if (files.length > MAX_FILES) {
@@ -235,8 +250,15 @@ function AttachReceipts({
     }
   }
 
+  function drop(event: DragEvent<HTMLDivElement>): void {
+    event.preventDefault();
+    setIsDragging(false);
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length && !isUploading) void attach(files);
+  }
+
   return (
-    <>
+    <div className="grid gap-1.5">
       <input
         ref={input}
         id={inputId}
@@ -244,19 +266,48 @@ function AttachReceipts({
         multiple
         accept={allowedUploadTypes(CATEGORY)}
         aria-label="Receipt files"
+        aria-describedby={inputId + '-hint'}
         className="sr-only"
-        tabIndex={-1}
+        disabled={isUploading}
         onChange={(event) =>
           void attach(Array.from(event.currentTarget.files ?? []))
         }
       />
-      <Button
-        variant="outline"
-        isPending={isUploading}
-        onClick={() => input.current?.click()}
+      <Attachment
+        state={isUploading ? 'uploading' : 'idle'}
+        className={cn(
+          'w-full border-input bg-fill/40 [:focus-visible+&]:border-subtle-foreground [:focus-visible+&]:ring-[3px] [:focus-visible+&]:ring-ring/12',
+          isDragging && 'border-foreground bg-fill',
+        )}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!isUploading) setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={drop}
       >
-        <Upload aria-hidden /> Attach receipts
-      </Button>
-    </>
+        <AttachmentMedia className="bg-card">
+          {isUploading ? <Spinner /> : <Upload aria-hidden />}
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>
+            {isUploading ? 'Attaching receipts' : 'Attach receipts'}
+          </AttachmentTitle>
+          <AttachmentDescription>
+            {isDragging
+              ? 'Release to upload'
+              : 'Choose files or drop them here'}
+          </AttachmentDescription>
+        </AttachmentContent>
+        {!isUploading && (
+          <AttachmentTrigger asChild>
+            <label htmlFor={inputId} aria-hidden className="cursor-pointer" />
+          </AttachmentTrigger>
+        )}
+      </Attachment>
+      <p id={inputId + '-hint'} className="text-[13px] text-subtle-foreground">
+        {describeUploadRule(CATEGORY)} Up to {MAX_FILES} at a time.
+      </p>
+    </div>
   );
 }

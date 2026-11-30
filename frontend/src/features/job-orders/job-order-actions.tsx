@@ -41,7 +41,12 @@ interface DialogSpec {
   title: string;
   description: string;
   confirmLabel: string;
-  field: { name: string; label: string; kind: 'text' | 'date' };
+  field: {
+    name: string;
+    label: string;
+    kind: 'text' | 'date';
+    placeholder?: string;
+  };
   isDestructive?: boolean;
 }
 
@@ -50,7 +55,12 @@ const DIALOGS: Record<DialogAction, DialogSpec> = {
     title: 'Return for changes',
     description: 'The job order goes back to Draft with your note.',
     confirmLabel: 'Return job order',
-    field: { name: 'note', label: 'Note', kind: 'text' },
+    field: {
+      name: 'note',
+      label: 'Note',
+      kind: 'text',
+      placeholder: 'What to change before resubmitting',
+    },
   },
   start: {
     title: 'Start work',
@@ -62,7 +72,12 @@ const DIALOGS: Record<DialogAction, DialogSpec> = {
     title: 'Put on hold',
     description: 'Work pauses until someone resumes it.',
     confirmLabel: 'Put on hold',
-    field: { name: 'reason', label: 'Reason', kind: 'text' },
+    field: {
+      name: 'reason',
+      label: 'Reason',
+      kind: 'text',
+      placeholder: 'Waiting for the brake pads to arrive',
+    },
   },
   complete: {
     title: 'Complete job order',
@@ -74,7 +89,12 @@ const DIALOGS: Record<DialogAction, DialogSpec> = {
     title: 'Cancel job order',
     description: 'A cancelled job order is locked and cannot be reopened.',
     confirmLabel: 'Cancel job order',
-    field: { name: 'reason', label: 'Reason', kind: 'text' },
+    field: {
+      name: 'reason',
+      label: 'Reason',
+      kind: 'text',
+      placeholder: 'Duplicate of another job order',
+    },
     isDestructive: true,
   },
 };
@@ -310,6 +330,7 @@ export function TransitionDialog({
       <FormField id={fieldId} label={spec.field.label} error={error}>
         <Textarea
           id={fieldId}
+          placeholder={spec.field.placeholder}
           value={value}
           maxLength={MAX_TEXT[spec.field.name as keyof typeof MAX_TEXT]}
           aria-invalid={Boolean(error)}
