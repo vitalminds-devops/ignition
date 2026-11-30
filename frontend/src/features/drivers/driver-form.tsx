@@ -44,6 +44,12 @@ const FIELDS = [...PERSON_FIELDS, ...LICENSE_FIELDS];
 const NO_PARTNER = 'none';
 const OLDEST_BIRTH_YEAR = 1940;
 const CONTACT_HINT = '09XXXXXXXXX or +639XXXXXXXXX';
+const PLACEHOLDERS: Record<TextName, string> = {
+  firstName: 'Juan',
+  middleName: 'Santos',
+  lastName: 'Dela Cruz',
+  licenseNumber: 'N01-23-456789',
+};
 
 function defaults(driver?: Driver): DriverFormInput {
   return {
@@ -243,6 +249,7 @@ function PersonFields({ form, driver }: { form: Form; driver?: Driver }) {
             type="tel"
             inputMode="tel"
             autoComplete="off"
+            placeholder="09171234567"
             aria-invalid={Boolean(contactError)}
             aria-describedby={describedBy('contactNumber', {
               error: contactError,
@@ -426,6 +433,7 @@ function TextField({
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy(name, { error })}
         className={className}
+        placeholder={PLACEHOLDERS[name]}
         {...form.register(name)}
       />
     </FormField>

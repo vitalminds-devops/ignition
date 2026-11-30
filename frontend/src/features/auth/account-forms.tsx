@@ -78,6 +78,7 @@ function Field({
   maxLength,
   optional,
   hint,
+  placeholder,
 }: {
   label: string;
   registration: UseFormRegisterReturn;
@@ -87,6 +88,7 @@ function Field({
   maxLength?: number;
   optional?: boolean;
   hint?: string;
+  placeholder?: string;
 }) {
   const [visible, setVisible] = useState(false);
   const id = registration.name;
@@ -100,6 +102,7 @@ function Field({
       autoCapitalize={autoComplete === 'username' ? 'none' : undefined}
       spellCheck={password || autoComplete === 'username' ? false : undefined}
       maxLength={maxLength}
+      placeholder={placeholder}
       aria-invalid={!!error}
       aria-describedby={describedBy(id, { hint, error })}
     />
@@ -342,6 +345,7 @@ export function ProfileForm({ session }: { session: Session }) {
         <FormError message={errors.root?.message} />
         <Field
           label="First name"
+          placeholder="Juan"
           registration={form.register('firstName')}
           autoComplete="given-name"
           maxLength={100}
@@ -349,6 +353,7 @@ export function ProfileForm({ session }: { session: Session }) {
         />
         <Field
           label="Middle name"
+          placeholder="Santos"
           optional
           registration={form.register('middleName')}
           autoComplete="additional-name"
@@ -357,6 +362,7 @@ export function ProfileForm({ session }: { session: Session }) {
         />
         <Field
           label="Last name"
+          placeholder="Dela Cruz"
           registration={form.register('lastName')}
           autoComplete="family-name"
           maxLength={100}
@@ -364,6 +370,7 @@ export function ProfileForm({ session }: { session: Session }) {
         />
         <Field
           label="Job title"
+          placeholder="Fleet Officer"
           optional
           registration={form.register('jobTitle')}
           autoComplete="organization-title"

@@ -110,6 +110,7 @@ export function ReleaseDialog({
             id={noteId}
             rows={3}
             maxLength={500}
+            placeholder="Why the driver is being released"
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />

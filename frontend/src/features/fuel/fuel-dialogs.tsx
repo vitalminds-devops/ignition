@@ -228,6 +228,7 @@ export function AddInvoiceDialog({
                 id={inputId}
                 autoFocus
                 maxLength={50}
+                placeholder="SI-000123"
                 value={invoice}
                 aria-invalid={Boolean(error)}
                 aria-describedby={describedBy(inputId, { error })}

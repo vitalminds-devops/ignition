@@ -273,6 +273,7 @@ function CostSummary({ form }: { form: Form }) {
               id="otherCost"
               label="Other cost"
               optional
+              placeholder="0.00"
               value={field.value}
               onChange={field.onChange}
               onBlur={field.onBlur}
@@ -365,6 +366,7 @@ function MaterialFields({
         >
           <Input
             id={descriptionId}
+            placeholder="Brake pads, front"
             aria-invalid={Boolean(errors?.description)}
             aria-describedby={describedBy(descriptionId, {
               error: errors?.description?.message,
@@ -381,6 +383,7 @@ function MaterialFields({
         >
           <Input
             id={remarksId}
+            placeholder="Bought from the Calapan supplier"
             aria-invalid={Boolean(errors?.remarks)}
             aria-describedby={describedBy(remarksId, {
               error: errors?.remarks?.message,
@@ -398,6 +401,7 @@ function MaterialFields({
               id={`materials-${index}-quantity`}
               label="Quantity"
               decimalPlaces={2}
+              placeholder="1"
               value={field.value}
               onChange={field.onChange}
               onBlur={field.onBlur}
@@ -408,6 +412,7 @@ function MaterialFields({
         <FormField id={unitId} label="Unit" error={errors?.unit?.message}>
           <Input
             id={unitId}
+            placeholder="set"
             aria-invalid={Boolean(errors?.unit)}
             aria-describedby={describedBy(unitId, {
               error: errors?.unit?.message,
@@ -422,6 +427,7 @@ function MaterialFields({
             <MoneyInput
               id={`materials-${index}-unitPrice`}
               label="Unit price"
+              placeholder="0.00"
               value={field.value}
               onChange={field.onChange}
               onBlur={field.onBlur}

@@ -1,12 +1,35 @@
 'use client';
 
+import {
+  Camera,
+  FileText,
+  RotateCw,
+  TriangleAlert,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { JSX } from 'react';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Button } from '@/components/ui/button';
+import type { DragEvent, JSX } from 'react';
+import {
+  Attachment,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from '@/components/ui/attachment';
+import { Progress } from '@/components/ui/progress';
+import { Spinner } from '@/components/ui/spinner';
 import { ApiError } from '@/lib/api-client';
-import { allowedUploadTypes, uploadFile } from './file-upload';
+import { cn } from '@/lib/utils';
+import { describedBy, FormField } from './form-field';
+import {
+  allowedUploadTypes,
+  describeUploadRule,
+  uploadFile,
+} from './file-upload';
 import type { FileCategory } from './file-upload';
 
 interface FileUploadFieldProps {
@@ -22,7 +45,7 @@ interface FileUploadFieldProps {
 
 type UploadState =
   | { status: 'idle' }
-  | { status: 'uploading'; progress?: number }
+  | { status: 'uploading'; name: string; progress?: number }
   | { status: 'failed'; file: File; message: string; retryable: boolean }
   | { status: 'saved'; id: string; name: string };
 
@@ -48,15 +71,14 @@ function UploadField({
   const id = useId();
   const request = useRef<AbortController | null>(null);
   const [state, setState] = useState<UploadState>({ status: 'idle' });
-  const failure = state.status === 'failed' ? state : undefined;
-  const message = error ?? failure?.message;
+  const [isDragging, setIsDragging] = useState(false);
   useEffect(() => () => request.current?.abort(), []);
 
   async function start(file: File): Promise<void> {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
-    setState({ status: 'uploading' });
+    setState({ status: 'uploading', name: file.name });
     onPendingChange?.(true);
     try {
       const fileId = await uploadFile(file, {
@@ -67,6 +89,7 @@ function UploadField({
           if (!controller.signal.aborted)
             setState({
               status: 'uploading',
+              name: file.name,
               progress: total > 0 ? loaded / total : undefined,
             });
         },
@@ -94,69 +117,156 @@ function UploadField({
     }
   }
 
-  const uploading = state.status === 'uploading';
+  const isUploading = state.status === 'uploading';
+  const isLocked = disabled || isUploading;
+  const failure = state.status === 'failed' ? state : undefined;
+  const hint = describeUploadRule(category);
+  const idlePrompt = camera ? 'Opens the camera' : 'or drop it here';
+
+  function drop(event: DragEvent<HTMLDivElement>): void {
+    event.preventDefault();
+    setIsDragging(false);
+    const file = event.dataTransfer.files[0];
+    if (file && !isLocked) void start(file);
+  }
+
+  function clear(): void {
+    setState({ status: 'idle' });
+    onChange(null);
+  }
+
   return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
+    <FormField id={id} label={label} hint={hint} error={error}>
+      <input
         id={id}
         type="file"
+        className="sr-only"
         accept={camera ? 'image/*' : allowedUploadTypes(category)}
         capture={camera ? 'environment' : undefined}
-        disabled={disabled || uploading}
-        aria-invalid={!!message}
-        aria-describedby={message ? id + '-error' : undefined}
-        className="h-auto min-h-11 bg-background py-2.5 file:mr-3"
+        disabled={isLocked}
+        aria-invalid={!!error || !!failure}
+        aria-describedby={describedBy(id, { hint, error })}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file) void start(file);
         }}
       />
-      {uploading && (
-        <progress
-          className="block w-full"
-          aria-label={label + ' upload progress'}
-          max={1}
-          value={state.progress}
-        />
+      {state.status === 'uploading' && (
+        <Attachment state="uploading" className="w-full">
+          <AttachmentMedia>
+            <Spinner />
+          </AttachmentMedia>
+          <AttachmentContent>
+            <AttachmentTitle>{state.name}</AttachmentTitle>
+            <AttachmentDescription>
+              Uploading
+              {state.progress !== undefined &&
+                ` ${Math.round(state.progress * 100)}%`}
+            </AttachmentDescription>
+          </AttachmentContent>
+          <Progress
+            className="h-1 basis-full"
+            aria-label={label + ' upload progress'}
+            value={
+              state.progress === undefined
+                ? null
+                : Math.round(state.progress * 100)
+            }
+          />
+        </Attachment>
       )}
-      {message && (
-        <p id={id + '-error'} role="alert">
-          {message}
-        </p>
+      {failure && (
+        <Attachment state="error" className="w-full">
+          <AttachmentMedia>
+            <TriangleAlert aria-hidden />
+          </AttachmentMedia>
+          <AttachmentContent>
+            <AttachmentTitle>{failure.file.name}</AttachmentTitle>
+            <AttachmentDescription role="alert">
+              {failure.message}
+            </AttachmentDescription>
+          </AttachmentContent>
+          <AttachmentActions>
+            {failure.retryable && (
+              <AttachmentAction
+                aria-label="Retry upload"
+                disabled={disabled}
+                onClick={() => void start(failure.file)}
+              >
+                <RotateCw aria-hidden />
+              </AttachmentAction>
+            )}
+            <AttachmentAction
+              aria-label="Choose another file"
+              disabled={disabled}
+              onClick={() => setState({ status: 'idle' })}
+            >
+              <X aria-hidden />
+            </AttachmentAction>
+          </AttachmentActions>
+        </Attachment>
       )}
-      {failure?.retryable && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={disabled}
-          onClick={() => void start(failure.file)}
+      {state.status !== 'uploading' && !failure && value && (
+        <Attachment className="w-full">
+          <AttachmentMedia>
+            <FileText aria-hidden />
+          </AttachmentMedia>
+          <AttachmentContent>
+            <AttachmentTitle role="status">
+              {state.status === 'saved' && state.id === value
+                ? state.name
+                : 'File attached'}
+            </AttachmentTitle>
+            <AttachmentDescription>Uploaded</AttachmentDescription>
+          </AttachmentContent>
+          <AttachmentActions>
+            <AttachmentAction
+              aria-label="Remove file"
+              disabled={isLocked}
+              onClick={clear}
+            >
+              <X aria-hidden />
+            </AttachmentAction>
+          </AttachmentActions>
+        </Attachment>
+      )}
+      {state.status === 'idle' && !value && (
+        <Attachment
+          state="idle"
+          className={cn(
+            'w-full border-input bg-fill/40 [:focus-visible+&]:border-subtle-foreground [:focus-visible+&]:ring-[3px] [:focus-visible+&]:ring-ring/12',
+            isDragging && 'border-foreground bg-fill',
+            error && 'border-danger bg-danger-tint',
+            isLocked && 'opacity-50',
+          )}
+          onDragOver={(event) => {
+            event.preventDefault();
+            if (!isLocked) setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={drop}
         >
-          Retry upload
-        </Button>
+          <AttachmentMedia className="bg-card">
+            {camera ? <Camera aria-hidden /> : <Upload aria-hidden />}
+          </AttachmentMedia>
+          <AttachmentContent>
+            <AttachmentTitle>
+              {camera ? 'Take a photo' : 'Choose a file'}
+            </AttachmentTitle>
+            <AttachmentDescription>
+              {isDragging ? 'Release to upload' : idlePrompt}
+            </AttachmentDescription>
+          </AttachmentContent>
+          <AttachmentTrigger asChild>
+            <label
+              htmlFor={id}
+              aria-hidden
+              className={cn(isLocked ? 'cursor-not-allowed' : 'cursor-pointer')}
+            />
+          </AttachmentTrigger>
+        </Attachment>
       )}
-      {value && (
-        <div className="flex items-center gap-2">
-          <p role="status">
-            {state.status === 'saved' && state.id === value
-              ? state.name
-              : 'File attached'}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={disabled || uploading}
-            onClick={() => {
-              setState({ status: 'idle' });
-              onChange(null);
-            }}
-          >
-            Remove file
-          </Button>
-        </div>
-      )}
-    </div>
+    </FormField>
   );
 }

@@ -54,6 +54,17 @@ type TextName =
   | 'ownerMiddleName'
   | 'ownerLastName';
 
+const PLACEHOLDERS: Record<TextName, string> = {
+  plateNumber: 'ABC 1234',
+  brand: 'Toyota',
+  model: 'Hilux',
+  mvNumber: '1301-00000123456',
+  orNumber: '123456789',
+  ownerFirstName: 'Juan',
+  ownerMiddleName: 'Santos',
+  ownerLastName: 'Dela Cruz',
+};
+
 const FIELDS = Object.keys(
   vehicleFormSchema.shape,
 ) as (keyof VehicleFormValues)[];
@@ -375,6 +386,7 @@ function TextField({
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy(name, { error })}
         className={className}
+        placeholder={PLACEHOLDERS[name]}
         {...form.register(name, {
           setValueAs: (value: string) =>
             uppercase ? value.toUpperCase() : value,

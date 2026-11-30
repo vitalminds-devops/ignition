@@ -185,6 +185,7 @@ export function MovementForm({
       maxLength?: number;
       decimal?: boolean;
       multiline?: boolean;
+      placeholder?: string;
     } = {},
   ) {
     const controlId = id + '-' + type + '-' + name;
@@ -193,6 +194,7 @@ export function MovementForm({
       id: controlId,
       name: type + '-' + name,
       maxLength: options.maxLength,
+      placeholder: options.placeholder,
       'aria-invalid': !!message,
       'aria-describedby': describedBy(controlId, { error: message }),
     };
@@ -332,8 +334,14 @@ export function MovementForm({
             {panel(
               'RECEIVED',
               <>
-                {text('RECEIVED', 'quantity', 'Quantity', { decimal: true })}
-                {text('RECEIVED', 'unitPrice', 'Unit price', { decimal: true })}
+                {text('RECEIVED', 'quantity', 'Quantity', {
+                  decimal: true,
+                  placeholder: '1',
+                })}
+                {text('RECEIVED', 'unitPrice', 'Unit price', {
+                  decimal: true,
+                  placeholder: '0.00',
+                })}
                 <Combobox
                   label="Vendor"
                   optional
@@ -354,6 +362,7 @@ export function MovementForm({
                 {text('RECEIVED', 'reference', 'Reference', {
                   optional: true,
                   maxLength: 100,
+                  placeholder: 'DR-004512',
                 })}
               </>,
             )}
@@ -363,7 +372,10 @@ export function MovementForm({
                 <p className="text-sm text-muted-foreground">
                   Available stock: {part.currentStock}
                 </p>
-                {text('ISSUED', 'quantity', 'Quantity', { decimal: true })}
+                {text('ISSUED', 'quantity', 'Quantity', {
+                  decimal: true,
+                  placeholder: '1',
+                })}
                 <Combobox
                   label="Company vehicle"
                   value={fields.ISSUED.vehicleId}
@@ -401,6 +413,7 @@ export function MovementForm({
                 {text('ISSUED', 'reference', 'Reference', {
                   optional: true,
                   maxLength: 100,
+                  placeholder: 'JO-2026-0042',
                 })}
               </>,
             )}
@@ -429,11 +442,15 @@ export function MovementForm({
                       : undefined)
                   }
                 />
-                {text('RETURNED', 'quantity', 'Quantity', { decimal: true })}
+                {text('RETURNED', 'quantity', 'Quantity', {
+                  decimal: true,
+                  placeholder: '1',
+                })}
                 {text('RETURNED', 'reason', 'Reason', {
                   optional: true,
                   multiline: true,
                   maxLength: 500,
+                  placeholder: 'Not used, still sealed',
                 })}
               </>,
             )}
@@ -445,10 +462,12 @@ export function MovementForm({
                 </p>
                 {text('ADJUSTED', 'quantityChange', 'Quantity change', {
                   decimal: true,
+                  placeholder: '-2',
                 })}
                 {text('ADJUSTED', 'reason', 'Reason', {
                   multiline: true,
                   maxLength: 500,
+                  placeholder: 'Count after the monthly inventory',
                 })}
               </>,
             )}

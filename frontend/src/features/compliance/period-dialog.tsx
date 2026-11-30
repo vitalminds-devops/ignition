@@ -91,6 +91,11 @@ function referenceLabel(type: ComplianceType): string {
   return type === 'REGISTRATION' ? 'Registration number' : 'Policy number';
 }
 
+/** A sample value in the shape the office copies from the OR/CR or policy. */
+function referencePlaceholder(type: ComplianceType): string {
+  return type === 'REGISTRATION' ? '123456789' : 'PC-2026-001234';
+}
+
 /** Add or correct a registration or insurance period (§4.6). */
 export function PeriodDialog({
   vehicleId,
@@ -227,6 +232,7 @@ export function PeriodForm({
         >
           <Input
             id="referenceNumber"
+            placeholder={referencePlaceholder(type)}
             aria-invalid={Boolean(errors.referenceNumber)}
             aria-describedby={describedBy('referenceNumber', {
               error: errors.referenceNumber?.message,

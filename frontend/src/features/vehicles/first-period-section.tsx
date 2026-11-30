@@ -19,8 +19,13 @@ const LABELS = {
   REGISTRATION: {
     title: 'First registration',
     reference: 'Registration number',
+    placeholder: '123456789',
   },
-  INSURANCE: { title: 'First insurance', reference: 'Policy number' },
+  INSURANCE: {
+    title: 'First insurance',
+    reference: 'Policy number',
+    placeholder: 'PC-2026-001234',
+  },
 } as const;
 
 /** §4.3: an optional first period, saved with the new vehicle or not at all (AC-04.4). */
@@ -67,6 +72,7 @@ export function FirstPeriodSection({
           >
             <Input
               id={referenceId}
+              placeholder={labels.placeholder}
               aria-invalid={Boolean(errors?.referenceNumber)}
               aria-describedby={describedBy(referenceId, {
                 error: errors?.referenceNumber?.message,

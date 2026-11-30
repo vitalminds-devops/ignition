@@ -279,6 +279,7 @@ function AnonymizeDialog({
           <Input
             id={inputId}
             autoComplete="off"
+            placeholder={driver.lastName}
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
           />
