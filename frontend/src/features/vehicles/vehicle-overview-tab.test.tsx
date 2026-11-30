@@ -119,6 +119,7 @@ const permissions: ProfilePermissions = {
   canRecordFuel: false,
   canReadSummary: true,
   canReadFuel: true,
+  canReadParts: true,
   canUpdateFuel: false,
   canCreate: false,
   canUpdate: false,
@@ -150,7 +151,10 @@ function vehicle(ownership: Vehicle['ownership']): Vehicle {
 }
 
 it.each([
-  ['COMPANY', ['Overview', 'Compliance', 'Fuel', 'Assignments', 'History']],
+  [
+    'COMPANY',
+    ['Overview', 'Compliance', 'Fuel', 'Assignments', 'Parts', 'History'],
+  ],
   ['PERSONAL', ['Overview', 'Fuel', 'History']],
 ] as const)(
   'shows the %s vehicle tabs, Overview first (BR-07a)',

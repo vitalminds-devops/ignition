@@ -42,6 +42,7 @@ import { HistoryList } from '@/components/history-list';
 import { AssignDialog } from '@/features/assignments/assign-dialog';
 import { AssignmentHistory } from '@/features/assignments/assignment-history';
 import { RecordFuelButton } from '@/features/fuel/fuel-dialogs';
+import { StockLedger } from '@/features/spare-parts/stock-ledger';
 import { DatePicker } from '@/components/forms/date-picker';
 import { VehicleFuelTab } from './vehicle-fuel-tab';
 import { VehicleOverviewTab } from './vehicle-overview-tab';
@@ -57,6 +58,7 @@ export interface ProfilePermissions extends CompliancePermissions {
   canRecordFuel: boolean;
   canReadSummary: boolean;
   canReadFuel: boolean;
+  canReadParts: boolean;
   canUpdateFuel: boolean;
 }
 
@@ -67,6 +69,7 @@ const TAB_LABELS: Record<string, string> = {
   compliance: 'Compliance',
   fuel: 'Fuel',
   assignments: 'Assignments',
+  parts: 'Parts',
   history: 'History',
 };
 
@@ -81,6 +84,7 @@ function tabsFor(vehicle: Vehicle, permissions: ProfilePermissions): string[] {
     vehicle.ownership === 'COMPANY' && permissions.canReadAssignments
       ? 'assignments'
       : '',
+    vehicle.ownership === 'COMPANY' && permissions.canReadParts ? 'parts' : '',
     permissions.canReadHistory ? 'history' : '',
   ].filter(Boolean);
 }
@@ -168,6 +172,9 @@ export function VehicleProfileView({
               csrfToken={csrfToken}
               canRelease={permissions.canAssign}
             />
+          </TabsContent>
+          <TabsContent value="parts" className="min-w-0">
+            <StockLedger vehicleId={vehicle.id} />
           </TabsContent>
           <TabsContent value="history">
             <HistoryList
