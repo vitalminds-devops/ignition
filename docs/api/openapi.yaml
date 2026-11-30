@@ -743,6 +743,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/Vendor"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -890,6 +892,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/Mechanic"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":

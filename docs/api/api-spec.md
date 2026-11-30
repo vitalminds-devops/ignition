@@ -715,7 +715,7 @@ Vendors (F11).
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400 (malformed UUID), 401, 403, 404
 - Stories: US-36
 
 #### `PATCH /vendors/{vendorId}`: Edit or deactivate a vendor
@@ -830,7 +830,7 @@ Mechanics (F11).
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400 (malformed UUID), 401, 403, 404
 - Stories: US-36
 
 #### `PATCH /mechanics/{mechanicId}`: Edit or deactivate a mechanic
