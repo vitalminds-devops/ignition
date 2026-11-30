@@ -6375,7 +6375,7 @@ components:
               - "cancel"
               - "attachReceipt"
               - "removeReceipt"
-          description: "Worked out on the server for the current user. Lifecycle actions reflect the current state and user permission. Receipt actions follow BR-21 and the current user?s update permission."
+          description: "Worked out on the server for the current user. Lifecycle actions reflect the current state and user permission. Receipt actions follow BR-21 and the current user's update permission."
         createdAt:
           "$ref": "#/components/schemas/Timestamp"
         updatedAt:

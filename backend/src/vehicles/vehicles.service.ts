@@ -130,7 +130,7 @@ export class VehiclesService {
     return this.audit.listHistory('Vehicle', vehicleId, query);
   }
 
-  /** AC-06.2, AC-06.3: fuel totals and km per liter (BR-15) for a range; maintenance joins in M3. */
+  /** AC-06.2, AC-06.3: fuel and maintenance totals for the requested date range. */
   async summary(
     vehicleId: string,
     query: SummaryQuery,
@@ -142,7 +142,7 @@ export class VehiclesService {
       liters: true,
       actualAmount: true,
     } as const;
-    const [before, inRange] = await Promise.all([
+    const [before, inRange, maintenance] = await Promise.all([
       from
         ? this.prisma.fuelEntry.findFirst({
             where: { vehicleId, purchaseDate: { lt: fromDay(from) } },
@@ -161,16 +161,30 @@ export class VehiclesService {
         orderBy: [{ purchaseDate: 'asc' }, { createdAt: 'asc' }],
         select: fillSelect,
       }),
+      this.prisma.jobOrder.aggregate({
+        where: {
+          vehicleId,
+          status: { not: 'CANCELLED' },
+          dateRequested: {
+            gte: from ? fromDay(from) : undefined,
+            lte: to ? fromDay(to) : undefined,
+          },
+        },
+        _count: true,
+        _sum: { totalCost: true },
+      }),
     ]);
     const fuel = summarizeFuel(before, inRange);
     return {
       from: from ?? null,
       to: to ?? null,
       fuel: { ...fuel, spend: { amount: fuel.spend, currency: 'PHP' } },
-      // shortcut: job orders arrive in M3 and fill these in.
       maintenance: {
-        jobOrders: 0,
-        totalCost: { amount: '0.00', currency: 'PHP' },
+        jobOrders: maintenance._count,
+        totalCost: {
+          amount: maintenance._sum.totalCost?.toFixed(2) ?? '0.00',
+          currency: 'PHP',
+        },
       },
     };
   }

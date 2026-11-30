@@ -18,6 +18,16 @@ export const startOrderSchema = z
   .strictObject({ dateStarted: date.optional() })
   .default({});
 export const completeOrderSchema = z.strictObject({ dateCompleted: date });
+export const attachReceiptsSchema = z.strictObject({
+  fileIds: z
+    .array(idSchema.transform((id) => id.toLowerCase()))
+    .min(1)
+    .max(10)
+    .refine(
+      (ids) => new Set(ids).size === ids.length,
+      'Choose distinct receipt files.',
+    ),
+});
 const text = z.string().trim().max(5000).nullish();
 const money = z.string().regex(/^\d{1,16}(\.\d{1,2})?$/);
 const quantity = z

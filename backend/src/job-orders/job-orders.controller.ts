@@ -1,20 +1,27 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Audit } from '#src/audit/audit.decorator.js';
 import { Can } from '#src/authz/policies.guard.js';
 import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
+import { RawResponse } from '#src/common/route-metadata.js';
 import { JobOrderLifecycleService } from './job-order-lifecycle.service.js';
 import type { TransitionInput } from './job-order-lifecycle.service.js';
+import { JobOrderReceiptsService } from './job-order-receipts.service.js';
+import { renderJobOrderPdf } from './job-order-pdf.js';
 import {
+  attachReceiptsSchema,
   returnOrderSchema,
   reasonSchema,
   startOrderSchema,
@@ -40,6 +47,7 @@ export class JobOrdersController {
   constructor(
     private readonly orders: JobOrdersService,
     private readonly lifecycle: JobOrderLifecycleService,
+    private readonly receipts: JobOrderReceiptsService,
   ) {}
 
   @Get()
@@ -164,5 +172,45 @@ export class JobOrdersController {
     query: { page: number; pageSize: number },
   ) {
     return this.lifecycle.history(orderId, query);
+  }
+
+  @Get(':jobOrderId/receipts')
+  @Can('read', 'JobOrder')
+  listReceipts(@Param(...id) orderId: string) {
+    return this.receipts.list(orderId);
+  }
+
+  @Post(':jobOrderId/receipts')
+  @Can('update', 'JobOrder')
+  @Audit('job_order.receipts_attached')
+  attachReceipts(
+    @Param(...id) orderId: string,
+    @Body({ schema: attachReceiptsSchema }) input: { fileIds: string[] },
+  ) {
+    return this.receipts.attach(orderId, input.fileIds);
+  }
+
+  @Delete(':jobOrderId/receipts/:receiptId')
+  @Can('update', 'JobOrder')
+  @HttpCode(204)
+  @Audit('job_order.receipt_removed')
+  removeReceipt(
+    @Param(...id) orderId: string,
+    @Param('receiptId', { schema: idSchema }) receiptId: string,
+  ) {
+    return this.receipts.remove(orderId, receiptId);
+  }
+
+  @Get(':jobOrderId/pdf')
+  @Can('read', 'JobOrder')
+  @RawResponse()
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async pdf(@Param(...id) orderId: string) {
+    const order = await this.orders.get(orderId);
+    return new StreamableFile(await renderJobOrderPdf(order), {
+      type: 'application/pdf',
+      disposition: `inline; filename="${order.number}.pdf"`,
+    });
   }
 }
