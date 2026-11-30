@@ -30,6 +30,12 @@ function licenseStatusWhere(
   return {};
 }
 
+function hasVehicleWhere(hasVehicle: boolean | undefined): Where {
+  if (hasVehicle === undefined) return {};
+  const current = { endedAt: null };
+  return { assignments: hasVehicle ? { some: current } : { none: current } };
+}
+
 /** `q` matches names, and the license number only for roles that can read it. */
 function searchWhere(q: string | undefined, canSearchLicense: boolean): Where {
   if (!q) return {};
@@ -46,7 +52,6 @@ function searchWhere(q: string | undefined, canSearchLicense: boolean): Where {
   };
 }
 
-// hasVehicle has no effect until assignments exist (T-2.3).
 export function driverListWhere(
   query: ListDriversQuery,
   context: LicenseContext,
@@ -56,6 +61,7 @@ export function driverListWhere(
     AND: [
       query.isActive === undefined ? {} : { isActive: query.isActive },
       query.partnerId ? { partnerId: query.partnerId } : {},
+      hasVehicleWhere(query.hasVehicle),
       licenseStatusWhere(query.licenseStatus, context),
       searchWhere(query.q, canSearchLicense),
     ],

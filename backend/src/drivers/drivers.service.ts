@@ -28,6 +28,7 @@ import {
   dueLicenseWhere,
 } from './driver-list.js';
 import { daysUntil, licenseStatus, toLicenseKey } from './driver-rules.js';
+import { DriverDeactivationRegistry } from './driver-deactivation.registry.js';
 import { driverSelect, toDriverSnapshot, toDriverView } from './driver-view.js';
 import type {
   DriverRecord,
@@ -58,6 +59,7 @@ export class DriversService {
     private readonly files: FilesService,
     private readonly sessions: SessionsService,
     private readonly settings: SettingsService,
+    private readonly deactivation: DriverDeactivationRegistry,
   ) {}
 
   async list(query: ListDriversQuery): Promise<Paginated<DriverView>> {
@@ -69,7 +71,10 @@ export class DriversService {
       'licenseNumber',
     );
     const where = {
-      AND: [this.readScope(), driverListWhere(query, context, canSearchLicense)],
+      AND: [
+        this.readScope(),
+        driverListWhere(query, context, canSearchLicense),
+      ],
     };
     const [records, totalItems] = await Promise.all([
       this.prisma.driver.findMany({
@@ -152,6 +157,7 @@ export class DriversService {
   async deactivate(driverId: string): Promise<AuditedResult<DriverView>> {
     const tx = this.audit.getTransaction();
     const before = await this.loadForChange(tx, driverId);
+    await this.deactivation.run(driverId, this.userId(), tx);
     const after = await tx.driver.update({
       where: { id: driverId },
       data: { isActive: false },
@@ -206,6 +212,22 @@ export class DriversService {
       if (fileId) await this.files.delete(tx, fileId);
     // No "before": the audit entry must not keep what was just removed.
     return this.audited(tx, after);
+  }
+
+  /**
+   * Locks a driver the user can see for an assignment change in `tx`; null
+   * when there is none.
+   */
+  async lockForAssignment(
+    tx: Tx,
+    driverId: string,
+  ): Promise<DriverView | null> {
+    await tx.$queryRaw`SELECT id FROM drivers WHERE id = ${driverId}::uuid FOR UPDATE`;
+    const record = await tx.driver.findFirst({
+      where: { AND: [this.readScope(), { id: driverId }] },
+      select: driverSelect,
+    });
+    return record && this.toView(record, tx);
   }
 
   /** License reminders for the digest, the header count, and `/reminders` (BR-12). */

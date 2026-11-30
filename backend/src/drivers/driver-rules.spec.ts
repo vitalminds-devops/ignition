@@ -12,12 +12,8 @@ describe('licenseStatus', () => {
   });
 
   it('is expiring soon inside the window and on the expiry day', () => {
-    expect(licenseStatus('2026-12-30', '2026-11-30', 30)).toBe(
-      'EXPIRING_SOON',
-    );
-    expect(licenseStatus('2026-11-30', '2026-11-30', 30)).toBe(
-      'EXPIRING_SOON',
-    );
+    expect(licenseStatus('2026-12-30', '2026-11-30', 30)).toBe('EXPIRING_SOON');
+    expect(licenseStatus('2026-11-30', '2026-11-30', 30)).toBe('EXPIRING_SOON');
   });
 
   it('is expired the day after the expiry date', () => {

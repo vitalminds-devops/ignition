@@ -8,6 +8,7 @@ import { ClsModule } from 'nestjs-cls';
 import { LoggerModule } from 'nestjs-pino';
 import { ApiExceptionFilter } from '#src/common/api-exception.filter.js';
 import { AuthzModule } from '#src/authz/authz.module.js';
+import { AssignmentsModule } from '#src/assignments/assignments.module.js';
 import { ComplianceModule } from '#src/compliance/compliance.module.js';
 import { DriversModule } from '#src/drivers/drivers.module.js';
 import { PoliciesGuard } from '#src/authz/policies.guard.js';
@@ -93,6 +94,7 @@ import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
     VehiclesModule,
     ComplianceModule,
     DriversModule,
+    AssignmentsModule,
     RemindersModule,
     TerminusModule.forRoot({ logger: false }),
   ],
