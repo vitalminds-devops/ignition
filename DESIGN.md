@@ -145,7 +145,7 @@ components:
 
 # Design System: VMS
 
-> Status: direction approved 2026-11-29 and applied to the shared tokens and `components/ui` (#87): `frontend/src/app/globals.css` holds the tokens, `components/plate-chip.tsx` the plate chip, and the Users pages are the reference screens. Page rules live in `docs/ui-flows.md` §6; this file holds the system.
+> Status: direction approved 2026-11-29 and applied to the shared tokens and `frontend/src/components/ui` (#87): `frontend/src/app/globals.css` holds the tokens, `frontend/src/components/plate-chip.tsx` the plate chip, and the Users pages are the reference screens. Page rules live in `docs/ui-flows.md` §6; this file holds the system.
 
 ## Overview
 VMS is an operating tool for a fleet office, a motorpool, and drivers in the field. It takes Vercel-grade restraint and shadcn/ui's soft Maia shape (pill buttons and badges, filled fields, gently rounded cards) and grounds them in the fleet office's own paperwork: plates, LTO registrations, OR/CR documents, odometer readings, and job order numbers.
@@ -202,7 +202,7 @@ Flat by default. Cards and frames: a `line` hairline plus `0 1px 2px rgba(20,25,
 - The plate chip keeps 4 px corners (6 px at the large size) to look like a real plate. It is the only control-sized element that is not rounded.
 
 ## Components
-All from shadcn/ui (Maia shape, with Geist and Lucide), changed only through tokens and variants. Before building anything custom, use the shadcn component: Field for forms, Avatar for people, Breadcrumb for record trails, Spinner for progress, ButtonGroup for joined buttons, Checkbox, Sonner for toasts (`components/ui/sonner.tsx`, light only). Only `PlateChip`, `AppLogoMark`, and the `DetailCard` rows are VMS-specific.
+All from shadcn/ui (Maia shape, with Geist and Lucide), changed only through tokens and variants. Before building anything custom, use the shadcn component: Field for forms, Avatar for people, Breadcrumb for record trails, Spinner for progress, ButtonGroup for joined buttons, Checkbox, Sonner for toasts (`frontend/src/components/ui/sonner.tsx`, light only). Only `PlateChip`, `AppLogoMark`, and the `DetailCard` rows are VMS-specific.
 
 ### Buttons
 Primary ink pill with white text, one per view. Secondary `fill` pill. Outline: white pill with `line-strong` border. **Every standalone text action must look clickable before it is hovered**: use outline (Clear filters, Remove file, Cancel) or secondary (Generate), never ghost. Ghost is only for icon buttons in rows and toolbars (⋯ menus, pagination arrows, the search icon in a field) and header chrome. Everything clickable shows the pointer cursor (set globally in `globals.css`, because Tailwind v4 removed it). Danger: solid `danger`. Height 36 px office, 44 to 52 px driver. Press scales to 98% in 100 ms. Saving shows a small spinner and "Saving" inside the button without changing its width. Labels name the action and its object ("Add registration period").
@@ -211,7 +211,7 @@ Primary ink pill with white text, one per view. Secondary `fill` pill. Outline: 
 `fill` background, 10 px radius, 40 px (44 px on phones), no border, visible label above. Hover `fill-hover`. Focus: white background, `ink-tertiary` edge, 3 px ring at 12% ink. Error: `danger-tint` background, `danger` edge, message below with an icon, linked with `aria-describedby`.
 
 ### Forms
-Build every form, on a page or in a Dialog, from `components/forms/form-field.tsx`, which wraps shadcn's `Field` primitives (`components/ui/field.tsx`):
+Build every form, on a page or in a Dialog, from `frontend/src/components/forms/form-field.tsx`, which wraps shadcn's `Field` primitives (`frontend/src/components/ui/field.tsx`):
 - **`FormField`**: 13 px medium label above the control, then one line below: a hint in `ink-tertiary`, or the error (icon + `danger` text, `role="alert"`) in its place. Wire the control with `aria-describedby={describedBy(id, { hint, error })}`.
 - **Optional, not required, is marked.** Optional fields add "(optional)" to the label; required fields say nothing.
 - **`FormSection`**: a titled group (14 px semibold title, optional one-line description). Sections are separated by 32 px of space, never by rules. Group by what the person is deciding, e.g. Person, Sign-in, Access.
@@ -221,7 +221,7 @@ Build every form, on a page or in a Dialog, from `components/forms/form-field.ts
 - Labels are nouns from the office vocabulary; hints say what's allowed ("At least 10 characters."), not what the field is.
 
 ### Dialogs
-Every office create and edit form opens in a Dialog over the list or detail page it belongs to (add, edit, reset), so the person never leaves their place. Its `/new` and `/{id}/edit` routes only redirect: `/new` to the list, `/edit` to the record. A form is a page only when it needs more than a Dialog can hold: line items, an approval lifecycle, or steps on other pages (the job order form). Driver phone forms under `/m` are pages (§Layout). Confirmations use AlertDialog. The reference screens are Add user and Edit user (`features/users/user-form-dialog.tsx`) and New vehicle and Edit vehicle (`features/vehicles/vehicle-form-dialog.tsx`).
+Every office create and edit form opens in a Dialog over the list or detail page it belongs to (add, edit, reset), so the person never leaves their place. Its `/new` and `/{id}/edit` routes only redirect: `/new` to the list, `/edit` to the record. A form is a page only when it needs more than a Dialog can hold: line items, an approval lifecycle, or steps on other pages (the job order form). Driver phone forms under `/m` are pages (§Layout). Confirmations use AlertDialog. The reference screens are Add user and Edit user (`frontend/src/features/users/user-form-dialog.tsx`) and New vehicle and Edit vehicle (`frontend/src/features/vehicles/vehicle-form-dialog.tsx`).
 - **Anatomy**: `DialogHeader` (title + one-line description) → `DialogBody` (scrolls) → `DialogFooter`. The header and footer never scroll away; the dialog stops 16 px short of the viewport edges. A form wraps the body and footer so the footer's submit button belongs to it. `DialogBody` hides its scrollbar but still scrolls with the wheel, touch, and keys; the cut-off field at the bottom shows there is more.
 - **Tabs in a long form**: when the form has optional or separate parts that would make it scroll on a laptop (a new vehicle's first registration and insurance), split it into underlined tabs between the header and the body, with the main fields on the first tab. Tabs are part of the form, not separate saves: one footer submits everything. Keep every tab mounted (`forceMount`, inactive tabs `invisible`) and stacked in one grid cell, so the dialog keeps the tallest tab's height and doesn't jump when switching, and values, uploads, and errors survive. A failed submit opens the tab with the first error. Forms that are filled in often with every field needed (a fuel entry) stay on one tab, grouped by sections.
 - **Sizes** (`DialogContent size`): `sm` 448 px for notices and one-field tasks, `md` 512 px (default) for up to ~5 fields, `lg` 672 px for sectioned forms.
@@ -233,7 +233,7 @@ Every office create and edit form opens in a Dialog over the list or detail page
 
 ### Data tables
 Every list follows shadcn's data-table, server-driven through the URL:
-- **`DataTable`** (`components/data-table.tsx`): TanStack Table on the shadcn `Table`, bordered, 40 px rows, first column pinned, skeleton rows while loading. Sorting is server-side: pass `sorting` from the URL and `onSortingChange`.
+- **`DataTable`** (`frontend/src/components/data-table.tsx`): TanStack Table on the shadcn `Table`, bordered, 40 px rows, first column pinned, skeleton rows while loading. Sorting is server-side: pass `sorting` from the URL and `onSortingChange`.
 - **`DataTableColumnHeader`**: sortable columns (`enableSorting: true`) get a header button with Ascending and Descending, and the header carries `aria-sort`. Only columns the API can sort by are sortable; there is no separate "Sort by" select.
 - **Toolbar**: a 288 px search field (submit with Enter or the icon), then one **`DataTableFacetedFilter`** per filter: a dashed outline button with the filter's name that opens a searchable list and shows the chosen value as a pill. Single choice per filter unless the API accepts several. **Clear filters** (outline) appears only when something is applied.
 - **`DataTablePagination`**: rows per page, "Page x of y", and first, previous, next, and last as a `ButtonGroup` of outline icon buttons.
@@ -242,12 +242,12 @@ Every list follows shadcn's data-table, server-driven through the URL:
 ### Detail pages
 A record's own page (`/admin/users/{id}`, later vehicles, drivers, job orders) reads first and edits on purpose.
 - **Header**: breadcrumb (list › identifier in mono), then the record's mark (initials circle for people, the plate chip for vehicles), its name at 24 px, and one meta line (identifier in mono · type or role · status badge). Actions sit on the right: secondary actions (outline), the primary **Edit** that opens the Edit Dialog, and a ⋯ menu for destructive or rare actions (Deactivate, Void).
-- **Body**: one `DetailCard` from `components/detail-list.tsx` holding `DetailSection`s whose titles match the form's sections, each a list of `DetailRow`s: label on the left (13 rem column, `ink-secondary`), value on the right; stacked on phones. Empty values show "—". Statuses inside rows use `StatusBadge`; a rule that explains a value goes under it in 13 px secondary text.
+- **Body**: one `DetailCard` from `frontend/src/components/detail-list.tsx` holding `DetailSection`s whose titles match the form's sections, each a list of `DetailRow`s: label on the left (13 rem column, `ink-secondary`), value on the right; stacked on phones. Empty values show "—". Statuses inside rows use `StatusBadge`; a rule that explains a value goes under it in 13 px secondary text.
 - **No inline editing** on detail pages. Saving in the Edit Dialog updates the page in place from the saved record.
 - **Loading** shows the same header and rows as skeletons; not found and errors use `EmptyState` and `ErrorState`.
 
 ### Badges and alerts
-- **Status**: `StatusBadge` from `components/status-badge.tsx`, 26 px outline pill, 13 px text, 15 px icon, per the tone table. Pass `icon` only for the overrides listed there. Spinner-style icons never animate in lists.
+- **Status**: `StatusBadge` from `frontend/src/components/status-badge.tsx`, 26 px outline pill, 13 px text, 15 px icon, per the tone table. Pass `icon` only for the overrides listed there. Spinner-style icons never animate in lists.
 - **Driver pages** (`size="lg"`): 32 px, 14 px text, 17 px icon, and `danger` turns solid (white on `#B42318`, 5.8:1) so it reads in direct sun.
 - **Attributes that aren't statuses** ("Can approve") use the `neutral` Badge: `fill` pill, `ink-secondary` text, no icon.
 - **Alerts** use the tinted tones at 10 px radius, sit at the top of the record they concern, and carry the action that clears them.
@@ -262,7 +262,7 @@ Sidebar items 32 px, 10 px radius; the active item is a white surface with a hai
 The plate number in Geist Mono 600, tracked 0.06em, inside a 1.5 px ink outline (2 px at the large size) with 4 px corners. Sizes: 24 px (tables, headers), 40 px (record title, driver Home). Use it only for real vehicle plates, never for the logo, tags, or counts.
 
 ### Logo
-`AppLogoMark` from `components/app-logo.tsx`: a white truck on a black tile with 10 px corners (32 px in the sidebar, 28 px in the driver header, 36 px on sign-in and change password), followed by "VMS" in semibold where there is room. The collapsed sidebar shows the tile alone.
+`AppLogoMark` from `frontend/src/components/app-logo.tsx`: a white truck on a black tile with 10 px corners (32 px in the sidebar, 28 px in the driver header, 36 px on sign-in and change password), followed by "VMS" in semibold where there is room. The collapsed sidebar shows the tile alone.
 
 ### Driver inspection toggle
 Three 48 px pills (Good, Bad, For repair) with a `line-strong` border and no default. Selected Good or Bad is ink; selected For repair is `warning`. Built on ToggleGroup so it announces "Brakes: Good, selected". The step shows "x of 11 answered" and a progress bar.
