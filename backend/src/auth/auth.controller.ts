@@ -87,7 +87,7 @@ export class AuthController {
   async getMe(): Promise<MeResponse> {
     const session = this.cls.get<AuthSession>(REQUEST_SESSION);
     const ability = this.cls.get<AppAbility>(REQUEST_ABILITY);
-    const me = this.auth.getMe(session.user, session.csrfToken, ability);
+    const me = await this.auth.getMe(session.user, session.csrfToken, ability);
     if (!ability.can('read', 'Reminder')) return me;
     const expiringItems = await this.headerCounts.expiringItems();
     return { ...me, counts: { ...me.counts, expiringItems } };

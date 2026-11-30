@@ -182,16 +182,47 @@ export class StockMovementsService {
     lines: JobOrderIssueLine[],
     tx: Prisma.TransactionClient,
   ) {
-    // Lock in part-ID order even when the work order presents the materials differently.
-    for (const line of [...lines].sort((a, b) =>
+    const totals = new Map<string, Prisma.Decimal>();
+    const ordered = [...lines].sort((a, b) =>
       a.sparePartId.localeCompare(b.sparePartId),
-    )) {
+    );
+    for (const line of ordered) {
       if (!line.quantity.gt(zero) || line.quantity.decimalPlaces() > 2) {
         throw new ApiException(400, 'VALIDATION_FAILED', {
           message:
             'Issue quantity must be positive with at most two decimal places.',
         });
       }
+      totals.set(
+        line.sparePartId,
+        (totals.get(line.sparePartId) ?? zero).plus(line.quantity),
+      );
+    }
+    const shortages = [];
+    for (const [id, quantity] of totals) {
+      await tx.$queryRaw`SELECT id FROM spare_parts WHERE id = ${id}::uuid FOR UPDATE`;
+      const part = await tx.sparePart.findUnique({ where: { id } });
+      if (!part) throw new NotFoundException();
+      if (quantity.gt(part.currentStock))
+        shortages.push({
+          field: 'materials',
+          message:
+            part.code +
+            ' ' +
+            part.name +
+            ': requires ' +
+            quantity.toFixed(2) +
+            ', available ' +
+            part.currentStock.toFixed(2) +
+            '.',
+        });
+    }
+    if (shortages.length)
+      throw new ApiException(422, 'INSUFFICIENT_STOCK', {
+        message: 'There is not enough stock to complete this job order.',
+        details: shortages,
+      });
+    for (const line of ordered) {
       const { quantity, ...reference } = line;
       const record = await this.record(tx, {
         ...reference,

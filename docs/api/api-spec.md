@@ -177,6 +177,7 @@ Sign-in, sessions, own profile (F1).
 - Stories: US-01
 
 #### `GET /auth/me`: Current user, rules, CSRF token, and header counts
+- The approval count uses the same eligibility and self-approval rules as the awaiting-my-approval list.
 - Permission: `any signed-in user`
 - Response 200:
 ```json
@@ -2789,7 +2790,7 @@ Job orders (F6).
 
 #### `PATCH /job-orders/{jobOrderId}`: Edit a job order
 - Permission: `update JobOrder`
-- Notes: 422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL. Lifecycle changes and approval resets are delivered in #38. Editing dateRequested preserves the allocated number.
+- Notes: 422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL. Editing dateRequested preserves the allocated number.
 - Request:
 ```json
 {
@@ -2921,7 +2922,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "FOR_APPROVAL",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3113,7 +3114,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "APPROVED",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3212,7 +3213,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "IN_PROGRESS",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3311,7 +3312,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "ON_HOLD",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3404,7 +3405,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "IN_PROGRESS",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3503,7 +3504,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "COMPLETED",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3602,7 +3603,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "CANCELLED",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3695,7 +3696,7 @@ Job orders (F6).
     {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "action": "CREATE",
-      "fromStatus": "DRAFT",
+      "fromStatus": null,
       "toStatus": "DRAFT",
       "note": "Full tank before the Bongabong trip",
       "actor": {

@@ -7,6 +7,8 @@ import { AbilityFactory } from '#src/authz/ability.factory.js';
 import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { ApiException } from '#src/common/api-error.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
+import type { Prisma } from '#src/generated/prisma/client.js';
+import { approvalQueueWhere } from '#src/job-orders/approval-queue.js';
 import { accountSelect, toAuthUser } from './auth-account.js';
 import type { AuthAccount, AuthUser } from './auth-account.js';
 import type {
@@ -77,20 +79,27 @@ export class AuthService implements OnModuleInit {
         select: accountSelect,
       });
       const session = await this.sessions.issue(tx, user);
-      return { session, me: this.getMe(user, session.csrfToken) };
+      return {
+        session,
+        me: await this.getMe(user, session.csrfToken, undefined, tx),
+      };
     });
   }
 
-  getMe(
+  async getMe(
     user: AuthAccount,
     csrfToken: string,
     ability: AppAbility = this.abilities.createForUser(user),
-  ): MeResponse {
+    tx: Prisma.TransactionClient = this.prisma,
+  ): Promise<MeResponse> {
+    const awaitingMyApproval = user.canApproveJobOrders
+      ? await tx.jobOrder.count({ where: approvalQueueWhere(user) })
+      : 0;
     return {
       user: toAuthUser(user),
       rules: packRules(ability.rules),
       csrfToken,
-      counts: { awaitingMyApproval: 0, expiringItems: 0 },
+      counts: { awaitingMyApproval, expiringItems: 0 },
     };
   }
 

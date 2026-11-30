@@ -1,0 +1,450 @@
+import { randomUUID } from 'node:crypto';
+import { expect, it } from 'vitest';
+import { manilaDate } from '#src/compliance/compliance-status.js';
+import { createCompanyVehicle } from './factories/vehicle.factory.js';
+import { dataOf, errorOf } from './response-body.js';
+import { http, prisma, sessionFor } from './stock-api-harness.js';
+
+const orders = '/api/v1/job-orders';
+
+async function approve(
+  path: string,
+  author: Awaited<ReturnType<typeof sessionFor>>,
+  approver: Awaited<ReturnType<typeof sessionFor>>,
+) {
+  await http()
+    .post(path + '/submit')
+    .set(author)
+    .expect(200);
+  await http()
+    .post(path + '/approve')
+    .set(approver)
+    .expect(200);
+}
+
+async function fixture(
+  actor: Awaited<ReturnType<typeof sessionFor>>,
+  materials: object[] = [],
+) {
+  const vehicle = await createCompanyVehicle(prisma);
+  const response = await http()
+    .post(orders)
+    .set(actor)
+    .send({
+      serviceType: 'REPAIR',
+      vehicleId: vehicle.id,
+      dateRequested: '2026-11-29',
+      complaint: 'Test lifecycle',
+      materials,
+    })
+    .expect(201);
+  const { id } = dataOf(response.body) as { id: string };
+  return { id, path: orders + '/' + id, vehicle };
+}
+
+it('rejects self-approval and settles simultaneous decisions once', async () => {
+  const [submitter, a, b] = await Promise.all([
+    sessionFor('MAINTENANCE_OFFICER', true),
+    sessionFor('VIEWER', true),
+    sessionFor('FLEET_OFFICER', true),
+  ]);
+  const { path, id, vehicle } = await fixture(submitter);
+  const submitted = await http()
+    .post(path + '/submit')
+    .set(submitter)
+    .expect(200);
+  expect(dataOf(submitted.body)).toMatchObject({ status: 'FOR_APPROVAL' });
+  const self = await http()
+    .post(path + '/approve')
+    .set(submitter)
+    .expect(403);
+  expect(errorOf(self.body).message).toBe(
+    'Another approver must approve this job order',
+  );
+  const mine = await http().get('/api/v1/auth/me').set(a).expect(200);
+  expect(dataOf(mine.body)).toMatchObject({
+    counts: { awaitingMyApproval: 1 },
+  });
+  const decisions = await Promise.all([
+    http()
+      .post(path + '/approve')
+      .set(a),
+    http()
+      .post(path + '/approve')
+      .set(b),
+  ]);
+  expect(decisions.map(({ status }) => status).sort()).toEqual([200, 409]);
+  expect(
+    errorOf(decisions.find(({ status }) => status === 409)?.body).code,
+  ).toBe('JOB_ORDER_STATE_CHANGED');
+  const events = await http()
+    .get(path + '/events')
+    .set(a)
+    .expect(200);
+  expect(
+    (dataOf(events.body) as { action: string }[]).map(({ action }) => action),
+  ).toEqual(['CREATE', 'SUBMIT', 'APPROVE']);
+  expect(
+    await prisma.jobOrderEvent.count({
+      where: { jobOrderId: id, action: 'APPROVE' },
+    }),
+  ).toBe(1);
+  expect(
+    (await prisma.vehicle.findUniqueOrThrow({ where: { id: vehicle.id } }))
+      .derivedStatus,
+  ).toBe('UNDER_REPAIR');
+});
+
+it('validates lifecycle request bodies and applies the route permissions', async () => {
+  const [author, viewer, approver] = await Promise.all([
+    sessionFor(),
+    sessionFor('VIEWER'),
+    sessionFor('VIEWER', true),
+  ]);
+  const { path } = await fixture(author);
+  const missing = orders + '/' + randomUUID();
+  const actions = {
+    submit: undefined,
+    return: { note: 'Review' },
+    approve: undefined,
+    start: undefined,
+    hold: { reason: 'Parts' },
+    resume: undefined,
+    complete: { dateCompleted: '2026-11-30' },
+    cancel: { reason: 'Duplicated' },
+  };
+  for (const [action, body] of Object.entries(actions)) {
+    const approval = action === 'approve' || action === 'return';
+    const attempt = (target: string) => {
+      const request = http().post(target + '/' + action);
+      return body ? request.send(body) : request;
+    };
+    await attempt(path).expect(401);
+    await attempt(path).set(viewer).expect(403);
+    await attempt(missing)
+      .set(approval ? approver : author)
+      .expect(404);
+  }
+  for (const route of ['events', 'history']) {
+    await http()
+      .get(path + '/' + route)
+      .expect(401);
+    await http()
+      .get(path + '/' + route)
+      .set(await sessionFor('FLEET_OFFICER'))
+      .expect(403);
+    await http()
+      .get(missing + '/' + route)
+      .set(viewer)
+      .expect(404);
+  }
+  await http()
+    .post(path + '/return')
+    .set(approver)
+    .send({ note: ' ' })
+    .expect(400);
+  await http()
+    .post(path + '/hold')
+    .set(author)
+    .send({ reason: '' })
+    .expect(400);
+  await http()
+    .post(path + '/cancel')
+    .set(author)
+    .send({})
+    .expect(400);
+  await http()
+    .post(path + '/complete')
+    .set(author)
+    .send({ dateCompleted: 'invalid' })
+    .expect(400);
+  await http()
+    .post(path + '/start')
+    .set(author)
+    .send({ dateStarted: 'invalid' })
+    .expect(400);
+  const invalid = await http()
+    .post(path + '/start')
+    .set(author)
+    .expect(422);
+  expect(errorOf(invalid.body).code).toBe('INVALID_TRANSITION');
+});
+
+it('returns with a note, preserves approval on non-scope edits, and resets after confirmation', async () => {
+  const [author, approver] = await Promise.all([
+    sessionFor(),
+    sessionFor('VIEWER', true),
+  ]);
+  const { path, vehicle } = await fixture(author);
+  await http()
+    .post(path + '/submit')
+    .set(author)
+    .expect(200);
+  const returned = await http()
+    .post(path + '/return')
+    .set(approver)
+    .send({ note: 'Clarify the work' })
+    .expect(200);
+  expect(dataOf(returned.body)).toMatchObject({
+    status: 'DRAFT',
+    returnNote: 'Clarify the work',
+  });
+  await approve(path, author, approver);
+  const edited = await http()
+    .patch(path)
+    .set(author)
+    .send({ diagnosis: 'Loose connector', remarks: 'Recheck' })
+    .expect(200);
+  expect(dataOf(edited.body)).toMatchObject({
+    status: 'APPROVED',
+    diagnosis: 'Loose connector',
+  });
+
+  const proposed = {
+    serviceType: 'MAINTENANCE',
+    workDescription: 'Replace connector',
+  };
+  const first = await http().patch(path).set(author).send(proposed).expect(422);
+  expect(errorOf(first.body)).toMatchObject({
+    code: 'CONFIRMATION_REQUIRED',
+    details: [{ code: 'APPROVAL_WILL_RESET' }],
+  });
+  const unchanged = await http().get(path).set(author).expect(200);
+  expect(dataOf(unchanged.body)).toMatchObject({
+    status: 'APPROVED',
+    serviceType: 'REPAIR',
+  });
+  const reset = await http()
+    .patch(path)
+    .set(author)
+    .send({ ...proposed, confirmWarnings: ['APPROVAL_WILL_RESET'] })
+    .expect(200);
+  expect(dataOf(reset.body)).toMatchObject({
+    status: 'DRAFT',
+    serviceType: 'MAINTENANCE',
+    approvedAt: null,
+  });
+  expect(
+    (await prisma.vehicle.findUniqueOrThrow({ where: { id: vehicle.id } }))
+      .derivedStatus,
+  ).toBe('AVAILABLE');
+
+  await approve(path, author, approver);
+  const started = await http()
+    .post(path + '/start')
+    .set(author)
+    .expect(200);
+  expect(dataOf(started.body)).toMatchObject({
+    status: 'IN_PROGRESS',
+    dateStarted: manilaDate(new Date()),
+  });
+  const held = await http()
+    .post(path + '/hold')
+    .set(author)
+    .send({ reason: 'Wait for parts' })
+    .expect(200);
+  expect(dataOf(held.body)).toMatchObject({
+    status: 'ON_HOLD',
+    holdReason: 'Wait for parts',
+  });
+  expect(
+    (await prisma.vehicle.findUniqueOrThrow({ where: { id: vehicle.id } }))
+      .derivedStatus,
+  ).toBe('UNDER_MAINTENANCE');
+  const resumed = await http()
+    .post(path + '/resume')
+    .set(author)
+    .expect(200);
+  expect(dataOf(resumed.body)).toMatchObject({
+    status: 'IN_PROGRESS',
+    holdReason: null,
+  });
+  const resubmit = await http()
+    .patch(path)
+    .set(author)
+    .send({ otherCost: '20.00', confirmWarnings: ['APPROVAL_WILL_RESET'] })
+    .expect(200);
+  expect(dataOf(resubmit.body)).toMatchObject({
+    status: 'FOR_APPROVAL',
+    approvedAt: null,
+    otherCost: { amount: '20.00' },
+  });
+
+  const cancelled = await http()
+    .post(path + '/cancel')
+    .set(author)
+    .send({ reason: 'Duplicate request' })
+    .expect(200);
+  expect(dataOf(cancelled.body)).toMatchObject({
+    status: 'CANCELLED',
+    cancelReason: 'Duplicate request',
+    allowedActions: [],
+  });
+  expect(
+    errorOf(
+      (
+        await http()
+          .patch(path)
+          .set(author)
+          .send({ remarks: 'Locked' })
+          .expect(422)
+      ).body,
+    ).code,
+  ).toBe('JOB_ORDER_LOCKED');
+  const events = await http()
+    .get(path + '/events')
+    .set(author)
+    .expect(200);
+  expect(dataOf(events.body)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ action: 'RETURN', note: 'Clarify the work' }),
+      expect.objectContaining({
+        action: 'REOPEN_FOR_CHANGE',
+        fromStatus: 'APPROVED',
+        toStatus: 'DRAFT',
+      }),
+      expect.objectContaining({
+        action: 'REOPEN_FOR_CHANGE',
+        fromStatus: 'IN_PROGRESS',
+        toStatus: 'FOR_APPROVAL',
+      }),
+      expect.objectContaining({ action: 'CANCEL', note: 'Duplicate request' }),
+    ]),
+  );
+  const history = await http()
+    .get(path + '/history')
+    .set(author)
+    .query({ pageSize: 2 })
+    .expect(200);
+  expect(dataOf(history.body)).toHaveLength(2);
+});
+
+it('returns both warnings when a cost change also lowers the odometer', async () => {
+  const [author, approver] = await Promise.all([
+    sessionFor(),
+    sessionFor('VIEWER', true),
+  ]);
+  const { path, vehicle } = await fixture(author);
+  await http()
+    .post(orders)
+    .set(author)
+    .send({
+      serviceType: 'REPAIR',
+      vehicleId: vehicle.id,
+      dateRequested: '2026-11-30',
+      complaint: 'Odometer fixture',
+      odometer: '1000.0',
+    })
+    .expect(201);
+  await approve(path, author, approver);
+  const response = await http()
+    .patch(path)
+    .set(author)
+    .send({ otherCost: '1.00', odometer: '999.0' })
+    .expect(422);
+  const { code, details } = errorOf(response.body);
+  expect(code).toBe('CONFIRMATION_REQUIRED');
+  expect((details as { code: string }[]).map(({ code }) => code)).toEqual([
+    'ODOMETER_BELOW_LATEST',
+    'APPROVAL_WILL_RESET',
+  ]);
+});
+
+it('completes and issues every linked line atomically, reporting all shortages first', async () => {
+  const makePart = (name: string) =>
+    prisma.sparePart.create({
+      data: { name, unit: 'LITER', condition: 'NEW', source: 'PURCHASED' },
+    });
+  const [author, approver, a, b] = await Promise.all([
+    sessionFor(),
+    sessionFor('VIEWER', true),
+    makePart('Stock fixture A'),
+    makePart('Stock fixture B'),
+  ]);
+  const material = {
+    description: 'Fixture',
+    unit: 'Liter',
+    unitPrice: '1.00',
+    quantity: '1.25',
+  };
+  const { path, id, vehicle } = await fixture(author, [
+    { ...material, sparePartId: a.id },
+    { ...material, sparePartId: a.id },
+    { ...material, sparePartId: b.id },
+  ]);
+  await approve(path, author, approver);
+  await http()
+    .post(path + '/start')
+    .set(author)
+    .send({ dateStarted: '2026-11-30' })
+    .expect(200);
+  const dateCompleted = '2026-12-01';
+  const complete = () =>
+    http()
+      .post(path + '/complete')
+      .set(author)
+      .send({ dateCompleted });
+  const blocked = await complete().expect(422);
+  const problem = errorOf(blocked.body);
+  expect(problem.code).toBe('INSUFFICIENT_STOCK');
+  const details = (problem.details as { message: string }[])
+    .map(({ message }) => message)
+    .join(' ');
+  expect(details).toContain(a.code);
+  expect(details).toContain(b.code);
+  expect(await prisma.stockMovement.count({ where: { jobOrderId: id } })).toBe(
+    0,
+  );
+  expect(
+    (await prisma.jobOrder.findUniqueOrThrow({ where: { id } })).status,
+  ).toBe('IN_PROGRESS');
+  expect(
+    await prisma.jobOrderEvent.count({
+      where: { jobOrderId: id, action: 'COMPLETE' },
+    }),
+  ).toBe(0);
+  for (const part of [a, b]) {
+    await http()
+      .post('/api/v1/stock-movements')
+      .set(author)
+      .send({
+        type: 'RECEIVED',
+        sparePartId: part.id,
+        quantity: '4.00',
+        unitPrice: '1.00',
+        movementDate: dateCompleted,
+      })
+      .expect(201);
+  }
+  const finished = await complete().expect(200);
+  expect(dataOf(finished.body)).toMatchObject({
+    status: 'COMPLETED',
+    dateCompleted,
+    allowedActions: [],
+  });
+  await complete().expect(409);
+  expect(
+    await prisma.stockMovement.count({
+      where: { jobOrderId: id, type: 'ISSUED' },
+    }),
+  ).toBe(3);
+  expect(
+    (
+      await prisma.sparePart.findUniqueOrThrow({ where: { id: a.id } })
+    ).currentStock.toFixed(2),
+  ).toBe('1.50');
+  expect(
+    (await prisma.vehicle.findUniqueOrThrow({ where: { id: vehicle.id } }))
+      .derivedStatus,
+  ).toBe('AVAILABLE');
+
+  const cancel = await fixture(author, [{ ...material, sparePartId: a.id }]);
+  await http()
+    .post(cancel.path + '/cancel')
+    .set(author)
+    .send({ reason: 'Cancelled before work' })
+    .expect(200);
+  expect(
+    await prisma.stockMovement.count({ where: { jobOrderId: cancel.id } }),
+  ).toBe(0);
+});
