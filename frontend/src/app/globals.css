@@ -106,12 +106,17 @@
   --chart-4: #a4acaf;
   --chart-5: #d3d8d9;
   accent-color: var(--foreground);
-  scrollbar-color: var(--input) transparent;
 }
 
 @layer base {
   * {
     @apply border-border;
+    /* Scrollbars stay hidden (space kept) until the pointer is over their area. */
+    scrollbar-color: transparent transparent;
+  }
+
+  *:hover {
+    scrollbar-color: var(--input) transparent;
   }
 
   body {

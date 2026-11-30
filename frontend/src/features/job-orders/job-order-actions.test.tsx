@@ -12,7 +12,13 @@ import { JobOrderActions } from './job-order-actions';
 
 setupRadixDom();
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    promise: vi.fn((promise: Promise<unknown>) => ({ unwrap: () => promise })),
+  },
+}));
 vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
   getBrowserApi: vi.fn(),

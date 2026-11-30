@@ -167,7 +167,8 @@ export function JobOrderActions({
     if (action in DIALOGS) return setDialog(action as DialogAction);
     setPending(action);
     try {
-      await run(action);
+      // Loading only: run() shows its own success and conflict toasts.
+      await toast.promise(run(action), { loading: 'Saving…' }).unwrap();
     } catch (error) {
       toast.error(
         error instanceof ApiError

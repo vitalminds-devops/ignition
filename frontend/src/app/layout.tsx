@@ -26,7 +26,7 @@ export default function RootLayout({
     <html lang="en" className={cn(geist.variable, geistMono.variable)}>
       <body className="min-h-screen bg-sidebar font-sans text-sm text-foreground antialiased">
         <QueryProvider>{children}</QueryProvider>
-        <Toaster position="top-right" closeButton />
+        <Toaster position="bottom-right" closeButton />
       </body>
     </html>
   );
