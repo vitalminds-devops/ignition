@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
 import type { Vehicle } from './api';
-import { AddVehicleDialog, EditVehicleDialog } from './vehicle-form-dialog';
+import { AddVehicleDialog, EditVehicleButton } from './vehicle-form-dialog';
 
 setupRadixDom();
 
@@ -83,7 +83,7 @@ it('opens New vehicle with tabs and closes on Cancel', async () => {
 
 it('closes Edit vehicle after a save', async () => {
   request.mockResolvedValueOnce({ ...vehicle, model: 'Vios XLE' });
-  renderWithApi(<EditVehicleDialog vehicle={vehicle} csrfToken="csrf" />);
+  renderWithApi(<EditVehicleButton vehicle={vehicle} csrfToken="csrf" />);
   await userEvent.click(screen.getByRole('button', { name: 'Edit vehicle' }));
   const dialog = await screen.findByRole('dialog', { name: 'Edit ABC 1234' });
   const model = within(dialog).getByLabelText('Model');

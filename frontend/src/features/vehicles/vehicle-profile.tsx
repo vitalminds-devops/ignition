@@ -37,7 +37,7 @@ import {
 } from './api';
 import type { Vehicle } from './api';
 import { HistoryTab } from './history-tab';
-import { EditVehicleDialog } from './vehicle-form-dialog';
+import { EditVehicleButton } from './vehicle-form-dialog';
 import { VehicleStatusBadge } from './vehicle-status-badge';
 
 export interface ProfilePermissions extends CompliancePermissions {
@@ -181,7 +181,7 @@ function ProfileHeader({
       </div>
       {canUpdate && (
         <div className="flex items-center gap-2">
-          <EditVehicleDialog vehicle={vehicle} csrfToken={csrfToken} />
+          <EditVehicleButton vehicle={vehicle} csrfToken={csrfToken} />
           {vehicle.ownership === 'COMPANY' && (
             <ManualStatusMenu vehicle={vehicle} csrfToken={csrfToken} />
           )}

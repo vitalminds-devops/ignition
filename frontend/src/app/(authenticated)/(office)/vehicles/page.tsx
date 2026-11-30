@@ -10,6 +10,7 @@ export default async function VehiclesPage() {
   return (
     <VehiclesList
       canCreate={ability.can('create', 'Vehicle')}
+      canUpdate={ability.can('update', 'Vehicle')}
       csrfToken={session.csrfToken}
     />
   );

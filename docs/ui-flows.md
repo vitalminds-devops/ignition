@@ -143,11 +143,11 @@ app/
 ### `/vehicles`: Vehicles
 - Roles: office roles
 - Data: `GET /vehicles` (q, ownership tabs Company/Personal, status, category, company, partner, compliance; plate ascending)
-- Actions: New vehicle opens the New vehicle Dialog (create Vehicle, §4.3) and opens the profile after a save; row → profile
-- Columns: plate, brand and model, category, status (*app* VehicleStatusBadge), current driver, compliance (*app* ComplianceBadge, from T-1.8; "—" until then), latest odometer. The Personal tab shows plate, brand and model, owner, and department.
+- Actions: New vehicle opens the New vehicle Dialog (create Vehicle, §4.3) and opens the profile after a save; row → profile; each row's ⋯ menu has Edit (Edit vehicle Dialog, update Vehicle) and View profile
+- Columns: plate, brand and model, category, status (*app* VehicleStatusBadge), current driver, compliance (*app* ComplianceBadge, from T-1.8; "—" until then), latest odometer (header "Odometer"), and the ⋯ actions menu. The Personal tab shows plate, brand and model, owner, and department.
 - Filters: status, category, company, and partner (faceted, single choice), plus compliance from T-1.8.
 - Empty: "No vehicles yet. Register the first one." Filtered empty: "No vehicles match these filters" plus Clear filters.
-- Components: Tabs, DataTable, DataTableFacetedFilter, Badge, Input (search)
+- Components: Tabs, DataTable, DataTableFacetedFilter, Badge, Input (search), DropdownMenu (row actions)
 - Stories: US-08
 
 ### New vehicle and Edit vehicle Dialogs: Vehicle form

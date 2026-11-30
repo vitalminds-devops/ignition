@@ -3,6 +3,7 @@
 import { Pencil, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -52,8 +53,8 @@ export function AddVehicleDialog({ csrfToken }: { csrfToken: string }) {
   );
 }
 
-/** Edit vehicle from the profile; the profile updates from the query cache. */
-export function EditVehicleDialog({
+/** Edit vehicle on the profile: the button and its Dialog. */
+export function EditVehicleButton({
   vehicle,
   csrfToken,
 }: {
@@ -62,16 +63,51 @@ export function EditVehicleDialog({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+    <EditVehicleDialog
+      vehicle={vehicle}
+      csrfToken={csrfToken}
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
         <Button>
           <Pencil aria-hidden />
           Edit vehicle
         </Button>
-      </DialogTrigger>
+      }
+    />
+  );
+}
+
+/**
+ * Edit a vehicle; its profile and the list update from the query cache.
+ * Without a `trigger`, `returnFocus` moves focus on close (e.g. to a row menu).
+ */
+export function EditVehicleDialog({
+  vehicle,
+  csrfToken,
+  open,
+  onOpenChange,
+  trigger,
+  returnFocus,
+}: {
+  vehicle: Vehicle;
+  csrfToken: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger?: ReactNode;
+  returnFocus?: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent
         size="lg"
         onPointerDownOutside={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => {
+          if (!returnFocus) return;
+          event.preventDefault();
+          returnFocus();
+        }}
       >
         <DialogHeader>
           <DialogTitle>Edit {vehicle.plateNumber}</DialogTitle>
@@ -82,8 +118,8 @@ export function EditVehicleDialog({
         <VehicleForm
           vehicle={vehicle}
           csrfToken={csrfToken}
-          onCancel={() => setOpen(false)}
-          onSaved={() => setOpen(false)}
+          onCancel={() => onOpenChange(false)}
+          onSaved={() => onOpenChange(false)}
         />
       </DialogContent>
     </Dialog>

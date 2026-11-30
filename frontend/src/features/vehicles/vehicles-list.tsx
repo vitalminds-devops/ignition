@@ -5,6 +5,7 @@ import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useMemo } from 'react';
 import { DataTable } from '@/components/data-table';
 import { DataTableColumnHeader } from '@/components/data-table-column-header';
 import { DataTableFacetedFilter } from '@/components/data-table-faceted-filter';
@@ -32,6 +33,7 @@ import {
   vehicleStatuses,
 } from './api';
 import { AddVehicleDialog } from './vehicle-form-dialog';
+import { VehicleRowActions } from './vehicle-row-actions';
 import type { Vehicle } from './api';
 import { VehicleStatusBadge } from './vehicle-status-badge';
 import { ComplianceBadge } from '@/features/compliance/compliance-badge';
@@ -133,7 +135,7 @@ const companyColumns: ColumnDef<Vehicle>[] = [
   },
   {
     id: 'odometer',
-    header: 'Latest odometer',
+    header: 'Odometer',
     meta: { className: 'text-right' },
     cell: ({ row }) =>
       row.original.latestOdometer ? (
@@ -145,6 +147,20 @@ const companyColumns: ColumnDef<Vehicle>[] = [
       ),
   },
 ];
+
+interface RowActionProps {
+  csrfToken: string;
+  canUpdate: boolean;
+}
+
+function getActionsColumn(props: RowActionProps): ColumnDef<Vehicle> {
+  return {
+    id: 'actions',
+    header: () => <span className="sr-only">Actions</span>,
+    meta: { className: 'w-14 px-2 text-right' },
+    cell: ({ row }) => <VehicleRowActions vehicle={row.original} {...props} />,
+  };
+}
 
 const personalColumns: ColumnDef<Vehicle>[] = [
   plateColumn,
@@ -177,14 +193,23 @@ function useFilterOptions(type: LookupType) {
 /** `/vehicles`: Company and Personal tabs, with filters and paging in the URL. */
 export function VehiclesList({
   canCreate,
+  canUpdate,
   csrfToken,
 }: {
   canCreate: boolean;
+  canUpdate: boolean;
   csrfToken: string;
 }) {
   const params = vehiclesQuery(useSearchParams());
   const router = useRouter();
   const isPersonal = params.get('ownership') === 'PERSONAL';
+  const columns = useMemo(
+    () => [
+      ...(isPersonal ? personalColumns : companyColumns),
+      getActionsColumn({ csrfToken, canUpdate }),
+    ],
+    [isPersonal, csrfToken, canUpdate],
+  );
   const hasFilters = FILTER_KEYS.some((key) => params.has(key));
   const query = params.toString();
   const vehicles = useQuery({
@@ -352,7 +377,7 @@ export function VehiclesList({
           ) : (
             <DataTable
               caption={isPersonal ? 'Personal vehicles' : 'Company vehicles'}
-              columns={isPersonal ? personalColumns : companyColumns}
+              columns={columns}
               rows={vehicles.data?.data ?? []}
               rowId={(vehicle) => vehicle.id}
               isLoading={vehicles.isPending}

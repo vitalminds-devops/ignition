@@ -78,7 +78,11 @@ function show(canCreate = true): void {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <VehiclesList canCreate={canCreate} csrfToken="csrf" />
+      <VehiclesList
+        canCreate={canCreate}
+        canUpdate={canCreate}
+        csrfToken="csrf"
+      />
     </QueryClientProvider>,
   );
 }
@@ -103,6 +107,29 @@ it('lists Company vehicles with plate chips and status badges', async () => {
     screen.getByRole('button', { name: /New vehicle/ }),
   ).toBeInTheDocument();
   expect(vehicles).toHaveBeenCalledWith('/vehicles');
+});
+
+it('opens Edit from a row menu and hides it for read-only roles', async () => {
+  vehicles.mockResolvedValue(page([vehicle({ plateNumber: 'NBC 1234' })]));
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Actions for NBC 1234' }),
+  );
+  expect(
+    screen.getByRole('menuitem', { name: 'View profile' }),
+  ).toHaveAttribute('href', expect.stringMatching(/^\/vehicles\//));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+  expect(
+    await screen.findByRole('dialog', { name: 'Edit NBC 1234' }),
+  ).toBeInTheDocument();
+  cleanup();
+  show(false);
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Actions for NBC 1234' }),
+  );
+  expect(
+    screen.queryByRole('menuitem', { name: 'Edit' }),
+  ).not.toBeInTheDocument();
 });
 
 it('switches to the Personal tab through the URL and hides Company filters', async () => {
@@ -159,7 +186,7 @@ it('shows the first-run empty state without a create button for read-only roles'
   show(false);
   expect(await screen.findByText('No vehicles yet')).toBeInTheDocument();
   expect(
-    screen.queryByRole('link', { name: /New vehicle/ }),
+    screen.queryByRole('button', { name: /New vehicle/ }),
   ).not.toBeInTheDocument();
 });
 
