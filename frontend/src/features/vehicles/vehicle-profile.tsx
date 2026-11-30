@@ -36,7 +36,7 @@ import {
   vehicleUrl,
 } from './api';
 import type { Vehicle } from './api';
-import { HistoryTab } from './history-tab';
+import { HistoryList } from '@/components/history-list';
 import { EditVehicleButton } from './vehicle-form-dialog';
 import { VehicleStatusBadge } from './vehicle-status-badge';
 
@@ -117,7 +117,10 @@ export function VehicleProfileView({
             />
           </TabsContent>
           <TabsContent value="history">
-            <HistoryTab vehicleId={vehicle.id} />
+            <HistoryList
+              url={vehicleUrl(vehicle.id)}
+              queryKey={vehicleKeys.history(vehicle.id)}
+            />
           </TabsContent>
         </Tabs>
       )}

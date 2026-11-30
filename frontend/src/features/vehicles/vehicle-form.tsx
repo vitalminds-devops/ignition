@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -29,8 +29,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
-import { listActiveLookups, lookupKeys } from '@/features/lookups/api';
-import type { LookupType } from '@/features/lookups/api';
+import { useLookupOptions } from '@/features/lookups/use-lookup-options';
 import { getBrowserApi } from '@/lib/api-client';
 import { vehicleKeys, vehicleUrl } from './api';
 import type { Vehicle } from './api';
@@ -383,37 +382,6 @@ function TextField({
       />
     </FormField>
   );
-}
-
-/** Active values for a picker, plus the record's current value even if it's been deactivated. */
-function useLookupOptions(
-  type: LookupType,
-  current?: { id: string; name: string } | null,
-) {
-  const query = useQuery({
-    queryKey: lookupKeys.list(type, true),
-    queryFn: ({ signal }) => listActiveLookups(type, signal),
-    retry: false,
-  });
-  const options = (query.data ?? []).map(({ id, name }) => ({
-    value: id,
-    label: name,
-  }));
-  if (current && !options.some(({ value }) => value === current.id))
-    options.push({ value: current.id, label: current.name });
-  const hint = query.isError ? (
-    <span>
-      Couldn&apos;t load the list.{' '}
-      <button
-        type="button"
-        className="underline"
-        onClick={() => void query.refetch()}
-      >
-        Retry
-      </button>
-    </span>
-  ) : undefined;
-  return { options, isPending: query.isPending, hint };
 }
 
 function CompanySection({ form, vehicle }: { form: Form; vehicle?: Vehicle }) {

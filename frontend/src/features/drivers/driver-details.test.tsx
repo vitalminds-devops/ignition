@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { getBrowserApi } from '@/lib/api-client';
+import { setupRadixDom } from '@/test/radix';
+import type { Driver } from './api';
+import { DriverView } from './driver-details';
+import type { DriverPagePermissions } from './driver-details';
+import { fullDriver, maskedDriver } from './test-fixtures';
+
+setupRadixDom();
+
+vi.mock('@/lib/api-client', async (load) => ({
+  ...(await load<typeof import('@/lib/api-client')>()),
+  getBrowserApi: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
+const request = vi.fn();
+const list = vi.fn().mockResolvedValue({
+  data: [],
+  meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 },
+});
+const officer: DriverPagePermissions = {
+  canUpdate: true,
+  canAnonymize: false,
+  canReadHistory: true,
+};
+const readOnly: DriverPagePermissions = {
+  canUpdate: false,
+  canAnonymize: false,
+  canReadHistory: true,
+};
+
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://vms.example.test/api/v1');
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
+
+function show(driver: Driver, permissions: DriverPagePermissions): void {
+  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <DriverView driver={driver} csrfToken="csrf" permissions={permissions} />
+    </QueryClientProvider>,
+  );
+}
+
+it('shows a Maintenance Officer the masked license and no personal fields or images (AC-25.4)', () => {
+  show(maskedDriver(), readOnly);
+  expect(screen.getByText('••••6789')).toBeInTheDocument();
+  expect(screen.queryByText('N01-23-456789')).not.toBeInTheDocument();
+  for (const label of ['Birthdate', 'Contact number', 'License images'])
+    expect(screen.queryByText(label)).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /View front/ })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Edit driver' }),
+  ).not.toBeInTheDocument();
+});
+
+it('shows a Fleet Officer every field and links to both license images', () => {
+  show(fullDriver, officer);
+  expect(screen.getByText('N01-23-456789')).toBeInTheDocument();
+  expect(screen.getByText('20 May 1990')).toBeInTheDocument();
+  expect(screen.getByText('+639171234567')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'View front' })).toHaveAttribute(
+    'href',
+    'https://vms.example.test/api/v1/files/file-front',
+  );
+  expect(screen.getByRole('link', { name: 'View back' })).toBeInTheDocument();
+  expect(screen.getByText('Valid to 10 Jan 2034')).toBeInTheDocument();
+});
+
+it('deactivates after a warning that the assignment ends (AC-25.5)', async () => {
+  request.mockResolvedValueOnce({ ...fullDriver, isActive: false });
+  show(fullDriver, officer);
+  await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+  await userEvent.click(
+    await screen.findByRole('menuitem', { name: 'Deactivate' }),
+  );
+  const dialog = await screen.findByRole('alertdialog');
+  expect(
+    within(dialog).getByText(/This also ends the current assignment/),
+  ).toBeInTheDocument();
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Deactivate driver' }),
+  );
+  expect(request).toHaveBeenCalledWith('/drivers/driver-1/deactivate', {
+    method: 'POST',
+    csrfToken: 'csrf',
+  });
+});
+
+it('offers Anonymize only to Admins for inactive drivers, after typing the last name (NFR-08)', async () => {
+  show({ ...fullDriver, isActive: false }, { ...officer, canAnonymize: true });
+  await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+  await userEvent.click(
+    await screen.findByRole('menuitem', { name: 'Anonymize' }),
+  );
+  const dialog = await screen.findByRole('alertdialog');
+  const confirm = within(dialog).getByRole('button', {
+    name: 'Anonymize driver',
+  });
+  expect(confirm).toBeDisabled();
+  await userEvent.type(
+    within(dialog).getByLabelText(/Type the last name/),
+    'cruz',
+  );
+  expect(confirm).toBeEnabled();
+});
+
+it('hides Anonymize while the driver is active', async () => {
+  show(fullDriver, { ...officer, canAnonymize: true });
+  await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+  expect(
+    await screen.findByRole('menuitem', { name: 'Deactivate' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: 'Anonymize' })).toBeNull();
+});

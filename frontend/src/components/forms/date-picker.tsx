@@ -26,6 +26,7 @@ export function DatePicker({
   max,
   disabled,
   error,
+  yearRange,
 }: {
   label: string;
   value?: string | null;
@@ -34,6 +35,8 @@ export function DatePicker({
   max?: string;
   disabled?: boolean;
   error?: string;
+  /** Adds month and year dropdowns for dates far from today, like birthdates. */
+  yearRange?: [number, number];
 }): JSX.Element {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -42,7 +45,9 @@ export function DatePicker({
   const maxDate = max ? parseManilaDate(max) : undefined;
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className="text-[13px]">
+        {label}
+      </Label>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
@@ -66,6 +71,11 @@ export function DatePicker({
           <Calendar
             mode="single"
             timeZone={MANILA_TIME_ZONE}
+            {...(yearRange && {
+              captionLayout: 'dropdown' as const,
+              startMonth: new Date(yearRange[0], 0),
+              endMonth: new Date(yearRange[1], 11),
+            })}
             autoFocus
             selected={selected}
             defaultMonth={selected ?? minDate ?? maxDate}

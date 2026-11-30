@@ -62,8 +62,7 @@ export const vehicleKeys = {
   lists: ['vehicles', 'list'] as const,
   list: (query: string) => ['vehicles', 'list', query] as const,
   detail: (id: string) => ['vehicles', 'detail', id] as const,
-  history: (id: string, page: number) =>
-    ['vehicles', 'history', id, page] as const,
+  history: (id: string) => ['vehicles', 'history', id] as const,
 };
 
 const FILTER_IDS = ['categoryId', 'companyId', 'partnerId'] as const;
