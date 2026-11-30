@@ -140,6 +140,7 @@ model User {
   jobOrdersApproved  JobOrder[]         @relation("JobOrderApprovedBy")
   jobOrdersCompleted JobOrder[]         @relation("JobOrderCompletedBy")
   jobOrderEvents     JobOrderEvent[]
+  jobOrderReceipts   JobOrderReceipt[]
 
   @@index([departmentId])
   @@index([role, isActive])
@@ -219,6 +220,7 @@ model File {
   compliancePeriods  CompliancePeriod[] @relation("PeriodDocument")
   driverLicenseFront Driver?            @relation("DriverLicenseFront")
   driverLicenseBack  Driver?            @relation("DriverLicenseBack")
+  jobOrderReceipt    JobOrderReceipt?   @relation("ReceiptFile")
 
   @@index([uploadedById])
   @@index([createdAt])
@@ -658,6 +660,7 @@ model JobOrder {
 
   materials      JobOrderMaterial[]
   events         JobOrderEvent[]
+  receipts       JobOrderReceipt[]
   stockMovements StockMovement[]
 
   @@unique([numberYear, numberSeq])
@@ -695,6 +698,23 @@ model JobOrderMaterial {
   @@unique([jobOrderId, lineNo])
   @@index([sparePartId])
   @@map("job_order_materials")
+}
+
+model JobOrderReceipt {
+  id           String   @id @default(uuid()) @db.Uuid
+  jobOrderId   String   @map("job_order_id") @db.Uuid
+  fileId       String   @unique @map("file_id") @db.Uuid
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  jobOrder   JobOrder @relation(fields: [jobOrderId], references: [id], onDelete: Cascade)
+  file       File     @relation("ReceiptFile", fields: [fileId], references: [id], onDelete: Restrict)
+  uploadedBy User     @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([jobOrderId])
+  @@index([uploadedById])
+  @@map("job_order_receipts")
 }
 
 model JobOrderEvent {

@@ -1301,7 +1301,7 @@ Vehicles and the vehicle profile (F2).
 #### `GET /vehicles/{vehicleId}/summary`: Fuel and maintenance totals for a range
 - Permission: `read Vehicle (office roles)`
 - Query: `from`, `to`
-- Notes: Default range: current month (Asia/Manila). 400 when `from` is after `to`. Drivers get 403, like `/history`. Distance and km per liter follow BR-15 and are null with fewer than two odometer readings. Maintenance totals are zero until job orders exist (M3).
+- Notes: Default range: current month (Asia/Manila). 400 when `from` is after `to`. Drivers get 403, like `/history`. Distance and km per liter follow BR-15 and are null with fewer than two odometer readings. Maintenance totals count and sum non-cancelled job orders by requested date within the inclusive range.
 - Response 200:
 ```json
 {
@@ -3749,6 +3749,7 @@ Job orders (F6).
 
 #### `GET /job-orders/{jobOrderId}/pdf`: Printable A4 job order
 - Permission: `read JobOrder`
+- Notes: The PDF fits one A4 page. Long details may be shortened, with an overflow note and totals for the full order.
 - Response 200: file stream (`application/pdf`)
 - Errors: 401, 403, 404
 - Stories: US-23
@@ -3764,7 +3765,7 @@ Job orders (F6).
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "file": {
         "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-        "category": "LICENSE_IMAGE",
+        "category": "JOB_ORDER_RECEIPT",
         "originalName": "or-cr-2026.pdf",
         "mimeType": "application/pdf",
         "sizeBytes": 482133,
@@ -3801,7 +3802,7 @@ Job orders (F6).
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "file": {
         "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-        "category": "LICENSE_IMAGE",
+        "category": "JOB_ORDER_RECEIPT",
         "originalName": "or-cr-2026.pdf",
         "mimeType": "application/pdf",
         "sizeBytes": 482133,
