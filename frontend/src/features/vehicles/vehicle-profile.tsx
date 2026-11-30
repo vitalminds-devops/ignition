@@ -335,7 +335,11 @@ function ManualStatusMenu({
   }
 
   function clear(): void {
-    save().catch(() => toast.error('Could not clear the status. Try again.'));
+    // save() shows the success toast; this one only waits and reports failure.
+    toast.promise(save(), {
+      loading: 'Clearing status…',
+      error: 'Could not clear the status. Try again.',
+    });
   }
 
   return (

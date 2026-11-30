@@ -138,14 +138,18 @@ function LookupList({
   ): Promise<void> {
     setIsSaving(true);
     try {
-      await work();
-      toast.success(done);
-    } catch (error) {
-      toast.error(
-        error instanceof ApiError
-          ? error.message
-          : 'Unable to reach VMS. Please try again.',
-      );
+      await toast
+        .promise(work(), {
+          loading: 'Saving…',
+          success: done,
+          error: (error: unknown) =>
+            error instanceof ApiError
+              ? error.message
+              : 'Unable to reach VMS. Please try again.',
+        })
+        .unwrap();
+    } catch {
+      // The toast shows the error.
     } finally {
       setIsSaving(false);
     }

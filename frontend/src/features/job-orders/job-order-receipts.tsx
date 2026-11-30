@@ -74,15 +74,23 @@ export function JobOrderReceipts({
 
   async function remove(receipt: Receipt): Promise<void> {
     try {
-      await getBrowserApi().request<void>(url + '/' + receipt.id, {
-        method: 'DELETE',
-        csrfToken,
-      });
-      toast.success('Receipt removed');
-      await refresh();
-    } catch (error) {
-      toast.error(errorMessage(error));
+      await toast
+        .promise(
+          getBrowserApi().request<void>(url + '/' + receipt.id, {
+            method: 'DELETE',
+            csrfToken,
+          }),
+          {
+            loading: 'Removing receipt…',
+            success: 'Receipt removed',
+            error: errorMessage,
+          },
+        )
+        .unwrap();
+    } catch {
+      return; // The toast shows the error.
     }
+    await refresh();
   }
 
   return (

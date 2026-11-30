@@ -197,12 +197,12 @@ Geist for the interface, Geist Mono for identifiers and measurements: plates, JO
 Flat by default. Cards and frames: a `line` hairline plus `0 1px 2px rgba(20,25,27,.04)`. Menus, popovers, dialogs, sheets, and toasts are the only layers with a real shadow: `0 2px 4px rgba(20,25,27,.08), 0 12px 28px rgba(20,25,27,.18)`.
 
 ## Shapes
-- 10 px for single- and multi-line fields, selects, and field-like triggers (Combobox, DatePicker, header search); 12 px for cards, dialogs, and page frames; 10 px for tables, alerts, menus, popovers, toasts, and sidebar items.
+- 10 px for single- and multi-line fields, selects, and field-like triggers (Combobox, DatePicker, header search); 12 px for cards, dialogs, and page frames; 10 px for tables, alerts, menus, popovers, and sidebar items; 16 px for toasts.
 - Pills are only for small things you click or read as a label: buttons, badges, filter chips, and driver inspection toggles.
 - The plate chip keeps 4 px corners (6 px at the large size) to look like a real plate. It is the only control-sized element that is not rounded.
 
 ## Components
-All from shadcn/ui (Maia shape, with Geist and Lucide), changed only through tokens and variants. Before building anything custom, use the shadcn component: Field for forms, Avatar for people, Breadcrumb for record trails, Spinner for progress, ButtonGroup for joined buttons, Checkbox, Sonner for toasts (`frontend/src/components/ui/sonner.tsx`, light only). Only `PlateChip`, `AppLogoMark`, and the `DetailCard` rows are VMS-specific.
+All from shadcn/ui (Maia shape, with Geist and Lucide), changed only through tokens and variants. Before building anything custom, use the shadcn component: Field for forms, Avatar for people, Breadcrumb for record trails, Spinner for progress, ButtonGroup for joined buttons, Checkbox, Sonner for toasts (`frontend/src/components/ui/sonner.tsx`, light only: bottom right, close button inline on the right, neutral icons except a red error icon, and `toast.promise` for inline actions with no other pending state). Only `PlateChip`, `AppLogoMark`, and the `DetailCard` rows are VMS-specific.
 
 ### Buttons
 Primary ink pill with white text, one per view. Secondary `fill` pill. Outline: white pill with `line-strong` border. **Every standalone text action must look clickable before it is hovered**: use outline (Clear filters, Remove file, Cancel) or secondary (Generate), never ghost. Ghost is only for icon buttons in rows and toolbars (⋯ menus, pagination arrows, the search icon in a field) and header chrome. Everything clickable shows the pointer cursor (set globally in `globals.css`, because Tailwind v4 removed it). Danger: solid `danger`. Height 36 px office, 44 to 52 px driver. Press scales to 98% in 100 ms. Saving shows a small spinner and "Saving" inside the button without changing its width. Labels name the action and its object ("Add registration period").
