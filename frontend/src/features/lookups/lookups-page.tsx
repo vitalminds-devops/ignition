@@ -19,7 +19,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { GripVertical, Pencil } from 'lucide-react';
+import { ArrowDownAZ, GripVertical, Pencil } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useContext, useId, useState } from 'react';
 import { toast } from 'sonner';
@@ -30,6 +30,17 @@ import {
   ErrorState,
   ForbiddenState,
 } from '@/components/page-states';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { TableRow } from '@/components/ui/table';
@@ -162,12 +173,22 @@ function LookupList({
       positionOf(active.id) - 1,
       positionOf(over.id) - 1,
     );
+    await saveOrder(moved, nameOf(active.id) + ' moved');
+  }
+
+  async function sortAll(): Promise<void> {
+    const sorted = sortByName(rows);
+    if (sorted.every((value, index) => value.sortOrder === index)) {
+      toast.info('Already sorted A–Z');
+      return;
+    }
+    await saveOrder(sorted, label + ' sorted A–Z');
+  }
+
+  async function saveOrder(next: LookupValue[], done: string): Promise<void> {
     // Show the new order right away; the saves' refetch confirms it.
-    queryClient.setQueryData(lookupKeys.list(type, false), moved);
-    await run(
-      () => Promise.all(renumber(moved, save)),
-      nameOf(active.id) + ' moved',
-    );
+    queryClient.setQueryData(lookupKeys.list(type, false), next);
+    await run(() => Promise.all(renumber(next, save)), done);
     // A failed save must not leave the optimistic order on screen.
     await queryClient.invalidateQueries({ queryKey: lookupKeys.all });
   }
@@ -246,6 +267,15 @@ function LookupList({
 
   return (
     <>
+      {rows.length > 0 && (
+        <div className="flex justify-end">
+          <SortDialog
+            label={label}
+            disabled={isSaving}
+            onSort={() => void sortAll()}
+          />
+        </div>
+      )}
       {values.data && !rows.length ? (
         <EmptyState
           title={'No ' + label.toLowerCase() + ' yet'}
@@ -333,6 +363,52 @@ function DragHandle({ name }: { name: string }) {
     >
       <GripVertical aria-hidden />
     </Button>
+  );
+}
+
+// Case-insensitive, with numbers read as numbers: "Site 2" before "Site 10".
+const NAME_ORDER = new Intl.Collator('en', {
+  numeric: true,
+  sensitivity: 'base',
+});
+
+/** The values in natural A–Z order by name. */
+export function sortByName(rows: LookupValue[]): LookupValue[] {
+  return [...rows].sort((a, b) => NAME_ORDER.compare(a.name, b.name));
+}
+
+/** "Sort A–Z" with a confirm, since it replaces the custom order. */
+function SortDialog({
+  label,
+  disabled,
+  onSort,
+}: {
+  label: string;
+  disabled: boolean;
+  onSort: () => void;
+}) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button variant="outline" size="sm" disabled={disabled}>
+          <ArrowDownAZ aria-hidden />
+          Sort A–Z
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Sort {label} A–Z?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This replaces the current order. You can still drag values
+            afterwards.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={onSort}>Sort</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

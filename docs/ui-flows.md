@@ -339,7 +339,7 @@ app/
 ### `/admin/lookups`
 - Roles: Admin
 - Data: `GET /lookups?type=` with tabs for the 7 types (`?type=`)
-- Actions: add (inline row), rename (row icon button turns the name into an input with Save and Cancel), reorder (drag a row by its handle, mouse, touch, or keyboard, per ADR-0007; values whose position changed get sortOrder = position), deactivate (Switch) → `POST` / `PATCH /lookups`
+- Actions: add (inline row), rename (row icon button turns the name into an input with Save and Cancel), reorder (drag a row by its handle, mouse, touch, or keyboard, per ADR-0007; values whose position changed get sortOrder = position), Sort A–Z (button above the table; after a confirm, puts every value, active and inactive, in natural case-insensitive name order, "Site 2" before "Site 10", and saves only the values that moved), deactivate (Switch) → `POST` / `PATCH /lookups`
 - Each tab lists every value of its type, active and inactive, in sortOrder; forms elsewhere offer only active values and keep a record's current one.
 - Errors: CONFLICT on a duplicate name, shown on the field
 - Components: Tabs, Table, Input, Switch, Button

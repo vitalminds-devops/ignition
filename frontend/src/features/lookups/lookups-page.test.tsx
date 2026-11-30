@@ -5,6 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { Toaster } from '@/components/ui/sonner';
 import { setupRadixDom } from '@/test/radix';
 import type { LookupValue } from './api';
 import { LookupsPage } from './lookups-page';
@@ -55,6 +56,7 @@ function show(): void {
   render(
     <QueryClientProvider client={client}>
       <LookupsPage csrfToken="csrf" />
+      <Toaster />
     </QueryClientProvider>,
   );
 }
@@ -180,6 +182,66 @@ it('drags a value down with the keyboard and renumbers the changed values', asyn
     csrfToken: 'csrf',
   });
   vi.restoreAllMocks();
+});
+
+it('sorts a list A–Z in natural order after confirming, saving only values that moved', async () => {
+  const site10 = value({ name: 'Site 10', sortOrder: 0 });
+  const site2 = value({ name: 'site 2', sortOrder: 1, isActive: false });
+  const alpha = value({ name: 'Alpha', sortOrder: 2 });
+  list.mockResolvedValue(page([site10, site2, alpha]));
+  request.mockResolvedValue(alpha);
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Sort A–Z' }),
+  );
+  const dialog = await screen.findByRole('alertdialog');
+  expect(within(dialog).getByText('Sort Departments A–Z?')).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Sort' }));
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(request).toHaveBeenCalledWith('/lookups/' + alpha.id, {
+    method: 'PATCH',
+    json: { sortOrder: 0 },
+    csrfToken: 'csrf',
+  });
+  expect(request).toHaveBeenCalledWith('/lookups/' + site10.id, {
+    method: 'PATCH',
+    json: { sortOrder: 2 },
+    csrfToken: 'csrf',
+  });
+  // site 2 already sits at position 1, so it isn't saved.
+  expect(request).not.toHaveBeenCalledWith(
+    '/lookups/' + site2.id,
+    expect.anything(),
+  );
+});
+
+it('saves nothing when sorting is cancelled', async () => {
+  list.mockResolvedValue(page([second, first]));
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Sort A–Z' }),
+  );
+  await userEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Cancel',
+    }),
+  );
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('saves nothing when the list is already sorted A–Z', async () => {
+  list.mockResolvedValue(page([first, second]));
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Sort A–Z' }),
+  );
+  await userEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Sort',
+    }),
+  );
+  expect(await screen.findByText('Already sorted A–Z')).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
 });
 
 it('deactivates a value with its switch', async () => {
