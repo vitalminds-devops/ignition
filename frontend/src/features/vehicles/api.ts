@@ -63,6 +63,8 @@ export const vehicleKeys = {
   list: (query: string) => ['vehicles', 'list', query] as const,
   detail: (id: string) => ['vehicles', 'detail', id] as const,
   history: (id: string) => ['vehicles', 'history', id] as const,
+  summary: (id: string, range: string) =>
+    ['vehicles', 'summary', id, range] as const,
 };
 
 const FILTER_IDS = ['categoryId', 'companyId', 'partnerId'] as const;
@@ -117,4 +119,43 @@ export function listVehicles(query: string, signal?: AbortSignal) {
 
 export function getVehicle(id: string, signal?: AbortSignal) {
   return getBrowserApi().request<Vehicle>(vehicleUrl(id), { signal });
+}
+
+export interface VehicleSummary {
+  from: string | null;
+  to: string | null;
+  fuel: {
+    entries: number;
+    liters: string;
+    spend: { amount: string; currency: 'PHP' };
+    distance: string | null;
+    kmPerLiter: string | null;
+  };
+  maintenance: {
+    jobOrders: number;
+    totalCost: { amount: string; currency: 'PHP' };
+  };
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The profile's `from` and `to`, kept to valid days. */
+export function rangeQuery(input: URLSearchParams): URLSearchParams {
+  const query = new URLSearchParams();
+  for (const key of ['from', 'to']) {
+    const value = input.get(key);
+    if (value && DAY.test(value)) query.set(key, value);
+  }
+  return query;
+}
+
+export function getVehicleSummary(
+  id: string,
+  range: string,
+  signal?: AbortSignal,
+) {
+  return getBrowserApi().request<VehicleSummary>(
+    `${vehicleUrl(id)}/summary${range ? '?' + range : ''}`,
+    { signal },
+  );
 }

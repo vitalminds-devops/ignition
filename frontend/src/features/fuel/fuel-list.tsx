@@ -191,6 +191,33 @@ const baseColumns: ColumnDef<FuelEntry>[] = [
   },
 ];
 
+/** The list columns; a vehicle's own Fuel tab leaves out the consumer. */
+export function fuelColumns({
+  csrfToken,
+  canUpdate,
+  withConsumer = true,
+}: {
+  csrfToken: string;
+  canUpdate: boolean;
+  withConsumer?: boolean;
+}): ColumnDef<FuelEntry>[] {
+  return [
+    ...baseColumns.filter(({ id }) => withConsumer || id !== 'consumer'),
+    {
+      id: 'actions',
+      header: () => <span className="sr-only">Actions</span>,
+      meta: { className: 'w-14 px-2 text-right' },
+      cell: ({ row }) => (
+        <FuelRowActions
+          entry={row.original}
+          csrfToken={csrfToken}
+          canUpdate={canUpdate}
+        />
+      ),
+    },
+  ];
+}
+
 function FuelRowActions({
   entry,
   csrfToken,
@@ -299,7 +326,7 @@ function useFilterOptions() {
   };
 }
 
-function TotalsStrip({ totals }: { totals?: FuelTotals }) {
+export function TotalsStrip({ totals }: { totals?: FuelTotals }) {
   const items = [
     ['Liters', totals && formatLiters(totals.liters)],
     ['PO amount', totals && formatMoney(totals.poAmount)],
@@ -340,22 +367,8 @@ export function FuelList({
     retry: false,
   });
   const options = useFilterOptions();
-  const columns = useMemo<ColumnDef<FuelEntry>[]>(
-    () => [
-      ...baseColumns,
-      {
-        id: 'actions',
-        header: () => <span className="sr-only">Actions</span>,
-        meta: { className: 'w-14 px-2 text-right' },
-        cell: ({ row }) => (
-          <FuelRowActions
-            entry={row.original}
-            csrfToken={csrfToken}
-            canUpdate={canUpdate}
-          />
-        ),
-      },
-    ],
+  const columns = useMemo(
+    () => fuelColumns({ csrfToken, canUpdate }),
     [csrfToken, canUpdate],
   );
 
