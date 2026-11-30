@@ -115,6 +115,14 @@ jobs:
           -- The seed has no vehicle companies yet (client list pending); J5 needs one.
           INSERT INTO lookup_values (id, type, name, name_key, sort_order, updated_at)
           VALUES (gen_random_uuid(), 'VEHICLE_COMPANY', 'Test Company', 'test company', 0, CURRENT_TIMESTAMP);
+          INSERT INTO vehicles (id, ownership, plate_number, plate_key, brand, model, company_id, category_id, updated_at)
+          SELECT gen_random_uuid(), 'COMPANY', 'TEST STOCK', 'TESTSTOCK', 'Test', 'Workshop',
+            company.id, category.id, CURRENT_TIMESTAMP
+          FROM lookup_values AS company
+          CROSS JOIN LATERAL (
+            SELECT id FROM lookup_values WHERE type = 'VEHICLE_CATEGORY' ORDER BY sort_order, id LIMIT 1
+          ) AS category
+          WHERE company.type = 'VEHICLE_COMPANY' AND company.name_key = 'test company';
           SQL
           {
             echo "DATABASE_URL=$DATABASE_URL"
