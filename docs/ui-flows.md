@@ -173,7 +173,7 @@ app/
   |---|---|---|
   | Overview | `GET /vehicles/{id}/summary?from&to` | Fuel liters, spend, distance, km/L; maintenance cost (AC-06.2, AC-06.3). A bar chart shows liters per month in the range, for roles that read fuel |
   | Compliance | `GET /vehicles/{id}/compliance-periods` | Two sections, Registration and Insurance, each with a timeline of periods (Upcoming, Active, Expiring, Expired, Voided); add, edit, void, view document (§4.6) |
-  | Job orders | `GET /job-orders?vehicleId=` | Number, type, status, total; total cost for the range |
+  | Job orders | `GET /job-orders?vehicleId=` | Number, type, status, total for orders requested in the range; the range total (non-cancelled) comes from `GET /vehicles/{id}/summary` |
   | Fuel | `GET /fuel-entries?vehicleId=` | With totals from `meta.totals` |
   | Trips | `GET /checklists?vehicleId=` | Flagged and overdue badges |
   | Car washes | `GET /car-washes?vehicleId=` | Photo thumbnails |
@@ -266,7 +266,7 @@ app/
   | Hold | Dialog, required reason | `POST …/hold` |
   | Resume | Button | `POST …/resume` |
   | Complete | Dialog, completion date; lists stock parts that will be issued | `POST …/complete` |
-  | Cancel | AlertDialog, required reason | `POST …/cancel` |
+  | Cancel | Dialog with a required reason and a destructive button, like voiding a compliance period | `POST …/cancel` |
   | Print | Opens the PDF in a new tab | `GET …/pdf` |
   | Attach receipts | *app* FileUploadField (multi, 1–10) → `POST /files` each, then `POST …/receipts` | |
   | Remove receipt | AlertDialog | `DELETE …/receipts/{receiptId}` |
