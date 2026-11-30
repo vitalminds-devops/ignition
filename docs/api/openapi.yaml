@@ -1656,7 +1656,7 @@ paths:
       summary: "List drivers"
       tags:
         - "Drivers"
-      description: "**Permission:** read Driver. **Stories:** US-25.\n\nSort: lastName (default), licenseExpiresOn. Field rules apply. q matches names, and the license number only for roles that can read it. Until T-2.3 adds assignments, currentVehicle is null and hasVehicle has no effect."
+      description: "**Permission:** read Driver. **Stories:** US-25.\n\nSort: lastName (default), licenseExpiresOn. Field rules apply. q matches names, and the license number only for roles that can read it."
       x-permission: "read Driver"
       parameters:
         - "$ref": "#/components/parameters/Page"
@@ -2011,7 +2011,7 @@ paths:
       summary: "Assign or transfer a driver"
       tags:
         - "Assignments"
-      description: "**Permission:** create Assignment. **Stories:** AC-26.1, AC-26.2, AC-26.4, AC-26.5.\n\n409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED)."
+      description: "**Permission:** create Assignment. **Stories:** AC-26.1, AC-26.2, AC-26.4, AC-26.5.\n\n409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED). Two requests racing for the same driver or vehicle: one wins, the other gets 409 ASSIGNMENT_CHANGED. On a transfer, the old assignment ends with reason \"Transferred to {plate}\" followed by the note; on a plain assign, the note is kept in the audit entry."
       x-permission: "create Assignment"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2049,7 +2049,7 @@ paths:
       summary: "Release a driver"
       tags:
         - "Assignments"
-      description: "**Permission:** update Assignment. **Stories:** AC-26.3.\n\n409 ASSIGNMENT_CHANGED when already ended."
+      description: "**Permission:** update Assignment. **Stories:** AC-26.3.\n\n409 ASSIGNMENT_CHANGED when already ended. The note becomes the assignment's endReason."
       x-permission: "update Assignment"
       parameters:
         - name: "assignmentId"

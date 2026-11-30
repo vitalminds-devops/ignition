@@ -1639,7 +1639,7 @@ Drivers and licenses (F7).
 #### `GET /drivers`: List drivers
 - Permission: `read Driver`
 - Query: `isActive`, `partnerId`, `licenseStatus`, `hasVehicle`, `page`, `pageSize`, `sort`, `q`
-- Notes: Sort: lastName (default), licenseExpiresOn. Field rules apply. `q` matches names, and the license number only for roles that can read it. Until T-2.3 adds assignments, `currentVehicle` is null and `hasVehicle` has no effect.
+- Notes: Sort: lastName (default), licenseExpiresOn. Field rules apply. `q` matches names, and the license number only for roles that can read it.
 - Response 200:
 ```json
 {
@@ -2144,7 +2144,7 @@ Driver–vehicle assignments (F7).
 
 #### `POST /assignments`: Assign or transfer a driver
 - Permission: `create Assignment`
-- Notes: 409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED).
+- Notes: 409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED). Two requests racing for the same driver or vehicle: one wins, the other gets 409 ASSIGNMENT_CHANGED. On a transfer, the old assignment ends with reason "Transferred to {plate}" followed by the `note`; on a plain assign, the `note` is kept in the audit entry.
 - Request:
 ```json
 {
@@ -2189,7 +2189,7 @@ Driver–vehicle assignments (F7).
 
 #### `POST /assignments/{assignmentId}/end`: Release a driver
 - Permission: `update Assignment`
-- Notes: 409 ASSIGNMENT_CHANGED when already ended.
+- Notes: 409 ASSIGNMENT_CHANGED when already ended. The `note` becomes the assignment's `endReason`.
 - Request:
 ```json
 {
