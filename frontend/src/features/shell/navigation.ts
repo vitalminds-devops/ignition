@@ -59,7 +59,7 @@ export const officeNavigation: { label: string; items: NavItem[] }[] = [
       {
         label: 'Awaiting my approval',
         icon: ClipboardCheck,
-        href: '/job-orders?approval=mine',
+        href: '/job-orders?awaitingMyApproval=true',
         subject: 'JobOrder',
         action: 'approve',
         count: 'awaitingMyApproval',

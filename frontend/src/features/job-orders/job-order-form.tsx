@@ -1,0 +1,528 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import type { FieldPath, UseFormReturn } from 'react-hook-form';
+import { toast } from 'sonner';
+import { Combobox } from '@/components/forms/combobox';
+import {
+  ConfirmWarningsDialog,
+  useWarningConfirmation,
+} from '@/components/forms/confirm-warnings-dialog';
+import { DatePicker } from '@/components/forms/date-picker';
+import { DecimalInput, MoneyInput } from '@/components/forms/decimal-input';
+import { showFormError } from '@/components/forms/form-errors';
+import {
+  describedBy,
+  FormField,
+  FormSection,
+} from '@/components/forms/form-field';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Textarea } from '@/components/ui/textarea';
+import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
+import { recordName } from '@/features/maintenance-directory/directory';
+import type { DirectoryRecord } from '@/features/maintenance-directory/directory';
+import { allOptions } from '@/features/spare-parts/api';
+import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
+import { getBrowserApi } from '@/lib/api-client';
+import { manilaToday } from '@/lib/formatters';
+import { jobOrderKeys, jobOrdersPath, jobOrderUrl, SERVICE_TYPES } from './api';
+import type { JobOrder } from './api';
+import { MaterialsEditor } from './materials-editor';
+import { jobOrderFormSchema } from './schemas';
+import type { JobOrderFormValues } from './schemas';
+
+type Form = UseFormReturn<JobOrderFormValues>;
+type Body = Record<string, unknown>;
+
+// shortcut: pickers load the first 100 of each list; add server search past that.
+const PICKERS = {
+  vehicles: 'isDisposed=false&pageSize=100',
+  drivers: 'isActive=true&pageSize=100',
+};
+const FIELDS = [
+  'serviceType',
+  'vehicleId',
+  'driverId',
+  'mechanicId',
+  'dateRequested',
+  'odometer',
+  'complaint',
+  'diagnosis',
+  'workDescription',
+  'remarks',
+  'otherCost',
+  'materials',
+  'dateStarted',
+  'dateCompleted',
+] as const satisfies readonly (keyof JobOrderFormValues)[];
+const LINE_FIELDS = [
+  'description',
+  'quantity',
+  'unit',
+  'unitPrice',
+  'remarks',
+] as const;
+const OPTIONAL_TO_NULL = new Set([
+  'driverId',
+  'mechanicId',
+  'odometer',
+  'diagnosis',
+  'workDescription',
+  'remarks',
+  'dateStarted',
+  'dateCompleted',
+]);
+const EDIT_ONLY = new Set(['dateStarted', 'dateCompleted']);
+
+export function formDefaults(
+  order?: JobOrder,
+  prefill?: { vehicleId?: string; driverId?: string },
+): JobOrderFormValues {
+  return {
+    serviceType: order?.serviceType ?? 'REPAIR',
+    vehicleId: order?.vehicle.id ?? prefill?.vehicleId ?? '',
+    driverId: order?.driver?.id ?? prefill?.driverId ?? '',
+    mechanicId: order?.mechanic?.id ?? '',
+    dateRequested: order?.dateRequested ?? manilaToday(),
+    odometer: order?.odometer ?? '',
+    complaint: order?.complaint ?? '',
+    diagnosis: order?.diagnosis ?? '',
+    workDescription: order?.workDescription ?? '',
+    remarks: order?.remarks ?? '',
+    otherCost: order?.otherCost.amount ?? '',
+    materials: (order?.materials ?? []).map((line) => ({
+      sparePartId: line.sparePart?.id ?? '',
+      description: line.description,
+      quantity: line.quantity,
+      unit: line.unit,
+      unitPrice: line.unitPrice.amount,
+      remarks: line.remarks ?? '',
+    })),
+    dateStarted: order?.dateStarted ?? '',
+    dateCompleted: order?.dateCompleted ?? '',
+  };
+}
+
+/**
+ * The request body. A new order sends every field; an edit sends only the
+ * changed ones, and the whole materials list when any line changed (the
+ * server replaces the lines). Empty optional fields are sent as null.
+ */
+export function jobOrderPayload(
+  values: JobOrderFormValues,
+  dirtyFields?: Partial<Record<keyof JobOrderFormValues, unknown>>,
+): Body {
+  const entries = Object.entries(values)
+    .filter(([key]) => dirtyFields || !EDIT_ONLY.has(key))
+    .filter(
+      ([key]) => !dirtyFields || dirtyFields[key as keyof JobOrderFormValues],
+    )
+    .map(([key, value]) => {
+      if (key === 'materials')
+        return [
+          key,
+          values.materials.map((line) => ({
+            description: line.description,
+            quantity: line.quantity,
+            unit: line.unit,
+            unitPrice: line.unitPrice,
+            sparePartId: line.sparePartId || null,
+            remarks: line.remarks || null,
+          })),
+        ];
+      if (key === 'otherCost') return [key, value || '0'];
+      return [key, OPTIONAL_TO_NULL.has(key) && value === '' ? null : value];
+    });
+  return Object.fromEntries(entries);
+}
+
+function errorFields(values: JobOrderFormValues) {
+  return [
+    ...FIELDS,
+    ...values.materials.flatMap((_, index) =>
+      LINE_FIELDS.map((field) => `materials.${index}.${field}` as const),
+    ),
+  ] as FieldPath<JobOrderFormValues>[];
+}
+
+/**
+ * §4.10: the job order form, the one office form that is a page. Odometer
+ * and approval-reset warnings go through the shared confirmation dialog.
+ */
+export function JobOrderForm({
+  order,
+  prefill,
+  csrfToken,
+}: {
+  order?: JobOrder;
+  prefill?: { vehicleId?: string };
+  csrfToken: string;
+}) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const form = useForm<JobOrderFormValues>({
+    resolver: zodResolver(jobOrderFormSchema),
+    defaultValues: formDefaults(order, prefill),
+  });
+  const confirmation = useWarningConfirmation<Body>(save);
+  const { isSubmitting, isDirty, dirtyFields } = form.formState;
+  const backHref = order ? jobOrderUrl(order.id) : jobOrdersPath;
+  const [isLeaving, setIsLeaving] = useState(false);
+  useLeaveGuard(isDirty && !form.formState.isSubmitSuccessful);
+
+  async function save(json: Body & { confirmWarnings?: string[] }) {
+    const saved = await getBrowserApi().request<JobOrder>(
+      order ? jobOrderUrl(order.id) : jobOrdersPath,
+      { method: order ? 'PATCH' : 'POST', json, csrfToken },
+    );
+    queryClient.setQueryData(jobOrderKeys.detail(saved.id), saved);
+    void queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
+    // Status and maintenance totals on the vehicle follow its job orders.
+    void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
+    toast.success(order ? 'Job order saved' : 'Job order created');
+    router.push(jobOrderUrl(saved.id));
+  }
+
+  async function submit(values: JobOrderFormValues): Promise<void> {
+    const json = jobOrderPayload(values, order ? dirtyFields : undefined);
+    if (order && !Object.keys(json).length) {
+      router.push(backHref);
+      return;
+    }
+    try {
+      await confirmation.submit(json);
+    } catch (error) {
+      showFormError(error, errorFields(values), form.setError);
+    }
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => void form.handleSubmit(submit)(event)}
+      className="space-y-6"
+    >
+      <Card>
+        <CardContent className="space-y-8">
+          <RequestSection form={form} order={order} />
+          <WorkSection form={form} isEdit={Boolean(order)} />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent>
+          <FormSection title="Materials">
+            <MaterialsEditor form={form} />
+          </FormSection>
+        </CardContent>
+      </Card>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isSubmitting}
+          onClick={() => (isDirty ? setIsLeaving(true) : router.push(backHref))}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" isPending={isSubmitting}>
+          {order ? 'Save changes' : 'Create job order'}
+        </Button>
+      </div>
+      <AlertDialog open={isLeaving} onOpenChange={setIsLeaving}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The changes to this job order haven&apos;t been saved.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={() => router.push(backHref)}>
+              Discard changes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <ConfirmWarningsDialog
+        warnings={confirmation.confirmation?.warnings ?? null}
+        onConfirm={confirmation.confirm}
+        onCancel={confirmation.cancel}
+        onError={(error) => {
+          confirmation.cancel();
+          showFormError(error, errorFields(form.getValues()), form.setError);
+        }}
+      />
+    </form>
+  );
+}
+
+/** Asks before closing or reloading the tab with unsaved changes. */
+function useLeaveGuard(isActive: boolean): void {
+  useEffect(() => {
+    if (!isActive) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [isActive]);
+}
+
+function usePeople() {
+  const vehicles = useQuery({
+    queryKey: vehicleKeys.list(PICKERS.vehicles),
+    queryFn: ({ signal }) => listVehicles(PICKERS.vehicles, signal),
+    retry: false,
+  });
+  const drivers = useQuery({
+    queryKey: driverKeys.list(PICKERS.drivers),
+    queryFn: ({ signal }) => listDrivers(PICKERS.drivers, signal),
+    retry: false,
+  });
+  const mechanics = useQuery({
+    queryKey: ['mechanics', 'picker'],
+    queryFn: ({ signal }) =>
+      allOptions<DirectoryRecord>('/mechanics', { isActive: 'true' }, signal),
+    retry: false,
+  });
+  return { vehicles, drivers, mechanics };
+}
+
+/** Keeps a saved choice selectable when it's no longer in the active list. */
+function withCurrent(
+  options: { value: string; label: string }[],
+  current?: { id: string; name: string } | null,
+) {
+  if (current && !options.some(({ value }) => value === current.id))
+    return [...options, { value: current.id, label: current.name }];
+  return options;
+}
+
+function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
+  const { vehicles, drivers, mechanics } = usePeople();
+  const vehicleOptions = withCurrent(
+    (vehicles.data?.data ?? []).map((vehicle) => ({
+      value: vehicle.id,
+      label: `${vehicle.plateNumber} · ${vehicle.brand} ${vehicle.model}`,
+    })),
+    order && { id: order.vehicle.id, name: order.vehicle.plateNumber },
+  );
+  const driverOptions = withCurrent(
+    (drivers.data?.data ?? []).map((driver) => ({
+      value: driver.id,
+      label: driverName(driver),
+    })),
+    order?.driver,
+  );
+  const mechanicOptions = withCurrent(
+    (mechanics.data ?? []).map((mechanic) => ({
+      value: mechanic.id,
+      label: recordName(mechanic),
+    })),
+    order?.mechanic,
+  );
+
+  function pickVehicle(id: string): void {
+    form.setValue('vehicleId', id, { shouldDirty: true, shouldValidate: true });
+    const driver = vehicles.data?.data.find(
+      (vehicle) => vehicle.id === id,
+    )?.currentDriver;
+    if (driver && !form.getValues('driverId'))
+      form.setValue('driverId', driver.id, { shouldDirty: true });
+  }
+
+  return (
+    <FormSection title="Request">
+      <Controller
+        name="serviceType"
+        control={form.control}
+        render={({ field }) => (
+          <FormField id="serviceType" label="Service type">
+            <RadioGroup
+              id="serviceType"
+              aria-label="Service type"
+              value={field.value}
+              onValueChange={field.onChange}
+              className="flex h-10 items-center gap-6"
+            >
+              {Object.entries(SERVICE_TYPES).map(([value, label]) => (
+                <div key={value} className="flex items-center gap-2">
+                  <RadioGroupItem value={value} id={'service-' + value} />
+                  <Label htmlFor={'service-' + value}>{label}</Label>
+                </div>
+              ))}
+            </RadioGroup>
+          </FormField>
+        )}
+      />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Controller
+          name="vehicleId"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Combobox
+              label="Vehicle"
+              options={vehicleOptions}
+              value={field.value}
+              onChange={pickVehicle}
+              disabled={vehicles.isPending}
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+        <Controller
+          name="driverId"
+          control={form.control}
+          render={({ field }) => (
+            <Combobox
+              label="Driver"
+              optional
+              options={driverOptions}
+              value={field.value}
+              onChange={field.onChange}
+              disabled={drivers.isPending}
+            />
+          )}
+        />
+        <Controller
+          name="mechanicId"
+          control={form.control}
+          render={({ field }) => (
+            <Combobox
+              label="Mechanic"
+              optional
+              options={mechanicOptions}
+              value={field.value}
+              onChange={field.onChange}
+              disabled={mechanics.isPending}
+            />
+          )}
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Controller
+          name="dateRequested"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <DatePicker
+              label="Date requested"
+              value={field.value}
+              onChange={(value) => field.onChange(value ?? '')}
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+        <Controller
+          name="odometer"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <DecimalInput
+              id="odometer"
+              label="Odometer (km)"
+              optional
+              decimalPlaces={1}
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+      </div>
+      <TextArea form={form} name="complaint" label="Complaint" />
+    </FormSection>
+  );
+}
+
+function WorkSection({ form, isEdit }: { form: Form; isEdit: boolean }) {
+  return (
+    <FormSection title="Work and cost">
+      <TextArea form={form} name="diagnosis" label="Diagnosis" optional />
+      <TextArea
+        form={form}
+        name="workDescription"
+        label="Work description"
+        optional
+      />
+      <TextArea form={form} name="remarks" label="Remarks" optional />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Controller
+          name="otherCost"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <MoneyInput
+              id="otherCost"
+              label="Other cost"
+              optional
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+        {isEdit &&
+          (['dateStarted', 'dateCompleted'] as const).map((name) => (
+            <Controller
+              key={name}
+              name={name}
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <DatePicker
+                  label={
+                    name === 'dateStarted'
+                      ? 'Date started (optional)'
+                      : 'Date completed (optional)'
+                  }
+                  value={field.value || null}
+                  onChange={(value) => field.onChange(value ?? '')}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          ))}
+      </div>
+    </FormSection>
+  );
+}
+
+function TextArea({
+  form,
+  name,
+  label,
+  optional,
+}: {
+  form: Form;
+  name: 'complaint' | 'diagnosis' | 'workDescription' | 'remarks';
+  label: string;
+  optional?: boolean;
+}) {
+  const error = form.formState.errors[name]?.message;
+  return (
+    <FormField id={name} label={label} optional={optional} error={error}>
+      <Textarea
+        id={name}
+        rows={3}
+        aria-invalid={Boolean(error)}
+        aria-describedby={describedBy(name, { error })}
+        {...form.register(name)}
+      />
+    </FormField>
+  );
+}

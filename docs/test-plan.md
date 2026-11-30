@@ -77,8 +77,8 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-17.1 | US-17 | a Draft job order is created with the next number `JO-{YYYY}-{NNNN}` for the year requested | TC-17.1 | API |
 | AC-17.2 | US-17 | each gets a different number without the user having to resubmit | TC-17.2 | API |
 | AC-17.3 | US-17 | they're warned and asked to confirm | TC-17.3 | API |
-| AC-18.1 | US-18 | each line's total and the materials subtotal are computed. The total cost is materials plus other cost | TC-18.1 | Unit, API |
-| AC-18.2 | US-18 | the line takes the part's name, unit, and current unit price, and the line is linked to that part | TC-18.2 | API |
+| AC-18.1 | US-18 | each line's total and the materials subtotal are computed. The total cost is materials plus other cost | TC-18.1 | Unit, FE unit, API |
+| AC-18.2 | US-18 | the line takes the part's name, unit, and current unit price, and the line is linked to that part | TC-18.2 | FE unit, API |
 | AC-18.3 | US-18 | all changes are saved together, or none are | TC-18.3 | API |
 | AC-19.1 | US-19 | its status becomes For approval and the submitter and time are recorded | TC-19.1 | API, E2E |
 | AC-19.2 | US-19 | users with the approval permission see it in their "Awaiting my approval" list and as a count in the header | TC-19.2 | FE unit, API |
@@ -245,8 +245,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-17.1 | AC-17.1 | API | the job order form | a Draft job order is created with the next number `JO-{YYYY}-{NNNN}` for the year requested |
 | TC-17.2 | AC-17.2 | API | two job orders saved at the same moment | each gets a different number without the user having to resubmit |
 | TC-17.3 | AC-17.3 | API | an odometer reading lower than the vehicle's latest known odometer | they're warned and asked to confirm |
-| TC-18.1 | AC-18.1 | Unit, API | a job order in Draft | each line's total and the materials subtotal are computed. The total cost is materials plus other cost (unit: Material and total cost math (Decimal)) |
-| TC-18.2 | AC-18.2 | API | a material line | the line takes the part's name, unit, and current unit price, and the line is linked to that part |
+| TC-18.1 | AC-18.1 | Unit, FE unit, API | a job order in Draft | each line's total and the materials subtotal are computed. The total cost is materials plus other cost (unit: Material and total cost math (Decimal); FE unit: MaterialsEditor live totals rounded like the server) |
+| TC-18.2 | AC-18.2 | FE unit, API | a material line | the line takes the part's name, unit, and current unit price, and the line is linked to that part |
 | TC-18.3 | AC-18.3 | API | the materials list | all changes are saved together, or none are |
 | TC-19.1 | AC-19.1 | API, E2E | a Draft with at least a complaint and a service type | its status becomes For approval and the submitter and time are recorded |
 | TC-19.2 | AC-19.2 | FE unit, API | a job order For approval | users with the approval permission see it in their "Awaiting my approval" list and as a count in the header |
