@@ -4,7 +4,6 @@ import { Cron } from '@nestjs/schedule';
 import { PinoLogger } from 'nestjs-pino';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
-import { ComplianceService } from '#src/compliance/compliance.service.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
 import { appConfig } from '#src/config/app-config.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
@@ -14,6 +13,7 @@ import type { MailMessage, MailSender } from '#src/mail/mail-sender.js';
 import { MailTemplates } from '#src/mail/mail-templates.js';
 import { SettingsService } from '#src/settings/settings.service.js';
 import { buildDigest } from './reminder-digest.js';
+import { ReminderItemsService } from './reminder-items.service.js';
 
 export const DIGEST_JOB = 'reminder-digest';
 /** Waits between the 3 SMTP attempts inside one run (tech design §6). */
@@ -44,7 +44,7 @@ export class ReminderDigestJob {
     @Inject(appConfig.KEY)
     private readonly config: ConfigType<typeof appConfig>,
     private readonly runs: JobRunsService,
-    private readonly compliance: ComplianceService,
+    private readonly reminders: ReminderItemsService,
     private readonly settings: SettingsService,
     private readonly templates: MailTemplates,
     private readonly logger: PinoLogger,
@@ -63,7 +63,7 @@ export class ReminderDigestJob {
   }
 
   private async send(): Promise<'SENT' | 'NOTHING_TO_SEND'> {
-    const items = await this.compliance.dueItems();
+    const items = await this.reminders.list();
     if (!items.length) return 'NOTHING_TO_SEND';
     const recipients = await this.prisma.user.findMany({
       where: {

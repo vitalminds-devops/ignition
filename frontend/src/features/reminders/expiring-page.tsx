@@ -17,22 +17,35 @@ import { complianceTypeLabels } from '@/features/compliance/api';
 import { ComplianceStateBadge } from '@/features/compliance/compliance-badge';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
+import { cn } from '@/lib/utils';
 
 const PATH = '/expiring';
 const PAGE_SIZES = [10, 20, 50, 100] as const;
-// Licenses join this list with T-2.1, once the API reports them.
+const FOCUS_RING =
+  'rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 const TABS = [
   { value: 'ALL', label: 'All' },
   { value: 'REGISTRATION', label: 'Registration' },
   { value: 'INSURANCE', label: 'Insurance' },
+  { value: 'DRIVER_LICENSE', label: 'Licenses' },
 ] as const;
+const KIND_LABELS: Record<Reminder['kind'], string> = {
+  ...complianceTypeLabels,
+  DRIVER_LICENSE: 'License',
+};
 
 export interface Reminder {
-  kind: 'REGISTRATION' | 'INSURANCE';
+  kind: 'REGISTRATION' | 'INSURANCE' | 'DRIVER_LICENSE';
   status: 'EXPIRING_SOON' | 'EXPIRED';
   dueDate: string;
   daysLeft: number;
-  vehicle: { id: string; plateNumber: string; brand: string; model: string };
+  vehicle: {
+    id: string;
+    plateNumber: string;
+    brand: string;
+    model: string;
+  } | null;
+  driver: { id: string; name: string } | null;
   recordId: string;
 }
 
@@ -54,27 +67,37 @@ export function expiringQuery(input: URLSearchParams): URLSearchParams {
 
 const columns: ColumnDef<Reminder>[] = [
   {
-    id: 'plate',
-    header: 'Plate',
-    cell: ({ row: { original } }) => (
-      <Link
-        href={`/vehicles/${original.vehicle.id}?tab=compliance`}
-        className="rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        <PlateChip>{original.vehicle.plateNumber}</PlateChip>
-      </Link>
-    ),
+    id: 'record',
+    header: 'Plate or driver',
+    cell: ({ row: { original } }) =>
+      original.vehicle ? (
+        <Link
+          href={`/vehicles/${original.vehicle.id}?tab=compliance`}
+          className={FOCUS_RING}
+        >
+          <PlateChip>{original.vehicle.plateNumber}</PlateChip>
+        </Link>
+      ) : (
+        <Link
+          href={`/drivers/${original.recordId}`}
+          className={cn(FOCUS_RING, 'font-medium hover:underline')}
+        >
+          {original.driver?.name}
+        </Link>
+      ),
   },
   {
     id: 'vehicle',
     header: 'Vehicle',
     cell: ({ row: { original } }) =>
-      original.vehicle.brand + ' ' + original.vehicle.model,
+      original.vehicle
+        ? original.vehicle.brand + ' ' + original.vehicle.model
+        : '—',
   },
   {
     id: 'kind',
     header: 'Type',
-    cell: ({ row }) => complianceTypeLabels[row.original.kind],
+    cell: ({ row }) => KIND_LABELS[row.original.kind],
   },
   {
     id: 'status',
@@ -96,7 +119,7 @@ const columns: ColumnDef<Reminder>[] = [
   },
 ];
 
-/** `/expiring`: registration and insurance that are expiring soon or expired (US-13). */
+/** `/expiring`: registration, insurance, and licenses that are expiring soon or expired (US-13). */
 export function ExpiringPage() {
   const params = expiringQuery(useSearchParams());
   const router = useRouter();
@@ -128,8 +151,8 @@ export function ExpiringPage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Expiring</h1>
         <p className="text-muted-foreground">
-          Registration and insurance that are expiring soon or already expired,
-          most urgent first.
+          Registration, insurance, and driver licenses that are expiring soon or
+          already expired, most urgent first.
         </p>
       </header>
       <Tabs

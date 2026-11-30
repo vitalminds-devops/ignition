@@ -112,6 +112,7 @@ export class UsersService {
       fields.role,
       fields.canApproveJobOrders,
     );
+    assertNoNewDriverRole(fields.role);
     await this.checkDepartment(tx, fields.departmentId);
     await assertEmailFree(tx, fields.email);
     const passwordHash = await hash(temporaryPassword, { type: argon2id });
@@ -143,6 +144,7 @@ export class UsersService {
       fields.canApproveJobOrders,
       before.canApproveJobOrders,
     );
+    if (before.role !== 'DRIVER') assertNoNewDriverRole(fields.role);
     await ensureActiveAdminRemains(tx, before, role, before.isActive);
     await this.checkDepartment(tx, fields.departmentId, before.department?.id);
     await assertEmailFree(tx, fields.email, userId);
@@ -280,6 +282,14 @@ function searchNames(q: string): Prisma.UserWhereInput[] {
 
 function toUserView(record: UserRecord): UserView {
   return { ...record, driver: null };
+}
+
+// shortcut: Driver users need a linked driver record (AC-03.3), and linking comes in T-4.1; until then the role can't be given.
+function assertNoNewDriverRole(role?: UserRole): void {
+  if (role !== 'DRIVER') return;
+  throw new ApiException(422, 'DRIVER_LINK_REQUIRED', {
+    message: 'Driver accounts can be created once driver linking is available.',
+  });
 }
 
 function resolveApproval(

@@ -138,6 +138,15 @@ export class FilesService {
       });
   }
 
+  /** Deletes a file its owner just released, in the owner's transaction (NFR-08). */
+  async delete(tx: Prisma.TransactionClient, id: string): Promise<void> {
+    const file = await this.lockFile(tx, id);
+    if (!file) return;
+    await tx.file.delete({ where: { id }, select: { id: true } });
+    if (file.thumbnailKey) await this.remove(file.thumbnailKey);
+    await this.remove(file.storageKey);
+  }
+
   async removeOrphans(now: Date): Promise<void> {
     const cutoff = new Date(now.getTime() - DAY_MS);
     let after: string | undefined;

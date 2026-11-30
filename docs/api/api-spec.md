@@ -127,7 +127,7 @@ Sign-in, sessions, own profile (F1).
 
 #### `POST /auth/login`: Sign in
 - Permission: `public`
-- Notes: Sets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Sign-in checks `Origin` against the configured app origin. Unknown users and wrong passwords both return INVALID_CREDENTIALS. An inactive account with the correct password returns ACCOUNT_INACTIVE. Limits are 5 attempts per 15 minutes per username and 20 per IP.
+- Notes: Sets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Sign-in checks `Origin` against the configured app origin. Unknown users and wrong passwords both return INVALID_CREDENTIALS. An inactive account with the correct password returns ACCOUNT_INACTIVE. A Driver whose linked driver record is inactive counts as inactive (AC-25.5). Limits are 5 attempts per 15 minutes per username and 20 per IP.
 - Request:
 ```json
 {
@@ -308,7 +308,7 @@ User administration (F1). During T-1.1, driver is null in responses. Omit driver
 
 #### `POST /users`: Create a user
 - Permission: `manage User`
-- Notes: 409 CONFLICT for a taken username or email. `email` is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department.
+- Notes: 409 CONFLICT for a taken username or email. `email` is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. Until T-4.1 adds driver linking, role DRIVER returns 422 DRIVER_LINK_REQUIRED. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department.
 - Request:
 ```json
 {
@@ -1639,7 +1639,7 @@ Drivers and licenses (F7).
 #### `GET /drivers`: List drivers
 - Permission: `read Driver`
 - Query: `isActive`, `partnerId`, `licenseStatus`, `hasVehicle`, `page`, `pageSize`, `sort`, `q`
-- Notes: Sort: lastName (default), licenseExpiresOn. Field rules apply.
+- Notes: Sort: lastName (default), licenseExpiresOn. Field rules apply. `q` matches names, and the license number only for roles that can read it. Until T-2.3 adds assignments, `currentVehicle` is null and `hasVehicle` has no effect.
 - Response 200:
 ```json
 {
@@ -2009,7 +2009,7 @@ Drivers and licenses (F7).
 
 #### `POST /drivers/{driverId}/anonymize`: Anonymize an inactive driver
 - Permission: `manage Driver (Admin)`
-- Notes: 422 DRIVER_ACTIVE unless inactive; deletes license images.
+- Notes: 422 DRIVER_ACTIVE unless inactive; deletes license images. Names become "Anonymized", birthdate 1900-01-01, contact +639000000000, license number "ANONYMIZED", and `licenseKey` `ANON-{id}`.
 - Response 200:
 ```json
 {

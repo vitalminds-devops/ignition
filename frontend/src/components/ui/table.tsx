@@ -15,7 +15,7 @@ function Table({
       {...containerProps}
       data-slot="table-container"
       className={cn(
-        'relative w-full overflow-x-auto',
+        'relative w-full overflow-x-auto [scrollbar-width:none]',
         containerProps?.className,
       )}
     >

@@ -80,11 +80,24 @@ jobs:
           pnpm --dir backend run db:seed
           docker exec -i "$POSTGRES_CONTAINER" \
             psql --username vms_owner --dbname vms_test --set ON_ERROR_STOP=1 <<'SQL'
+          -- driver.test links to a real driver record (users.driver_id references drivers).
+          WITH driver AS (
+            INSERT INTO drivers (
+              id, first_name, last_name, birthdate, contact_number, license_number,
+              license_key, license_type, license_issued_on, license_expires_on, updated_at
+            )
+            VALUES (
+              gen_random_uuid(), 'Test', 'Driver', DATE '1990-01-15', '+639171234567',
+              'E2E-0000001', 'E2E-0000001', 'PROFESSIONAL', DATE '2024-01-01',
+              DATE '2034-01-01', CURRENT_TIMESTAMP
+            )
+            RETURNING id
+          )
           INSERT INTO users (
             id, username, password_hash, first_name, last_name, role, driver_id, updated_at
           )
           SELECT gen_random_uuid(), 'driver.test', password_hash, 'Test', 'Driver',
-            'DRIVER', gen_random_uuid(), CURRENT_TIMESTAMP
+            'DRIVER', (SELECT id FROM driver), CURRENT_TIMESTAMP
           FROM users WHERE username = 'admin.test';
           -- J5 signs in as a Fleet Officer; J1 changes admin.test's password in parallel.
           INSERT INTO users (

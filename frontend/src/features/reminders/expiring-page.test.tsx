@@ -39,6 +39,7 @@ const reminder: Reminder = {
     brand: 'Mitsubishi',
     model: 'L300',
   },
+  driver: null,
   recordId: 'v1',
 };
 
@@ -119,4 +120,34 @@ it('keeps only valid query values', () => {
       new URLSearchParams('kind=LICENSE&page=1&pageSize=50'),
     ).toString(),
   ).toBe('pageSize=50');
+});
+
+it('lists an expiring license by driver name, linked to the driver (TC-13.1)', async () => {
+  navigation.params = 'kind=DRIVER_LICENSE';
+  list.mockResolvedValue(
+    page([
+      {
+        kind: 'DRIVER_LICENSE',
+        status: 'EXPIRING_SOON',
+        dueDate: '2026-12-05',
+        daysLeft: 5,
+        vehicle: null,
+        driver: { id: 'd1', name: 'Juan D. Cruz' },
+        recordId: 'd1',
+      },
+    ]),
+  );
+  show();
+  expect(
+    await screen.findByRole('link', { name: 'Juan D. Cruz' }),
+  ).toHaveAttribute('href', '/drivers/d1');
+  expect(screen.getByRole('cell', { name: 'License' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Licenses' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(list).toHaveBeenCalledWith(
+    '/reminders?kind=DRIVER_LICENSE',
+    expect.anything(),
+  );
 });

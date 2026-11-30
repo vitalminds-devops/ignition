@@ -114,6 +114,8 @@ describe('AbilityFactory', () => {
     'birthdate',
     'contactNumber',
     'licenseNumber',
+    'licenseFront',
+    'licenseBack',
     'licenseFrontFileId',
     'licenseBackFileId',
   ])('restricts the Driver field %s to Admin and Fleet Officer', (field) => {

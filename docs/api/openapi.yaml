@@ -61,7 +61,7 @@ paths:
       summary: "Sign in"
       tags:
         - "Auth"
-      description: "**Permission:** public. **Stories:** US-01.\n\nSets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Checks Origin. Unknown username and wrong password return INVALID_CREDENTIALS. An inactive account with a correct password returns ACCOUNT_INACTIVE. Limits are 5 attempts per 15 minutes per username and 20 per IP."
+      description: "**Permission:** public. **Stories:** US-01.\n\nSets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Checks Origin. Unknown username and wrong password return INVALID_CREDENTIALS. An inactive account with a correct password returns ACCOUNT_INACTIVE. A Driver whose linked driver record is inactive counts as inactive (AC-25.5). Limits are 5 attempts per 15 minutes per username and 20 per IP."
       x-permission: "public"
       security: []
       requestBody:
@@ -248,7 +248,7 @@ paths:
       summary: "Create a user"
       tags:
         - "Users"
-      description: "**Permission:** manage User. **Stories:** US-03.\n\n409 CONFLICT for a taken username or email. email is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department."
+      description: "**Permission:** manage User. **Stories:** US-03.\n\n409 CONFLICT for a taken username or email. email is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. Until T-4.1 adds driver linking, role DRIVER returns 422 DRIVER_LINK_REQUIRED. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department."
       x-permission: "manage User"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -1656,7 +1656,7 @@ paths:
       summary: "List drivers"
       tags:
         - "Drivers"
-      description: "**Permission:** read Driver. **Stories:** US-25.\n\nSort: lastName (default), licenseExpiresOn. Field rules apply."
+      description: "**Permission:** read Driver. **Stories:** US-25.\n\nSort: lastName (default), licenseExpiresOn. Field rules apply. q matches names, and the license number only for roles that can read it. Until T-2.3 adds assignments, currentVehicle is null and hasVehicle has no effect."
       x-permission: "read Driver"
       parameters:
         - "$ref": "#/components/parameters/Page"
@@ -1889,7 +1889,7 @@ paths:
       summary: "Anonymize an inactive driver"
       tags:
         - "Drivers"
-      description: "**Permission:** manage Driver (Admin). **Stories:** NFR-08.\n\n422 DRIVER_ACTIVE unless inactive; deletes license images."
+      description: "**Permission:** manage Driver (Admin). **Stories:** NFR-08.\n\n422 DRIVER_ACTIVE unless inactive; deletes license images. Names become \"Anonymized\", birthdate 1900-01-01, contact +639000000000, license number \"ANONYMIZED\", and licenseKey ANON-{id}."
       x-permission: "manage Driver (Admin)"
       parameters:
         - name: "driverId"
