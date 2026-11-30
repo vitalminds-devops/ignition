@@ -229,11 +229,11 @@ app/
 
 ### `/job-orders`: Job orders
 - Roles: Admin and Maintenance Officer (manage), Viewer (read), approvers (read and approve)
-- Data: `GET /job-orders`: status chips (multi-select), service type, vehicle, mechanic, date range, search. "Awaiting my approval" is a tab that uses `awaitingMyApproval=true`.
+- Data: `GET /job-orders`: status chips (one status at a time, matching the API's `status` filter), service type, vehicle, mechanic, date range, search. "Awaiting my approval" is a tab that uses `awaitingMyApproval=true`.
 - Columns: number, vehicle, type, status (*app* JobOrderStatusBadge), mechanic, date requested, total
 - Actions: New job order (create JobOrder)
 - Empty: "No job orders yet." Awaiting tab empty: "Nothing is waiting for your approval."
-- Components: Tabs, DataTable, ToggleGroup (status chips), Badge
+- Components: Tabs, DataTable, pill Buttons with `aria-pressed` (status chips), Badge
 - Stories: US-24, AC-19.2
 
 ### `/job-orders/new` and `/job-orders/{id}/edit`: Job order form
