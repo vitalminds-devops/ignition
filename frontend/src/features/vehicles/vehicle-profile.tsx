@@ -31,6 +31,7 @@ import { ReasonDialog } from '@/features/compliance/reason-dialog';
 import { getBrowserApi } from '@/lib/api-client';
 import { formatOdometer } from '@/lib/formatters';
 import {
+  rangeQuery,
   vehicleKeys,
   vehiclesPath,
   vehicleStatusLabels,
@@ -41,6 +42,9 @@ import { HistoryList } from '@/components/history-list';
 import { AssignDialog } from '@/features/assignments/assign-dialog';
 import { AssignmentHistory } from '@/features/assignments/assignment-history';
 import { RecordFuelButton } from '@/features/fuel/fuel-dialogs';
+import { DatePicker } from '@/components/forms/date-picker';
+import { VehicleFuelTab } from './vehicle-fuel-tab';
+import { VehicleOverviewTab } from './vehicle-overview-tab';
 import { EditVehicleButton } from './vehicle-form-dialog';
 import { VehicleStatusBadge } from './vehicle-status-badge';
 
@@ -51,21 +55,29 @@ export interface ProfilePermissions extends CompliancePermissions {
   canReadAssignments: boolean;
   canAssign: boolean;
   canRecordFuel: boolean;
+  canReadSummary: boolean;
+  canReadFuel: boolean;
+  canUpdateFuel: boolean;
 }
 
 const MANUAL_STATUSES = ['OUT_OF_SERVICE', 'FOR_DISPOSAL', 'DISPOSED'] as const;
 type ManualStatus = (typeof MANUAL_STATUSES)[number];
 const TAB_LABELS: Record<string, string> = {
+  overview: 'Overview',
   compliance: 'Compliance',
+  fuel: 'Fuel',
   assignments: 'Assignments',
   history: 'History',
 };
 
 function tabsFor(vehicle: Vehicle, permissions: ProfilePermissions): string[] {
+  // BR-07a: Personal vehicles have only Overview (fuel only), Fuel, and History.
   return [
+    permissions.canReadSummary ? 'overview' : '',
     vehicle.ownership === 'COMPANY' && permissions.canReadCompliance
       ? 'compliance'
       : '',
+    permissions.canReadFuel ? 'fuel' : '',
     vehicle.ownership === 'COMPANY' && permissions.canReadAssignments
       ? 'assignments'
       : '',
@@ -85,7 +97,9 @@ export function VehicleProfileView({
 }) {
   const router = useRouter();
   const tabs = tabsFor(vehicle, permissions);
-  const requested = useSearchParams().get('tab') ?? '';
+  const params = useSearchParams();
+  const requested = params.get('tab') ?? '';
+  const range = rangeQuery(params).toString();
   const tab = tabs.includes(requested) ? requested : tabs[0];
   const isDisposed = vehicle.status === 'DISPOSED';
   return (
@@ -108,11 +122,13 @@ export function VehicleProfileView({
       {tab && (
         <Tabs
           value={tab}
-          onValueChange={(value) =>
-            router.replace(`${vehiclesPath}/${vehicle.id}?tab=${value}`, {
+          onValueChange={(value) => {
+            const next = new URLSearchParams(range);
+            next.set('tab', value);
+            router.replace(`${vehiclesPath}/${vehicle.id}?${next.toString()}`, {
               scroll: false,
-            })
-          }
+            });
+          }}
         >
           <TabsList aria-label="Vehicle sections">
             {tabs.map((value) => (
@@ -121,6 +137,23 @@ export function VehicleProfileView({
               </TabsTrigger>
             ))}
           </TabsList>
+          <TabsContent value="overview" className="grid gap-4">
+            <RangePicker vehicleId={vehicle.id} tab="overview" range={range} />
+            <VehicleOverviewTab
+              vehicleId={vehicle.id}
+              range={range}
+              canReadFuel={permissions.canReadFuel}
+            />
+          </TabsContent>
+          <TabsContent value="fuel" className="grid gap-4">
+            <RangePicker vehicleId={vehicle.id} tab="fuel" range={range} />
+            <VehicleFuelTab
+              vehicleId={vehicle.id}
+              range={range}
+              csrfToken={csrfToken}
+              canUpdate={permissions.canUpdateFuel}
+            />
+          </TabsContent>
           <TabsContent value="compliance">
             <ComplianceTab
               vehicleId={vehicle.id}
@@ -186,7 +219,7 @@ function ProfileHeader({
           )}
           {vehicle.latestOdometer && (
             <span className="font-mono">
-              {formatOdometer(vehicle.latestOdometer)} km
+              {formatOdometer(vehicle.latestOdometer)}
             </span>
           )}
         </div>
@@ -319,5 +352,66 @@ function ManualStatusMenu({
         </div>
       </ReasonDialog>
     </>
+  );
+}
+
+/** From and To for the Overview and Fuel tabs, kept in the URL; empty means this month. */
+function RangePicker({
+  vehicleId,
+  tab,
+  range,
+}: {
+  vehicleId: string;
+  tab: string;
+  range: string;
+}) {
+  const router = useRouter();
+  const params = new URLSearchParams(range);
+
+  function change(key: 'from' | 'to', value: string | null): void {
+    const next = new URLSearchParams(range);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    next.set('tab', tab);
+    router.replace(`${vehiclesPath}/${vehicleId}?${next.toString()}`, {
+      scroll: false,
+    });
+  }
+
+  return (
+    <div
+      role="group"
+      aria-label="Date range"
+      className="flex flex-wrap items-end gap-2"
+    >
+      <div className="w-40">
+        <DatePicker
+          label="From"
+          value={params.get('from')}
+          max={params.get('to') ?? undefined}
+          onChange={(value) => change('from', value)}
+        />
+      </div>
+      <div className="w-40">
+        <DatePicker
+          label="To"
+          value={params.get('to')}
+          min={params.get('from') ?? undefined}
+          onChange={(value) => change('to', value)}
+        />
+      </div>
+      {(params.has('from') || params.has('to')) && (
+        <Button
+          variant="outline"
+          onClick={() =>
+            router.replace(`${vehiclesPath}/${vehicleId}?tab=${tab}`, {
+              scroll: false,
+            })
+          }
+        >
+          This month
+        </Button>
+      )}
+    </div>
   );
 }

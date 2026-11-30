@@ -65,7 +65,7 @@ export function DriverDetails({
   const error = driver.error instanceof ApiError ? driver.error : undefined;
   if (error?.status === 403) return <ForbiddenState />;
   return (
-    <section className="grid max-w-4xl gap-6">
+    <section className="grid max-w-4xl grid-cols-1 gap-6">
       <DriverBreadcrumb name={driver.data && driverName(driver.data)} />
       {driver.isPending && (
         <Skeleton aria-label="Loading driver" className="h-48" />

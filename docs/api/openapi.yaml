@@ -1284,8 +1284,8 @@ paths:
       summary: "Fuel and maintenance totals for a range"
       tags:
         - "Vehicles"
-      description: "**Permission:** read Vehicle. **Stories:** AC-06.2, AC-06.3.\n\nDefault range: current month."
-      x-permission: "read Vehicle"
+      description: "**Permission:** read Vehicle (office roles). **Stories:** AC-06.2, AC-06.3.\n\nDefault range: current month (Asia/Manila). 400 when from is after to. Drivers get 403, like /history. Distance and kmPerLiter follow BR-15 and are null with fewer than two odometer readings. Maintenance totals are zero until job orders exist (M3)."
+      x-permission: "read Vehicle (office roles)"
       parameters:
         - name: "vehicleId"
           in: "path"

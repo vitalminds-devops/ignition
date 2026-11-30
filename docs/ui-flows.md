@@ -171,7 +171,7 @@ app/
 
   | Tab | Data | Notes |
   |---|---|---|
-  | Overview | `GET /vehicles/{id}/summary?from&to` | Fuel liters, spend, distance, km/L; maintenance cost (AC-06.2, AC-06.3) |
+  | Overview | `GET /vehicles/{id}/summary?from&to` | Fuel liters, spend, distance, km/L; maintenance cost (AC-06.2, AC-06.3). A bar chart shows liters per month in the range, for roles that read fuel |
   | Compliance | `GET /vehicles/{id}/compliance-periods` | Two sections, Registration and Insurance, each with a timeline of periods (Upcoming, Active, Expiring, Expired, Voided); add, edit, void, view document (§4.6) |
   | Job orders | `GET /job-orders?vehicleId=` | Number, type, status, total; total cost for the range |
   | Fuel | `GET /fuel-entries?vehicleId=` | With totals from `meta.totals` |

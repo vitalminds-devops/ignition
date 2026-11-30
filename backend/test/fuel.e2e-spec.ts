@@ -526,3 +526,85 @@ it('database CHECKs keep one consumer and positive amounts', async () => {
     }),
   ).rejects.toThrow('fuel_entries_positive');
 });
+
+it('summarizes a vehicle’s fuel for a range with km per liter, defaulting to this month (TC-06.2, TC-06.1)', async () => {
+  const officer = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  for (const [purchaseDate, odometer, liters, actualAmount] of [
+    ['2026-10-31', '1000', '30.000', '1800.00'],
+    ['2026-11-02', '1300', '25.000', '1500.00'],
+    ['2026-11-03', '1600', '25.000', '1500.50'],
+  ])
+    await record(
+      officer,
+      vehicleBody(vehicle, { purchaseDate, odometer, liters, actualAmount }),
+    ).expect(201);
+  const expected = {
+    from: '2026-11-01',
+    to: '2026-11-30',
+    fuel: {
+      entries: 2,
+      liters: '50.000',
+      spend: { amount: '3000.50', currency: 'PHP' },
+      distance: '600.0',
+      kmPerLiter: '12.00',
+    },
+    maintenance: {
+      jobOrders: 0,
+      totalCost: { amount: '0.00', currency: 'PHP' },
+    },
+  };
+  const url = `${api}/vehicles/${vehicle.id}/summary`;
+  const viewer = await sessionFor('MAINTENANCE_OFFICER');
+  const byDefault = await http().get(url).set(viewer).expect(200);
+  expect(dataOf(byDefault.body)).toEqual(expected);
+  const ranged = await http()
+    .get(url)
+    .set(officer)
+    .query({ from: '2026-11-01', to: '2026-11-30' })
+    .expect(200);
+  expect(dataOf(ranged.body)).toEqual(expected);
+
+  const profile = await http()
+    .get(`${api}/vehicles/${vehicle.id}`)
+    .set(officer)
+    .expect(200);
+  expect(dataOf(profile.body)).toMatchObject({
+    status: 'AVAILABLE',
+    currentDriver: null,
+    latestOdometer: '1600.0',
+    compliance: { overall: 'MISSING' },
+  });
+});
+
+it('shows not enough data for km per liter with fewer than two readings (TC-BR-15)', async () => {
+  const officer = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  await record(officer, vehicleBody(vehicle)).expect(201);
+  const response = await http()
+    .get(`${api}/vehicles/${vehicle.id}/summary`)
+    .set(officer)
+    .expect(200);
+  expect(dataOf(response.body)).toMatchObject({
+    fuel: { entries: 1, distance: null, kmPerLiter: null },
+  });
+});
+
+it('guards the summary: 401, Driver 403, 404, and an inverted range 400', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const url = `${api}/vehicles/${vehicle.id}/summary`;
+  await http().get(url).expect(401);
+  await http()
+    .get(url)
+    .set(await sessionFor('DRIVER'))
+    .expect(403);
+  await http()
+    .get(`${api}/vehicles/${randomUUID()}/summary`)
+    .set(await sessionFor('VIEWER'))
+    .expect(404);
+  await http()
+    .get(url)
+    .set(await sessionFor('VIEWER'))
+    .query({ from: '2026-12-01', to: '2026-11-01' })
+    .expect(400);
+});

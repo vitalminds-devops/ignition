@@ -22,6 +22,7 @@ import {
   historyQuerySchema,
   listVehiclesQuerySchema,
   setManualStatusSchema,
+  summaryQuerySchema,
   updateVehicleSchema,
 } from './vehicles.schemas.js';
 import type {
@@ -29,9 +30,11 @@ import type {
   HistoryQuery,
   ListVehiclesQuery,
   SetManualStatusInput,
+  SummaryQuery,
   UpdateVehicleInput,
 } from './vehicles.schemas.js';
 import { VehiclesService } from './vehicles.service.js';
+import type { VehicleSummary } from './vehicles.service.js';
 
 const vehicleId = ['vehicleId', { schema: idSchema }] as const;
 
@@ -90,6 +93,16 @@ export class VehiclesController {
     @Param(...vehicleId) id: string,
   ): Promise<AuditedResult<VehicleView>> {
     return this.vehicles.clearManualStatus(id);
+  }
+
+  // Office roles only, like history: Drivers get 403 (test plan access matrix).
+  @Get(':vehicleId/summary')
+  @Can('read', 'History')
+  summary(
+    @Param(...vehicleId) id: string,
+    @Query({ schema: summaryQuerySchema }) query: SummaryQuery,
+  ): Promise<VehicleSummary> {
+    return this.vehicles.summary(id, query);
   }
 
   @Get(':vehicleId/history')

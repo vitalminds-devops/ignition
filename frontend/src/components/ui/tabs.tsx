@@ -28,7 +28,7 @@ function TabsList({
       className={cn(
         // The rule is an inset shadow, not a border: a border plus the triggers' overlap
         // overflowed the box by 1 px and showed a scrollbar.
-        'flex max-w-full items-center gap-5 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-border)]',
+        'flex max-w-full items-center gap-5 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-border)] [scrollbar-width:none]',
         className,
       )}
       {...props}

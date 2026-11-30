@@ -97,3 +97,15 @@ export type UpdateVehicleInput = z.infer<typeof updateVehicleSchema>;
 export type ListVehiclesQuery = z.infer<typeof listVehiclesQuerySchema>;
 export type SetManualStatusInput = z.infer<typeof setManualStatusSchema>;
 export type HistoryQuery = z.infer<typeof historyQuerySchema>;
+
+export const summaryQuerySchema = z
+  .strictObject({
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+  })
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    path: ['to'],
+    error: 'The end date must be on or after the start date.',
+  });
+
+export type SummaryQuery = z.infer<typeof summaryQuerySchema>;

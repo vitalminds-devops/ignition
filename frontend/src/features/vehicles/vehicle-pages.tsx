@@ -65,7 +65,7 @@ function VehicleLoader({
   const error = vehicle.error instanceof ApiError ? vehicle.error : undefined;
   if (error?.status === 403) return <ForbiddenState />;
   return (
-    <section className="grid max-w-4xl gap-6">
+    <section className="grid max-w-4xl grid-cols-1 gap-6">
       <VehicleBreadcrumb plate={vehicle.data?.plateNumber} />
       {vehicle.isPending && (
         <Skeleton aria-label="Loading vehicle" className="h-48" />

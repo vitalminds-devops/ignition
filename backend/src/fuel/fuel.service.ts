@@ -11,6 +11,7 @@ import { ApiException } from '#src/common/api-error.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
+import { rangeOrMonth } from '#src/common/date-range.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
 import { fromDay, toDay } from '#src/compliance/compliance-view.js';
@@ -385,20 +386,9 @@ async function nextReading(
   return toReading(row);
 }
 
-/** The current Manila month when no range is given (AC-16.1). */
-function dateRange(
-  query: ListFuelEntriesQuery,
-  today: string,
-): { from?: string; to?: string } {
-  if (query.from || query.to) return { from: query.from, to: query.to };
-  const [year, month] = today.split('-').map(Number);
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const prefix = today.slice(0, 8);
-  return { from: prefix + '01', to: prefix + String(lastDay).padStart(2, '0') };
-}
-
 function listWhere(query: ListFuelEntriesQuery, today: string): Where {
-  const { from, to } = dateRange(query, today);
+  // AC-16.1: the current Manila month when no range is given.
+  const { from, to } = rangeOrMonth(query, today);
   const q = query.q?.replace(/[\\%_]/g, '\\$&');
   return {
     consumerType: query.consumerType,
