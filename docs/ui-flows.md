@@ -108,6 +108,7 @@ app/
 - Roles: public
 - Data: none · Action: `POST /auth/login`, then `GET /auth/me`
 - States: submitting (button spinner, fields disabled) · INVALID_CREDENTIALS and ACCOUNT_INACTIVE shown as an Alert above the form · RATE_LIMITED shows "Too many attempts. Try again in a few minutes."
+- Layout: a white card on the canvas holding the logo, title, and form. Below it, one line of facts: today's Asia/Manila date, a Dev or Staging tag taken from the host (none on production), and "Forgot your password? Your administrator can reset it." `/change-password` uses the same card and line without the password note.
 - Components: Card, Form, Input, Button, Alert
 - Stories: US-01
 

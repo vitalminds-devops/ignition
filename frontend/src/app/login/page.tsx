@@ -18,6 +18,7 @@ export default async function LoginPage({
     <AccountCard
       title="Sign in to VMS"
       intro="Use the username your administrator gave you."
+      note="Forgot your password? Your administrator can reset it."
     >
       <LoginForm next={next} />
     </AccountCard>
