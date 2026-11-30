@@ -121,6 +121,8 @@ const permissions: ProfilePermissions = {
   canReadFuel: true,
   canReadParts: true,
   canUpdateFuel: false,
+  canReadJobOrders: true,
+  canCreateJobOrder: false,
   canCreate: false,
   canUpdate: false,
   canVoid: false,
@@ -153,7 +155,15 @@ function vehicle(ownership: Vehicle['ownership']): Vehicle {
 it.each([
   [
     'COMPANY',
-    ['Overview', 'Compliance', 'Fuel', 'Assignments', 'Parts', 'History'],
+    [
+      'Overview',
+      'Compliance',
+      'Job orders',
+      'Fuel',
+      'Assignments',
+      'Parts',
+      'History',
+    ],
   ],
   ['PERSONAL', ['Overview', 'Fuel', 'History']],
 ] as const)(

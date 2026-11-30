@@ -1,29 +1,73 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { Check } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
+import { HistoryList } from '@/components/history-list';
 import { ErrorState, StatusPage } from '@/components/page-states';
 import { PlateChip } from '@/components/plate-chip';
-import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ApiError } from '@/lib/api-client';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
   formatManilaDate,
   formatMoney,
   formatOdometer,
 } from '@/lib/formatters';
+import { cn } from '@/lib/utils';
 import {
   getJobOrder,
+  JOB_ORDER_STATUSES,
   jobOrderKeys,
   jobOrdersPath,
   jobOrderUrl,
   SERVICE_TYPES,
 } from './api';
-import type { JobOrder } from './api';
+import type { JobOrder, JobOrderStatus } from './api';
+import { JobOrderActions } from './job-order-actions';
 import { JobOrderForm } from './job-order-form';
+import { JobOrderReceipts } from './job-order-receipts';
 import { JobOrderStatusBadge } from './job-order-status-badge';
+
+const STEPS: JobOrderStatus[] = [
+  'DRAFT',
+  'FOR_APPROVAL',
+  'APPROVED',
+  'IN_PROGRESS',
+  'COMPLETED',
+];
+const EVENT_LABELS: Record<string, string> = {
+  CREATE: 'Created',
+  SUBMIT: 'Submitted for approval',
+  RETURN: 'Returned for changes',
+  APPROVE: 'Approved',
+  START: 'Work started',
+  HOLD: 'Put on hold',
+  RESUME: 'Work resumed',
+  COMPLETE: 'Completed',
+  CANCEL: 'Cancelled',
+  REOPEN_FOR_CHANGE: 'Sent back for approval after a change',
+};
+
+interface JobOrderEvent {
+  id: string;
+  action: string;
+  note: string | null;
+  actor: { id: string; name: string };
+  createdAt: string;
+}
 
 function useJobOrder(id: string) {
   return useQuery({
@@ -88,11 +132,237 @@ function Breadcrumb({ order, current }: { order: JobOrder; current?: string }) {
   );
 }
 
-/**
- * `/job-orders/{id}`: the record's details and materials. Lifecycle actions,
- * receipts, the timeline, and history join in #41.
- */
-export function JobOrderDetail({ id }: { id: string }) {
+/** Draft → For approval → Approved → In progress → Completed; On hold sits on In progress. */
+function Stepper({ status }: { status: JobOrderStatus }) {
+  if (status === 'CANCELLED') return null;
+  const current = STEPS.indexOf(status === 'ON_HOLD' ? 'IN_PROGRESS' : status);
+  return (
+    <ol aria-label="Progress" className="flex flex-wrap items-center gap-2">
+      {STEPS.map((step, index) => {
+        const isDone = index < current || status === 'COMPLETED';
+        const isCurrent = index === current && status !== 'COMPLETED';
+        return (
+          <li
+            key={step}
+            aria-current={isCurrent ? 'step' : undefined}
+            className={cn(
+              'flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px]',
+              isCurrent
+                ? 'border-foreground font-semibold'
+                : 'text-muted-foreground',
+            )}
+          >
+            {isDone && <Check aria-hidden className="size-3.5" />}
+            {JOB_ORDER_STATUSES[step].label}
+            {isCurrent && status === 'ON_HOLD' && ' (on hold)'}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function StateAlerts({ order }: { order: JobOrder }) {
+  if (order.status === 'DRAFT' && order.returnNote)
+    return (
+      <Alert variant="warning">
+        <AlertTitle>Returned for changes</AlertTitle>
+        <AlertDescription className="whitespace-pre-wrap">
+          {order.returnNote}
+        </AlertDescription>
+      </Alert>
+    );
+  if (order.status === 'ON_HOLD' && order.holdReason)
+    return (
+      <Alert variant="warning">
+        <AlertTitle>On hold</AlertTitle>
+        <AlertDescription>{order.holdReason}</AlertDescription>
+      </Alert>
+    );
+  if (order.status === 'CANCELLED' && order.cancelReason)
+    return (
+      <Alert>
+        <AlertTitle>Cancelled</AlertTitle>
+        <AlertDescription>{order.cancelReason}</AlertDescription>
+      </Alert>
+    );
+  return null;
+}
+
+function MaterialsTable({ order }: { order: JobOrder }) {
+  const money = (amount: { amount: string; currency: 'PHP' }) => (
+    <span className="font-mono">{formatMoney(amount)}</span>
+  );
+  return (
+    <section aria-labelledby="materials-heading" className="min-w-0 space-y-3">
+      <h2 id="materials-heading" className="text-base font-semibold">
+        Materials
+      </h2>
+      <div className="overflow-x-auto rounded-xl border bg-card shadow-surface [scrollbar-width:none]">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Material</TableHead>
+              <TableHead className="text-right">Quantity</TableHead>
+              <TableHead>Unit</TableHead>
+              <TableHead className="text-right">Unit price</TableHead>
+              <TableHead className="text-right">Amount</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {order.materials.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} className="text-muted-foreground">
+                  No materials.
+                </TableCell>
+              </TableRow>
+            )}
+            {order.materials.map((line) => (
+              <TableRow key={line.id}>
+                <TableCell>
+                  {line.sparePart && (
+                    <span className="mr-2 font-mono text-muted-foreground">
+                      {line.sparePart.code}
+                    </span>
+                  )}
+                  {line.description}
+                  {line.remarks && (
+                    <span className="block text-[13px] text-muted-foreground">
+                      {line.remarks}
+                    </span>
+                  )}
+                </TableCell>
+                <TableCell className="text-right font-mono">
+                  {line.quantity}
+                </TableCell>
+                <TableCell>{line.unit}</TableCell>
+                <TableCell className="text-right">
+                  {money(line.unitPrice)}
+                </TableCell>
+                <TableCell className="text-right">
+                  {money(line.lineTotal)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+          <TableFooter>
+            {(
+              [
+                ['Materials cost', order.materialsCost],
+                ['Other cost', order.otherCost],
+                ['Total', order.totalCost],
+              ] as const
+            ).map(([label, amount]) => (
+              <TableRow key={label}>
+                <TableCell colSpan={4} className="text-right">
+                  {label}
+                </TableCell>
+                <TableCell className="text-right">{money(amount)}</TableCell>
+              </TableRow>
+            ))}
+          </TableFooter>
+        </Table>
+      </div>
+    </section>
+  );
+}
+
+function Timeline({ orderId }: { orderId: string }) {
+  const events = useQuery({
+    queryKey: [...jobOrderKeys.detail(orderId), 'events'],
+    queryFn: ({ signal }) =>
+      getBrowserApi().request<JobOrderEvent[]>(
+        jobOrderUrl(orderId) + '/events',
+        { signal },
+      ),
+    retry: false,
+  });
+  return (
+    <section aria-labelledby="timeline-heading" className="space-y-3">
+      <h2 id="timeline-heading" className="text-base font-semibold">
+        Timeline
+      </h2>
+      {events.isPending ? (
+        <Skeleton className="h-24 w-full rounded-xl" />
+      ) : events.isError ? (
+        <ErrorState retry={() => void events.refetch()} />
+      ) : events.data.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Nothing has happened since it was created.
+        </p>
+      ) : (
+        <ol className="space-y-3 border-l pl-4">
+          {events.data.map((event) => (
+            <li key={event.id} className="space-y-0.5">
+              <p className="font-medium">
+                {EVENT_LABELS[event.action] ?? event.action}
+              </p>
+              <p className="text-[13px] text-muted-foreground">
+                {event.actor.name} · {formatManilaDate(event.createdAt)}
+              </p>
+              {event.note && (
+                <p className="text-sm whitespace-pre-wrap">{event.note}</p>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function Details({ order }: { order: JobOrder }) {
+  return (
+    <DetailCard>
+      <DetailSection title="Request">
+        <DetailRow label="Vehicle">
+          {order.vehicle.plateNumber} · {order.vehicle.brand}{' '}
+          {order.vehicle.model}
+        </DetailRow>
+        <DetailRow label="Driver">{order.driver?.name}</DetailRow>
+        <DetailRow label="Mechanic">{order.mechanic?.name}</DetailRow>
+        <DetailRow label="Date requested">
+          {formatManilaDate(order.dateRequested)}
+        </DetailRow>
+        <DetailRow label="Odometer">
+          {order.odometer && formatOdometer(order.odometer)}
+        </DetailRow>
+        <DetailRow label="Complaint">
+          <span className="whitespace-pre-wrap">{order.complaint}</span>
+        </DetailRow>
+      </DetailSection>
+      <DetailSection title="Work">
+        <DetailRow label="Diagnosis">{order.diagnosis}</DetailRow>
+        <DetailRow label="Work description">{order.workDescription}</DetailRow>
+        <DetailRow label="Remarks">{order.remarks}</DetailRow>
+        <DetailRow label="Date started">
+          {order.dateStarted && formatManilaDate(order.dateStarted)}
+        </DetailRow>
+        <DetailRow label="Date completed">
+          {order.dateCompleted && formatManilaDate(order.dateCompleted)}
+        </DetailRow>
+      </DetailSection>
+      <DetailSection title="People">
+        <DetailRow label="Created by">{order.createdBy.name}</DetailRow>
+        <DetailRow label="Submitted by">{order.submittedBy?.name}</DetailRow>
+        <DetailRow label="Approved by">
+          {order.approvedBy &&
+            `${order.approvedBy.name}${order.approvedAt ? ' · ' + formatManilaDate(order.approvedAt) : ''}`}
+        </DetailRow>
+        <DetailRow label="Completed by">{order.completedBy?.name}</DetailRow>
+      </DetailSection>
+    </DetailCard>
+  );
+}
+
+/** `/job-orders/{id}` (UI flows): actions come only from `allowedActions`. */
+export function JobOrderDetail({
+  id,
+  csrfToken,
+}: {
+  id: string;
+  csrfToken: string;
+}) {
   return (
     <WithJobOrder id={id}>
       {(order) => (
@@ -114,69 +384,28 @@ export function JobOrderDetail({ id }: { id: string }) {
                 </span>
               </div>
             </div>
-            {order.allowedActions.includes('update') && (
-              <Button asChild variant="outline">
-                <Link href={jobOrderUrl(order.id) + '/edit'}>Edit</Link>
-              </Button>
-            )}
+            <JobOrderActions order={order} csrfToken={csrfToken} />
           </header>
-          <DetailCard>
-            <DetailSection title="Request">
-              <DetailRow label="Vehicle">
-                {order.vehicle.plateNumber} · {order.vehicle.brand}{' '}
-                {order.vehicle.model}
-              </DetailRow>
-              <DetailRow label="Driver">{order.driver?.name}</DetailRow>
-              <DetailRow label="Mechanic">{order.mechanic?.name}</DetailRow>
-              <DetailRow label="Date requested">
-                {formatManilaDate(order.dateRequested)}
-              </DetailRow>
-              <DetailRow label="Odometer">
-                {order.odometer && formatOdometer(order.odometer)}
-              </DetailRow>
-              <DetailRow label="Complaint">
-                <span className="whitespace-pre-wrap">{order.complaint}</span>
-              </DetailRow>
-            </DetailSection>
-            <DetailSection title="Work">
-              <DetailRow label="Diagnosis">{order.diagnosis}</DetailRow>
-              <DetailRow label="Work description">
-                {order.workDescription}
-              </DetailRow>
-              <DetailRow label="Remarks">{order.remarks}</DetailRow>
-            </DetailSection>
-            <DetailSection title="Cost">
-              <DetailRow label="Materials">
-                {order.materials.length ? (
-                  <ul className="space-y-1">
-                    {order.materials.map((line) => (
-                      <li key={line.id}>
-                        {line.description} · {line.quantity} {line.unit} ·{' '}
-                        <span className="font-mono">
-                          {formatMoney(line.lineTotal)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </DetailRow>
-              <DetailRow label="Materials cost">
-                <span className="font-mono">
-                  {formatMoney(order.materialsCost)}
-                </span>
-              </DetailRow>
-              <DetailRow label="Other cost">
-                <span className="font-mono">
-                  {formatMoney(order.otherCost)}
-                </span>
-              </DetailRow>
-              <DetailRow label="Total">
-                <span className="font-mono">
-                  {formatMoney(order.totalCost)}
-                </span>
-              </DetailRow>
-            </DetailSection>
-          </DetailCard>
+          <Stepper status={order.status} />
+          <StateAlerts order={order} />
+          <Tabs defaultValue="details">
+            <TabsList aria-label="Job order sections">
+              <TabsTrigger value="details">Details</TabsTrigger>
+              <TabsTrigger value="history">History</TabsTrigger>
+            </TabsList>
+            <TabsContent value="details" className="grid gap-6">
+              <Details order={order} />
+              <MaterialsTable order={order} />
+              <JobOrderReceipts order={order} csrfToken={csrfToken} />
+              <Timeline orderId={order.id} />
+            </TabsContent>
+            <TabsContent value="history">
+              <HistoryList
+                url={jobOrderUrl(order.id)}
+                queryKey={[...jobOrderKeys.detail(order.id), 'history']}
+              />
+            </TabsContent>
+          </Tabs>
         </section>
       )}
     </WithJobOrder>

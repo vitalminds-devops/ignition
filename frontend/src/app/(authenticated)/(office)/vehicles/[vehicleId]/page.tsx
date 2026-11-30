@@ -27,6 +27,8 @@ export default async function VehicleRoute({
         canReadFuel: ability.can('read', 'FuelEntry'),
         canReadParts: ability.can('read', 'StockMovement'),
         canUpdateFuel: ability.can('update', 'FuelEntry'),
+        canReadJobOrders: ability.can('read', 'JobOrder'),
+        canCreateJobOrder: ability.can('create', 'JobOrder'),
         canCreate: ability.can('create', 'CompliancePeriod'),
         canUpdate: ability.can('update', 'CompliancePeriod'),
         canVoid: ability.can('void', 'CompliancePeriod'),

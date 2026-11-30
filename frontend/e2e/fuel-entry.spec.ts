@@ -69,12 +69,20 @@ async function seedVehicle(api: APIRequestContext, csrf: string) {
 
 async function choose(page: Page, label: RegExp, option?: string) {
   const dialog = page.getByRole('dialog', { name: 'New fuel entry' });
-  await dialog.getByRole('button', { name: label }).click();
-  if (option) await page.getByPlaceholder('Search…').fill(option);
-  await page
+  const trigger = dialog.getByRole('button', { name: label });
+  // Pickers stay disabled until their options load.
+  await expect(trigger).toBeEnabled();
+  await trigger.click();
+  const search = page.getByPlaceholder('Search…');
+  if (option) await search.fill(option);
+  const first = page
     .getByRole('option', option ? { name: new RegExp(option) } : undefined)
-    .first()
-    .click();
+    .first();
+  // Wait until the wanted option is highlighted, then choose it with Enter so a
+  // re-rendering list can't swallow a pointer click.
+  await expect(first).toHaveAttribute('aria-selected', 'true');
+  await search.press('Enter');
+  await expect(search).toBeHidden();
 }
 
 test('J4 records fuel with an odometer jump confirmation, then adds the invoice', async ({
@@ -131,9 +139,17 @@ test('J4 records fuel with an odometer jump confirmation, then adds the invoice'
 
   await test.step('add the sales invoice from the row menu', async () => {
     await page.getByRole('switch', { name: 'Missing invoice' }).click();
+    // Let the filtered list finish loading so the menu isn't closed by a re-render.
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('missingInvoice') === 'true',
+    );
+    await expect(page.locator('table[aria-busy="true"]')).toHaveCount(0);
     const row = page.getByRole('row').filter({ hasText: poNumber });
+    await expect(row).toHaveCount(1);
     await row.getByRole('button', { name: /^Actions for / }).click();
-    await page.getByRole('menuitem', { name: 'Add invoice' }).click();
+    const addInvoice = page.getByRole('menuitem', { name: 'Add invoice' });
+    await expect(addInvoice).toBeVisible();
+    await addInvoice.click();
     const dialog = page.getByRole('dialog', { name: 'Add invoice' });
     await dialog.getByLabel('Sales invoice').fill('SI-J4-001');
     await checkAccessibility(page);
