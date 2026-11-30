@@ -10,6 +10,9 @@ const fonts = join(
   'fonts',
   'Roboto',
 );
+// The document only embeds the bundled fonts; never fetch URLs or read other files.
+pdfMake.setUrlAccessPolicy(() => false);
+pdfMake.setLocalAccessPolicy((path) => path.startsWith(fonts));
 pdfMake.addFonts({
   Roboto: {
     normal: join(fonts, 'Roboto-Regular.ttf'),

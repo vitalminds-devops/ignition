@@ -20,7 +20,7 @@ export const startOrderSchema = z
 export const completeOrderSchema = z.strictObject({ dateCompleted: date });
 export const attachReceiptsSchema = z.strictObject({
   fileIds: z
-    .array(idSchema.transform((id) => id.toLowerCase()))
+    .array(idSchema.overwrite((id) => id.toLowerCase()))
     .min(1)
     .max(10)
     .refine(

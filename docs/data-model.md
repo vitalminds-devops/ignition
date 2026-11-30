@@ -801,7 +801,7 @@ model User {
   jobOrdersApproved   JobOrder[]         @relation("JobOrderApprovedBy")
   jobOrdersCompleted  JobOrder[]         @relation("JobOrderCompletedBy")
   jobOrderEvents      JobOrderEvent[]
-  receiptsUploaded    JobOrderReceipt[]
+  jobOrderReceipts    JobOrderReceipt[]
   checklistsCreated   Checklist[]
   carWashesCreated    CarWash[]
   stockMovements      StockMovement[]
@@ -1385,7 +1385,7 @@ model File {
   driverLicenseFront Driver?           @relation("DriverLicenseFront")
   driverLicenseBack  Driver?           @relation("DriverLicenseBack")
   periodDocuments    CompliancePeriod[] @relation("PeriodDocument")
-  receipt            JobOrderReceipt?  @relation("ReceiptFile")
+  jobOrderReceipt    JobOrderReceipt?  @relation("ReceiptFile")
   checklistOdoIn     Checklist?        @relation("ChecklistOdometerIn")
   checklistOdoOut    Checklist?        @relation("ChecklistOdometerOut")
   carWash            CarWash?          @relation("CarWashPhoto")
