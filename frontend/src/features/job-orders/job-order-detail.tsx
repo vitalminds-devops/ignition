@@ -27,6 +27,7 @@ import {
   formatOdometer,
 } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
+import { JobOrderFormBreadcrumb } from './job-order-form-breadcrumb';
 import {
   getJobOrder,
   JOB_ORDER_STATUSES,
@@ -108,26 +109,13 @@ function WithJobOrder({
   return children(query.data);
 }
 
-function Breadcrumb({ order, current }: { order: JobOrder; current?: string }) {
+function Breadcrumb({ order }: { order: JobOrder }) {
   return (
     <p className="text-sm text-muted-foreground">
       <Link href={jobOrdersPath} className="hover:underline">
         Job orders
       </Link>{' '}
-      /{' '}
-      {current ? (
-        <>
-          <Link
-            href={jobOrderUrl(order.id)}
-            className="font-mono hover:underline"
-          >
-            {order.number}
-          </Link>{' '}
-          / {current}
-        </>
-      ) : (
-        <span className="font-mono">{order.number}</span>
-      )}
+      / <span className="font-mono">{order.number}</span>
     </p>
   );
 }
@@ -426,7 +414,7 @@ export function EditJobOrder({
         order.allowedActions.includes('update') ? (
           <section className="min-w-0 space-y-6">
             <header className="space-y-2">
-              <Breadcrumb order={order} current="Edit" />
+              <JobOrderFormBreadcrumb order={order} />
               <h1 className="text-2xl font-semibold tracking-tight">
                 Edit job order
               </h1>
