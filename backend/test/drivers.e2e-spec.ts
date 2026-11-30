@@ -491,6 +491,7 @@ it('filters by status, partner, license status, and search, and stays paginated 
     createDriver(prisma, {
       lastName: tag + 'Expired',
       partnerId: partner.id,
+      licenseIssuedOn: new Date('2015-01-01T00:00:00Z'),
       licenseExpiresOn: new Date('2020-01-01T00:00:00Z'),
     }),
     createDriver(prisma, { lastName: tag + 'Inactive', isActive: false }),

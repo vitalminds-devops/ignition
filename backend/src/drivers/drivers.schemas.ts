@@ -20,7 +20,8 @@ const contactNumberSchema = z
       message: 'Enter 09XXXXXXXXX or +639XXXXXXXXX.',
     });
     return z.NEVER;
-  });
+  })
+  .pipe(z.string());
 
 const driverFields = {
   firstName: nameSchema,
