@@ -301,7 +301,7 @@ app/
 - List data: `GET /spare-parts` (search, "Low stock" toggle, active, vendor). Columns: code, name, unit, condition, current stock (red when at or below minimum), last unit price.
 - Detail: `GET /spare-parts/{id}` and `GET /stock-movements?sparePartId=`. Part card plus the ledger table: type, quantity change (+/−), stock after, vehicle or vendor, job order, by, date.
 - Actions: New spare part on the list and Edit details on the part open Dialogs (§4.13); `/spare-parts/new` redirects to `/spare-parts`. Record movement: a Dialog with type tabs Receive · Issue · Return · Adjust (§4.14).
-- `/spare-parts/{id}/edit` redirects to the part. The optional job-order picker on Issue follows when the job-order list API is available in #37.
+- `/spare-parts/{id}/edit` redirects to the part.
 - Empty ledger: "No stock movements yet. Record the first delivery."
 - Components: DataTable, Card, Dialog, Tabs, Badge, Switch
 - Stories: US-33 to US-35
