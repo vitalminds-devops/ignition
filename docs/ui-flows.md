@@ -238,6 +238,7 @@ app/
 
 ### `/job-orders/new` and `/job-orders/{id}/edit`: Job order form
 - Roles: Admin, Maintenance Officer
+- Header: Breadcrumb (Job orders › New job order, or Job orders › {number} › Edit), then the title.
 - Data: `GET /vehicles?ownership=COMPANY`, `GET /drivers?isActive=true`, `GET /mechanics?isActive=true`, `GET /spare-parts?isActive=true` (part picker). With `?fromChecklist=`, also `GET /checklists/{id}` to prefill (AC-29.2).
 - Action: `POST /job-orders` / `PATCH /job-orders/{id}` (§4.10)
 - Stories: US-17, US-18, AC-21.5, AC-29.2
@@ -526,8 +527,8 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Odometer | Input decimal | optional | ODOMETER_BELOW_LATEST confirmation |
 | Complaint | Textarea | required, ≤ 5000 | prefilled from flagged checklist items |
 | Diagnosis, work description, remarks | Textarea | ≤ 5000 | |
-| Materials | *app* MaterialsEditor: rows of part picker (optional) or description, quantity (> 0), unit, unit price (≥ 0), remarks; add, remove, reorder; line totals and subtotal shown live | ≤ 100 lines | picking a part fills the name, unit, and last price |
-| Other cost | Input money | ≥ 0 | |
+| Materials | *app* MaterialsEditor: rows of part picker (optional) or description, quantity (> 0), unit, unit price (≥ 0), remarks; add, remove, and reorder by dragging a line's handle (mouse, touch, or keyboard: Space, arrow keys, Space; moves are announced); line totals and subtotal shown live | ≤ 100 lines | picking a part fills the name, unit, and last price |
+| Other cost | Input money | ≥ 0 | shown with the materials cost and total, under Materials and cost |
 | Total | read-only | | materials + other cost, display only; the server's figure is authoritative |
 | Date started, date completed | Date | edit only, optional | normally set by Start and Complete |
 
