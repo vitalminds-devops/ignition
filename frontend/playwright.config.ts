@@ -6,8 +6,12 @@ const baseURL = externalUrl ?? 'http://localhost:3000';
 const testAuth =
   process.env.SEED_ADMIN_USERNAME && process.env.SEED_ADMIN_PASSWORD;
 const authTests = '**/auth.spec.ts';
-// J5 signs in with the seeded Fleet Officer, so it needs the seed credentials too.
-const seededTests = [authTests, '**/compliance-renewal.spec.ts'];
+// J5 and J7 sign in with the seeded Fleet Officer, so they need the seed credentials too.
+const seededTests = [
+  authTests,
+  '**/compliance-renewal.spec.ts',
+  '**/assignments.spec.ts',
+];
 
 if (process.env.CI && (!externalUrl || !testAuth)) {
   throw new Error('CI requires the HTTPS base URL and J1 seed credentials.');

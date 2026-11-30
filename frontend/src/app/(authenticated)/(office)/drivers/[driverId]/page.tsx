@@ -20,6 +20,8 @@ export default async function DriverRoute({
         canUpdate: ability.can('update', 'Driver'),
         canAnonymize: ability.can('manage', 'Driver'),
         canReadHistory: ability.can('read', 'History'),
+        canReadAssignments: ability.can('read', 'Assignment'),
+        canAssign: ability.can('create', 'Assignment'),
       }}
     />
   );
