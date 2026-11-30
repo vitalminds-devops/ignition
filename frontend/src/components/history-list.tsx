@@ -4,6 +4,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { DataTablePagination } from '@/components/data-table-pagination';
 import { EmptyState, ErrorState } from '@/components/page-states';
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
@@ -60,18 +67,25 @@ export function HistoryList({
     return <EmptyState title="No changes recorded yet" />;
   return (
     <div className="grid gap-4">
-      <ol className="divide-y rounded-lg border bg-card">
+      <ItemGroup className="divide-y rounded-lg border bg-card">
         {history.data.data.map((entry) => (
-          <li key={entry.id} className="grid gap-1 px-4 py-3">
-            <p className="font-medium">{entry.description}</p>
-            <p className="text-[13px] text-muted-foreground">
-              {entry.actor?.name ?? 'System'} ·{' '}
-              {formatManilaDate(entry.createdAt)},{' '}
-              {timeFormat.format(new Date(entry.createdAt))}
-            </p>
-          </li>
+          <Item
+            key={entry.id}
+            role="listitem"
+            size="sm"
+            className="rounded-none"
+          >
+            <ItemContent>
+              <ItemTitle>{entry.description}</ItemTitle>
+              <ItemDescription className="text-[13px]">
+                {entry.actor?.name ?? 'System'} ·{' '}
+                {formatManilaDate(entry.createdAt)},{' '}
+                {timeFormat.format(new Date(entry.createdAt))}
+              </ItemDescription>
+            </ItemContent>
+          </Item>
         ))}
-      </ol>
+      </ItemGroup>
       <DataTablePagination
         label="History pages"
         page={history.data.meta}

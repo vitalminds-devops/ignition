@@ -9,6 +9,7 @@ import {
   ChartTooltipContent,
 } from '@/components/ui/chart';
 import type { ChartConfig } from '@/components/ui/chart';
+import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fuelKeys, listFuelEntries } from '@/features/fuel/api';
 import { ApiError } from '@/lib/api-client';
@@ -63,11 +64,11 @@ function Tile({
   note?: string;
 }) {
   return (
-    <div className="grid content-start gap-1 rounded-xl border bg-card px-5 py-4 shadow-surface">
+    <Card className="content-start gap-1 px-5 py-4">
       <dt className="text-[13px] text-muted-foreground">{label}</dt>
       <dd className="font-mono text-xl font-semibold">{value}</dd>
       {note && <dd className="text-[13px] text-muted-foreground">{note}</dd>}
-    </div>
+    </Card>
   );
 }
 
@@ -121,52 +122,59 @@ function FuelByMonth({
   const data = litersByMonth(entries.data.data);
   if (!data.length) return null;
   return (
-    <figure className="grid gap-3 rounded-xl border bg-card p-5 shadow-surface">
-      <figcaption className="text-sm font-semibold">Liters by month</figcaption>
-      <ChartContainer
-        config={chartConfig}
-        className="aspect-auto h-56 w-full"
-        aria-hidden
-      >
-        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid vertical={false} />
-          <XAxis dataKey="month" tickLine={false} axisLine={false} />
-          <YAxis
-            width={48}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(value: number) => value.toLocaleString('en-PH')}
-          />
-          <ChartTooltip
-            cursor={false}
-            content={<ChartTooltipContent indicator="dot" />}
-          />
-          <Bar
-            dataKey="liters"
-            fill="var(--color-liters)"
-            radius={[4, 4, 0, 0]}
-            maxBarSize={48}
-          />
-        </BarChart>
-      </ChartContainer>
-      <table className="sr-only">
-        <caption>Liters by month</caption>
-        <thead>
-          <tr>
-            <th scope="col">Month</th>
-            <th scope="col">Liters</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.map(({ month, liters }) => (
-            <tr key={month}>
-              <th scope="row">{month}</th>
-              <td>{formatLiters(liters)}</td>
+    <Card className="p-5">
+      <figure className="grid gap-3">
+        <figcaption className="text-sm font-semibold">
+          Liters by month
+        </figcaption>
+        <ChartContainer
+          config={chartConfig}
+          className="aspect-auto h-56 w-full"
+          aria-hidden
+        >
+          <BarChart
+            data={data}
+            margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+          >
+            <CartesianGrid vertical={false} />
+            <XAxis dataKey="month" tickLine={false} axisLine={false} />
+            <YAxis
+              width={48}
+              tickLine={false}
+              axisLine={false}
+              tickFormatter={(value: number) => value.toLocaleString('en-PH')}
+            />
+            <ChartTooltip
+              cursor={false}
+              content={<ChartTooltipContent indicator="dot" />}
+            />
+            <Bar
+              dataKey="liters"
+              fill="var(--color-liters)"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={48}
+            />
+          </BarChart>
+        </ChartContainer>
+        <table className="sr-only">
+          <caption>Liters by month</caption>
+          <thead>
+            <tr>
+              <th scope="col">Month</th>
+              <th scope="col">Liters</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </figure>
+          </thead>
+          <tbody>
+            {data.map(({ month, liters }) => (
+              <tr key={month}>
+                <th scope="row">{month}</th>
+                <td>{formatLiters(liters)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </figure>
+    </Card>
   );
 }
 

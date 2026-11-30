@@ -34,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
@@ -284,7 +285,12 @@ function DepartmentStatus({
   isError: boolean;
   retry: () => void;
 }) {
-  if (isPending) return <span role="status">Loading departments…</span>;
+  if (isPending)
+    return (
+      <span role="status" className="inline-flex items-center gap-1.5">
+        <Spinner aria-hidden className="size-3.5" /> Loading departments…
+      </span>
+    );
   if (!isError) return null;
   return (
     <>
