@@ -60,7 +60,7 @@ On your local PostgreSQL server, use pgAdmin to create a separate database named
 
 ```powershell
 node --env-file=.env.local --run db:generate
-node --env-file=.env.local --run test:e2e
+pnpm run test:e2e:local
 ```
 
 The test runner applies the checked-in SQL to a separate temporary schema for each test file and removes that schema afterward. It prepares its own data, so the test database needs no manual migration or Admin seed.
