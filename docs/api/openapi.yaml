@@ -2405,7 +2405,7 @@ paths:
       summary: "Edit a job order"
       tags:
         - "JobOrders"
-      description: "**Permission:** update JobOrder. **Stories:** US-18, AC-21.5, AC-21.6.\n\n422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL. Lifecycle changes and approval resets are delivered in #38. Editing dateRequested preserves the allocated number."
+      description: "**Permission:** update JobOrder. **Stories:** US-18, AC-21.5, AC-21.6.\n\n422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL. Editing dateRequested preserves the allocated number."
       x-permission: "update JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -6375,7 +6375,7 @@ components:
               - "cancel"
               - "attachReceipt"
               - "removeReceipt"
-          description: "Worked out on the server for the current user. Before #38 this contains only available draft editing; receipts follow in #39."
+          description: "Worked out on the server for the current user. Lifecycle actions reflect the current state and user permission. Receipt actions follow in #39."
         createdAt:
           "$ref": "#/components/schemas/Timestamp"
         updatedAt:
