@@ -35,6 +35,12 @@ export const vehicleSelect = {
       },
     },
   },
+  // Readings never go down (AC-14.3), so the latest entry holds the highest one.
+  fuelEntries: {
+    orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
+    take: 1,
+    select: { odometer: true },
+  },
   createdAt: true,
   updatedAt: true,
 } as const satisfies Prisma.VehicleSelect;
@@ -89,7 +95,7 @@ function getOwner(record: VehicleRecord): VehicleView['owner'] {
   };
 }
 
-// latestOdometer stays null until fuel, checklists, and job orders exist.
+// shortcut: latestOdometer reads fuel only; checklists and job orders add their readings in M3 and M4.
 export function toVehicleView(
   record: VehicleRecord,
   compliance: Map<string, VehicleCompliance>,
@@ -114,7 +120,7 @@ export function toVehicleView(
       record.ownership === 'PERSONAL'
         ? null
         : (compliance.get(record.id) ?? NO_COMPLIANCE),
-    latestOdometer: null,
+    latestOdometer: record.fuelEntries.at(0)?.odometer?.toFixed(1) ?? null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
@@ -125,10 +131,11 @@ export function toAuditSnapshot({
   createdAt: _createdAt,
   updatedAt: _updatedAt,
   assignments: _assignments,
+  fuelEntries: _fuelEntries,
   ...record
 }: VehicleRecord): Omit<
   VehicleRecord,
-  'createdAt' | 'updatedAt' | 'assignments'
+  'createdAt' | 'updatedAt' | 'assignments' | 'fuelEntries'
 > {
   return record;
 }

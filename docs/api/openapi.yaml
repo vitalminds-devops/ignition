@@ -2161,7 +2161,7 @@ paths:
       summary: "Record a fuel purchase"
       tags:
         - "Fuel"
-      description: "**Permission:** create FuelEntry. **Stories:** US-14.\n\n422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH."
+      description: "**Permission:** create FuelEntry. **Stories:** US-14.\n\n422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), ODOMETER_ABOVE_NEXT (a back-dated reading above the next entry's; shows that reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH. 409 IDEMPOTENCY_IN_PROGRESS while a request with the same key is still running; 422 IDEMPOTENCY_KEY_REUSED for a key used on another endpoint."
       x-permission: "create FuelEntry"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2229,7 +2229,7 @@ paths:
       summary: "Edit a fuel entry or add its invoice"
       tags:
         - "Fuel"
-      description: "**Permission:** update FuelEntry. **Stories:** US-15.\n\nSame odometer rules as create, against both neighbors."
+      description: "**Permission:** update FuelEntry. **Stories:** US-15.\n\nSame odometer rules as create, against both neighbors. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered."
       x-permission: "update FuelEntry"
       parameters:
         - name: "fuelEntryId"

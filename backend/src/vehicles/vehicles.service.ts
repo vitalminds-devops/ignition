@@ -217,9 +217,14 @@ export class VehiclesService {
     });
   }
 
-  // shortcut: no odometer sources yet; fuel (T-2.5), checklists, and job orders add theirs and this returns the highest.
-  getLatestOdometer(_vehicleId: string): Promise<Prisma.Decimal | null> {
-    return Promise.resolve(null);
+  // shortcut: fuel readings only; checklists and job orders add theirs (M3, M4) and this returns the highest.
+  async getLatestOdometer(vehicleId: string): Promise<Prisma.Decimal | null> {
+    const latest = await this.prisma.fuelEntry.findFirst({
+      where: { vehicleId },
+      orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
+      select: { odometer: true },
+    });
+    return latest?.odometer ?? null;
   }
 
   /** For modules that start new work on a vehicle (AC-07.5). */
