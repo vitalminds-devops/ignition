@@ -53,7 +53,7 @@ export function FuelDetails({
   const error = entry.error instanceof ApiError ? entry.error : undefined;
   if (error?.status === 403) return <ForbiddenState />;
   return (
-    <section className="grid max-w-4xl gap-6">
+    <section className="grid max-w-4xl grid-cols-1 gap-6">
       <Breadcrumb>
         <BreadcrumbList>
           <BreadcrumbItem>

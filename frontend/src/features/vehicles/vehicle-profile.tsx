@@ -219,7 +219,7 @@ function ProfileHeader({
           )}
           {vehicle.latestOdometer && (
             <span className="font-mono">
-              {formatOdometer(vehicle.latestOdometer)} km
+              {formatOdometer(vehicle.latestOdometer)}
             </span>
           )}
         </div>
