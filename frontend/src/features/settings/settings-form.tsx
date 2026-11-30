@@ -22,6 +22,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { getSettings, SEND_TIMES, settingsKeys } from './api';
 import type { SystemSettings } from './api';
+import { ReminderRunStatus } from './reminder-run-status';
 import { settingsFormSchema } from './schemas';
 import type { SettingsFormValues } from './schemas';
 
@@ -50,7 +51,12 @@ export function SettingsPage({ csrfToken }: { csrfToken: string }) {
       />
     );
   else if (settings.data)
-    body = <SettingsForm settings={settings.data} csrfToken={csrfToken} />;
+    body = (
+      <>
+        <SettingsForm settings={settings.data} csrfToken={csrfToken} />
+        <ReminderRunStatus run={settings.data.lastReminderRun} />
+      </>
+    );
   else body = <Skeleton aria-label="Loading settings" className="h-64" />;
 
   return (
