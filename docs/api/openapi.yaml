@@ -3492,6 +3492,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/SparePart"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -3573,6 +3575,8 @@ paths:
                       "$ref": "#/components/schemas/HistoryEntry"
                   meta:
                     "$ref": "#/components/schemas/PaginationMeta"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -3637,7 +3641,7 @@ paths:
       summary: "Record stock received, issued, returned, or adjusted"
       tags:
         - "SpareParts"
-      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6)."
+      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). Until #37 creates job orders, a supplied jobOrderId returns 404 and successful movements return jobOrder: null."
       x-permission: "create StockMovement"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"

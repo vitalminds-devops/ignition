@@ -4644,7 +4644,7 @@ Spare parts and the stock ledger (F10).
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400, 401, 403, 404
 - Stories: US-33, US-35
 
 #### `PATCH /spare-parts/{sparePartId}`: Edit a part
@@ -4726,7 +4726,7 @@ Spare parts and the stock ledger (F10).
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400, 401, 403, 404
 - Stories: AC-40.3
 
 #### `GET /stock-movements`: Stock ledger
@@ -4779,7 +4779,7 @@ Spare parts and the stock ledger (F10).
 
 #### `POST /stock-movements`: Record stock received, issued, returned, or adjusted
 - Permission: `create StockMovement` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6).
+- Notes: 422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). Until #37 creates job orders, a supplied jobOrderId returns 404 and successful movements return jobOrder: null.
 - Request:
 ```json
 {
