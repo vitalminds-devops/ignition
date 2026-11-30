@@ -221,14 +221,15 @@ Build every form, on a page or in a Dialog, from `components/forms/form-field.ts
 - Labels are nouns from the office vocabulary; hints say what's allowed ("At least 10 characters."), not what the field is.
 
 ### Dialogs
-Use a Dialog for a short, self-contained task that keeps the person on the current page (add, edit, reset). Anything longer than ~12 fields, or needing tabs, uploads in bulk, or other pages, is a page. Confirmations use AlertDialog.
-- **Anatomy**: `DialogHeader` (title + one-line description) → `DialogBody` (scrolls) → `DialogFooter`. The header and footer never scroll away; the dialog stops 16 px short of the viewport edges. A form wraps the body and footer so the footer's submit button belongs to it.
+Every office create and edit form opens in a Dialog over the list or detail page it belongs to (add, edit, reset), so the person never leaves their place. Its `/new` and `/{id}/edit` routes only redirect: `/new` to the list, `/edit` to the record. A form is a page only when it needs more than a Dialog can hold: line items, an approval lifecycle, or steps on other pages (the job order form). Driver phone forms under `/m` are pages (§Layout). Confirmations use AlertDialog. The reference screens are Add user and Edit user (`features/users/user-form-dialog.tsx`) and New vehicle and Edit vehicle (`features/vehicles/vehicle-form-dialog.tsx`).
+- **Anatomy**: `DialogHeader` (title + one-line description) → `DialogBody` (scrolls) → `DialogFooter`. The header and footer never scroll away; the dialog stops 16 px short of the viewport edges. A form wraps the body and footer so the footer's submit button belongs to it. `DialogBody` hides its scrollbar but still scrolls with the wheel, touch, and keys; the cut-off field at the bottom shows there is more.
+- **Tabs in a long form**: when the form has optional or separate parts that would make it scroll on a laptop (a new vehicle's first registration and insurance), split it into underlined tabs between the header and the body, with the main fields on the first tab. Tabs are part of the form, not separate saves: one footer submits everything. Keep every tab mounted (`forceMount`, inactive tabs `invisible`) and stacked in one grid cell, so the dialog keeps the tallest tab's height and doesn't jump when switching, and values, uploads, and errors survive. A failed submit opens the tab with the first error. Forms that are filled in often with every field needed (a fuel entry) stay on one tab, grouped by sections.
 - **Sizes** (`DialogContent size`): `sm` 448 px for notices and one-field tasks, `md` 512 px (default) for up to ~5 fields, `lg` 672 px for sectioned forms.
 - **Header**: title is the action and its object in sentence case ("Add user", "Edit Sample Officer", "Reset password for sample.admin"), 18 px semibold. The description is one plain sentence about the outcome, never a repeat of the title. The close button (32 px round, top right) appears unless closing would lose something that can't be shown again.
 - **Footer**: hairline top border on the `canvas` color. Buttons right-aligned: Cancel (outline) then the primary action (ink, or `danger` for a destructive one). On phones they stack full width with the primary on top.
 - **Behavior**: on open, focus goes to the dialog itself, so no field is highlighted or selected; the first Tab reaches the first field. Clicking outside never closes a form; Esc and Cancel do. Saving shows the button spinner and keeps the dialog open; a server error shows as an Alert at the top of the body plus field errors, with everything entered kept. On success, close and confirm with a toast, or move to a result step when there's something to show once (a temporary password), with the close button and Esc disabled until the person acknowledges it.
 - **Focus returns** to the control that opened the dialog, including a row's ⋯ menu button.
-- **Don't**: nest dialogs, put tabs or a second scroll area inside one, use a dialog for read-only detail, or end with two primary buttons.
+- **Don't**: nest dialogs, add a second scroll area inside one, make each tab save on its own, use a dialog for read-only detail, or end with two primary buttons.
 
 ### Data tables
 Every list follows shadcn's data-table, server-driven through the URL:
@@ -255,7 +256,7 @@ A record's own page (`/admin/users/{id}`, later vehicles, drivers, job orders) r
 White, 12 px radius, hairline, faint shadow, 24 px padding. Never nest cards.
 
 ### Navigation
-Sidebar items 32 px, 10 px radius; the active item is a white surface with a hairline. Tabs are text with a 2 px ink underline that slides to the selected tab.
+Sidebar items 32 px, 10 px radius; the active item is a white surface with a hairline. Tabs are text with a 2 px ink underline that slides to the selected tab. The tab strip's bottom rule is an inset shadow, so the underline sits on it without overflowing: a tab strip never shows a scrollbar.
 
 ### Plate chip
 The plate number in Geist Mono 600, tracked 0.06em, inside a 1.5 px ink outline (2 px at the large size) with 4 px corners. Sizes: 24 px (tables, headers), 40 px (record title, driver Home). Use it only for real vehicle plates, never for the logo, tags, or counts.

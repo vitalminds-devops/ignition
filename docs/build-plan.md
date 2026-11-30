@@ -1,6 +1,6 @@
 # Build plan: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.5 · Updated 2026-11-30 · Based on PRD v0.1, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.3, test plan v0.2
+> Status: Approved · Version 0.6 · Updated 2026-11-30 · Based on PRD v0.1, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -349,7 +349,7 @@
 - **Refs:** US-25, BR-25, NFR-08, `listDrivers`, `createDriver`, `getDriver`, `updateDriver`, `deactivateDriver`, `activateDriver`, `anonymizeDriver`, `getDriverHistory`
 
 #### T-2.2: Driver pages
-- **What:** `/drivers`, `/drivers/new`, `/drivers/{id}` (masked fields per role, license images for allowed roles, deactivate, activate, and anonymize dialogs), `/drivers/{id}/edit`, with the driver form (§4.7).
+- **What:** `/drivers` (row ⋯ menu with Edit and View details) and `/drivers/{id}` (masked fields per role, license images for allowed roles, deactivate, activate, and anonymize dialogs), with the New driver and Edit Dialogs (§4.7: Person and License tabs). `/drivers/new` and `/drivers/{id}/edit` redirect to the list and the driver.
 - **Acceptance criteria:**
   - [ ] Component tests: masked view for a Maintenance Officer, contact number format, license date order.
 - **Refs:** US-25, UI flows `/drivers*`, §4.7
@@ -385,7 +385,7 @@
 - **Refs:** US-14 to US-16, BR-14 to BR-17, `listFuelEntries`, `createFuelEntry`, `getFuelEntry`, `updateFuelEntry`. Schema change needs the dev's OK.
 
 #### T-2.6: Fuel pages
-- **What:** `/fuel` (filters, totals strip, Missing invoice badge and quick "Add invoice"), `/fuel/new`, and `/fuel/{id}` (view and edit), with the fuel form (§4.9: live price per liter, last odometer hint).
+- **What:** `/fuel` (filters, totals strip, Missing invoice badge, row ⋯ menu with Edit, View details, and quick "Add invoice") and `/fuel/{id}` (details), with the New fuel entry and Edit Dialogs (§4.9: one `lg` Dialog, live price per liter, last odometer hint), also opened from the vehicle profile's Record fuel with the vehicle prefilled. `/fuel/new` redirects to `/fuel`.
 - **Acceptance criteria:**
   - [ ] J4 (`e2e/fuel-entry.spec.ts`) passes with axe.
   - [ ] Component tests for consumer switching and decimal inputs.
@@ -434,7 +434,7 @@
 - **Refs:** US-33 to US-35, BR-31, BR-32, `listSpareParts`, `createSparePart`, `getSparePart`, `updateSparePart`, `getSparePartHistory`, `listStockMovements`, `createStockMovement`
 
 #### T-3.4: Spare parts pages and stock movement dialog
-- **What:** `/spare-parts` (low-stock toggle), `/spare-parts/new`, `/spare-parts/{id}` (part card, ledger, movement dialog with Receive, Issue, Return, Adjust tabs, §4.14), and the vehicle profile Parts tab.
+- **What:** `/spare-parts` (low-stock toggle, row ⋯ menu) and `/spare-parts/{id}` (part card, ledger, movement dialog with Receive, Issue, Return, Adjust tabs, §4.14), with the New spare part and Edit Dialogs (§4.13), and the vehicle profile Parts tab. `/spare-parts/new` redirects to `/spare-parts`.
 - **Acceptance criteria:**
   - [ ] Component tests for each movement type's validation and the INSUFFICIENT_STOCK message.
 - **Refs:** US-33 to US-35, UI flows `/spare-parts*`, §4.13, §4.14, flow 10
@@ -548,7 +548,7 @@
 - **Refs:** US-31, US-32, BR-30, `listCarWashes`, `createCarWash`, `getCarWash`, `updateCarWash`
 
 #### T-4.7: Car wash pages and My vehicle
-- **What:** `/m/wash` and `/m/wash/new` (camera photo), `/m/vehicle` (assigned vehicle details and compliance), office `/car-washes`, `/car-washes/new`, `/car-washes/{id}`, and the vehicle profile Car washes tab.
+- **What:** `/m/wash` and `/m/wash/new` (camera photo), `/m/vehicle` (assigned vehicle details and compliance), office `/car-washes` and `/car-washes/{id}` with the Car wash Dialog for New and Edit (§4.12; `/car-washes/new` redirects to `/car-washes`), and the vehicle profile Car washes tab.
 - **Acceptance criteria:**
   - [ ] J6 (`e2e/driver-car-wash.spec.ts`) passes on Pixel 7 and iPhone 14 with axe.
   - [ ] Component test for My vehicle (TC-06.4).
@@ -716,4 +716,5 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.2 | 2026-11-26 | Align T-0.4 with the approved monochrome theme in UI flows §6. |
 | 0.3 | 2026-11-27 | Record the Windows development workflow and the Milestone 0 monitoring and branch-protection waivers. |
 | 0.4 | 2026-11-30 | Sprint planning: add T-0.15 (#88, Prisma reads `.env.local`) and T-1.11 (#87, design system and Users redesign), both done; frontend tasks follow `DESIGN.md`. |
+| 0.6 | 2026-11-30 | T-2.2, T-2.6, T-3.4, and T-4.7 build their office create and edit forms as Dialogs (UI flows 0.4, `DESIGN.md` Dialogs); the `/new` and `/edit` routes redirect. |
 | 0.5 | 2026-11-30 | Sprint planning: M1's exit covers the criteria M1's tasks own; the parts of US-03, US-06, US-07, and US-13 scheduled in later tasks count there. |
