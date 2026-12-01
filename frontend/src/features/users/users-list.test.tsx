@@ -142,6 +142,7 @@ it('sorts by a column header and keeps the order in the URL', async () => {
         isActive: true,
         canApproveJobOrders: false,
         mustChangePassword: false,
+        driver: null,
       },
     ],
     meta: { page: 3, pageSize: 20, totalItems: 1, totalPages: 1 },

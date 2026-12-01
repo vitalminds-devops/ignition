@@ -32,6 +32,7 @@ const account: UserAccount = {
   isActive: true,
   canApproveJobOrders: false,
   mustChangePassword: false,
+  driver: null,
 };
 
 function show(user = account, actorId = 'actor'): void {

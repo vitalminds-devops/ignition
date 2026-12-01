@@ -248,7 +248,7 @@ paths:
       summary: "Create a user"
       tags:
         - "Users"
-      description: "**Permission:** manage User. **Stories:** US-03.\n\n409 CONFLICT for a taken username or email. email is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. Until T-4.1 adds driver linking, role DRIVER returns 422 DRIVER_LINK_REQUIRED. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department."
+      description: "**Permission:** manage User. **Stories:** US-03.\n\n409 CONFLICT for a taken username or email. email is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A user with role DRIVER must link a driver record: 422 DRIVER_LINK_REQUIRED without one, 422 DRIVER_ALREADY_LINKED when another user has it, 400 when it does not exist, and 422 INACTIVE_REFERENCE when it is inactive unless it is the current link. Any other role clears the link (AC-03.3). A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department."
       x-permission: "manage User"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -319,7 +319,7 @@ paths:
       summary: "Edit a user"
       tags:
         - "Users"
-      description: "**Permission:** manage User. **Stories:** US-03, AC-03.5.\n\n422 LAST_ADMIN when demoting the last active Admin. The same username, department, and approval rules apply as on create."
+      description: "**Permission:** manage User. **Stories:** US-03, AC-03.5.\n\n422 LAST_ADMIN when demoting the last active Admin. The same username, department, approval, and driver link rules apply as on create, using the user's current role and link for fields not sent."
       x-permission: "manage User"
       parameters:
         - name: "userId"
@@ -4515,7 +4515,7 @@ components:
         mustChangePassword:
           type: "boolean"
         driver:
-          description: "Always null in T-1.1. T-4.1 adds driver linking."
+          description: "The linked driver record; set only for Driver users (AC-03.3)."
           oneOf:
             - "$ref": "#/components/schemas/PersonRef"
             - type: "null"
@@ -4578,7 +4578,7 @@ components:
         canApproveJobOrders:
           type: "boolean"
         driverId:
-          description: "Omit or send null in T-1.1. A non-null value returns 400 until T-4.1."
+          description: "Required for role DRIVER; ignored and cleared for other roles (AC-03.3)."
           oneOf:
             - "$ref": "#/components/schemas/Uuid"
             - type: "null"
@@ -4631,7 +4631,7 @@ components:
         canApproveJobOrders:
           type: "boolean"
         driverId:
-          description: "Omit or send null in T-1.1. A non-null value returns 400 until T-4.1."
+          description: "Required for role DRIVER; ignored and cleared for other roles (AC-03.3)."
           oneOf:
             - "$ref": "#/components/schemas/Uuid"
             - type: "null"

@@ -73,7 +73,7 @@ Sign-in accounts. Serves: US-01, US-02, US-03
 | isActive | boolean | default true | BR-01: never deleted |
 | canApproveJobOrders | boolean | default false | CHECK: false when role = DRIVER (BR-04) |
 | mustChangePassword | boolean | default false | BR-03 |
-| driverId | UUID | FK drivers, unique, optional | CHECK: required when role = DRIVER, null otherwise (AC-03.3). Until T-4.1 only "null otherwise" is enforced, because Driver users created before linking have no driver record |
+| driverId | UUID | FK drivers, unique, optional | CHECK: required when role = DRIVER, null otherwise (AC-03.3) |
 | lastLoginAt | timestamptz | optional | |
 
 - Relations: department → Restrict; driver → Restrict.

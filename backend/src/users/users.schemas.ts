@@ -57,7 +57,7 @@ const accountFields = {
   departmentId: idSchema.nullable().optional(),
   role: z.enum(UserRole),
   canApproveJobOrders: z.boolean().optional(),
-  driverId: z.null().optional(),
+  driverId: idSchema.nullable().optional(),
 };
 
 export const createUserSchema = z

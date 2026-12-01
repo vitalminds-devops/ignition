@@ -112,6 +112,13 @@ jobs:
           SELECT gen_random_uuid(), 'maintenance.test', password_hash, 'Test', 'Maintenance',
             'MAINTENANCE_OFFICER', CURRENT_TIMESTAMP
           FROM users WHERE username = 'admin.test';
+          -- J9 creates a Driver login as a second Admin, unaffected by J1's password change.
+          INSERT INTO users (
+            id, username, password_hash, first_name, last_name, role, updated_at
+          )
+          SELECT gen_random_uuid(), 'users.admin.test', password_hash, 'Test', 'Users',
+            'ADMIN', CURRENT_TIMESTAMP
+          FROM users WHERE username = 'admin.test';
           -- J3 approves as a second user: maintenance.test submits, fleet.test approves.
           UPDATE users SET can_approve_job_orders = true WHERE username = 'fleet.test';
           -- The seed has no vehicle companies yet (client list pending); J5 needs one.

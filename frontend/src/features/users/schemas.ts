@@ -28,10 +28,21 @@ export const userFormSchema = z.strictObject({
     'DRIVER',
   ]),
   canApproveJobOrders: z.boolean(),
+  driverId: z.string(),
   temporaryPassword: z.string(),
 });
 
 export type UserFormValues = z.infer<typeof userFormSchema>;
+
+// AC-03.3: a Driver account links exactly one driver record.
+const hasDriverLink = ({ role, driverId }: UserFormValues): boolean =>
+  role !== 'DRIVER' || !!driverId;
+const driverLinkIssue = { path: ['driverId'], message: 'Choose a driver.' };
+
+export const editUserFormSchema = userFormSchema.refine(
+  hasDriverLink,
+  driverLinkIssue,
+);
 export const createUserFormSchema = userFormSchema
   .extend({
     temporaryPassword: z
@@ -47,7 +58,8 @@ export const createUserFormSchema = userFormSchema
       path: ['temporaryPassword'],
       message: 'Password must not contain the username.',
     },
-  );
+  )
+  .refine(hasDriverLink, driverLinkIssue);
 
 // No look-alikes (0/o, 1/l/i) so the password can be read out or typed from paper.
 const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';

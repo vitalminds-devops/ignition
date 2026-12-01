@@ -101,6 +101,20 @@ describe('database foundation', () => {
     ).rejects.toThrow('users_driver_cannot_approve');
   });
 
+  it('rejects a Driver user without a driver record (AC-03.3)', async () => {
+    await expect(
+      prisma.user.create({
+        data: {
+          username: 'unlinked-' + String(Date.now()),
+          passwordHash: 'unused-test-fixture',
+          firstName: 'Test',
+          lastName: 'Driver',
+          role: 'DRIVER',
+        },
+      }),
+    ).rejects.toThrow('users_driver_link_matches_role');
+  });
+
   it('links file uploads and users to the seeded models', async () => {
     const department = await createLookupValue(prisma);
     const user = await createUser(prisma, {

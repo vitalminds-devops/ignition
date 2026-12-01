@@ -32,12 +32,32 @@ const account: UserAccount = {
   isActive: true,
   canApproveJobOrders: true,
   mustChangePassword: false,
+  driver: null,
 };
+
+const DRIVER_ID = '7d1f8b0e-3c2a-4e5b-9f6d-1a2b3c4d5e6f';
+
+/** Lookups fail; the driver picker lists one active driver. */
+function listWithDrivers(path: string) {
+  if (path.startsWith('/drivers'))
+    return Promise.resolve({
+      data: [
+        {
+          id: DRIVER_ID,
+          firstName: 'Maria',
+          middleName: 'Luna',
+          lastName: 'Santos',
+        },
+      ],
+      meta: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+    });
+  return Promise.reject(new Error('Lookup unavailable'));
+}
 
 function show(user?: UserAccount): (next: UserAccount) => void {
   vi.mocked(getBrowserApi).mockReturnValue({
     request,
-    list: vi.fn().mockRejectedValue(new Error('Lookup unavailable')),
+    list: vi.fn().mockImplementation(listWithDrivers),
     upload: vi.fn(),
   });
   const client = new QueryClient({
@@ -93,6 +113,7 @@ it('preserves department when lookups are unavailable and clears approval for a 
     ...account,
     role: 'DRIVER',
     canApproveJobOrders: false,
+    driver: { id: DRIVER_ID, name: 'Maria L. Santos' },
   });
   show(account);
   expect(
@@ -104,11 +125,90 @@ it('preserves department when lookups are unavailable and clears approval for a 
       .getByRole('switch', { name: 'Can approve job orders' })
       .getAttribute('aria-checked'),
   ).toBe('false');
+  await chooseDriver();
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(request).toHaveBeenCalledWith('/users/account', {
     method: 'PATCH',
     csrfToken: 'csrf',
-    json: { role: 'DRIVER', canApproveJobOrders: false },
+    json: { role: 'DRIVER', canApproveJobOrders: false, driverId: DRIVER_ID },
+  });
+});
+
+async function chooseDriver(): Promise<void> {
+  const picker = await screen.findByRole('button', { name: /^Linked driver/ });
+  await vi.waitFor(() =>
+    expect((picker as HTMLButtonElement).disabled).toBe(false),
+  );
+  await userEvent.click(picker);
+  await userEvent.click(
+    await screen.findByRole('option', { name: 'Maria L. Santos' }),
+  );
+}
+
+it('requires a linked driver only for the Driver role (AC-03.3)', async () => {
+  show();
+  expect(screen.queryByRole('button', { name: /^Linked driver/ })).toBeNull();
+  await userEvent.type(screen.getByLabelText('Username'), 'msantos');
+  await userEvent.type(screen.getByLabelText('First name'), 'Maria');
+  await userEvent.type(screen.getByLabelText('Last name'), 'Santos');
+  await userEvent.type(
+    screen.getByLabelText('Temporary password'),
+    'k7mp-4xra-93tq',
+  );
+  await chooseSelectOption('Role', 'Driver');
+  await userEvent.click(screen.getByRole('button', { name: 'Create user' }));
+  expect(await screen.findByText('Choose a driver.')).toBeTruthy();
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValue({ ...account, role: 'DRIVER' });
+  await chooseDriver();
+  await userEvent.click(screen.getByRole('button', { name: 'Create user' }));
+  expect(request).toHaveBeenCalledWith('/users', {
+    method: 'POST',
+    csrfToken: 'csrf',
+    json: expect.objectContaining({
+      role: 'DRIVER',
+      driverId: DRIVER_ID,
+      canApproveJobOrders: false,
+    }) as unknown,
+  });
+});
+
+it('shows DRIVER_ALREADY_LINKED in the form', async () => {
+  request.mockRejectedValue(
+    new ApiError(422, {
+      code: 'DRIVER_ALREADY_LINKED',
+      message: 'That driver is already linked to another account.',
+    }),
+  );
+  show(account);
+  await chooseSelectOption('Role', 'Driver');
+  await chooseDriver();
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(
+    await screen.findByText(
+      'That driver is already linked to another account.',
+    ),
+  ).toBeTruthy();
+});
+
+it('keeps a deactivated linked driver on a Driver and clears the link on a role change', async () => {
+  const linked = {
+    ...account,
+    role: 'DRIVER',
+    canApproveJobOrders: false,
+    driver: { id: 'retired', name: 'Pedro R. Reyes' },
+  } as const;
+  request.mockResolvedValue({ ...linked, role: 'VIEWER', driver: null });
+  show(linked);
+  const picker = await screen.findByRole('button', { name: /^Linked driver/ });
+  expect(picker.textContent).toContain('Pedro R. Reyes');
+  await chooseSelectOption('Role', 'Viewer');
+  expect(screen.queryByRole('button', { name: /^Linked driver/ })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledWith('/users/account', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { role: 'VIEWER', driverId: null },
   });
 });
 

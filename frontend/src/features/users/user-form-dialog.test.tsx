@@ -33,6 +33,7 @@ const created: UserAccount = {
   isActive: true,
   canApproveJobOrders: false,
   mustChangePassword: true,
+  driver: null,
 };
 
 function renderWithApi(ui: React.ReactNode): void {

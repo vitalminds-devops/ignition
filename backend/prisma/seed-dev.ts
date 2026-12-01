@@ -163,6 +163,14 @@ const ACCOUNTS: AccountSpec[] = [
     department: 'Admin',
     canApprove: true,
   },
+  // J9 creates Driver logins as this Admin, so J1 can change admin.test's password in parallel.
+  {
+    username: 'users.admin.test',
+    role: 'ADMIN',
+    firstName: 'Uma',
+    lastName: 'Admin',
+    department: 'Admin',
+  },
   {
     username: 'fleet.test',
     role: 'FLEET_OFFICER',

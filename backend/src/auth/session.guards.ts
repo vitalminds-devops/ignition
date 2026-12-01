@@ -10,6 +10,7 @@ import { AbilityFactory } from '#src/authz/ability.factory.js';
 import { getRoutePolicy, REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { appConfig } from '#src/config/app-config.js';
+import { toAbilityUser } from './auth-account.js';
 import { SessionsService } from './sessions.service.js';
 import type { AuthSession } from './sessions.service.js';
 
@@ -41,7 +42,10 @@ export class SessionGuard implements CanActivate {
       cookies[this.config.sessionCookieName],
     );
     this.cls.set(REQUEST_SESSION, session);
-    this.cls.set(REQUEST_ABILITY, this.abilities.createForUser(session.user));
+    this.cls.set(
+      REQUEST_ABILITY,
+      this.abilities.createForUser(toAbilityUser(session.user)),
+    );
     return true;
   }
 }

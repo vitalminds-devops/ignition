@@ -9,7 +9,7 @@ import { ApiException } from '#src/common/api-error.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
 import { approvalQueueWhere } from '#src/job-orders/approval-queue.js';
-import { accountSelect, toAuthUser } from './auth-account.js';
+import { accountSelect, toAbilityUser, toAuthUser } from './auth-account.js';
 import type { AuthAccount, AuthUser } from './auth-account.js';
 import type {
   ChangePasswordInput,
@@ -89,7 +89,7 @@ export class AuthService implements OnModuleInit {
   async getMe(
     user: AuthAccount,
     csrfToken: string,
-    ability: AppAbility = this.abilities.createForUser(user),
+    ability: AppAbility = this.abilities.createForUser(toAbilityUser(user)),
     tx: Prisma.TransactionClient = this.prisma,
   ): Promise<MeResponse> {
     const awaitingMyApproval = user.canApproveJobOrders
