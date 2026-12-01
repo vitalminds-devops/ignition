@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import {
   formatLiters,
+  formatManilaDateTime,
+  fromManilaDateTimeInput,
+  toManilaDateTimeInput,
   formatManilaDate,
   formatMoney,
   formatOdometer,
@@ -22,4 +25,14 @@ it('formats exact PHP cents and en-PH fleet quantities', () => {
   expect(formatMoney({ amount: '-0.25', currency: 'PHP' })).toBe('-₱0.25');
   expect(formatLiters('8.2')).toBe('8.200 L');
   expect(formatOdometer('48231.5')).toBe('48,231.5 km');
+});
+
+it('reads and writes trip times as Manila time', () => {
+  const start = new Date('2026-11-30T16:30:00.000Z');
+  expect(toManilaDateTimeInput(start)).toBe('2026-12-01T00:30');
+  expect(fromManilaDateTimeInput('2026-12-01T00:30')).toBe(
+    '2026-11-30T16:30:00.000Z',
+  );
+  expect(fromManilaDateTimeInput('2026-12-01')).toBeUndefined();
+  expect(formatManilaDateTime(start)).toBe('1 Dec 2026, 12:30 AM');
 });
