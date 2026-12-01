@@ -11,10 +11,15 @@ export const userRoles: readonly Role[] = [
   'DRIVER',
 ];
 
-export interface UserAccount extends AuthUser {
+// `/users` returns the linked driver as `driver`, not the `/auth/me` fields.
+export interface UserAccount extends Omit<
+  AuthUser,
+  'driverId' | 'assignedVehicleId'
+> {
   isActive: boolean;
   canApproveJobOrders: boolean;
   email: string | null;
+  driver: { id: string; name: string } | null;
 }
 
 export const userKeys = {

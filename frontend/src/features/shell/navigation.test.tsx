@@ -113,6 +113,8 @@ it('shows Driver tabs and keeps the office sidebar out of the phone shell', () =
       jobTitle: null,
       department: null,
       mustChangePassword: false,
+      driverId: null,
+      assignedVehicleId: null,
     },
     rules: [],
     counts,

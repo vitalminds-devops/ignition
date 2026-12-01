@@ -38,11 +38,13 @@ import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
 import { lookupKeys, listActiveLookups } from '@/features/lookups/api';
 import { userKeys, userRoles, userUrl } from './api';
 import type { UserAccount } from './api';
 import {
   createUserFormSchema,
+  editUserFormSchema,
   generateTemporaryPassword,
   userFormSchema,
 } from './schemas';
@@ -51,6 +53,9 @@ import type { UserFormValues } from './schemas';
 type Form = UseFormReturn<UserFormValues>;
 type TextFieldName =
   'username' | 'email' | 'firstName' | 'middleName' | 'lastName' | 'jobTitle';
+
+// shortcut: the picker loads the first 100 active drivers, like the assignment picker; add server search past that.
+const DRIVER_PICKER_QUERY = 'isActive=true&pageSize=100';
 
 const PLACEHOLDERS: Record<TextFieldName, string> = {
   username: 'jdelacruz',
@@ -72,6 +77,7 @@ function defaults(user?: UserAccount): UserFormValues {
     departmentId: user?.department?.id ?? '',
     role: user?.role ?? 'VIEWER',
     canApproveJobOrders: user?.canApproveJobOrders ?? false,
+    driverId: user?.driver?.id ?? '',
     temporaryPassword: '',
   };
 }
@@ -88,6 +94,7 @@ function payload(
     email: fields.email || null,
     departmentId: fields.departmentId || null,
     canApproveJobOrders: fields.role !== 'DRIVER' && fields.canApproveJobOrders,
+    driverId: (fields.role === 'DRIVER' && fields.driverId) || null,
   };
   if (!dirtyFields) return { ...normalized, temporaryPassword };
   return Object.fromEntries(
@@ -119,7 +126,7 @@ export function UserForm({
   const queryClient = useQueryClient();
   const [errorMessage, setErrorMessage] = useState('');
   const form = useForm<UserFormValues>({
-    resolver: zodResolver(user ? userFormSchema : createUserFormSchema),
+    resolver: zodResolver(user ? editUserFormSchema : createUserFormSchema),
     defaultValues: defaults(user),
   });
   const { isSubmitting, dirtyFields } = form.formState;
@@ -175,7 +182,7 @@ export function UserForm({
         <legend className="sr-only">Account details</legend>
         <PersonSection form={form} user={user} />
         <SignInSection form={form} isNew={!user} />
-        <AccessSection form={form} />
+        <AccessSection form={form} user={user} />
       </fieldset>
     </>
   );
@@ -399,7 +406,7 @@ function TemporaryPasswordInput({ form }: { form: Form }) {
   );
 }
 
-function AccessSection({ form }: { form: Form }) {
+function AccessSection({ form, user }: { form: Form; user?: UserAccount }) {
   const role = useWatch({ control: form.control, name: 'role' });
   const { errors, isSubmitting } = form.formState;
   const roleError = errors.role?.message;
@@ -422,6 +429,7 @@ function AccessSection({ form }: { form: Form }) {
                     form.setValue('canApproveJobOrders', false, {
                       shouldDirty: true,
                     });
+                  else form.setValue('driverId', '', { shouldDirty: true });
                 }}
               >
                 <SelectTrigger
@@ -447,6 +455,7 @@ function AccessSection({ form }: { form: Form }) {
             )}
           />
         </FormField>
+        {isDriver && <LinkedDriverPicker form={form} user={user} />}
       </div>
       <SwitchField
         id="user-approval"
@@ -475,5 +484,48 @@ function AccessSection({ form }: { form: Form }) {
         />
       </SwitchField>
     </FormSection>
+  );
+}
+
+function LinkedDriverPicker({
+  form,
+  user,
+}: {
+  form: Form;
+  user?: UserAccount;
+}) {
+  const drivers = useQuery({
+    queryKey: driverKeys.list(DRIVER_PICKER_QUERY),
+    queryFn: ({ signal }) => listDrivers(DRIVER_PICKER_QUERY, signal),
+    retry: false,
+  });
+  const options = (drivers.data?.data ?? []).map((driver) => ({
+    value: driver.id,
+    label: driverName(driver),
+  }));
+  // The current link stays selectable after its driver is deactivated.
+  const current = user?.driver;
+  if (current && !options.some(({ value }) => value === current.id))
+    options.push({ value: current.id, label: current.name });
+
+  return (
+    <Controller
+      name="driverId"
+      control={form.control}
+      render={({ field, fieldState }) => (
+        <Combobox
+          label="Linked driver"
+          options={options}
+          value={field.value}
+          onChange={field.onChange}
+          disabled={drivers.isPending || form.formState.isSubmitting}
+          error={
+            fieldState.error?.message ??
+            (drivers.isError ? 'Drivers could not be loaded.' : undefined)
+          }
+          hint="Their trips, car washes, and assigned vehicle."
+        />
+      )}
+    />
   );
 }

@@ -14,6 +14,8 @@ export interface AuthUser {
   jobTitle: string | null;
   department: { id: string; name: string } | null;
   mustChangePassword: boolean;
+  driverId: string | null;
+  assignedVehicleId: string | null;
 }
 
 export interface Session {

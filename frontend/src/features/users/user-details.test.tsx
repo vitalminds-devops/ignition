@@ -33,6 +33,7 @@ const account: UserAccount = {
   isActive: true,
   canApproveJobOrders: true,
   mustChangePassword: true,
+  driver: null,
 };
 
 function show(): void {
