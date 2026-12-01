@@ -12,7 +12,6 @@ export {
 
 // These conditions are available before their Prisma models are implemented.
 type PendingWhere = {
-  Checklist: { driverId?: string; status?: 'OPEN' };
   CarWash: { driverId?: string };
   JobOrder: { submittedById?: string };
   Report: { type?: { in: ReportType[] } };

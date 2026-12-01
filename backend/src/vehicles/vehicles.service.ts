@@ -47,6 +47,27 @@ import { vehicleListOrder, vehicleListWhere } from './vehicle-list.js';
 
 type Tx = Prisma.TransactionClient;
 
+const vehicleRefSelect = {
+  id: true,
+  plateNumber: true,
+  brand: true,
+  model: true,
+} as const satisfies Prisma.VehicleSelect;
+
+export type VehicleRef = Prisma.VehicleGetPayload<{
+  select: typeof vehicleRefSelect;
+}>;
+
+// AC-27.1a: in service, and not under work-in-progress job orders (Under repair or maintenance).
+const tripEligibleWhere: Prisma.VehicleWhereInput = {
+  ownership: 'COMPANY',
+  OR: [
+    { manualStatus: null },
+    { manualStatus: { notIn: ['DISPOSED', 'OUT_OF_SERVICE'] } },
+  ],
+  derivedStatus: { notIn: ['UNDER_REPAIR', 'UNDER_MAINTENANCE'] },
+};
+
 @Injectable()
 export class VehiclesService {
   constructor(
@@ -290,22 +311,63 @@ export class VehiclesService {
     tx: Tx = this.prisma,
     excludeJobOrderId?: string,
   ): Promise<Prisma.Decimal | null> {
-    const fuel = await tx.fuelEntry.aggregate({
-      where: { vehicleId },
-      _max: { odometer: true },
+    const [fuel, orders, checklists] = await Promise.all([
+      tx.fuelEntry.aggregate({
+        where: { vehicleId },
+        _max: { odometer: true },
+      }),
+      tx.jobOrder.aggregate({
+        where: {
+          vehicleId,
+          id: excludeJobOrderId ? { not: excludeJobOrderId } : undefined,
+        },
+        _max: { odometer: true },
+      }),
+      tx.checklist.aggregate({
+        where: { vehicleId },
+        _max: { odometerIn: true, odometerOut: true },
+      }),
+    ]);
+    return [
+      fuel._max.odometer,
+      orders._max.odometer,
+      checklists._max.odometerIn,
+      checklists._max.odometerOut,
+    ].reduce<Prisma.Decimal | null>(
+      (highest, reading) =>
+        reading && (!highest || reading.gt(highest)) ? reading : highest,
+      null,
+    );
+  }
+
+  /** AC-27.1a: the vehicles a driver without an assignment may take on a trip. */
+  listTripVehicles(tx: Tx = this.prisma): Promise<VehicleRef[]> {
+    return tx.vehicle.findMany({
+      where: tripEligibleWhere,
+      orderBy: [{ plateNumber: 'asc' }, { id: 'asc' }],
+      select: vehicleRefSelect,
     });
-    const orders = await tx.jobOrder.aggregate({
-      where: {
-        vehicleId,
-        id: excludeJobOrderId ? { not: excludeJobOrderId } : undefined,
-      },
-      _max: { odometer: true },
-    });
-    const fuelReading = fuel._max.odometer;
-    const orderReading = orders._max.odometer;
-    if (orderReading && (!fuelReading || orderReading.gt(fuelReading)))
-      return orderReading;
-    return fuelReading;
+  }
+
+  /**
+   * Locks a vehicle for a new trip checklist in `tx`, whether or not the user
+   * can read it; null when it doesn't exist.
+   */
+  async lockForTrip(
+    tx: Tx,
+    vehicleId: string,
+  ): Promise<{ vehicle: VehicleRef; isTripEligible: boolean } | null> {
+    await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${vehicleId}::uuid FOR UPDATE`;
+    const [vehicle, eligible] = await Promise.all([
+      tx.vehicle.findUnique({
+        where: { id: vehicleId },
+        select: vehicleRefSelect,
+      }),
+      tx.vehicle.count({
+        where: { AND: [tripEligibleWhere, { id: vehicleId }] },
+      }),
+    ]);
+    return vehicle && { vehicle, isTripEligible: eligible > 0 };
   }
 
   /** For modules that start new work on a vehicle (AC-07.5). */

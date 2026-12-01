@@ -11,6 +11,7 @@ import { AuthzModule } from '#src/authz/authz.module.js';
 import { AssignmentsModule } from '#src/assignments/assignments.module.js';
 import { ComplianceModule } from '#src/compliance/compliance.module.js';
 import { DriversModule } from '#src/drivers/drivers.module.js';
+import { ChecklistsModule } from '#src/checklists/checklists.module.js';
 import { FuelModule } from '#src/fuel/fuel.module.js';
 import { PoliciesGuard } from '#src/authz/policies.guard.js';
 import { AuthModule } from '#src/auth/auth.module.js';
@@ -105,6 +106,7 @@ import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
     DriversModule,
     AssignmentsModule,
     FuelModule,
+    ChecklistsModule,
     RemindersModule,
     TerminusModule.forRoot({ logger: false }),
   ],

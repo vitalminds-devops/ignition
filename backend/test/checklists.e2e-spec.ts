@@ -1,0 +1,524 @@
+import 'reflect-metadata';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import { argon2id, hash } from 'argon2';
+import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { AppModule } from '#src/app.module.js';
+import { configureApp } from '#src/configure-app.js';
+import type {
+  Driver,
+  LookupValue,
+  User,
+  UserRole,
+  Vehicle,
+} from '#src/generated/prisma/client.js';
+import { createPrismaClient } from '#src/prisma/prisma-client.js';
+import { VehiclesService } from '#src/vehicles/vehicles.service.js';
+import { createChecklist } from './factories/checklist.factory.js';
+import { createDriver } from './factories/driver.factory.js';
+import { createFile } from './factories/file.factory.js';
+import { createLookupValue } from './factories/lookup-value.factory.js';
+import { createUser } from './factories/user.factory.js';
+import { createCompanyVehicle } from './factories/vehicle.factory.js';
+import { dataOf, errorOf } from './response-body.js';
+import { getTestDatabaseUrl } from './setup-database.js';
+
+const prisma = createPrismaClient(getTestDatabaseUrl());
+const api = '/api/v1';
+const checklists = api + '/checklists';
+const origin = 'http://localhost:3000';
+const password = 'example-current-password-42';
+let app: NestExpressApplication;
+let passwordHash: string;
+let photo: Buffer;
+let site: LookupValue;
+let admin: User;
+
+type Session = { Cookie: string; 'X-CSRF-Token': string };
+interface DriverLogin {
+  session: Session;
+  driver: Driver;
+  user: User;
+}
+interface ChecklistBody {
+  id: string;
+  driver: { id: string };
+  [field: string]: unknown;
+}
+interface VehicleChoiceBody {
+  id: string;
+  lastOdometerOut: string | null;
+}
+interface ContextBody {
+  assignedVehicle: VehicleChoiceBody | null;
+  availableVehicles: VehicleChoiceBody[];
+  openChecklist: { id: string } | null;
+}
+
+beforeAll(async () => {
+  passwordHash = await hash(password, { type: argon2id });
+  photo = await sharp({
+    create: { width: 64, height: 48, channels: 3, background: '#cccccc' },
+  })
+    .png()
+    .toBuffer();
+  [site, admin] = await Promise.all([
+    createLookupValue(prisma, { type: 'SITE_AREA' }),
+    createUser(prisma, { role: 'ADMIN' }),
+  ]);
+});
+
+beforeEach(async () => {
+  const module = await Test.createTestingModule({
+    imports: [AppModule],
+  }).compile();
+  app = module.createNestApplication<NestExpressApplication>();
+  configureApp(app);
+  await app.init();
+});
+
+afterEach(async () => {
+  await app.close();
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+function http(): ReturnType<typeof request> {
+  return request(app.getHttpServer());
+}
+
+async function signIn(user: User): Promise<Session> {
+  const response = await http()
+    .post(api + '/auth/login')
+    .set('Origin', origin)
+    .send({ username: user.username, password })
+    .expect(200);
+  const cookies: unknown = response.headers['set-cookie'];
+  if (!Array.isArray(cookies) || typeof cookies[0] !== 'string')
+    throw new Error('Sign-in response did not include a session cookie.');
+  const { csrfToken } = dataOf(response.body) as { csrfToken: string };
+  return { Cookie: cookies[0].split(';')[0], 'X-CSRF-Token': csrfToken };
+}
+
+async function sessionFor(role: UserRole): Promise<Session> {
+  return signIn(await createUser(prisma, { role, passwordHash }));
+}
+
+/** A Driver login, optionally assigned to a vehicle before signing in. */
+async function driverLogin(assignedVehicle?: Vehicle): Promise<DriverLogin> {
+  const driver = await createDriver(prisma);
+  if (assignedVehicle) await assign(driver, assignedVehicle);
+  const user = await createUser(prisma, {
+    role: 'DRIVER',
+    passwordHash,
+    driver: { connect: { id: driver.id } },
+  });
+  return { session: await signIn(user), driver, user };
+}
+
+function assign(driver: Driver, vehicle: Vehicle) {
+  return prisma.assignment.create({
+    data: {
+      driverId: driver.id,
+      vehicleId: vehicle.id,
+      startedAt: new Date(),
+      startedById: admin.id,
+    },
+  });
+}
+
+function manual(manualStatus: 'DISPOSED' | 'OUT_OF_SERVICE') {
+  return {
+    manualStatus,
+    manualStatusReason: 'Test status',
+    manualStatusSetAt: new Date(),
+  };
+}
+
+async function uploadPhoto(session: Session): Promise<string> {
+  const response = await http()
+    .post(api + '/files')
+    .set(session)
+    .field('category', 'ODOMETER_PHOTO')
+    .attach('file', photo, 'odometer.png')
+    .expect(201);
+  return (dataOf(response.body) as { id: string }).id;
+}
+
+async function checklistBody(
+  session: Session,
+  vehicle: Vehicle,
+  overrides: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
+  return {
+    vehicleId: vehicle.id,
+    startedAt: new Date().toISOString(),
+    originSiteId: site.id,
+    destinationSiteId: site.id,
+    odometerIn: '1200.5',
+    odometerInPhotoId: await uploadPhoto(session),
+    inspection: {
+      brakes: 'GOOD',
+      lights: 'GOOD',
+      oil: 'GOOD',
+      water: 'GOOD',
+      battery: 'GOOD',
+      air: 'GOOD',
+      gas: 'GOOD',
+      engine: 'GOOD',
+      tires: 'GOOD',
+      tools: 'GOOD',
+      self: 'GOOD',
+    },
+    remarks: 'Ready to go',
+    ...overrides,
+  };
+}
+
+function file(session: Session, body: Record<string, unknown>) {
+  return http().post(checklists).set(session).send(body);
+}
+
+async function contextFor(session: Session): Promise<ContextBody> {
+  const response = await http()
+    .get(checklists + '/new-context')
+    .set(session)
+    .expect(200);
+  return dataOf(response.body) as ContextBody;
+}
+
+it('requires a session and the right role', async () => {
+  await http().get(checklists).expect(401);
+  await http()
+    .get(checklists + '/new-context')
+    .expect(401);
+  const fleet = await sessionFor('FLEET_OFFICER');
+  await http().get(checklists).set(fleet).expect(200);
+  await http()
+    .get(checklists + '/new-context')
+    .set(fleet)
+    .expect(403);
+  await http()
+    .post(checklists)
+    .set(await sessionFor('VIEWER'))
+    .send({})
+    .expect(403);
+});
+
+it('fills in the assigned vehicle and refuses any other for that driver (TC-27.1)', async () => {
+  const [assigned, other] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma),
+  ]);
+  const { session, driver } = await driverLogin(assigned);
+  const context = await contextFor(session);
+  expect(context).toMatchObject({
+    assignedVehicle: { id: assigned.id, lastOdometerOut: null },
+    availableVehicles: [],
+    openChecklist: null,
+  });
+  const refused = await file(
+    session,
+    await checklistBody(session, other),
+  ).expect(422);
+  expect(errorOf(refused.body).code).toBe('VEHICLE_NOT_ALLOWED_FOR_DRIVER');
+  const someoneElse = await createDriver(prisma);
+  const created = await file(
+    session,
+    await checklistBody(session, assigned, { driverId: someoneElse.id }),
+  ).expect(201);
+  expect(dataOf(created.body)).toMatchObject({
+    vehicle: { id: assigned.id, plateNumber: assigned.plateNumber },
+    driver: { id: driver.id },
+    status: 'OPEN',
+  });
+});
+
+it('offers only eligible Company vehicles to a driver without an assignment (TC-27.1a)', async () => {
+  const [eligible, disposed, outOfService, underRepair, assignedElsewhere] =
+    await Promise.all([
+      createCompanyVehicle(prisma),
+      createCompanyVehicle(prisma, manual('DISPOSED')),
+      createCompanyVehicle(prisma, manual('OUT_OF_SERVICE')),
+      createCompanyVehicle(prisma, { derivedStatus: 'UNDER_REPAIR' }),
+      createCompanyVehicle(prisma, { derivedStatus: 'ASSIGNED' }),
+    ]);
+  const { session } = await driverLogin();
+  const { assignedVehicle, availableVehicles } = await contextFor(session);
+  const offered = availableVehicles.map(({ id }) => id);
+  expect(assignedVehicle).toBeNull();
+  expect(offered).toEqual(
+    expect.arrayContaining([eligible.id, assignedElsewhere.id]),
+  );
+  expect(offered).not.toContain(disposed.id);
+  expect(offered).not.toContain(outOfService.id);
+  expect(offered).not.toContain(underRepair.id);
+  const refused = await file(
+    session,
+    await checklistBody(session, underRepair),
+  ).expect(422);
+  expect(errorOf(refused.body).code).toBe('VEHICLE_NOT_ALLOWED_FOR_DRIVER');
+  await file(session, await checklistBody(session, eligible)).expect(201);
+});
+
+it('saves a checklist as Open with inspection, tools, and the issue flag (TC-27.2)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session, user } = await driverLogin(vehicle);
+  const body = await checklistBody(session, vehicle, {
+    tools: [
+      { name: 'Tire wrench', quantity: 1, condition: 'GOOD', notes: null },
+      { name: 'Jack', quantity: 2, condition: 'BAD' },
+    ],
+    comments: 'Left mirror loose',
+  });
+  (body.inspection as Record<string, string>).tires = 'FOR_REPAIR';
+  const response = await file(session, body).expect(201);
+  expect(dataOf(response.body)).toMatchObject({
+    status: 'OPEN',
+    isOverdue: false,
+    odometerIn: '1200.5',
+    odometerInPhoto: {
+      id: body.odometerInPhotoId,
+      category: 'ODOMETER_PHOTO',
+    },
+    odometerOut: null,
+    odometerOutPhoto: null,
+    distance: null,
+    completedAt: null,
+    origin: { id: site.id, name: site.name },
+    destination: { id: site.id },
+    inspection: { tires: 'FOR_REPAIR', brakes: 'GOOD' },
+    hasIssues: true,
+    tools: [
+      { lineNo: 1, name: 'Tire wrench', quantity: 1, condition: 'GOOD' },
+      { lineNo: 2, name: 'Jack', quantity: 2, condition: 'BAD', notes: null },
+    ],
+    remarks: 'Ready to go',
+    comments: 'Left mirror loose',
+    createdBy: { id: user.id },
+    jobOrderIds: [],
+    allowedActions: ['update'],
+  });
+});
+
+it.each([
+  ['a missing inspection item', { inspection: { brakes: 'GOOD' } }],
+  ['empty remarks', { remarks: ' ' }],
+  [
+    'more than 20 tools',
+    {
+      tools: Array.from({ length: 21 }, () => ({
+        name: 'Rag',
+        quantity: 1,
+        condition: 'GOOD',
+      })),
+    },
+  ],
+  ['a negative odometer', { odometerIn: '-1' }],
+])('rejects %s (TC-27.2)', async (_case, overrides) => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session } = await driverLogin(vehicle);
+  const response = await file(
+    session,
+    await checklistBody(session, vehicle, overrides),
+  ).expect(400);
+  expect(errorOf(response.body).code).toBe('VALIDATION_FAILED');
+});
+
+it('refuses a photo of another category or one already used (TC-27.2)', async () => {
+  const [first, second] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma),
+  ]);
+  const { session, user } = await driverLogin();
+  const license = await createFile(prisma, user.id);
+  const wrong = await file(
+    session,
+    await checklistBody(session, first, { odometerInPhotoId: license.id }),
+  ).expect(422);
+  expect(errorOf(wrong.body).code).toBe('FILE_CATEGORY_MISMATCH');
+  const body = await checklistBody(session, first);
+  await file(session, body).expect(201);
+  const reused = await file(
+    session,
+    await checklistBody(session, second, {
+      odometerInPhotoId: body.odometerInPhotoId,
+    }),
+  ).expect(422);
+  expect(errorOf(reused.body).code).toBe('FILE_CATEGORY_MISMATCH');
+});
+
+it('refuses a second checklist while one is Open and points to it (TC-27.3)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session } = await driverLogin(vehicle);
+  const created = await file(
+    session,
+    await checklistBody(session, vehicle),
+  ).expect(201);
+  const { id } = dataOf(created.body) as ChecklistBody;
+  const refused = await file(
+    session,
+    await checklistBody(session, vehicle),
+  ).expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'CHECKLIST_OPEN_EXISTS',
+    details: [{ field: 'openChecklistId', message: id }],
+  });
+  expect((await contextFor(session)).openChecklist).toMatchObject({
+    id,
+    vehicle: { id: vehicle.id },
+  });
+});
+
+it('refuses an odometer in below the last odometer out and shows it (TC-27.4)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session, driver, user } = await driverLogin(vehicle);
+  const outPhoto = await createFile(prisma, user.id, {
+    category: 'ODOMETER_PHOTO',
+  });
+  await createChecklist(
+    prisma,
+    { driverId: driver.id, createdById: user.id },
+    {
+      vehicleId: vehicle.id,
+      status: 'COMPLETED',
+      odometerIn: '1400.0',
+      odometerOut: '1500.0',
+      odometerOutPhotoId: outPhoto.id,
+      distance: '100.0',
+      completedAt: new Date(),
+    },
+  );
+  expect((await contextFor(session)).assignedVehicle).toMatchObject({
+    lastOdometerOut: '1500.0',
+  });
+  const refused = await file(
+    session,
+    await checklistBody(session, vehicle, { odometerIn: '1499.9' }),
+  ).expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'ODOMETER_BELOW_PREVIOUS',
+    message: expect.stringContaining('1,500.0 km') as unknown,
+  });
+  await file(
+    session,
+    await checklistBody(session, vehicle, { odometerIn: '1500.0' }),
+  ).expect(201);
+  expect(
+    (await app.get(VehiclesService).getLatestOdometer(vehicle.id))?.toFixed(1),
+  ).toBe('1500.0');
+});
+
+it('shows Drivers only their own checklists and photos (TC-30.2)', async () => {
+  const [mine, theirs] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma),
+  ]);
+  const me = await driverLogin(mine);
+  const other = await driverLogin(theirs);
+  const own = dataOf(
+    (await file(me.session, await checklistBody(me.session, mine)).expect(201))
+      .body,
+  ) as ChecklistBody & { odometerInPhoto: { id: string } };
+  const foreign = dataOf(
+    (
+      await file(
+        other.session,
+        await checklistBody(other.session, theirs),
+      ).expect(201)
+    ).body,
+  ) as ChecklistBody & { odometerInPhoto: { id: string } };
+
+  const list = await http().get(checklists).set(me.session).expect(200);
+  expect((dataOf(list.body) as ChecklistBody[]).map(({ id }) => id)).toEqual([
+    own.id,
+  ]);
+  await http().get(`${checklists}/${foreign.id}`).set(me.session).expect(404);
+  await http()
+    .get(`${api}/files/${foreign.odometerInPhoto.id}`)
+    .set(me.session)
+    .expect(404);
+  await http()
+    .get(`${api}/files/${own.odometerInPhoto.id}`)
+    .set(me.session)
+    .expect(200);
+
+  const officer = await sessionFor('FLEET_OFFICER');
+  await http().get(`${checklists}/${foreign.id}`).set(officer).expect(200);
+  await http()
+    .get(`${api}/files/${foreign.odometerInPhoto.id}`)
+    .set(officer)
+    .expect(200);
+  const filtered = await http()
+    .get(checklists)
+    .set(officer)
+    .query({ vehicleId: theirs.id, status: 'OPEN' })
+    .expect(200);
+  expect(
+    (dataOf(filtered.body) as ChecklistBody[]).map(({ id }) => id),
+  ).toEqual([foreign.id]);
+});
+
+it('lets office staff file for a driver, who must be named (TC-27.2)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const driver = await createDriver(prisma);
+  await assign(driver, vehicle);
+  const officer = await sessionFor('MAINTENANCE_OFFICER');
+  const missing = await file(
+    officer,
+    await checklistBody(officer, vehicle),
+  ).expect(400);
+  expect(errorOf(missing.body)).toMatchObject({
+    code: 'VALIDATION_FAILED',
+    details: [{ field: 'driverId' }],
+  });
+  const created = await file(
+    officer,
+    await checklistBody(officer, vehicle, { driverId: driver.id }),
+  ).expect(201);
+  expect(dataOf(created.body)).toMatchObject({ driver: { id: driver.id } });
+  const { availableVehicles, openChecklist } = await contextFor(officer);
+  expect(openChecklist).toBeNull();
+  expect(availableVehicles.length).toBeGreaterThan(0);
+});
+
+it('lets only one of two simultaneous creates open a checklist (TC-BR-27)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const officer = await sessionFor('MAINTENANCE_OFFICER');
+  const [first, second] = await Promise.all([
+    createDriver(prisma),
+    createDriver(prisma),
+  ]);
+  const bodies = await Promise.all([
+    checklistBody(officer, vehicle, { driverId: first.id }),
+    checklistBody(officer, vehicle, { driverId: second.id }),
+  ]);
+  const responses = await Promise.all(
+    bodies.map((body) => file(officer, body)),
+  );
+  expect(responses.map(({ status }) => status).sort()).toEqual([201, 422]);
+  const refused = responses.find(({ status }) => status === 422);
+  expect(errorOf(refused?.body).code).toBe('CHECKLIST_OPEN_EXISTS');
+});
+
+it('replays a repeated Idempotency-Key and saves one checklist (TC-IDEM-01)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session } = await driverLogin(vehicle);
+  const key = randomUUID();
+  const body = await checklistBody(session, vehicle);
+  const first = await file(session, body)
+    .set('Idempotency-Key', key)
+    .expect(201);
+  const again = await file(session, body)
+    .set('Idempotency-Key', key)
+    .expect(201);
+  expect(again.body).toEqual(first.body);
+  await expect(
+    prisma.checklist.count({ where: { vehicleId: vehicle.id } }),
+  ).resolves.toBe(1);
+});
