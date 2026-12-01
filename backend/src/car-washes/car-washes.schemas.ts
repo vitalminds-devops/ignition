@@ -14,6 +14,10 @@ const carWashFields = {
 export const createCarWashSchema = z.strictObject(carWashFields);
 export const updateCarWashSchema = z.strictObject(carWashFields).partial();
 
+export const listCarWashVehicleOptionsSchema = paginationQuerySchema.extend({
+  q: z.string().trim().max(100).optional(),
+});
+
 export const listCarWashesQuerySchema = paginationQuerySchema
   .extend({
     vehicleId: idSchema.optional(),
@@ -30,3 +34,6 @@ export const listCarWashesQuerySchema = paginationQuerySchema
 export type CreateCarWashInput = z.infer<typeof createCarWashSchema>;
 export type UpdateCarWashInput = z.infer<typeof updateCarWashSchema>;
 export type ListCarWashesQuery = z.infer<typeof listCarWashesQuerySchema>;
+export type ListCarWashVehicleOptionsQuery = z.infer<
+  typeof listCarWashVehicleOptionsSchema
+>;

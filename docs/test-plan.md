@@ -123,9 +123,9 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-30.1 | US-30 | the change is saved and audited. A new or changed odometer reading requires a new photo | TC-30.1 | API |
 | AC-30.2 | US-30 | they see only checklists where they are the driver | TC-30.2 | Unit, API |
 | AC-30.3 | US-30 | it's refused. They can edit their own Open checklist | TC-30.3 | Unit, API |
-| AC-31.1 | US-31 | the record is saved with the driver set to them | TC-31.1 | API, E2E |
+| AC-31.1 | US-31 | the record is saved with the driver set to them | TC-31.1, TC-31.1a | API, E2E |
 | AC-31.2 | US-31 | they see only their own | TC-31.2 | API |
-| AC-32.1 | US-32 | matching records show, and they can create or edit records for any active driver | TC-32.1 | API |
+| AC-32.1 | US-32 | matching records show, and they can create or edit records for any active driver | TC-32.1, TC-31.1a | API |
 | AC-33.1 | US-33 | the part is created with a generated code `SP-{NNNNN}` and zero stock | TC-33.1 | API |
 | AC-33.2 | US-33 | their codes never collide | TC-33.2 | API |
 | AC-34.1 | US-34 | stock goes up and a ledger entry is added | TC-34.1 | API |
@@ -304,6 +304,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
 | TC-31.1 | AC-31.1 | API, E2E | the car wash form | the record is saved with the driver set to them |
+| TC-31.1a | AC-31.1, AC-32.1 | API | a user who can create a car wash | the vehicle picker searches and pages through Company vehicles eligible for a wash, returning only ID, plate, brand, and model. A Driver's normal vehicle reads remain assignment-scoped |
 | TC-31.2 | AC-31.2 | API | a Driver | they see only their own |
 | TC-32.1 | AC-32.1 | API | the car wash list | matching records show, and they can create or edit records for any active driver |
 
@@ -431,6 +432,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | `GET /checklists/new-context`, `POST /checklists` | 200/201 | 403 | 200/201 | 403 | 200/201 for self; `driverId` of someone else ignored | 401 |
 | `PATCH /checklists/{id}`, complete | 200 | 403 | 200 | 403 | 200 own OPEN; 403 own COMPLETED; 404 others | 401 |
 | `POST`/`PATCH /car-washes` | 201/200 | 403 | 201/200 | 403 | 201/200 own; 404 others | 401 |
+| `GET /car-washes/vehicle-options` | 200 | 403 | 200 | 403 | 200, limited vehicle references | 401 |
 | `POST /files` by category | all | LICENSE_IMAGE, COMPLIANCE_DOCUMENT | JOB_ORDER_RECEIPT, ODOMETER_PHOTO, CAR_WASH_PHOTO | 403 | ODOMETER_PHOTO, CAR_WASH_PHOTO | 401 |
 | `GET /files/{id}` | owning record readable | same | same | same, never license images | own checklist and car wash files only | 401 |
 | `GET /dashboard` | 200, all sections | 200, no job order or parts sections | 200, no fuel section | 200, all sections | 403 | 401 |

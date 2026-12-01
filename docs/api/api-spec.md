@@ -102,6 +102,7 @@
 | PATCH | `/checklists/{checklistId}` | Edit a checklist | `update Checklist` | AC-30.1, AC-30.3 |
 | POST | `/checklists/{checklistId}/complete` | Record odometer out | `update Checklist` | US-28 |
 | GET | `/car-washes` | List car washes | `read CarWash` | AC-31.2, AC-32.1 |
+| GET | `/car-washes/vehicle-options` | List vehicle choices for a wash | `create CarWash` | AC-31.1, AC-32.1 |
 | POST | `/car-washes` | Record a car wash | `create CarWash` | US-31, US-32 |
 | GET | `/car-washes/{carWashId}` | Get a car wash | `read CarWash` | US-31 |
 | PATCH | `/car-washes/{carWashId}` | Edit a car wash | `update CarWash` | AC-32.1, BR-30 |
@@ -4331,6 +4332,30 @@ Daily trip checklists (F8).
 - Stories: US-28
 
 ### CarWashes
+
+#### `GET /car-washes/vehicle-options`
+
+- Permission `create CarWash`
+- Query parameters `q`, `page`, and `pageSize`. Search by plate, brand, or model. Results are ordered by plate number, then ID.
+- Returns Company vehicles eligible for a wash, excluding Disposed vehicles. Each option contains only the vehicle ID, plate number, brand, and model.
+- Response 200
+
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    }
+  ],
+  "meta": { "page": 1, "pageSize": 20, "totalItems": 1, "totalPages": 1 }
+}
+```
+
+- Errors 400, 401, 403
+- Covers AC-31.1 and AC-32.1.
 Car washes (F9).
 
 #### `GET /car-washes`: List car washes

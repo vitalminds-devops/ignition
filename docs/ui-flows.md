@@ -295,7 +295,7 @@ app/
 
 ### `/car-washes` and `/car-washes/{id}`
 - Roles: office roles (Admin and Maintenance Officer create and edit)
-- Data: `GET /car-washes` (vehicle, driver, dates) · `GET /car-washes/{id}`
+- Data: `GET /car-washes` (vehicle, driver, dates) · `GET /car-washes/{id}` · `GET /car-washes/vehicle-options` for the form
 - Actions: New and Edit open the Car wash Dialog (§4.12, with a driver picker for office roles). `/car-washes/new` redirects to `/car-washes`. Drivers file car washes on the phone page `/m/wash/new`.
 - Components: DataTable (with thumbnail column), Card, Dialog
 - Stories: US-32
@@ -382,14 +382,14 @@ app/
 - Stories: US-27, US-28, AC-30.3
 
 ### Driver: `/m/wash`, `/m/wash/new`
-- Data: `GET /car-washes` (own) · `POST /car-washes`
+- Data: `GET /car-washes` (own) · `GET /car-washes/vehicle-options` · `POST /car-washes`
 - Form: §4.12, with the vehicle defaulting to the assigned one
 - Components: Card, Form, *app* CameraField
 - Stories: US-31
 
 ### Driver: `/m/vehicle`
-- Data: `GET /vehicles/{assignedVehicleId}`
-- Shows plate, brand and model, compliance badges with dates, and the latest odometer (AC-06.4). Empty when nothing is assigned.
+- Data: `GET /auth/me` · `GET /vehicles/{assignedVehicleId}` · `GET /checklists?vehicleId={assignedVehicleId}&pageSize=5`
+- Shows plate, brand and model, compliance badges with dates, the latest odometer, and the driver's recent trips on the assigned vehicle (AC-06.4). Empty when nothing is assigned.
 - Stories: AC-06.4
 
 ## 4. Forms

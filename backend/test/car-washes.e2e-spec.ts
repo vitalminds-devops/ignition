@@ -29,6 +29,7 @@ import { getTestDatabaseUrl } from './setup-database.js';
 const prisma = createPrismaClient(getTestDatabaseUrl());
 const api = '/api/v1';
 const carWashes = api + '/car-washes';
+const vehicleOptions = carWashes + '/vehicle-options';
 const origin = 'http://localhost:3000';
 const password = 'example-current-password-42';
 let app: NestExpressApplication;
@@ -156,6 +157,75 @@ it('requires a session and the right role', async () => {
   await http().get(carWashes).set(fleet).expect(200);
   await record(fleet, {}).expect(403);
   await record(await sessionFor('VIEWER'), {}).expect(403);
+});
+
+it('lists only eligible vehicle references for a Driver and pages through matches (TC-31.1a)', async () => {
+  const brand = 'Wash picker ' + randomUUID();
+  const first = await createCompanyVehicle(prisma, {
+    brand,
+    plateNumber: 'WASH A ' + uniquePlate(),
+  });
+  const second = await createCompanyVehicle(prisma, {
+    brand,
+    plateNumber: 'WASH B ' + uniquePlate(),
+  });
+  await createCompanyVehicle(prisma, {
+    brand,
+    manualStatus: 'DISPOSED',
+    manualStatusReason: 'Test fixture',
+  });
+  const personal = await personalVehicle();
+  await prisma.vehicle.update({ where: { id: personal.id }, data: { brand } });
+  const { session, driver, user } = await driverLogin();
+  await prisma.assignment.create({
+    data: {
+      driverId: driver.id,
+      vehicleId: first.id,
+      startedAt: new Date(),
+      startedById: user.id,
+    },
+  });
+  const response = await http()
+    .get(vehicleOptions)
+    .set(session)
+    .query({ q: brand.toLowerCase(), page: 2, pageSize: 1 })
+    .expect(200);
+  expect(response.body).toEqual({
+    data: [
+      {
+        id: second.id,
+        plateNumber: second.plateNumber,
+        brand,
+        model: second.model,
+      },
+    ],
+    meta: { page: 2, pageSize: 1, totalItems: 2, totalPages: 2 },
+  });
+  await http()
+    .get(api + '/vehicles/' + first.id)
+    .set(session)
+    .expect(200);
+  await http()
+    .get(api + '/vehicles/' + second.id)
+    .set(session)
+    .expect(404);
+});
+
+it('requires wash creation permission to list vehicle choices', async () => {
+  await http().get(vehicleOptions).expect(401);
+  const maintenance = await sessionFor('MAINTENANCE_OFFICER');
+  await http().get(vehicleOptions).set(maintenance).expect(200);
+  const viewer = await sessionFor('VIEWER');
+  await http().get(vehicleOptions).set(viewer).expect(403);
+});
+
+it('rejects invalid car wash vehicle option queries', async () => {
+  const admin = await sessionFor('ADMIN');
+  await http()
+    .get(vehicleOptions)
+    .set(admin)
+    .query({ pageSize: 101 })
+    .expect(400);
 });
 
 it('saves a Driver car wash with the driver set to them (TC-31.1)', async () => {

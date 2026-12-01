@@ -44,6 +44,7 @@ import { AssignmentHistory } from '@/features/assignments/assignment-history';
 import { RecordFuelButton } from '@/features/fuel/fuel-dialogs';
 import { StockLedger } from '@/features/spare-parts/stock-ledger';
 import { DatePicker } from '@/components/forms/date-picker';
+import { VehicleCarWashesTab } from './vehicle-car-washes-tab';
 import { VehicleFuelTab } from './vehicle-fuel-tab';
 import { VehicleJobOrdersTab } from './vehicle-job-orders-tab';
 import { VehicleTripsTab } from './vehicle-trips-tab';
@@ -65,6 +66,7 @@ export interface ProfilePermissions extends CompliancePermissions {
   canReadJobOrders: boolean;
   canCreateJobOrder: boolean;
   canReadChecklists: boolean;
+  canReadCarWashes: boolean;
 }
 
 const MANUAL_STATUSES = ['OUT_OF_SERVICE', 'FOR_DISPOSAL', 'DISPOSED'] as const;
@@ -74,6 +76,7 @@ const TAB_LABELS: Record<string, string> = {
   compliance: 'Compliance',
   jobOrders: 'Job orders',
   trips: 'Trips',
+  carWashes: 'Car washes',
   fuel: 'Fuel',
   assignments: 'Assignments',
   parts: 'Parts',
@@ -92,6 +95,9 @@ function tabsFor(vehicle: Vehicle, permissions: ProfilePermissions): string[] {
       : '',
     vehicle.ownership === 'COMPANY' && permissions.canReadChecklists
       ? 'trips'
+      : '',
+    vehicle.ownership === 'COMPANY' && permissions.canReadCarWashes
+      ? 'carWashes'
       : '',
     permissions.canReadFuel ? 'fuel' : '',
     vehicle.ownership === 'COMPANY' && permissions.canReadAssignments
@@ -169,6 +175,9 @@ export function VehicleProfileView({
           </TabsContent>
           <TabsContent value="trips">
             <VehicleTripsTab vehicleId={vehicle.id} />
+          </TabsContent>
+          <TabsContent value="carWashes">
+            <VehicleCarWashesTab vehicleId={vehicle.id} />
           </TabsContent>
           <TabsContent value="fuel" className="grid gap-4">
             <RangePicker vehicleId={vehicle.id} tab="fuel" range={range} />
