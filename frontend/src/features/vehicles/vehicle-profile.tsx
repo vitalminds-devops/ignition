@@ -46,6 +46,7 @@ import { StockLedger } from '@/features/spare-parts/stock-ledger';
 import { DatePicker } from '@/components/forms/date-picker';
 import { VehicleFuelTab } from './vehicle-fuel-tab';
 import { VehicleJobOrdersTab } from './vehicle-job-orders-tab';
+import { VehicleTripsTab } from './vehicle-trips-tab';
 import { VehicleOverviewTab } from './vehicle-overview-tab';
 import { EditVehicleButton } from './vehicle-form-dialog';
 import { VehicleStatusBadge } from './vehicle-status-badge';
@@ -63,6 +64,7 @@ export interface ProfilePermissions extends CompliancePermissions {
   canUpdateFuel: boolean;
   canReadJobOrders: boolean;
   canCreateJobOrder: boolean;
+  canReadChecklists: boolean;
 }
 
 const MANUAL_STATUSES = ['OUT_OF_SERVICE', 'FOR_DISPOSAL', 'DISPOSED'] as const;
@@ -71,6 +73,7 @@ const TAB_LABELS: Record<string, string> = {
   overview: 'Overview',
   compliance: 'Compliance',
   jobOrders: 'Job orders',
+  trips: 'Trips',
   fuel: 'Fuel',
   assignments: 'Assignments',
   parts: 'Parts',
@@ -86,6 +89,9 @@ function tabsFor(vehicle: Vehicle, permissions: ProfilePermissions): string[] {
       : '',
     vehicle.ownership === 'COMPANY' && permissions.canReadJobOrders
       ? 'jobOrders'
+      : '',
+    vehicle.ownership === 'COMPANY' && permissions.canReadChecklists
+      ? 'trips'
       : '',
     permissions.canReadFuel ? 'fuel' : '',
     vehicle.ownership === 'COMPANY' && permissions.canReadAssignments
@@ -160,6 +166,9 @@ export function VehicleProfileView({
           <TabsContent value="jobOrders" className="grid gap-4">
             <RangePicker vehicleId={vehicle.id} tab="jobOrders" range={range} />
             <VehicleJobOrdersTab vehicleId={vehicle.id} range={range} />
+          </TabsContent>
+          <TabsContent value="trips">
+            <VehicleTripsTab vehicleId={vehicle.id} />
           </TabsContent>
           <TabsContent value="fuel" className="grid gap-4">
             <RangePicker vehicleId={vehicle.id} tab="fuel" range={range} />

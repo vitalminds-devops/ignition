@@ -123,6 +123,7 @@ const permissions: ProfilePermissions = {
   canUpdateFuel: false,
   canReadJobOrders: true,
   canCreateJobOrder: false,
+  canReadChecklists: false,
   canCreate: false,
   canUpdate: false,
   canVoid: false,

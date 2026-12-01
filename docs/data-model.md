@@ -273,7 +273,7 @@ Serves: US-17 to US-24, US-29, AC-06.3, AC-07.1
 | vehicleId | UUID | FK vehicles, required | Company, not Disposed (BR-18) |
 | driverId | UUID | FK drivers, optional | |
 | mechanicId | UUID | FK mechanics, optional | |
-| sourceChecklistId | UUID | FK checklists, optional | AC-29.2. #37 adds the nullable column and index. The checklist-to-job-order task adds the foreign key. |
+| sourceChecklistId | UUID | FK checklists, optional | AC-29.2. Set on create only |
 | dateRequested | date | required | |
 | dateStarted | date | optional | AC-21.1 |
 | dateCompleted | date | optional | AC-21.3 |

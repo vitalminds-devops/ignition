@@ -669,10 +669,11 @@ model JobOrder {
   completedBy User?     @relation("JobOrderCompletedBy", fields: [completedById], references: [id], onDelete: Restrict)
   createdBy   User      @relation("JobOrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
 
-  materials      JobOrderMaterial[]
-  events         JobOrderEvent[]
-  receipts       JobOrderReceipt[]
-  stockMovements StockMovement[]
+  materials       JobOrderMaterial[]
+  events          JobOrderEvent[]
+  receipts        JobOrderReceipt[]
+  stockMovements  StockMovement[]
+  sourceChecklist Checklist?         @relation(fields: [sourceChecklistId], references: [id], onDelete: Restrict)
 
   @@unique([numberYear, numberSeq])
   @@index([status, dateRequested])
@@ -815,6 +816,7 @@ model Checklist {
   createdBy        User        @relation(fields: [createdById], references: [id], onDelete: Restrict)
 
   toolLines ChecklistTool[]
+  jobOrders JobOrder[]
 
   @@index([vehicleId, startedAt])
   @@index([driverId, startedAt])

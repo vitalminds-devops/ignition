@@ -449,15 +449,24 @@ export class ChecklistsService {
     client: Tx,
     record: ChecklistRecord,
   ): Promise<ChecklistView> {
-    const orders = await client.jobOrder.findMany({
-      where: { sourceChecklistId: record.id },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true },
-    });
+    const orders = await client.checklist
+      .findUniqueOrThrow({ where: { id: record.id } })
+      .jobOrders({ orderBy: { createdAt: 'asc' }, select: { id: true } });
     return toChecklistView(record, {
       now: this.clock(),
       jobOrderIds: orders.map(({ id }) => id),
       canUpdate: this.ability().can('update', subject('Checklist', record)),
+    });
+  }
+
+  /** For a job order made from a checklist (AC-29.2): its vehicle, when the user can read it. */
+  async findForJobOrder(
+    tx: Tx,
+    checklistId: string,
+  ): Promise<{ vehicleId: string } | null> {
+    return tx.checklist.findFirst({
+      where: { AND: [this.readScope(), { id: checklistId }] },
+      select: { vehicleId: true },
     });
   }
 

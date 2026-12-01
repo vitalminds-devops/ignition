@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -51,6 +52,15 @@ import type { JobOrderFormValues } from './schemas';
 type Form = UseFormReturn<JobOrderFormValues>;
 type Body = Record<string, unknown>;
 
+/** What a new job order starts from: a vehicle, or a flagged trip checklist (AC-29.2). */
+export interface JobOrderPrefill {
+  vehicleId?: string;
+  driverId?: string;
+  odometer?: string;
+  complaint?: string;
+  sourceChecklistId?: string;
+}
+
 // shortcut: pickers load the first 100 of each list; add server search past that.
 const PICKERS = {
   vehicles: 'isDisposed=false&pageSize=100',
@@ -93,7 +103,7 @@ const EDIT_ONLY = new Set(['dateStarted', 'dateCompleted']);
 
 export function formDefaults(
   order?: JobOrder,
-  prefill?: { vehicleId?: string; driverId?: string },
+  prefill?: JobOrderPrefill,
 ): JobOrderFormValues {
   return {
     serviceType: order?.serviceType ?? 'REPAIR',
@@ -101,8 +111,8 @@ export function formDefaults(
     driverId: order?.driver?.id ?? prefill?.driverId ?? '',
     mechanicId: order?.mechanic?.id ?? '',
     dateRequested: order?.dateRequested ?? manilaToday(),
-    odometer: order?.odometer ?? '',
-    complaint: order?.complaint ?? '',
+    odometer: order?.odometer ?? prefill?.odometer ?? '',
+    complaint: order?.complaint ?? prefill?.complaint ?? '',
     diagnosis: order?.diagnosis ?? '',
     workDescription: order?.workDescription ?? '',
     remarks: order?.remarks ?? '',
@@ -172,7 +182,7 @@ export function JobOrderForm({
   csrfToken,
 }: {
   order?: JobOrder;
-  prefill?: { vehicleId?: string };
+  prefill?: JobOrderPrefill;
   csrfToken: string;
 }) {
   const router = useRouter();
@@ -190,7 +200,15 @@ export function JobOrderForm({
   async function save(json: Body & { confirmWarnings?: string[] }) {
     const saved = await getBrowserApi().request<JobOrder>(
       order ? jobOrderUrl(order.id) : jobOrdersPath,
-      { method: order ? 'PATCH' : 'POST', json, csrfToken },
+      {
+        method: order ? 'PATCH' : 'POST',
+        // The checklist link is set once, on create (AC-29.2).
+        json:
+          !order && prefill?.sourceChecklistId
+            ? { ...json, sourceChecklistId: prefill.sourceChecklistId }
+            : json,
+        csrfToken,
+      },
     );
     queryClient.setQueryData(jobOrderKeys.detail(saved.id), saved);
     void queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
@@ -219,6 +237,19 @@ export function JobOrderForm({
       onSubmit={(event) => void form.handleSubmit(submit)(event)}
       className="space-y-6"
     >
+      {!order && prefill?.sourceChecklistId && (
+        <p className="text-sm text-muted-foreground">
+          <Link
+            href={
+              '/checklists/' + encodeURIComponent(prefill.sourceChecklistId)
+            }
+            className="font-medium text-foreground underline"
+          >
+            Linked to trip checklist
+          </Link>
+          . Saving creates a draft that stays linked to it.
+        </p>
+      )}
       <Card>
         <CardContent className="space-y-8">
           <RequestSection form={form} order={order} />

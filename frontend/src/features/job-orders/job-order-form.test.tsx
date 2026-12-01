@@ -83,7 +83,12 @@ afterEach(() => {
   request.mockReset();
 });
 
-function show(props: { order?: JobOrder } = {}): void {
+function show(
+  props: {
+    order?: JobOrder;
+    prefill?: Parameters<typeof JobOrderForm>[0]['prefill'];
+  } = {},
+): void {
   vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
   render(
     <QueryClientProvider
@@ -245,4 +250,39 @@ it('moves a line with the keyboard and saves the new order', async () => {
     'Rag',
   ]);
   vi.restoreAllMocks();
+});
+
+it('starts from a flagged checklist and links back to it (TC-29.2)', async () => {
+  request.mockResolvedValueOnce({ ...order, id: 'jo-2', status: 'DRAFT' });
+  show({
+    prefill: {
+      vehicleId: 'vehicle-1',
+      driverId: 'driver-1',
+      odometer: '48302.0',
+      complaint: 'From trip checklist 24 Nov 2026: Brakes: Bad',
+      sourceChecklistId: 'trip-1',
+    },
+  });
+  expect(
+    screen.getByRole('link', { name: 'Linked to trip checklist' }),
+  ).toHaveAttribute('href', '/checklists/trip-1');
+  expect(screen.getByLabelText(/^Complaint/)).toHaveValue(
+    'From trip checklist 24 Nov 2026: Brakes: Bad',
+  );
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Create job order' }),
+  );
+  await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/job-orders/jo-2'));
+  expect(request).toHaveBeenCalledWith('/job-orders', {
+    method: 'POST',
+    csrfToken: 'csrf',
+    json: expect.objectContaining({
+      serviceType: 'REPAIR',
+      vehicleId: 'vehicle-1',
+      driverId: 'driver-1',
+      odometer: '48302.0',
+      complaint: 'From trip checklist 24 Nov 2026: Brakes: Bad',
+      sourceChecklistId: 'trip-1',
+    }) as unknown,
+  });
 });

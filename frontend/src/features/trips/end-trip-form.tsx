@@ -14,6 +14,7 @@ import { DecimalInput } from '@/components/forms/decimal-input';
 import { CameraField } from '@/components/forms/file-upload-field';
 import { showFormError } from '@/components/forms/form-errors';
 import { Button } from '@/components/ui/button';
+import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { getBrowserApi } from '@/lib/api-client';
 import { formatOdometer } from '@/lib/formatters';
 import { checklistUrl, tripKeys, tripUrl } from './api';
@@ -33,9 +34,14 @@ function liveDistance(odometerIn: string, odometerOut: string): string | null {
 export function EndTripForm({
   csrfToken,
   trip,
+  onDone,
+  onCancel,
 }: {
   csrfToken: string;
   trip: { id: string; odometerIn: string };
+  /** Office Dialogs close instead of navigating to the driver's trip page. */
+  onDone?: () => void;
+  onCancel?: () => void;
 }): JSX.Element {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -53,7 +59,8 @@ export function EndTripForm({
     });
     void queryClient.invalidateQueries({ queryKey: tripKeys.all });
     toast.success('Trip ended');
-    router.push(tripUrl(trip.id));
+    if (onDone) onDone();
+    else router.push(tripUrl(trip.id));
   });
 
   async function submit(values: EndTripValues): Promise<void> {
@@ -64,62 +71,45 @@ export function EndTripForm({
     }
   }
 
-  return (
-    <form
-      noValidate
-      onSubmit={(event) => void form.handleSubmit(submit)(event)}
-      className="flex min-h-[calc(100svh-5rem)] flex-col"
-    >
-      <div className="flex-1 space-y-6">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">End trip</h1>
-          <p className="text-muted-foreground">
-            Odometer in:{' '}
-            <span className="font-mono">{formatOdometer(trip.odometerIn)}</span>
-          </p>
-        </div>
-        <Controller
-          name="odometerOut"
-          control={form.control}
-          render={({ field, fieldState }) => (
-            <DecimalInput
-              label="Odometer out (km)"
-              value={field.value}
-              onChange={field.onChange}
-              decimalPlaces={1}
-              error={fieldState.error?.message}
-            />
-          )}
-        />
-        <div className="rounded-xl border p-4" aria-live="polite">
-          <p className="text-sm text-muted-foreground">Trip distance</p>
-          <p className="font-mono text-2xl font-semibold">{distance ?? '—'}</p>
-        </div>
-        <Controller
-          name="odometerOutPhotoId"
-          control={form.control}
-          render={({ field, fieldState }) => (
-            <CameraField
-              category="ODOMETER_PHOTO"
-              label="Photo of the odometer"
-              csrfToken={csrfToken}
-              value={field.value || null}
-              onChange={(id) => field.onChange(id ?? '')}
-              error={fieldState.error?.message}
-            />
-          )}
-        />
+  const odometerInLine = (
+    <p className="text-muted-foreground">
+      Odometer in:{' '}
+      <span className="font-mono">{formatOdometer(trip.odometerIn)}</span>
+    </p>
+  );
+  const fields = (
+    <>
+      <Controller
+        name="odometerOut"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <DecimalInput
+            label="Odometer out (km)"
+            value={field.value}
+            onChange={field.onChange}
+            decimalPlaces={1}
+            error={fieldState.error?.message}
+          />
+        )}
+      />
+      <div className="rounded-xl border p-4" aria-live="polite">
+        <p className="text-sm text-muted-foreground">Trip distance</p>
+        <p className="font-mono text-2xl font-semibold">{distance ?? '—'}</p>
       </div>
-      <div className="sticky bottom-0 -mx-4 mt-6 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <Button
-          type="submit"
-          size="lg"
-          className="h-12 w-full"
-          isPending={form.formState.isSubmitting}
-        >
-          End trip
-        </Button>
-      </div>
+      <Controller
+        name="odometerOutPhotoId"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <CameraField
+            category="ODOMETER_PHOTO"
+            label="Photo of the odometer"
+            csrfToken={csrfToken}
+            value={field.value || null}
+            onChange={(id) => field.onChange(id ?? '')}
+            error={fieldState.error?.message}
+          />
+        )}
+      />
       <ConfirmWarningsDialog
         warnings={confirmation.confirmation?.warnings ?? null}
         onConfirm={confirmation.confirm}
@@ -129,6 +119,60 @@ export function EndTripForm({
           showFormError(error, FIELDS, form.setError);
         }}
       />
+    </>
+  );
+  const isSubmitting = form.formState.isSubmitting;
+
+  if (onDone)
+    return (
+      <form
+        noValidate
+        onSubmit={(event) => void form.handleSubmit(submit)(event)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <DialogBody className="gap-6">
+          {odometerInLine}
+          {fields}
+        </DialogBody>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSubmitting}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" isPending={isSubmitting}>
+            End trip
+          </Button>
+        </DialogFooter>
+      </form>
+    );
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => void form.handleSubmit(submit)(event)}
+      className="flex min-h-[calc(100svh-5rem)] flex-col"
+    >
+      <div className="flex-1 space-y-6">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight">End trip</h1>
+          {odometerInLine}
+        </div>
+        {fields}
+      </div>
+      <div className="sticky bottom-0 -mx-4 mt-6 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <Button
+          type="submit"
+          size="lg"
+          className="h-12 w-full"
+          isPending={isSubmitting}
+        >
+          End trip
+        </Button>
+      </div>
     </form>
   );
 }

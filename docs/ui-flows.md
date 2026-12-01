@@ -242,7 +242,7 @@ app/
 ### `/job-orders/new` and `/job-orders/{id}/edit`: Job order form
 - Roles: Admin, Maintenance Officer
 - Header: Breadcrumb (Job orders › New job order, or Job orders › {number} › Edit), then the title.
-- Data: `GET /vehicles?ownership=COMPANY`, `GET /drivers?isActive=true`, `GET /mechanics?isActive=true`, `GET /spare-parts?isActive=true` (part picker). With `?fromChecklist=`, also `GET /checklists/{id}` to prefill (AC-29.2).
+- Data: `GET /vehicles?ownership=COMPANY`, `GET /drivers?isActive=true`, `GET /mechanics?isActive=true`, `GET /spare-parts?isActive=true` (part picker). With `?fromChecklist=`, also `GET /checklists/{id}` to prefill (AC-29.2): vehicle, driver, odometer (out if the trip ended, otherwise in), and a complaint such as "From trip checklist 24 Nov 2026: Brakes: Bad; Tires: For repair". The form shows "Linked to trip checklist" and sends `sourceChecklistId`.
 - Action: `POST /job-orders` / `PATCH /job-orders/{id}` (§4.10)
 - Stories: US-17, US-18, AC-21.5, AC-29.2
 
@@ -253,7 +253,7 @@ app/
   - Header: number, status badge, vehicle link, service type, totals.
   - Lifecycle stepper: Draft → For approval → Approved → In progress → Completed.
   - A return-note Alert when present.
-  - Details card.
+  - Details card, with "From trip checklist" linking to `/checklists/{id}` when the job order came from one.
   - Materials table with subtotal, other cost, and total.
   - Receipts grid.
   - Timeline from events.
@@ -284,11 +284,11 @@ app/
 
 ### `/checklists` and `/checklists/{id}`
 - Roles: office roles (Admin and Maintenance Officer edit)
-- List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
+- List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Sort by Started, with the newest first by default. Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
 - Detail: trip info, inspection grid (11 items, colored by result), tools, odometer in and out with photo thumbnails (Dialog to enlarge), distance, filed by.
 - Detail actions:
-  - Edit (Admin and Maintenance Officer): the same fields as §4.11, and a changed reading needs a new photo.
-  - Complete for the driver.
+  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading needs a new photo, and a Completed checklist's odometer out can be corrected too.
+  - Complete for the driver: a Dialog with the End trip fields.
   - "Create job order" on flagged checklists → `/job-orders/new?fromChecklist={id}` (AC-29.2).
 - Components: DataTable, Badge, Card, Dialog, *app* InspectionGrid
 - Stories: US-29, US-30
