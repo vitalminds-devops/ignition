@@ -19,7 +19,7 @@ const seededTests = [
   '**/admin-driver-login.spec.ts',
 ];
 // Driver journeys run on the phone profiles only, and also need the seed credentials.
-const phoneJourneys = ['**/driver-trip.spec.ts'];
+const phoneJourneys = ['**/driver-trip.spec.ts', '**/driver-car-wash.spec.ts'];
 const phoneIgnore = testAuth ? seededTests : [...seededTests, ...phoneJourneys];
 
 if (process.env.CI && (!externalUrl || !testAuth)) {
