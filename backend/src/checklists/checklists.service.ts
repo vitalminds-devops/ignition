@@ -11,16 +11,20 @@ import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
+import { assertConfirmed } from '#src/common/confirmations.js';
+import type { Warning } from '#src/common/confirmations.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { FilesService } from '#src/files/files.service.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { assertLookupReferences } from '#src/lookups/lookup-references.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
 import type { VehicleRef } from '#src/vehicles/vehicles.service.js';
+import { tripDistance, tripDistanceWarning } from './checklist-rules.js';
 import {
   checklistSelect,
   checklistSummarySelect,
   hasIssues,
+  OVERDUE_AFTER_MS,
   toChecklistSnapshot,
   toChecklistSummary,
   toChecklistView,
@@ -31,11 +35,18 @@ import type {
   ChecklistView,
 } from './checklist-view.js';
 import type {
+  CompleteChecklistInput,
   CreateChecklistInput,
   ListChecklistsQuery,
+  UpdateChecklistInput,
 } from './checklists.schemas.js';
 
 type Tx = Prisma.TransactionClient;
+
+interface EarlierTrips {
+  startedBefore: Date;
+  exceptId: string;
+}
 const DAY_MS = 86_400_000;
 const kmFormat = new Intl.NumberFormat('en-PH', {
   minimumFractionDigits: 1,
@@ -119,7 +130,7 @@ export class ChecklistsService {
   async list(query: ListChecklistsQuery): Promise<Paginated<ChecklistSummary>> {
     const { page, pageSize } = query;
     const where: Prisma.ChecklistWhereInput = {
-      AND: [this.readScope(), listWhere(query)],
+      AND: [this.readScope(), listWhere(query, this.clock())],
     };
     const direction = query.sort === 'startedAt:asc' ? 'asc' : 'desc';
     const [records, totalItems] = await Promise.all([
@@ -175,13 +186,12 @@ export class ChecklistsService {
       },
     ]);
     await assertNoOpenChecklist(tx, input.vehicleId);
-    await assertOdometerIn(tx, input.vehicleId, input.odometerIn);
-    await this.files.lockForAttachment(
+    await assertOdometerIn(
       tx,
-      input.odometerInPhotoId,
-      'ODOMETER_PHOTO',
-      user.id,
+      input.vehicleId,
+      new Prisma.Decimal(input.odometerIn),
     );
+    await this.attachPhoto(tx, input.odometerInPhotoId);
     const { inspection, tools, driverId: _driverId, ...fields } = input;
     const record = await tx.checklist.create({
       data: {
@@ -196,13 +206,198 @@ export class ChecklistsService {
       },
       select: checklistSelect,
     });
+    return this.audited(tx, record);
+  }
+
+  /** US-28: records the odometer out and ends the trip (AC-28.1 to AC-28.3, BR-29). */
+  async complete(
+    checklistId: string,
+    input: CompleteChecklistInput,
+  ): Promise<AuditedResult<ChecklistView>> {
+    const tx = this.audit.getTransaction();
+    const before = await this.lockReadable(tx, checklistId);
+    if (before.status === 'COMPLETED') {
+      throw new ApiException(422, 'CHECKLIST_COMPLETED', {
+        message: 'This checklist is already completed.',
+      });
+    }
+    ForbiddenError.from(this.ability()).throwUnlessCan(
+      'update',
+      subject('Checklist', before),
+    );
+    const odometerOut = new Prisma.Decimal(input.odometerOut);
+    assertOutNotBelowIn(before.odometerIn, odometerOut);
+    const distance = tripDistance(before.odometerIn, odometerOut);
+    assertConfirmed(warningsFor(distance), input.confirmWarnings);
+    await this.attachPhoto(tx, input.odometerOutPhotoId);
+    const after = await tx.checklist.update({
+      where: { id: checklistId },
+      data: {
+        status: 'COMPLETED',
+        odometerOut,
+        odometerOutPhotoId: input.odometerOutPhotoId,
+        distance,
+        completedAt: this.clock(),
+      },
+      select: checklistSelect,
+    });
+    return this.audited(tx, after, before);
+  }
+
+  /** AC-30.1, AC-30.3: corrections; a changed reading needs a new photo (BR-28). */
+  async update(
+    checklistId: string,
+    input: UpdateChecklistInput,
+  ): Promise<AuditedResult<ChecklistView>> {
+    const tx = this.audit.getTransaction();
+    const before = await this.lockReadable(tx, checklistId);
+    ForbiddenError.from(this.ability()).throwUnlessCan(
+      'update',
+      subject('Checklist', before),
+    );
+    const { confirmWarnings, inspection, tools, ...fields } = input;
+    const distance = await this.checkReadings(tx, before, input);
+    if (distance) assertConfirmed(warningsFor(distance), confirmWarnings);
+    await assertLookupReferences(tx, [
+      {
+        field: 'originSiteId',
+        type: 'SITE_AREA',
+        id: fields.originSiteId,
+        currentId: before.originSite.id,
+      },
+      {
+        field: 'destinationSiteId',
+        type: 'SITE_AREA',
+        id: fields.destinationSiteId,
+        currentId: before.destinationSite.id,
+      },
+    ]);
+    const after = await tx.checklist.update({
+      where: { id: checklistId },
+      data: {
+        ...fields,
+        ...inspection,
+        hasIssues: inspection && hasIssues(inspection),
+        distance,
+        toolLines: tools && {
+          deleteMany: {},
+          create: tools.map((tool, index) => ({ ...tool, lineNo: index + 1 })),
+        },
+      },
+      select: checklistSelect,
+    });
+    return this.audited(tx, after, before);
+  }
+
+  /**
+   * The odometer rules for a correction: a changed reading comes with a new
+   * photo, odometer in stays at or above earlier trips, out at or above in.
+   * Returns the new distance when a reading of a Completed checklist changed.
+   */
+  private async checkReadings(
+    tx: Tx,
+    before: ChecklistRecord,
+    input: UpdateChecklistInput,
+  ): Promise<Prisma.Decimal | undefined> {
+    if (
+      before.status === 'OPEN' &&
+      (input.odometerOut !== undefined ||
+        input.odometerOutPhotoId !== undefined)
+    )
+      throw invalid('odometerOut', 'Record the odometer out with End trip.');
+    const isInChanged = await this.checkReading(tx, 'odometerIn', {
+      current: before.odometerIn,
+      next: input.odometerIn,
+      currentPhotoId: before.odometerInPhoto.id,
+      nextPhotoId: input.odometerInPhotoId,
+    });
+    const isOutChanged = await this.checkReading(tx, 'odometerOut', {
+      current: before.odometerOut,
+      next: input.odometerOut,
+      currentPhotoId: before.odometerOutPhoto?.id,
+      nextPhotoId: input.odometerOutPhotoId,
+    });
+    const odometerIn = input.odometerIn
+      ? new Prisma.Decimal(input.odometerIn)
+      : before.odometerIn;
+    if (isInChanged) {
+      await assertOdometerIn(tx, before.vehicle.id, odometerIn, {
+        startedBefore: input.startedAt ?? before.startedAt,
+        exceptId: before.id,
+      });
+    }
+    const odometerOut = input.odometerOut
+      ? new Prisma.Decimal(input.odometerOut)
+      : before.odometerOut;
+    if (!odometerOut || (!isInChanged && !isOutChanged)) return undefined;
+    assertOutNotBelowIn(odometerIn, odometerOut);
+    return tripDistance(odometerIn, odometerOut);
+  }
+
+  /** Whether a reading changes; a changed reading needs a new, unused photo. */
+  private async checkReading(
+    tx: Tx,
+    field: 'odometerIn' | 'odometerOut',
+    reading: {
+      current: Prisma.Decimal | null;
+      next: string | undefined;
+      currentPhotoId: string | undefined;
+      nextPhotoId: string | undefined;
+    },
+  ): Promise<boolean> {
+    const isChanged =
+      reading.next !== undefined &&
+      !(reading.current?.equals(reading.next) ?? false);
+    const isNewPhoto =
+      reading.nextPhotoId !== undefined &&
+      reading.nextPhotoId !== reading.currentPhotoId;
+    if (isChanged && !isNewPhoto) {
+      throw new ApiException(422, 'PHOTO_REQUIRED_FOR_READING', {
+        message: 'A changed odometer reading needs a new photo.',
+        details: [{ field: field + 'PhotoId', message: 'Add a new photo.' }],
+      });
+    }
+    if (isNewPhoto && reading.nextPhotoId)
+      await this.attachPhoto(tx, reading.nextPhotoId);
+    return isChanged;
+  }
+
+  private attachPhoto(tx: Tx, photoId: string): Promise<void> {
+    return this.files.lockForAttachment(
+      tx,
+      photoId,
+      'ODOMETER_PHOTO',
+      this.session().user.id,
+    );
+  }
+
+  /** Locks a checklist the user can see, for a change in `tx`. */
+  private async lockReadable(
+    tx: Tx,
+    checklistId: string,
+  ): Promise<ChecklistRecord> {
+    await tx.$queryRaw`SELECT id FROM checklists WHERE id = ${checklistId}::uuid FOR UPDATE`;
+    const record = await tx.checklist.findFirst({
+      where: { AND: [this.readScope(), { id: checklistId }] },
+      select: checklistSelect,
+    });
+    if (!record) throw new NotFoundException();
+    return record;
+  }
+
+  private async audited(
+    tx: Tx,
+    after: ChecklistRecord,
+    before?: ChecklistRecord,
+  ): Promise<AuditedResult<ChecklistView>> {
     return {
-      value: await this.toView(tx, record),
+      value: await this.toView(tx, after),
       audit: {
         entityType: 'Checklist',
-        entityId: record.id,
-        actorId: user.id,
-        after: toChecklistSnapshot(record),
+        entityId: after.id,
+        actorId: this.session().user.id,
+        before: before && toChecklistSnapshot(before),
+        after: toChecklistSnapshot(after),
       },
     };
   }
@@ -279,11 +474,22 @@ export class ChecklistsService {
   }
 }
 
-function listWhere(query: ListChecklistsQuery): Prisma.ChecklistWhereInput {
+function listWhere(
+  query: ListChecklistsQuery,
+  now: Date,
+): Prisma.ChecklistWhereInput {
+  const overdue: Prisma.ChecklistWhereInput = {
+    status: 'OPEN',
+    startedAt: { lt: new Date(now.getTime() - OVERDUE_AFTER_MS) },
+  };
   return {
     vehicleId: query.vehicleId,
     driverId: query.driverId,
     status: query.status,
+    hasIssues: query.hasIssues,
+    ...(query.overdue !== undefined && {
+      AND: [query.overdue ? overdue : { NOT: overdue }],
+    }),
     // `from` and `to` are whole Manila days.
     startedAt: {
       gte: query.from ? manilaMidnight(query.from) : undefined,
@@ -309,11 +515,16 @@ async function currentVehicleId(
 async function lastReadings(
   client: Tx,
   vehicleIds: string[],
+  earlier?: EarlierTrips,
 ): Promise<Map<string, Prisma.Decimal>> {
   if (!vehicleIds.length) return new Map();
   const groups = await client.checklist.groupBy({
     by: ['vehicleId'],
-    where: { vehicleId: { in: vehicleIds } },
+    where: {
+      vehicleId: { in: vehicleIds },
+      id: earlier && { not: earlier.exceptId },
+      startedAt: earlier && { lt: earlier.startedBefore },
+    },
     _max: { odometerIn: true, odometerOut: true },
   });
   return new Map(
@@ -340,17 +551,38 @@ async function assertNoOpenChecklist(tx: Tx, vehicleId: string): Promise<void> {
   });
 }
 
+/** AC-27.4: a new trip compares with every checklist; a correction with the trips before it. */
 async function assertOdometerIn(
   tx: Tx,
   vehicleId: string,
-  odometerIn: string,
+  odometerIn: Prisma.Decimal,
+  earlier?: EarlierTrips,
 ): Promise<void> {
-  const last = (await lastReadings(tx, [vehicleId])).get(vehicleId);
-  if (!last || new Prisma.Decimal(odometerIn).gte(last)) return;
+  const last = (await lastReadings(tx, [vehicleId], earlier)).get(vehicleId);
+  if (!last || odometerIn.gte(last)) return;
   throw new ApiException(422, 'ODOMETER_BELOW_PREVIOUS', {
     message: `The last odometer out is ${kmFormat.format(last.toNumber())} km.`,
     details: [
       { field: 'odometerIn', message: 'Enter at least the last odometer out.' },
     ],
   });
+}
+
+/** AC-28.2: the odometer out can't be below the odometer in. */
+function assertOutNotBelowIn(
+  odometerIn: Prisma.Decimal,
+  odometerOut: Prisma.Decimal,
+): void {
+  if (odometerOut.gte(odometerIn)) return;
+  throw new ApiException(422, 'ODOMETER_OUT_BELOW_IN', {
+    message: `The odometer out can't be below the odometer in, ${kmFormat.format(odometerIn.toNumber())} km.`,
+    details: [
+      { field: 'odometerOut', message: 'Enter at least the odometer in.' },
+    ],
+  });
+}
+
+function warningsFor(distance: Prisma.Decimal): Warning[] {
+  const warning = tripDistanceWarning(distance);
+  return warning ? [warning] : [];
 }

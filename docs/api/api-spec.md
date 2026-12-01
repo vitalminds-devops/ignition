@@ -3863,7 +3863,7 @@ Daily trip checklists (F8).
 #### `GET /checklists`: List checklists
 - Permission: `read Checklist`
 - Query: `vehicleId`, `driverId`, `status`, `hasIssues`, `overdue`, `page`, `pageSize`, `sort`, `from`, `to`
-- Notes: Drivers see only their own. from/to filter startedAt. Sort: startedAt:desc (default).
+- Notes: Drivers see only their own. from/to filter startedAt. hasIssues filters flagged checklists (AC-29.1). overdue=true means Open and started more than 24 hours ago. Sort: startedAt:desc (default).
 - Response 200:
 ```json
 {
@@ -4114,7 +4114,7 @@ Daily trip checklists (F8).
 
 #### `PATCH /checklists/{checklistId}`: Edit a checklist
 - Permission: `update Checklist`
-- Notes: 403 for a Driver on a Completed checklist. 422 PHOTO_REQUIRED_FOR_READING, ODOMETER_BELOW_PREVIOUS, CONFIRMATION_REQUIRED.
+- Notes: 403 for a Driver on a Completed checklist. 422 PHOTO_REQUIRED_FOR_READING (a changed reading needs a new photo id), ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list.
 - Request:
 ```json
 {
@@ -4237,7 +4237,7 @@ Daily trip checklists (F8).
 
 #### `POST /checklists/{checklistId}/complete`: Record odometer out
 - Permission: `update Checklist`
-- Notes: 422 CHECKLIST_COMPLETED, ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km).
+- Notes: 422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt.
 - Request:
 ```json
 {

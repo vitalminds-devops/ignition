@@ -4,7 +4,7 @@ import type { InspectionResult } from '#src/generated/prisma/enums.js';
 import { INSPECTION_ITEMS } from './checklists.schemas.js';
 import type { Inspection } from './checklists.schemas.js';
 
-const OVERDUE_AFTER_MS = 24 * 60 * 60 * 1000;
+export const OVERDUE_AFTER_MS = 24 * 60 * 60 * 1000;
 const namedRef = { select: { id: true, name: true } } as const;
 const personSelect = {
   select: { id: true, firstName: true, middleName: true, lastName: true },
