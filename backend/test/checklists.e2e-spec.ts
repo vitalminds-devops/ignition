@@ -802,3 +802,27 @@ it('asks to confirm a correction that makes the trip over 1,000 km (TC-CONF-01)'
   // No reading changes, so the long trip isn't asked about again.
   await edit(officer, checklist.id, { remarks: 'Checked' }).expect(200);
 });
+
+it('refuses a Personal vehicle (TC-BR-07a)', async () => {
+  const department = await createLookupValue(prisma, { type: 'DEPARTMENT' });
+  const plateNumber = 'PV ' + randomUUID().slice(0, 6).toUpperCase();
+  const personal = await prisma.vehicle.create({
+    data: {
+      ownership: 'PERSONAL',
+      plateNumber,
+      plateKey: plateNumber.replaceAll(' ', ''),
+      brand: 'Toyota',
+      model: 'Vios',
+      ownerFirstName: 'Test',
+      ownerLastName: 'Owner',
+      ownerDepartmentId: department.id,
+    },
+  });
+  const officer = await sessionFor('MAINTENANCE_OFFICER');
+  const driver = await createDriver(prisma);
+  const response = await file(
+    officer,
+    await checklistBody(officer, personal, { driverId: driver.id }),
+  ).expect(422);
+  expect(errorOf(response.body).code).toBe('VEHICLE_NOT_COMPANY');
+});
