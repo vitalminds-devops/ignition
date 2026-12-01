@@ -374,6 +374,38 @@ export class VehiclesService {
     return { vehicle: ref, isTripEligible: eligible > 0 };
   }
 
+  /** The car wash picker exposes only eligible vehicle references (AC-31.1). */
+  async listWashVehicleOptions(
+    query: Pick<ListVehiclesQuery, 'page' | 'pageSize' | 'q'>,
+  ): Promise<Paginated<VehicleRef>> {
+    const { page, pageSize } = query;
+    const where = vehicleListWhere({
+      ...query,
+      ownership: 'COMPANY',
+      isDisposed: false,
+      sort: 'plateNumber:asc',
+    });
+    const [items, totalItems] = await Promise.all([
+      this.prisma.vehicle.findMany({
+        where,
+        select: vehicleRefSelect,
+        orderBy: [{ plateNumber: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.vehicle.count({ where }),
+    ]);
+    return {
+      items,
+      meta: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages: Math.ceil(totalItems / pageSize),
+      },
+    };
+  }
+
   /**
    * For records a user may attach to a vehicle they can't read, such as car
    * washes: a Company vehicle that isn't Disposed (BR-07a, AC-07.5).

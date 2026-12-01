@@ -14,14 +14,17 @@ import { Can } from '#src/authz/policies.guard.js';
 import { idSchema } from '#src/common/schemas.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { Idempotent } from '#src/idempotency/idempotency.interceptor.js';
+import type { VehicleRef } from '#src/vehicles/vehicles.service.js';
 import type { CarWashView } from './car-wash-view.js';
 import {
   createCarWashSchema,
+  listCarWashVehicleOptionsSchema,
   listCarWashesQuerySchema,
   updateCarWashSchema,
 } from './car-washes.schemas.js';
 import type {
   CreateCarWashInput,
+  ListCarWashVehicleOptionsQuery,
   ListCarWashesQuery,
   UpdateCarWashInput,
 } from './car-washes.schemas.js';
@@ -51,6 +54,15 @@ export class CarWashesController {
     @Body({ schema: createCarWashSchema }) input: CreateCarWashInput,
   ): Promise<AuditedResult<CarWashView>> {
     return this.carWashes.create(input);
+  }
+
+  @Get('vehicle-options')
+  @Can('create', 'CarWash')
+  vehicleOptions(
+    @Query({ schema: listCarWashVehicleOptionsSchema })
+    query: ListCarWashVehicleOptionsQuery,
+  ): Promise<Paginated<VehicleRef>> {
+    return this.carWashes.listVehicleOptions(query);
   }
 
   @Get(':carWashId')

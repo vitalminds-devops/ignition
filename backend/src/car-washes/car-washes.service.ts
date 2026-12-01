@@ -14,6 +14,7 @@ import { fromDay } from '#src/compliance/compliance-view.js';
 import { FilesService } from '#src/files/files.service.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
+import type { VehicleRef } from '#src/vehicles/vehicles.service.js';
 import {
   carWashSelect,
   toCarWashSnapshot,
@@ -22,6 +23,7 @@ import {
 import type { CarWashRecord, CarWashView } from './car-wash-view.js';
 import type {
   CreateCarWashInput,
+  ListCarWashVehicleOptionsQuery,
   ListCarWashesQuery,
   UpdateCarWashInput,
 } from './car-washes.schemas.js';
@@ -85,6 +87,12 @@ export class CarWashesService {
 
   async get(carWashId: string): Promise<CarWashView> {
     return toCarWashView(await this.findReadable(this.prisma, carWashId));
+  }
+
+  listVehicleOptions(
+    query: ListCarWashVehicleOptionsQuery,
+  ): Promise<Paginated<VehicleRef>> {
+    return this.vehicles.listWashVehicleOptions(query);
   }
 
   /** US-31, US-32: a wash with its photo, for the Driver themselves or a named driver. */
