@@ -18,6 +18,9 @@ const seededTests = [
   '**/job-order-lifecycle.spec.ts',
   '**/admin-driver-login.spec.ts',
 ];
+// Driver journeys run on the phone profiles only, and also need the seed credentials.
+const phoneJourneys = ['**/driver-trip.spec.ts'];
+const phoneIgnore = testAuth ? seededTests : [...seededTests, ...phoneJourneys];
 
 if (process.env.CI && (!externalUrl || !testAuth)) {
   throw new Error('CI requires the HTTPS base URL and J1 seed credentials.');
@@ -48,29 +51,29 @@ export default defineConfig({
     {
       name: 'desktop-chromium',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: testAuth ? [] : seededTests,
+      testIgnore: testAuth ? phoneJourneys : [...seededTests, ...phoneJourneys],
     },
     {
       name: 'pixel-7',
       use: { ...devices['Pixel 7'] },
-      testIgnore: seededTests,
+      testIgnore: phoneIgnore,
     },
     {
       name: 'iphone-14',
       use: { ...devices['iPhone 14'] },
-      testIgnore: seededTests,
+      testIgnore: phoneIgnore,
     },
     ...(allBrowsers
       ? [
           {
             name: 'desktop-firefox',
             use: { ...devices['Desktop Firefox'] },
-            testIgnore: seededTests,
+            testIgnore: [...seededTests, ...phoneJourneys],
           },
           {
             name: 'desktop-webkit',
             use: { ...devices['Desktop Safari'] },
-            testIgnore: seededTests,
+            testIgnore: [...seededTests, ...phoneJourneys],
           },
         ]
       : []),

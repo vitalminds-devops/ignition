@@ -64,3 +64,23 @@ export function formatOdometer(value: string | number): string {
     typeof value === 'string' && !value.trim() ? NaN : Number(value);
   return Number.isFinite(amount) ? ODOMETER.format(amount) + ' km' : '—';
 }
+
+/** "24 Nov 2026, 9:30 AM" in Manila. */
+export function formatManilaDateTime(value: Date | string): string {
+  const date = typeof value === 'string' ? new Date(value) : value;
+  return isValid(date)
+    ? format(date, 'd MMM yyyy, h:mm a', { in: MANILA })
+    : '—';
+}
+
+/** The value of a `datetime-local` input, read as Manila time. */
+export function toManilaDateTimeInput(date: Date): string {
+  return format(date, "yyyy-MM-dd'T'HH:mm", { in: MANILA });
+}
+
+/** A `datetime-local` value read as Manila time, as an ISO timestamp in UTC. */
+export function fromManilaDateTimeInput(value: string): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return undefined;
+  const date = new Date(value + ':00+08:00');
+  return isValid(date) ? date.toISOString() : undefined;
+}

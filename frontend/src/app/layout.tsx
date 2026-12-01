@@ -26,7 +26,12 @@ export default function RootLayout({
     <html lang="en" className={cn(geist.variable, geistMono.variable)}>
       <body className="min-h-screen bg-sidebar font-sans text-sm text-foreground antialiased">
         <QueryProvider>{children}</QueryProvider>
-        <Toaster position="bottom-right" closeButton />
+        {/* Phone toasts sit above the driver tab bar. */}
+        <Toaster
+          position="bottom-right"
+          closeButton
+          mobileOffset={{ bottom: 88 }}
+        />
       </body>
     </html>
   );

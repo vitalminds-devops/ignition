@@ -284,6 +284,8 @@ function DriverShell({
   pathname: string;
   children: ReactNode;
 }) {
+  // Forms keep the bottom of the screen for their sticky action bar (ui-flows §6).
+  const isForm = /\/(new|edit|end)$/.test(pathname);
   return (
     <div className="min-h-svh text-base">
       <header className="sticky top-0 z-20 border-b bg-background">
@@ -298,35 +300,37 @@ function DriverShell({
       </header>
       <main
         id="main-content"
-        className="mx-auto max-w-lg px-4 pt-6 pb-28"
+        className={cn('mx-auto max-w-lg px-4 pt-6', isForm ? 'pb-0' : 'pb-28')}
         tabIndex={-1}
       >
         {children}
       </main>
       <nav
+        hidden={isForm}
         aria-label="Driver navigation"
         className="fixed inset-x-0 bottom-0 z-30 border-t bg-background pb-[env(safe-area-inset-bottom)]"
       >
         <div className="mx-auto grid max-w-lg grid-cols-4 gap-1 p-1.5">
-          {driverNavigation.map(({ label, href, icon: Icon }) => (
-            <Button
-              key={href}
-              asChild
-              variant="ghost"
-              className={cn(
-                'h-14 flex-col gap-1 px-1 text-xs',
-                pathname === href && 'bg-accent font-semibold',
-              )}
-            >
-              <Link
-                href={href}
-                aria-current={pathname === href ? 'page' : undefined}
+          {driverNavigation.map(({ label, href, icon: Icon }) => {
+            const isCurrent =
+              href === '/m' ? pathname === href : pathname.startsWith(href);
+            return (
+              <Button
+                key={href}
+                asChild
+                variant="ghost"
+                className={cn(
+                  'h-14 flex-col gap-1 px-1 text-xs',
+                  isCurrent && 'bg-accent font-semibold',
+                )}
               >
-                <Icon aria-hidden className="size-5" />
-                {label}
-              </Link>
-            </Button>
-          ))}
+                <Link href={href} aria-current={isCurrent ? 'page' : undefined}>
+                  <Icon aria-hidden className="size-5" />
+                  {label}
+                </Link>
+              </Button>
+            );
+          })}
         </div>
       </nav>
     </div>

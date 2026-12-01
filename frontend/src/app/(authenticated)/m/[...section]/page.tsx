@@ -3,8 +3,6 @@ import { EmptyState } from '@/components/page-states';
 import { requireSession } from '@/features/auth/server-session';
 
 const sections = {
-  '': { title: 'Home', empty: 'No vehicle assigned' },
-  trips: { title: 'My trips', empty: 'No trips yet' },
   wash: { title: 'Car washes', empty: 'No car washes yet' },
   vehicle: { title: 'My vehicle', empty: 'No vehicle assigned' },
 } as const;
@@ -12,10 +10,10 @@ const sections = {
 export default async function DriverSection({
   params,
 }: {
-  params: Promise<{ section?: string[] }>;
+  params: Promise<{ section: string[] }>;
 }) {
   await requireSession('driver');
-  const key = (await params).section?.join('/') ?? '';
+  const key = (await params).section.join('/');
   if (!Object.hasOwn(sections, key)) notFound();
   const { title, empty } = sections[key as keyof typeof sections];
   return (
