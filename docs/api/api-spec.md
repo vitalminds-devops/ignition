@@ -3832,6 +3832,7 @@ Daily trip checklists (F8).
 
 #### `GET /checklists/new-context`: Vehicle choices and blockers for a new checklist
 - Permission: `create Checklist`
+- Notes: Driver with an assigned vehicle: assignedVehicle set, availableVehicles empty (AC-27.1). Without one: availableVehicles lists Company vehicles not disposed, out of service, or under an open job order (AC-27.1a). Office roles get every eligible vehicle. A vehicle is under an open job order while one is Approved, In progress, or On hold (it shows Under repair or Under maintenance). lastOdometerOut is the highest reading on the vehicle's checklists, the value a new odometer in may not go below (AC-27.4). openChecklist is the Driver's own Open checklist; null for office roles.
 - Response 200:
 ```json
 {
@@ -3909,7 +3910,7 @@ Daily trip checklists (F8).
 
 #### `POST /checklists`: File a pre-trip checklist
 - Permission: `create Checklist` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 CHECKLIST_OPEN_EXISTS (with the open checklist id), ODOMETER_BELOW_PREVIOUS, VEHICLE_NOT_ALLOWED_FOR_DRIVER, FILE_CATEGORY_MISMATCH.
+- Notes: 422 CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver).
 - Request:
 ```json
 {
