@@ -19,6 +19,7 @@ import { summarizeFuel } from './fuel-summary.js';
 import type { FuelSummary } from './fuel-summary.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
+import type { VehicleOwnership } from '#src/generated/prisma/enums.js';
 import { LookupsService } from '#src/lookups/lookups.service.js';
 import type { LookupReference } from '#src/lookups/lookup-references.js';
 import { VehicleActivityRegistry } from './vehicle-activity.registry.js';
@@ -361,13 +362,37 @@ export class VehiclesService {
     const [vehicle, eligible] = await Promise.all([
       tx.vehicle.findUnique({
         where: { id: vehicleId },
-        select: vehicleRefSelect,
+        select: { ...vehicleRefSelect, ownership: true },
       }),
       tx.vehicle.count({
         where: { AND: [tripEligibleWhere, { id: vehicleId }] },
       }),
     ]);
-    return vehicle && { vehicle, isTripEligible: eligible > 0 };
+    if (!vehicle) return null;
+    const { ownership, ...ref } = vehicle;
+    assertCompany(ownership);
+    return { vehicle: ref, isTripEligible: eligible > 0 };
+  }
+
+  /**
+   * For records a user may attach to a vehicle they can't read, such as car
+   * washes: a Company vehicle that isn't Disposed (BR-07a, AC-07.5).
+   */
+  async assertCompanyInService(tx: Tx, vehicleId: string): Promise<void> {
+    const vehicle = await tx.vehicle.findUnique({
+      where: { id: vehicleId },
+      select: { ownership: true },
+    });
+    if (!vehicle) {
+      throw new ApiException(400, 'VALIDATION_FAILED', {
+        message: 'Some fields are invalid.',
+        details: [
+          { field: 'vehicleId', message: 'Choose a vehicle from the list.' },
+        ],
+      });
+    }
+    assertCompany(vehicle.ownership);
+    await this.assertNotDisposed(vehicleId, tx);
   }
 
   /** For modules that start new work on a vehicle (AC-07.5). */
@@ -578,4 +603,12 @@ export interface VehicleSummary {
   to: string | null;
   fuel: Omit<FuelSummary, 'spend'> & { spend: Money };
   maintenance: { jobOrders: number; totalCost: Money };
+}
+
+/** BR-07a: Personal vehicles appear only in fuel usage. */
+function assertCompany(ownership: VehicleOwnership): void {
+  if (ownership === 'COMPANY') return;
+  throw new ApiException(422, 'VEHICLE_NOT_COMPANY', {
+    message: 'Choose a company vehicle.',
+  });
 }
