@@ -74,9 +74,14 @@ export interface ToolLine {
   notes: string | null;
 }
 
+export interface OdometerPhoto {
+  id: string;
+  hasThumbnail: boolean;
+}
+
 export interface Trip extends TripSummary {
-  odometerInPhoto: { id: string };
-  odometerOutPhoto: { id: string } | null;
+  odometerInPhoto: OdometerPhoto;
+  odometerOutPhoto: OdometerPhoto | null;
   completedAt: string | null;
   inspection: Inspection;
   tools: ToolLine[];

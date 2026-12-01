@@ -19,7 +19,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { fileUrl } from '@/features/compliance/api';
 import { getTrip, tripKeys } from '@/features/trips/api';
-import type { Trip } from '@/features/trips/api';
+import type { OdometerPhoto, Trip } from '@/features/trips/api';
 import { EndTripForm } from '@/features/trips/end-trip-form';
 import { InspectionGrid } from '@/features/trips/inspection-grid';
 import { TripForm } from '@/features/trips/trip-form';
@@ -78,9 +78,20 @@ export function ChecklistDetail({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <TripFacts trip={trip} />
         <DetailCard>
-          <DetailSection title="Inspection">
-            <InspectionGrid inspection={trip.inspection} size="default" />
-          </DetailSection>
+          {/* Not a DetailSection: its <dl> can't hold the grid's list. */}
+          <section aria-labelledby="inspection-heading" className="py-2">
+            <h2
+              id="inspection-heading"
+              className="px-5 pt-3 pb-1 text-sm font-semibold sm:px-6"
+            >
+              Inspection
+            </h2>
+            <InspectionGrid
+              inspection={trip.inspection}
+              size="default"
+              className="px-5 sm:px-6"
+            />
+          </section>
         </DetailCard>
       </div>
     </section>
@@ -209,12 +220,12 @@ function TripFacts({ trip }: { trip: Trip }) {
         <OdometerReading
           label="Odometer in"
           reading={trip.odometerIn}
-          photoId={trip.odometerInPhoto.id}
+          photo={trip.odometerInPhoto}
         />
         <OdometerReading
           label="Odometer out"
           reading={trip.odometerOut}
-          photoId={trip.odometerOutPhoto?.id}
+          photo={trip.odometerOutPhoto}
         />
       </DetailSection>
       <DetailSection title="Notes">
@@ -246,11 +257,11 @@ function TripFacts({ trip }: { trip: Trip }) {
 function OdometerReading({
   label,
   reading,
-  photoId,
+  photo,
 }: {
   label: string;
   reading: string | null;
-  photoId?: string;
+  photo: OdometerPhoto | null;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   return (
@@ -258,7 +269,7 @@ function OdometerReading({
       {reading && (
         <span className="flex items-center gap-3">
           <span className="font-mono">{formatOdometer(reading)}</span>
-          {photoId && (
+          {photo && (
             <Dialog open={isOpen} onOpenChange={setIsOpen}>
               <button
                 type="button"
@@ -268,7 +279,9 @@ function OdometerReading({
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- private file behind the session cookie */}
                 <img
-                  src={fileUrl(photoId) + '/thumbnail'}
+                  src={
+                    fileUrl(photo.id) + (photo.hasThumbnail ? '/thumbnail' : '')
+                  }
                   alt=""
                   className="size-12 object-cover"
                 />
@@ -284,7 +297,7 @@ function OdometerReading({
                 </DialogHeader>
                 {/* eslint-disable-next-line @next/next/no-img-element -- private file behind the session cookie */}
                 <img
-                  src={fileUrl(photoId)}
+                  src={fileUrl(photo.id)}
                   alt={`${label} photo`}
                   className="max-h-[70vh] w-full rounded-lg object-contain"
                 />

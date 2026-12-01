@@ -45,7 +45,7 @@ const summary: TripSummary = {
 };
 const trip: Trip = {
   ...summary,
-  odometerInPhoto: { id: 'photo-in' },
+  odometerInPhoto: { id: 'photo-in', hasThumbnail: false },
   odometerOutPhoto: null,
   completedAt: null,
   inspection: {
@@ -144,6 +144,17 @@ it('shows who filed the checklist', async () => {
   wrap(<ChecklistDetail id="trip-1" csrfToken="csrf" canCreateJobOrder />);
   expect(await screen.findByText('Filed by')).toBeInTheDocument();
   expect(screen.getByText('Test Office User')).toBeInTheDocument();
+});
+
+it('shows the original odometer photo when it has no thumbnail (BR-28)', async () => {
+  wrap(<ChecklistDetail id="trip-1" csrfToken="csrf" canCreateJobOrder />);
+  const button = await screen.findByRole('button', {
+    name: 'View the odometer in photo',
+  });
+  expect(within(button).getByRole('presentation')).toHaveAttribute(
+    'src',
+    expect.stringMatching(/\/files\/photo-in$/),
+  );
 });
 
 it('offers Create job order, Complete, and Edit on a flagged open checklist', async () => {
