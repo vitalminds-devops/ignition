@@ -284,7 +284,7 @@ app/
 
 ### `/checklists` and `/checklists/{id}`
 - Roles: office roles (Admin and Maintenance Officer edit)
-- List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
+- List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Sort by Started, with the newest first by default. Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
 - Detail: trip info, inspection grid (11 items, colored by result), tools, odometer in and out with photo thumbnails (Dialog to enlarge), distance, filed by.
 - Detail actions:
   - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading needs a new photo, and a Completed checklist's odometer out can be corrected too.
