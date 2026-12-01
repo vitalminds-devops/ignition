@@ -265,7 +265,7 @@ Sign-in, sessions, own profile (F1).
 - Stories: US-02, AC-02.3
 
 ### Users
-User administration (F1). During T-1.1, driver is null in responses. Omit driverId or send null on writes. A non-null driverId returns 400 VALIDATION_FAILED until T-4.1.
+User administration (F1). Driver users link exactly one driver record through `driverId`; responses show it as `driver` (AC-03.3).
 
 #### `GET /users`: List users
 - Permission: `manage User`
@@ -309,7 +309,7 @@ User administration (F1). During T-1.1, driver is null in responses. Omit driver
 
 #### `POST /users`: Create a user
 - Permission: `manage User`
-- Notes: 409 CONFLICT for a taken username or email. `email` is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. Until T-4.1 adds driver linking, role DRIVER returns 422 DRIVER_LINK_REQUIRED. A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department.
+- Notes: 409 CONFLICT for a taken username or email. `email` is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A user with role DRIVER must link a driver record: 422 DRIVER_LINK_REQUIRED without one, 422 DRIVER_ALREADY_LINKED when another user has it, 400 when it does not exist, and 422 INACTIVE_REFERENCE when it is inactive unless it is the current link. Any other role clears the link (AC-03.3). A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department.
 - Request:
 ```json
 {
@@ -385,7 +385,7 @@ User administration (F1). During T-1.1, driver is null in responses. Omit driver
 
 #### `PATCH /users/{userId}`: Edit a user
 - Permission: `manage User`
-- Notes: 422 LAST_ADMIN when demoting the last active Admin. The same username, department, and approval rules apply as on create.
+- Notes: 422 LAST_ADMIN when demoting the last active Admin. The same username, department, approval, and driver link rules apply as on create, using the user's current role and link for fields not sent.
 - Request:
 ```json
 {
