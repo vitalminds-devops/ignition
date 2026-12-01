@@ -19,6 +19,7 @@ import { useIdempotencyKey } from '@/components/forms/use-idempotency-key';
 import { PlateChip } from '@/components/plate-chip';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import {
@@ -81,6 +82,8 @@ function defaults(trip?: Trip, vehicle?: VehicleChoice | null): TripFormValues {
       })) ?? [],
     remarks: trip?.remarks ?? '',
     comments: trip?.comments ?? '',
+    odometerOut: trip?.odometerOut ?? '',
+    odometerOutPhotoId: trip?.odometerOutPhoto?.id ?? '',
   };
 }
 
@@ -109,9 +112,17 @@ function changedBody(
   values: TripFormValues,
   dirty: Partial<Record<keyof TripFormValues, unknown>>,
 ) {
+  const body = {
+    ...toBody(values),
+    odometerOut: values.odometerOut || undefined,
+    odometerOutPhotoId: values.odometerOutPhotoId || undefined,
+  };
   return Object.fromEntries(
-    Object.entries(toBody(values)).filter(
-      ([key]) => key !== 'vehicleId' && dirty[key as keyof TripFormValues],
+    Object.entries(body).filter(
+      ([key, value]) =>
+        key !== 'vehicleId' &&
+        value !== undefined &&
+        dirty[key as keyof TripFormValues],
     ),
   );
 }
@@ -119,14 +130,19 @@ function changedBody(
 /**
  * §4.11: the six-step trip checklist for a new trip, or for correcting an
  * Open one. A new trip keeps one Idempotency-Key for the life of the form,
- * so Retry after a network error never files it twice.
+ * so Retry after a network error never files it twice. Office roles correct
+ * a checklist with every field on one page in a Dialog (`onDone`, `onCancel`).
  */
 export function TripForm({
   csrfToken,
   trip,
+  onDone,
+  onCancel,
 }: {
   csrfToken: string;
   trip?: Trip;
+  onDone?: (saved: Trip) => void;
+  onCancel?: () => void;
 }): JSX.Element {
   const context = useQuery({
     queryKey: tripKeys.context,
@@ -153,7 +169,13 @@ export function TripForm({
       />
     );
   return (
-    <TripSteps csrfToken={csrfToken} trip={trip} vehicles={context.data} />
+    <TripSteps
+      csrfToken={csrfToken}
+      trip={trip}
+      vehicles={context.data}
+      onDone={onDone}
+      onCancel={onCancel}
+    />
   );
 }
 
@@ -175,6 +197,8 @@ function TripSteps({
   csrfToken,
   trip,
   vehicles,
+  onDone,
+  onCancel,
 }: {
   csrfToken: string;
   trip?: Trip;
@@ -182,7 +206,10 @@ function TripSteps({
     assignedVehicle: VehicleChoice | null;
     availableVehicles: VehicleChoice[];
   };
+  onDone?: (saved: Trip) => void;
+  onCancel?: () => void;
 }): JSX.Element {
+  const isOffice = !!onDone;
   const router = useRouter();
   const queryClient = useQueryClient();
   const idempotencyKey = useIdempotencyKey();
@@ -203,7 +230,9 @@ function TripSteps({
   const lastOut = choices.find(({ id }) => id === vehicleId)?.lastOdometerOut;
   const isLast = step === tripSteps.length - 1;
 
-  useEffect(() => heading.current?.focus(), [step]);
+  useEffect(() => {
+    if (!isOffice) heading.current?.focus();
+  }, [step, isOffice]);
 
   async function save(values: TripFormValues): Promise<void> {
     setFailure(null);
@@ -225,13 +254,15 @@ function TripSteps({
     );
     void queryClient.invalidateQueries({ queryKey: tripKeys.all });
     toast.success(trip ? 'Trip saved' : 'Trip started');
-    router.push(trip ? tripUrl(saved.id) : '/m');
+    if (onDone) onDone(saved);
+    else router.push(trip ? tripUrl(saved.id) : '/m');
   }
 
   async function submit(values: TripFormValues): Promise<void> {
-    if (trip && needsNewPhoto(values, trip)) {
+    const missingPhoto = trip && photoNeeded(values, trip);
+    if (missingPhoto) {
       setStep(1);
-      form.setError('odometerInPhotoId', {
+      form.setError(missingPhoto, {
         message: 'Take a new photo for the changed reading.',
       });
       return;
@@ -284,6 +315,77 @@ function TripSteps({
     setStep(step + 1);
   }
 
+  const alerts = (
+    <>
+      {openTripId && (
+        <OpenTripAlert
+          id={openTripId}
+          message="This vehicle already has an open trip. End it first."
+        />
+      )}
+      {failure && (
+        <Alert variant="destructive">
+          <AlertTitle>
+            {failure === 'network'
+              ? "Couldn't save the trip. Your answers are kept."
+              : failure}
+          </AlertTitle>
+          {failure === 'network' && (
+            <AlertDescription>
+              Check your connection, then tap Retry.
+            </AlertDescription>
+          )}
+        </Alert>
+      )}
+    </>
+  );
+
+  if (isOffice && trip)
+    return (
+      <form
+        noValidate
+        onSubmit={(event) => void form.handleSubmit(submit)(event)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <DialogBody className="gap-8">
+          {alerts}
+          {tripSteps.slice(0, -1).map(({ title }, index) => (
+            <section key={title} className="space-y-4">
+              <h3 className="text-base font-semibold">{title}</h3>
+              <StepBody
+                step={index}
+                form={form}
+                csrfToken={csrfToken}
+                trip={trip}
+                choices={choices}
+                lockedVehicle={trip.vehicle}
+                lastOut={lastOut}
+              />
+            </section>
+          ))}
+          {trip.status === 'COMPLETED' && (
+            <section className="space-y-4">
+              <h3 className="text-base font-semibold">Odometer out</h3>
+              <OdometerOutFields form={form} csrfToken={csrfToken} />
+            </section>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={form.formState.isSubmitting}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" isPending={form.formState.isSubmitting}>
+            Save changes
+          </Button>
+        </DialogFooter>
+      </form>
+    );
+
   return (
     <form
       noValidate
@@ -292,26 +394,7 @@ function TripSteps({
     >
       <div className="flex-1 space-y-6">
         <StepHeader step={step} headingRef={heading} />
-        {openTripId && (
-          <OpenTripAlert
-            id={openTripId}
-            message="This vehicle already has an open trip. End it first."
-          />
-        )}
-        {failure && (
-          <Alert variant="destructive">
-            <AlertTitle>
-              {failure === 'network'
-                ? "Couldn't save the trip. Your answers are kept."
-                : failure}
-            </AlertTitle>
-            {failure === 'network' && (
-              <AlertDescription>
-                Check your connection, then tap Retry.
-              </AlertDescription>
-            )}
-          </Alert>
-        )}
+        {alerts}
         <StepBody
           step={step}
           form={form}
@@ -335,10 +418,63 @@ function TripSteps({
   );
 }
 
-function needsNewPhoto(values: TripFormValues, trip: Trip): boolean {
-  return (
+/** BR-28: the photo field still showing the old photo for a changed reading, if any. */
+function photoNeeded(
+  values: TripFormValues,
+  trip: Trip,
+): 'odometerInPhotoId' | 'odometerOutPhotoId' | null {
+  if (
     Number(values.odometerIn) !== Number(trip.odometerIn) &&
     values.odometerInPhotoId === trip.odometerInPhoto.id
+  )
+    return 'odometerInPhotoId';
+  if (
+    trip.odometerOut &&
+    Number(values.odometerOut) !== Number(trip.odometerOut) &&
+    values.odometerOutPhotoId === trip.odometerOutPhoto?.id
+  )
+    return 'odometerOutPhotoId';
+  return null;
+}
+
+function OdometerOutFields({
+  form,
+  csrfToken,
+}: {
+  form: Form;
+  csrfToken: string;
+}) {
+  return (
+    <div className="space-y-5">
+      <Controller
+        name="odometerOut"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <DecimalInput
+            label="Odometer out (km)"
+            value={field.value}
+            onChange={field.onChange}
+            decimalPlaces={1}
+            error={fieldState.error?.message}
+            hint="A changed reading needs a new photo."
+          />
+        )}
+      />
+      <Controller
+        name="odometerOutPhotoId"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <CameraField
+            category="ODOMETER_PHOTO"
+            label="Photo of the odometer out"
+            csrfToken={csrfToken}
+            value={field.value || null}
+            onChange={(id) => field.onChange(id ?? '', { shouldDirty: true })}
+            error={fieldState.error?.message}
+          />
+        )}
+      />
+    </div>
   );
 }
 

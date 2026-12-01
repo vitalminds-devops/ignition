@@ -334,6 +334,18 @@ function Details({ order }: { order: JobOrder }) {
         <DetailRow label="Complaint">
           <span className="whitespace-pre-wrap">{order.complaint}</span>
         </DetailRow>
+        {order.sourceChecklistId && (
+          <DetailRow label="From trip checklist">
+            <Link
+              href={
+                '/checklists/' + encodeURIComponent(order.sourceChecklistId)
+              }
+              className="font-medium underline"
+            >
+              Open checklist
+            </Link>
+          </DetailRow>
+        )}
       </DetailSection>
       <DetailSection title="Work">
         <DetailRow label="Diagnosis">{order.diagnosis}</DetailRow>

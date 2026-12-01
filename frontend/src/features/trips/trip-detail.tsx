@@ -5,21 +5,15 @@ import Link from 'next/link';
 import type { JSX, ReactNode } from 'react';
 import { EmptyState, ErrorState } from '@/components/page-states';
 import { PlateChip } from '@/components/plate-chip';
-import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDateTime, formatOdometer } from '@/lib/formatters';
-import {
-  getTrip,
-  inspectionItems,
-  resultLabels,
-  tripKeys,
-  tripUrl,
-} from './api';
+import { getTrip, tripKeys, tripUrl } from './api';
 import type { Trip } from './api';
 import { EndTripForm } from './end-trip-form';
+import { InspectionGrid } from './inspection-grid';
 import { TripForm } from './trip-form';
 import { TripStatus } from './trip-list';
 
@@ -144,29 +138,7 @@ function InspectionCard({ trip }: { trip: Trip }) {
     <Card>
       <CardContent className="space-y-3">
         <h2 className="text-lg font-semibold">Inspection</h2>
-        <ul className="divide-y">
-          {inspectionItems.map(({ key, label }) => {
-            const result = trip.inspection[key];
-            return (
-              <li
-                key={key}
-                className="flex min-h-11 items-center justify-between gap-3"
-              >
-                <span>{label}</span>
-                {result === 'GOOD' ? (
-                  <span className="text-muted-foreground">Good</span>
-                ) : (
-                  <StatusBadge
-                    tone={result === 'BAD' ? 'danger' : 'warning'}
-                    size="lg"
-                  >
-                    {resultLabels[result]}
-                  </StatusBadge>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <InspectionGrid inspection={trip.inspection} />
       </CardContent>
     </Card>
   );

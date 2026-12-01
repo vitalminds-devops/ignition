@@ -39,6 +39,9 @@ export const tripFormSchema = z.object({
     .min(1, 'Enter remarks.')
     .max(2000, 'Use 2,000 characters or fewer.'),
   comments: z.string().trim().max(2000, 'Use 2,000 characters or fewer.'),
+  // Office corrections of a Completed trip only (AC-30.1); empty otherwise.
+  odometerOut: z.union([reading, z.literal('')]),
+  odometerOutPhotoId: z.string(),
 });
 
 export type TripFormValues = z.infer<typeof tripFormSchema>;

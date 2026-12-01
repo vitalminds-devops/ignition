@@ -82,6 +82,7 @@ export interface Trip extends TripSummary {
   tools: ToolLine[];
   remarks: string;
   comments: string | null;
+  createdBy: NamedRef;
   allowedActions: string[];
 }
 
