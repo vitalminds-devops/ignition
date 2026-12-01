@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
+import { createChecklist } from './factories/checklist.factory.js';
+import { createDriver } from './factories/driver.factory.js';
 import { createLookupValue } from './factories/lookup-value.factory.js';
+import { createUser } from './factories/user.factory.js';
 import {
   createCompanyVehicle,
   uniquePlate,
@@ -186,7 +189,7 @@ it('requires odometer confirmation without consuming a number and preserves the 
     .post(orders)
     .set(session)
     .send({ ...input, sourceChecklistId: randomUUID() })
-    .expect(422);
+    .expect(400);
   await http()
     .post(orders)
     .set(session)
@@ -453,4 +456,62 @@ it('computes material totals and keeps existing lines if replacement validation 
     .set(session)
     .expect(200);
   expect(dataOf(saved.body)).toEqual(dataOf(response.body));
+});
+
+it('creates a Draft job order linked to a flagged checklist (TC-29.2)', async () => {
+  const [session, vehicle, other, driver, filer] = await Promise.all([
+    sessionFor(),
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma),
+    createDriver(prisma),
+    createUser(prisma, { role: 'MAINTENANCE_OFFICER' }),
+  ]);
+  const checklist = await createChecklist(
+    prisma,
+    { driverId: driver.id, createdById: filer.id },
+    { vehicleId: vehicle.id, brakes: 'BAD', hasIssues: true },
+  );
+  const body = {
+    serviceType: 'REPAIR',
+    vehicleId: vehicle.id,
+    driverId: driver.id,
+    odometer: '1000.0',
+    dateRequested: '2058-01-01',
+    complaint: 'From trip checklist: Brakes: Bad',
+    sourceChecklistId: checklist.id,
+  };
+  const created = await http().post(orders).set(session).send(body).expect(201);
+  const order = dataOf(created.body) as { id: string };
+  expect(order).toMatchObject({
+    status: 'DRAFT',
+    sourceChecklistId: checklist.id,
+    vehicle: { id: vehicle.id },
+    driver: { id: driver.id },
+    complaint: 'From trip checklist: Brakes: Bad',
+  });
+  const linked = await http()
+    .get('/api/v1/checklists/' + checklist.id)
+    .set(session)
+    .expect(200);
+  expect(dataOf(linked.body)).toMatchObject({ jobOrderIds: [order.id] });
+
+  const elsewhere = await http()
+    .post(orders)
+    .set(session)
+    .send({ ...body, vehicleId: other.id })
+    .expect(400);
+  expect(errorOf(elsewhere.body).details).toEqual([
+    { field: 'vehicleId', message: 'The checklist is for another vehicle.' },
+  ]);
+  const unknown = await http()
+    .post(orders)
+    .set(session)
+    .send({ ...body, sourceChecklistId: randomUUID() })
+    .expect(400);
+  expect(errorOf(unknown.body).details).toEqual([
+    {
+      field: 'sourceChecklistId',
+      message: 'Choose a trip checklist you can open.',
+    },
+  ]);
 });

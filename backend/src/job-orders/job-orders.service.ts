@@ -10,6 +10,7 @@ import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
 import type { Warning } from '#src/common/confirmations.js';
+import { ChecklistsService } from '#src/checklists/checklists.service.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
 import { approvalQueueWhere } from './approval-queue.js';
@@ -40,6 +41,7 @@ export class JobOrdersService {
     private readonly audit: AuditService,
     private readonly cls: ClsService,
     private readonly vehicles: VehiclesService,
+    private readonly checklists: ChecklistsService,
   ) {}
 
   private actor() {
@@ -120,12 +122,9 @@ export class JobOrdersService {
       otherCost,
       ...details
     } = input;
-    if (sourceChecklistId)
-      throw inactiveReference(
-        'sourceChecklistId',
-        'Checklist linking is not available yet.',
-      );
     await this.requireVehicle(tx, details.vehicleId);
+    if (sourceChecklistId)
+      await this.checkSourceChecklist(tx, sourceChecklistId, details.vehicleId);
     await this.checkPeople(tx, details.driverId, details.mechanicId);
     assertConfirmed(
       await this.odometerWarnings(tx, details.vehicleId, odometer),
@@ -143,6 +142,7 @@ export class JobOrdersService {
     const after = await tx.jobOrder.create({
       data: {
         ...details,
+        sourceChecklistId,
         dateRequested: new Date(dateRequested),
         odometer,
         ...totals,
@@ -292,6 +292,31 @@ export class JobOrdersService {
       });
     }
     await this.vehicles.assertNotDisposed(vehicleId, tx);
+  }
+
+  /** AC-29.2: a job order made from a trip checklist is for the same vehicle. */
+  private async checkSourceChecklist(
+    tx: Tx,
+    checklistId: string,
+    vehicleId: string,
+  ): Promise<void> {
+    const checklist = await this.checklists.findForJobOrder(tx, checklistId);
+    const problem = !checklist
+      ? {
+          field: 'sourceChecklistId',
+          message: 'Choose a trip checklist you can open.',
+        }
+      : checklist.vehicleId !== vehicleId
+        ? {
+            field: 'vehicleId',
+            message: 'The checklist is for another vehicle.',
+          }
+        : null;
+    if (!problem) return;
+    throw new ApiException(400, 'VALIDATION_FAILED', {
+      message: 'Some fields are invalid.',
+      details: [problem],
+    });
   }
 
   private async checkPeople(

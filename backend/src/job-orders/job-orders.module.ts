@@ -9,6 +9,7 @@ import { JobOrdersController } from './job-orders.controller.js';
 import { JobOrdersService } from './job-orders.service.js';
 import { JobOrderLifecycleService } from './job-order-lifecycle.service.js';
 import { JobOrderReceiptsService } from './job-order-receipts.service.js';
+import { ChecklistsModule } from '#src/checklists/checklists.module.js';
 import { JobOrderVehicleActivity } from './job-order-vehicle-activity.js';
 
 @Module({
@@ -18,6 +19,7 @@ import { JobOrderVehicleActivity } from './job-order-vehicle-activity.js';
     VehiclesModule,
     SparePartsModule,
     FilesModule,
+    ChecklistsModule,
   ],
   controllers: [JobOrdersController],
   providers: [
