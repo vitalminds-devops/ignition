@@ -522,3 +522,283 @@ it('replays a repeated Idempotency-Key and saves one checklist (TC-IDEM-01)', as
     prisma.checklist.count({ where: { vehicleId: vehicle.id } }),
   ).resolves.toBe(1);
 });
+
+const ALL_GOOD = {
+  brakes: 'GOOD',
+  lights: 'GOOD',
+  oil: 'GOOD',
+  water: 'GOOD',
+  battery: 'GOOD',
+  air: 'GOOD',
+  gas: 'GOOD',
+  engine: 'GOOD',
+  tires: 'GOOD',
+  tools: 'GOOD',
+  self: 'GOOD',
+};
+
+/** A Driver with an Open checklist on their assigned vehicle (odometer in 1200.5). */
+async function openTrip() {
+  const vehicle = await createCompanyVehicle(prisma);
+  const login = await driverLogin(vehicle);
+  const created = await file(
+    login.session,
+    await checklistBody(login.session, vehicle),
+  ).expect(201);
+  return {
+    ...login,
+    vehicle,
+    checklist: dataOf(created.body) as ChecklistBody,
+  };
+}
+
+function complete(
+  session: Session,
+  checklistId: string,
+  body: Record<string, unknown>,
+) {
+  return http()
+    .post(`${checklists}/${checklistId}/complete`)
+    .set(session)
+    .send(body);
+}
+
+function edit(
+  session: Session,
+  checklistId: string,
+  body: Record<string, unknown>,
+) {
+  return http().patch(`${checklists}/${checklistId}`).set(session).send(body);
+}
+
+it('completes a trip with the odometer out, photo, and distance (TC-28.1)', async () => {
+  const { session, vehicle, checklist } = await openTrip();
+  const photoId = await uploadPhoto(session);
+  const response = await complete(session, checklist.id, {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: photoId,
+  }).expect(200);
+  expect(dataOf(response.body)).toMatchObject({
+    status: 'COMPLETED',
+    odometerOut: '1250.0',
+    odometerOutPhoto: { id: photoId, category: 'ODOMETER_PHOTO' },
+    distance: '49.5',
+    completedAt: expect.any(String) as unknown,
+    isOverdue: false,
+    allowedActions: [],
+  });
+  expect(
+    (await app.get(VehiclesService).getLatestOdometer(vehicle.id))?.toFixed(1),
+  ).toBe('1250.0');
+  const again = await complete(session, checklist.id, {
+    odometerOut: '1260.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+  }).expect(422);
+  expect(errorOf(again.body).code).toBe('CHECKLIST_COMPLETED');
+});
+
+it('refuses an odometer out below the odometer in (TC-28.2)', async () => {
+  const { session, checklist } = await openTrip();
+  const response = await complete(session, checklist.id, {
+    odometerOut: '1200.4',
+    odometerOutPhotoId: await uploadPhoto(session),
+  }).expect(422);
+  expect(errorOf(response.body).code).toBe('ODOMETER_OUT_BELOW_IN');
+});
+
+it('asks to confirm a trip over 1,000 km and accepts only that code (TC-28.3, TC-CONF-01)', async () => {
+  const { session, checklist } = await openTrip();
+  const body = {
+    odometerOut: '2200.6',
+    odometerOutPhotoId: await uploadPhoto(session),
+  };
+  const first = await complete(session, checklist.id, body).expect(422);
+  expect(errorOf(first.body)).toMatchObject({
+    code: 'CONFIRMATION_REQUIRED',
+    details: [{ field: 'odometerOut', code: 'TRIP_DISTANCE_HIGH' }],
+  });
+  await complete(session, checklist.id, {
+    ...body,
+    confirmWarnings: ['ODOMETER_JUMP'],
+  }).expect(422);
+  const confirmed = await complete(session, checklist.id, {
+    ...body,
+    confirmWarnings: ['TRIP_DISTANCE_HIGH'],
+  }).expect(200);
+  expect(dataOf(confirmed.body)).toMatchObject({ distance: '1000.1' });
+});
+
+it('lets a Driver edit only their own Open checklist (TC-30.3)', async () => {
+  const { session, checklist } = await openTrip();
+  const other = await openTrip();
+  const edited = await edit(session, checklist.id, {
+    remarks: 'Spare tire added',
+  }).expect(200);
+  expect(dataOf(edited.body)).toMatchObject({
+    remarks: 'Spare tire added',
+    allowedActions: ['update'],
+  });
+  await edit(session, other.checklist.id, { remarks: 'Not mine' }).expect(404);
+  const outside = await edit(session, checklist.id, {
+    odometerOut: '1300.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+  }).expect(400);
+  expect(errorOf(outside.body).code).toBe('VALIDATION_FAILED');
+  await complete(session, checklist.id, {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+  }).expect(200);
+  await edit(session, checklist.id, { remarks: 'Too late' }).expect(403);
+});
+
+it('lets an officer correct a checklist; a changed reading needs a new photo (TC-30.1)', async () => {
+  const { session, checklist } = await openTrip();
+  const outPhoto = await uploadPhoto(session);
+  await complete(session, checklist.id, {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: outPhoto,
+  }).expect(200);
+  const officer = await sessionFor('MAINTENANCE_OFFICER');
+  const noPhoto = await edit(officer, checklist.id, {
+    odometerOut: '1260.0',
+  }).expect(422);
+  expect(errorOf(noPhoto.body).code).toBe('PHOTO_REQUIRED_FOR_READING');
+  const samePhoto = await edit(officer, checklist.id, {
+    odometerOut: '1260.0',
+    odometerOutPhotoId: outPhoto,
+  }).expect(422);
+  expect(errorOf(samePhoto.body).code).toBe('PHOTO_REQUIRED_FOR_READING');
+
+  const newPhoto = await uploadPhoto(officer);
+  const corrected = await edit(officer, checklist.id, {
+    odometerOut: '1260.0',
+    odometerOutPhotoId: newPhoto,
+    inspection: { ...ALL_GOOD, oil: 'BAD' },
+    tools: [{ name: 'Flashlight', quantity: 1, condition: 'GOOD' }],
+  }).expect(200);
+  expect(dataOf(corrected.body)).toMatchObject({
+    status: 'COMPLETED',
+    odometerOut: '1260.0',
+    odometerOutPhoto: { id: newPhoto },
+    distance: '59.5',
+    hasIssues: true,
+    inspection: { oil: 'BAD' },
+    tools: [{ lineNo: 1, name: 'Flashlight' }],
+  });
+  const entry = await prisma.auditLog.findFirst({
+    where: { entityId: checklist.id, action: 'checklist.updated' },
+    select: { changes: true },
+  });
+  expect(entry?.changes).toMatchObject({
+    odometerOut: { from: '1250.0', to: '1260.0' },
+  });
+  const below = await edit(officer, checklist.id, {
+    odometerOut: '1100.0',
+    odometerOutPhotoId: await uploadPhoto(officer),
+  }).expect(422);
+  expect(errorOf(below.body).code).toBe('ODOMETER_OUT_BELOW_IN');
+});
+
+it('refuses an odometer in correction below an earlier trip (TC-30.1)', async () => {
+  const { session, driver, user, vehicle, checklist } = await openTrip();
+  const [earlierIn, earlierOut] = await Promise.all([
+    createFile(prisma, user.id, { category: 'ODOMETER_PHOTO' }),
+    createFile(prisma, user.id, { category: 'ODOMETER_PHOTO' }),
+  ]);
+  await createChecklist(
+    prisma,
+    { driverId: driver.id, createdById: user.id },
+    {
+      vehicleId: vehicle.id,
+      startedAt: new Date(Date.now() - 3 * 86_400_000),
+      status: 'COMPLETED',
+      odometerIn: '1000.0',
+      odometerInPhotoId: earlierIn.id,
+      odometerOut: '1100.0',
+      odometerOutPhotoId: earlierOut.id,
+      distance: '100.0',
+      completedAt: new Date(Date.now() - 2 * 86_400_000),
+    },
+  );
+  const refused = await edit(session, checklist.id, {
+    odometerIn: '1099.0',
+    odometerInPhotoId: await uploadPhoto(session),
+  }).expect(422);
+  expect(errorOf(refused.body).code).toBe('ODOMETER_BELOW_PREVIOUS');
+  await edit(session, checklist.id, {
+    odometerIn: '1150.0',
+    odometerInPhotoId: await uploadPhoto(session),
+  }).expect(200);
+});
+
+it('filters flagged and overdue checklists (TC-29.1)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const driver = await createDriver(prisma);
+  const outPhoto = await createFile(prisma, admin.id, {
+    category: 'ODOMETER_PHOTO',
+  });
+  const flagged = await createChecklist(
+    prisma,
+    { driverId: driver.id, createdById: admin.id },
+    {
+      vehicleId: vehicle.id,
+      status: 'COMPLETED',
+      hasIssues: true,
+      brakes: 'FOR_REPAIR',
+      odometerOut: '1010.0',
+      odometerOutPhotoId: outPhoto.id,
+      distance: '10.0',
+      completedAt: new Date(),
+    },
+  );
+  const overdue = await createChecklist(
+    prisma,
+    { driverId: driver.id, createdById: admin.id },
+    {
+      vehicleId: vehicle.id,
+      startedAt: new Date(Date.now() - 25 * 3_600_000),
+    },
+  );
+  const officer = await sessionFor('FLEET_OFFICER');
+  const ids = async (query: Record<string, string>) => {
+    const response = await http()
+      .get(checklists)
+      .set(officer)
+      .query({ vehicleId: vehicle.id, ...query })
+      .expect(200);
+    return (dataOf(response.body) as ChecklistBody[]).map(({ id }) => id);
+  };
+  expect(await ids({ hasIssues: 'true' })).toEqual([flagged.id]);
+  expect(await ids({ hasIssues: 'false' })).toEqual([overdue.id]);
+  expect(await ids({ overdue: 'true' })).toEqual([overdue.id]);
+  expect(await ids({ overdue: 'false' })).toEqual([flagged.id]);
+  const detail = await http()
+    .get(`${checklists}/${overdue.id}`)
+    .set(officer)
+    .expect(200);
+  expect(dataOf(detail.body)).toMatchObject({ isOverdue: true });
+});
+
+it('asks to confirm a correction that makes the trip over 1,000 km (TC-CONF-01)', async () => {
+  const { session, checklist } = await openTrip();
+  await complete(session, checklist.id, {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+  }).expect(200);
+  const officer = await sessionFor('MAINTENANCE_OFFICER');
+  const body = {
+    odometerOut: '2300.0',
+    odometerOutPhotoId: await uploadPhoto(officer),
+  };
+  const first = await edit(officer, checklist.id, body).expect(422);
+  expect(errorOf(first.body)).toMatchObject({
+    code: 'CONFIRMATION_REQUIRED',
+    details: [{ code: 'TRIP_DISTANCE_HIGH' }],
+  });
+  await edit(officer, checklist.id, {
+    ...body,
+    confirmWarnings: ['TRIP_DISTANCE_HIGH'],
+  }).expect(200);
+  // No reading changes, so the long trip isn't asked about again.
+  await edit(officer, checklist.id, { remarks: 'Checked' }).expect(200);
+});

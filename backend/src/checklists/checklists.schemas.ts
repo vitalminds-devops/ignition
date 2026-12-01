@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
+import { confirmWarningsSchema } from '#src/common/confirmations.js';
+import {
+  booleanQuerySchema,
+  idSchema,
+  paginationQuerySchema,
+} from '#src/common/schemas.js';
 import {
   ChecklistStatus,
   InspectionResult,
@@ -37,26 +42,49 @@ const toolSchema = z.strictObject({
   notes: z.string().trim().max(500).nullable().optional(),
 });
 
-export const createChecklistSchema = z.strictObject({
-  vehicleId: idSchema,
-  // Ignored for Drivers, who always file for themselves; required for office roles.
-  driverId: idSchema.optional(),
+const tripFields = {
   startedAt: z.iso.datetime().pipe(z.coerce.date()),
   originSiteId: idSchema,
   destinationSiteId: idSchema,
   odometerIn: reading,
   odometerInPhotoId: idSchema,
   inspection: inspectionSchema,
-  tools: z.array(toolSchema).max(MAX_TOOL_LINES).default([]),
+  tools: z.array(toolSchema).max(MAX_TOOL_LINES),
   remarks: z.string().trim().min(1).max(2000),
   comments: z.string().trim().max(2000).nullable().optional(),
+};
+
+export const createChecklistSchema = z.strictObject({
+  ...tripFields,
+  vehicleId: idSchema,
+  // Ignored for Drivers, who always file for themselves; required for office roles.
+  driverId: idSchema.optional(),
+  tools: tripFields.tools.default([]),
 });
+
+export const completeChecklistSchema = z.strictObject({
+  odometerOut: reading,
+  odometerOutPhotoId: idSchema,
+  confirmWarnings: confirmWarningsSchema,
+});
+
+/** AC-30.1: corrections; the odometer out changes only on Completed checklists. */
+export const updateChecklistSchema = z
+  .strictObject({
+    ...tripFields,
+    odometerOut: reading,
+    odometerOutPhotoId: idSchema,
+  })
+  .partial()
+  .extend({ confirmWarnings: confirmWarningsSchema });
 
 export const listChecklistsQuerySchema = paginationQuerySchema
   .extend({
     vehicleId: idSchema.optional(),
     driverId: idSchema.optional(),
     status: z.enum(ChecklistStatus).optional(),
+    hasIssues: booleanQuerySchema.optional(),
+    overdue: booleanQuerySchema.optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
     sort: z.enum(['startedAt:desc', 'startedAt:asc']).default('startedAt:desc'),
@@ -67,4 +95,6 @@ export const listChecklistsQuerySchema = paginationQuerySchema
   });
 
 export type CreateChecklistInput = z.infer<typeof createChecklistSchema>;
+export type CompleteChecklistInput = z.infer<typeof completeChecklistSchema>;
+export type UpdateChecklistInput = z.infer<typeof updateChecklistSchema>;
 export type ListChecklistsQuery = z.infer<typeof listChecklistsQuerySchema>;

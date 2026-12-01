@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Audit } from '#src/audit/audit.decorator.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
@@ -8,15 +17,21 @@ import type { Paginated } from '#src/common/schemas.js';
 import { Idempotent } from '#src/idempotency/idempotency.interceptor.js';
 import type { ChecklistSummary, ChecklistView } from './checklist-view.js';
 import {
+  completeChecklistSchema,
   createChecklistSchema,
   listChecklistsQuerySchema,
+  updateChecklistSchema,
 } from './checklists.schemas.js';
 import type {
+  CompleteChecklistInput,
   CreateChecklistInput,
   ListChecklistsQuery,
+  UpdateChecklistInput,
 } from './checklists.schemas.js';
 import { ChecklistsService } from './checklists.service.js';
 import type { NewChecklistContext } from './checklists.service.js';
+
+const checklistId = ['checklistId', { schema: idSchema }] as const;
 
 @ApiTags('Checklists')
 @Controller('checklists')
@@ -50,9 +65,28 @@ export class ChecklistsController {
 
   @Get(':checklistId')
   @Can('read', 'Checklist')
-  get(
-    @Param('checklistId', { schema: idSchema }) id: string,
-  ): Promise<ChecklistView> {
+  get(@Param(...checklistId) id: string): Promise<ChecklistView> {
     return this.checklists.get(id);
+  }
+
+  @Patch(':checklistId')
+  @Can('update', 'Checklist')
+  @Audit('checklist.updated')
+  update(
+    @Param(...checklistId) id: string,
+    @Body({ schema: updateChecklistSchema }) input: UpdateChecklistInput,
+  ): Promise<AuditedResult<ChecklistView>> {
+    return this.checklists.update(id, input);
+  }
+
+  @Post(':checklistId/complete')
+  @HttpCode(200)
+  @Can('update', 'Checklist')
+  @Audit('checklist.completed')
+  complete(
+    @Param(...checklistId) id: string,
+    @Body({ schema: completeChecklistSchema }) input: CompleteChecklistInput,
+  ): Promise<AuditedResult<ChecklistView>> {
+    return this.checklists.complete(id, input);
   }
 }
