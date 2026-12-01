@@ -2336,7 +2336,7 @@ paths:
       summary: "Create a job order (Draft)"
       tags:
         - "JobOrders"
-      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2.\n\nNumber assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). Until checklist linking ships, a non-null sourceChecklistId returns 422 INACTIVE_REFERENCE."
+      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2.\n\nNumber assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create."
       x-permission: "create JobOrder"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"

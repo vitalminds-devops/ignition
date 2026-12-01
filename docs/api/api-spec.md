@@ -2575,7 +2575,7 @@ Job orders (F6).
 
 #### `POST /job-orders`: Create a job order (Draft)
 - Permission: `create JobOrder`
-- Notes: Number assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). Until the checklist-to-job-order task ships, a non-null sourceChecklistId returns 422 INACTIVE_REFERENCE.
+- Notes: Number assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create.
 - Request:
 ```json
 {
