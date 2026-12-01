@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import { subject } from '@casl/ability';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
@@ -13,11 +12,11 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { AppModule } from '#src/app.module.js';
 import { appConfig } from '#src/config/app-config.js';
 import { configureApp } from '#src/configure-app.js';
-import { FileOwnerRegistry } from '#src/files/file-owner.registry.js';
 import { FilesService } from '#src/files/files.service.js';
 import { OrphanUploadCleanupJob } from '#src/files/orphan-upload-cleanup.job.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { FileCategory, UserRole } from '#src/generated/prisma/client.js';
+import { createChecklist } from './factories/checklist.factory.js';
 import { createDriver } from './factories/driver.factory.js';
 import { createUser } from './factories/user.factory.js';
 import { dataOf, errorOf } from './response-body.js';
@@ -28,7 +27,6 @@ const password = 'fixture-upload-test-password';
 const driverId = 'ba683d35-e73a-4a27-8ed7-7a613621cd4a';
 const otherDriverId = 'beba4219-ef68-48c1-b542-25b288899596';
 const day = 86_400_000;
-const references = new Map<string, string>();
 
 let app: NestExpressApplication;
 let prisma: PrismaClient;
@@ -50,16 +48,6 @@ beforeAll(async () => {
   configureApp(app);
   await app.init();
   prisma = app.get(PrismaClient);
-  app.get(FileOwnerRegistry).register('ODOMETER_PHOTO', {
-    isReferenced: (id) => Promise.resolve(references.has(id)),
-    canRead: (id, ability) => {
-      const owner = references.get(id);
-      return Promise.resolve(
-        !!owner &&
-          ability.can('read', subject('Checklist', { driverId: owner })),
-      );
-    },
-  });
   photo = await sharp({
     create: { width: 640, height: 480, channels: 3, background: '#cccccc' },
   })
@@ -162,7 +150,11 @@ it('streams originals and thumbnails only through the owning-record permission (
       .get(FilesService)
       .lockForAttachment(tx, id, 'ODOMETER_PHOTO', driver.userId),
   );
-  references.set(id, driverId);
+  await createChecklist(
+    prisma,
+    { driverId, createdById: driver.userId },
+    { odometerInPhotoId: id },
+  );
   await expect(
     prisma.$transaction((tx) =>
       app
@@ -207,7 +199,11 @@ it('deletes only unreferenced originals and thumbnails older than 24 hours', asy
     'attached.png',
     new Date(now.getTime() - day - 1),
   );
-  references.set(attached.id, driverId);
+  await createChecklist(
+    prisma,
+    { driverId, createdById: driver.userId },
+    { odometerInPhotoId: attached.id },
+  );
   const cron = app.get(SchedulerRegistry).getCronJob('orphan-upload-cleanup');
   expect(cron.cronTime.source).toBe('0 30 3 * * *');
   expect(cron.cronTime.timeZone).toBe('Asia/Manila');

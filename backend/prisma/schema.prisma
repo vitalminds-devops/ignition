@@ -141,6 +141,7 @@ model User {
   jobOrdersCompleted JobOrder[]         @relation("JobOrderCompletedBy")
   jobOrderEvents     JobOrderEvent[]
   jobOrderReceipts   JobOrderReceipt[]
+  checklistsCreated  Checklist[]
 
   @@index([departmentId])
   @@index([role, isActive])
@@ -186,6 +187,8 @@ model LookupValue {
   fuelStations            FuelEntry[] @relation("FuelStation")
   fuelDepartments         FuelEntry[] @relation("FuelDepartment")
   fuelSiteAreas           FuelEntry[] @relation("FuelSiteArea")
+  checklistsAsOrigin      Checklist[] @relation("ChecklistOrigin")
+  checklistsAsDest        Checklist[] @relation("ChecklistDestination")
 
   @@unique([type, nameKey])
   @@index([type, isActive, sortOrder])
@@ -221,6 +224,8 @@ model File {
   driverLicenseFront Driver?            @relation("DriverLicenseFront")
   driverLicenseBack  Driver?            @relation("DriverLicenseBack")
   jobOrderReceipt    JobOrderReceipt?   @relation("ReceiptFile")
+  checklistOdoIn     Checklist?         @relation("ChecklistOdometerIn")
+  checklistOdoOut    Checklist?         @relation("ChecklistOdometerOut")
 
   @@index([uploadedById])
   @@index([createdAt])
@@ -298,6 +303,7 @@ model Vehicle {
   fuelEntries       FuelEntry[]
   stockMovements    StockMovement[]
   jobOrders         JobOrder[]
+  checklists        Checklist[]
 
   @@index([ownership, manualStatus, derivedStatus])
   @@index([companyId])
@@ -362,6 +368,7 @@ model Driver {
   assignments Assignment[]
   fuelEntries FuelEntry[]
   jobOrders   JobOrder[]
+  checklists  Checklist[]
 
   @@index([partnerId])
   @@index([isActive, licenseExpiresOn])
@@ -746,4 +753,88 @@ model DocumentCounter {
 
   @@unique([type, year])
   @@map("document_counters")
+}
+
+enum ChecklistStatus {
+  OPEN
+  COMPLETED
+
+  @@map("checklist_status")
+}
+
+enum InspectionResult {
+  GOOD
+  BAD
+  FOR_REPAIR
+
+  @@map("inspection_result")
+}
+
+model Checklist {
+  id                 String           @id @default(uuid()) @db.Uuid
+  vehicleId          String           @map("vehicle_id") @db.Uuid
+  driverId           String           @map("driver_id") @db.Uuid
+  startedAt          DateTime         @map("started_at") @db.Timestamptz(3)
+  originSiteId       String           @map("origin_site_id") @db.Uuid
+  destinationSiteId  String           @map("destination_site_id") @db.Uuid
+  status             ChecklistStatus  @default(OPEN)
+  odometerIn         Decimal          @map("odometer_in") @db.Decimal(10, 1)
+  odometerInPhotoId  String           @unique @map("odometer_in_photo_id") @db.Uuid
+  odometerOut        Decimal?         @map("odometer_out") @db.Decimal(10, 1)
+  odometerOutPhotoId String?          @unique @map("odometer_out_photo_id") @db.Uuid
+  distance           Decimal?         @db.Decimal(10, 1)
+  completedAt        DateTime?        @map("completed_at") @db.Timestamptz(3)
+  brakes             InspectionResult
+  lights             InspectionResult
+  oil                InspectionResult
+  water              InspectionResult
+  battery            InspectionResult
+  air                InspectionResult
+  gas                InspectionResult
+  engine             InspectionResult
+  tires              InspectionResult
+  tools              InspectionResult
+  self               InspectionResult
+  hasIssues          Boolean          @default(false) @map("has_issues")
+  remarks            String
+  comments           String?
+  createdById        String           @map("created_by_id") @db.Uuid
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle          Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver           Driver      @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  originSite       LookupValue @relation("ChecklistOrigin", fields: [originSiteId], references: [id], onDelete: Restrict)
+  destinationSite  LookupValue @relation("ChecklistDestination", fields: [destinationSiteId], references: [id], onDelete: Restrict)
+  odometerInPhoto  File        @relation("ChecklistOdometerIn", fields: [odometerInPhotoId], references: [id], onDelete: Restrict)
+  odometerOutPhoto File?       @relation("ChecklistOdometerOut", fields: [odometerOutPhotoId], references: [id], onDelete: Restrict)
+  createdBy        User        @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  toolLines ChecklistTool[]
+
+  @@index([vehicleId, startedAt])
+  @@index([driverId, startedAt])
+  @@index([status, startedAt])
+  @@index([hasIssues, startedAt])
+  @@index([originSiteId])
+  @@index([destinationSiteId])
+  @@index([createdById])
+  @@map("checklists")
+}
+
+model ChecklistTool {
+  id          String           @id @default(uuid()) @db.Uuid
+  checklistId String           @map("checklist_id") @db.Uuid
+  lineNo      Int              @map("line_no")
+  name        String           @db.VarChar(100)
+  quantity    Int
+  condition   InspectionResult
+  notes       String?          @db.VarChar(500)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  checklist Checklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+
+  @@unique([checklistId, lineNo])
+  @@map("checklist_tools")
 }
