@@ -35,7 +35,7 @@ function trip(overrides: Partial<Trip> = {}): Trip {
     odometerIn: '48231.5',
     odometerOut: null,
     distance: null,
-    odometerInPhoto: { id: 'photo-in' },
+    odometerInPhoto: { id: 'photo-in', hasThumbnail: false },
     odometerOutPhoto: null,
     completedAt: null,
     inspection: { ...allGood, brakes: 'BAD', tires: 'FOR_REPAIR' },
