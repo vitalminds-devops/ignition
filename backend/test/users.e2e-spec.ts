@@ -17,6 +17,7 @@ import { AppModule } from '#src/app.module.js';
 import { configureApp } from '#src/configure-app.js';
 import type { User } from '#src/generated/prisma/client.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
+import { createDriver } from './factories/driver.factory.js';
 import { createLookupValue } from './factories/lookup-value.factory.js';
 import { createUser } from './factories/user.factory.js';
 import { dataOf, errorOf } from './response-body.js';
@@ -259,7 +260,6 @@ it('returns the same conflict when creating or renaming to a taken username', as
 
 it.each([
   { departmentId: randomUUID() },
-  { driverId: randomUUID() },
   { isActive: false },
   { username: 'ab' },
   { username: '\u212Aate' },
@@ -275,7 +275,7 @@ it.each([
   expect(errorOf(response.body).code).toBe('VALIDATION_FAILED');
 });
 
-it('changes roles and approvals on an existing session and refuses the Driver role until linking exists', async () => {
+it('changes roles and approvals on an existing session and refuses the Driver role without a link', async () => {
   const session = await adminSession();
   const target = await createUser(prisma, {
     passwordHash,
@@ -310,13 +310,109 @@ it('changes roles and approvals on an existing session and refuses the Driver ro
   expect(errorOf(driver.body).code).toBe('DRIVER_LINK_REQUIRED');
 });
 
-it('refuses a new Driver account until driver linking exists', async () => {
-  const response = await http()
+it('links a new Driver account to exactly one free driver record (TC-03.3)', async () => {
+  const session = await adminSession();
+  const driver = await createDriver(prisma, {
+    firstName: 'Maria',
+    middleName: 'Luna',
+    lastName: 'Santos',
+  });
+  const unlinked = await http()
     .post(users)
-    .set(await adminSession())
+    .set(session)
     .send({ ...newAccount(), role: 'DRIVER' })
     .expect(422);
-  expect(errorOf(response.body).code).toBe('DRIVER_LINK_REQUIRED');
+  expect(errorOf(unlinked.body).code).toBe('DRIVER_LINK_REQUIRED');
+  const linked = await http()
+    .post(users)
+    .set(session)
+    .send({ ...newAccount(), role: 'DRIVER', driverId: driver.id })
+    .expect(201);
+  expect(dataOf(linked.body)).toMatchObject({
+    role: 'DRIVER',
+    canApproveJobOrders: false,
+    driver: { id: driver.id, name: 'Maria L. Santos' },
+  });
+  const taken = await http()
+    .post(users)
+    .set(session)
+    .send({ ...newAccount(), role: 'DRIVER', driverId: driver.id })
+    .expect(422);
+  expect(errorOf(taken.body).code).toBe('DRIVER_ALREADY_LINKED');
+});
+
+it('rejects an unknown or deactivated driver record for a Driver account', async () => {
+  const session = await adminSession();
+  const unknown = await http()
+    .post(users)
+    .set(session)
+    .send({ ...newAccount(), role: 'DRIVER', driverId: randomUUID() })
+    .expect(400);
+  expect(errorOf(unknown.body)).toMatchObject({
+    code: 'VALIDATION_FAILED',
+    details: [{ field: 'driverId' }],
+  });
+  const inactive = await createDriver(prisma, { isActive: false });
+  const response = await http()
+    .post(users)
+    .set(session)
+    .send({ ...newAccount(), role: 'DRIVER', driverId: inactive.id })
+    .expect(422);
+  expect(errorOf(response.body).code).toBe('INACTIVE_REFERENCE');
+});
+
+it('reports a link conflict, not a username conflict, when two creates race for one driver', async () => {
+  const session = await adminSession();
+  const driver = await createDriver(prisma);
+  const responses = await Promise.all(
+    [newAccount(), newAccount()].map((account) =>
+      http()
+        .post(users)
+        .set(session)
+        .send({ ...account, role: 'DRIVER', driverId: driver.id }),
+    ),
+  );
+  expect(responses.map(({ status }) => status).sort()).toEqual([201, 422]);
+  const failed = responses.find(({ status }) => status === 422);
+  expect(errorOf(failed?.body).code).toBe('DRIVER_ALREADY_LINKED');
+});
+
+it('moves a Driver link, keeps a deactivated current link, and clears it on a role change', async () => {
+  const session = await adminSession();
+  const first = await createDriver(prisma);
+  const second = await createDriver(prisma);
+  const user = await createUser(prisma, {
+    role: 'DRIVER',
+    driver: { connect: { id: first.id } },
+  });
+  const url = `${users}/${user.id}`;
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ driverId: second.id })
+    .expect(200);
+  await prisma.driver.update({
+    where: { id: second.id },
+    data: { isActive: false },
+  });
+  const kept = await http()
+    .patch(url)
+    .set(session)
+    .send({ firstName: 'Renamed', driverId: second.id })
+    .expect(200);
+  expect(dataOf(kept.body)).toMatchObject({ driver: { id: second.id } });
+  const cleared = await http()
+    .patch(url)
+    .set(session)
+    .send({ role: 'VIEWER' })
+    .expect(200);
+  expect(dataOf(cleared.body)).toMatchObject({ role: 'VIEWER', driver: null });
+  const relinked = await http()
+    .patch(url)
+    .set(session)
+    .send({ role: 'DRIVER', driverId: first.id })
+    .expect(200);
+  expect(dataOf(relinked.body)).toMatchObject({ driver: { id: first.id } });
 });
 
 it('rejects granting approval to a new Driver account', async () => {

@@ -18,7 +18,9 @@ import { AppModule } from '#src/app.module.js';
 import { configureApp } from '#src/configure-app.js';
 import type { User } from '#src/generated/prisma/client.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
+import { createDriver } from './factories/driver.factory.js';
 import { createUser } from './factories/user.factory.js';
+import { createCompanyVehicle } from './factories/vehicle.factory.js';
 import { dataOf, errorOf } from './response-body.js';
 import { getTestDatabaseUrl } from './setup-database.js';
 
@@ -61,6 +63,56 @@ afterAll(async () => {
 });
 
 describe('Auth HTTP contract', () => {
+  it('returns the linked driver and current assigned vehicle, and lets the Driver read only that vehicle (AC-03.3)', async () => {
+    const [driver, admin, assigned, other] = await Promise.all([
+      createDriver(prisma),
+      createUser(prisma, { role: 'ADMIN' }),
+      createCompanyVehicle(prisma),
+      createCompanyVehicle(prisma),
+    ]);
+    const user = await createUser(prisma, {
+      role: 'DRIVER',
+      passwordHash,
+      driver: { connect: { id: driver.id } },
+    });
+    await prisma.assignment.create({
+      data: {
+        driverId: driver.id,
+        vehicleId: other.id,
+        startedAt: new Date(Date.now() - 2 * dayMs),
+        startedById: admin.id,
+        endedAt: new Date(Date.now() - dayMs),
+        endedById: admin.id,
+      },
+    });
+    await prisma.assignment.create({
+      data: {
+        driverId: driver.id,
+        vehicleId: assigned.id,
+        startedAt: new Date(Date.now() - dayMs),
+        startedById: admin.id,
+      },
+    });
+    const { cookie } = await signIn(user);
+
+    const me = await request(app.getHttpServer())
+      .get(`${root}/me`)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(meOf(me.body).user).toMatchObject({
+      driverId: driver.id,
+      assignedVehicleId: assigned.id,
+    });
+    await request(app.getHttpServer())
+      .get(`/api/v1/vehicles/${assigned.id}`)
+      .set('Cookie', cookie)
+      .expect(200);
+    await request(app.getHttpServer())
+      .get(`/api/v1/vehicles/${other.id}`)
+      .set('Cookie', cookie)
+      .expect(404);
+  });
+
   it.each(['ADMIN', 'DRIVER'] as const)(
     'signs in as %s and returns the role and packed rules (TC-01.1)',
     async (role) => {

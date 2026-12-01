@@ -573,5 +573,5 @@ it('database CHECKs reject bad license dates and driver links on other roles', a
       role: 'VIEWER',
       driver: { connect: { id: driver.id } },
     }),
-  ).rejects.toThrow('users_driver_link_only_for_drivers');
+  ).rejects.toThrow('users_driver_link_matches_role');
 });

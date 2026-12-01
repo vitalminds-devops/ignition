@@ -3,7 +3,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { argon2id, hash } from 'argon2';
 import { ClsService } from 'nestjs-cls';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
-import { AuditService } from '#src/audit/audit.service.js';
+import { AuditService, formatPersonName } from '#src/audit/audit.service.js';
 import { getNewPasswordSchema } from '#src/auth/password.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
 import { SessionsService } from '#src/auth/sessions.service.js';
@@ -36,13 +36,18 @@ const userSelect = {
   isActive: true,
   canApproveJobOrders: true,
   mustChangePassword: true,
+  driver: {
+    select: { id: true, firstName: true, middleName: true, lastName: true },
+  },
   lastLoginAt: true,
   createdAt: true,
   updatedAt: true,
 } as const satisfies Prisma.UserSelect;
 
 type UserRecord = Prisma.UserGetPayload<{ select: typeof userSelect }>;
-export type UserView = UserRecord & { driver: null };
+export type UserView = Omit<UserRecord, 'driver'> & {
+  driver: { id: string; name: string } | null;
+};
 
 @Injectable()
 export class UsersService {
@@ -107,12 +112,14 @@ export class UsersService {
 
   async create(input: CreateUserInput): Promise<AuditedResult<UserView>> {
     const tx = this.audit.getTransaction();
-    const { temporaryPassword, driverId: _driverId, ...fields } = input;
+    const { temporaryPassword, driverId, ...fields } = input;
     const canApproveJobOrders = resolveApproval(
       fields.role,
       fields.canApproveJobOrders,
     );
-    assertNoNewDriverRole(fields.role);
+    const linkedDriverId = await resolveDriverLink(tx, fields.role, {
+      requested: driverId,
+    });
     await this.checkDepartment(tx, fields.departmentId);
     await assertEmailFree(tx, fields.email);
     const passwordHash = await hash(temporaryPassword, { type: argon2id });
@@ -121,6 +128,7 @@ export class UsersService {
         data: {
           ...fields,
           canApproveJobOrders,
+          driverId: linkedDriverId,
           passwordHash,
           isActive: true,
           mustChangePassword: true,
@@ -137,21 +145,25 @@ export class UsersService {
   ): Promise<AuditedResult<UserView>> {
     const tx = this.audit.getTransaction();
     const before = await this.loadForChange(tx, userId);
-    const { driverId: _driverId, ...fields } = input;
+    const { driverId, ...fields } = input;
     const role = fields.role ?? before.role;
     const canApproveJobOrders = resolveApproval(
       role,
       fields.canApproveJobOrders,
       before.canApproveJobOrders,
     );
-    if (before.role !== 'DRIVER') assertNoNewDriverRole(fields.role);
+    const linkedDriverId = await resolveDriverLink(tx, role, {
+      requested: driverId,
+      current: before.driver?.id,
+      userId,
+    });
     await ensureActiveAdminRemains(tx, before, role, before.isActive);
     await this.checkDepartment(tx, fields.departmentId, before.department?.id);
     await assertEmailFree(tx, fields.email, userId);
     const after = await saveUsername(() =>
       tx.user.update({
         where: { id: userId },
-        data: { ...fields, canApproveJobOrders },
+        data: { ...fields, canApproveJobOrders, driverId: linkedDriverId },
         select: userSelect,
       }),
     );
@@ -280,16 +292,56 @@ function searchNames(q: string): Prisma.UserWhereInput[] {
   ];
 }
 
-function toUserView(record: UserRecord): UserView {
-  return { ...record, driver: null };
+function toUserView({ driver, ...record }: UserRecord): UserView {
+  return {
+    ...record,
+    driver: driver && { id: driver.id, name: formatPersonName(driver) },
+  };
 }
 
-// shortcut: Driver users need a linked driver record (AC-03.3), and linking comes in T-4.1; until then the role can't be given.
-function assertNoNewDriverRole(role?: UserRole): void {
-  if (role !== 'DRIVER') return;
-  throw new ApiException(422, 'DRIVER_LINK_REQUIRED', {
-    message: 'Driver accounts can be created once driver linking is available.',
+/**
+ * The driver record a save leaves linked: one free driver for a Driver user,
+ * none for any other role (AC-03.3, BR-26). A deactivated driver may stay linked.
+ * The link errors carry no field details, so the user form shows them as an Alert.
+ */
+async function resolveDriverLink(
+  tx: Prisma.TransactionClient,
+  role: UserRole,
+  link: { requested?: string | null; current?: string; userId?: string },
+): Promise<string | null> {
+  if (role !== 'DRIVER') return null;
+  const driverId = link.requested === undefined ? link.current : link.requested;
+  if (!driverId) {
+    throw new ApiException(422, 'DRIVER_LINK_REQUIRED', {
+      message: 'Link this Driver account to a driver record.',
+    });
+  }
+  // Two saves linking one driver wait here, so the second sees the first's link.
+  await tx.$queryRaw`SELECT id FROM drivers WHERE id = ${driverId}::uuid FOR UPDATE`;
+  const driver = await tx.driver.findUnique({
+    where: { id: driverId },
+    select: { isActive: true, user: { select: { id: true } } },
   });
+  if (!driver) {
+    throw new ApiException(400, 'VALIDATION_FAILED', {
+      message: 'Some fields are invalid.',
+      details: [
+        { field: 'driverId', message: 'Select a driver from the list.' },
+      ],
+    });
+  }
+  if (driver.user && driver.user.id !== link.userId) {
+    throw new ApiException(422, 'DRIVER_ALREADY_LINKED', {
+      message: 'That driver is already linked to another account.',
+    });
+  }
+  if (!driver.isActive && driverId !== link.current) {
+    throw new ApiException(422, 'INACTIVE_REFERENCE', {
+      message: 'The selected driver is no longer active.',
+      details: [{ field: 'driverId', message: 'Choose an active driver.' }],
+    });
+  }
+  return driverId;
 }
 
 function resolveApproval(
