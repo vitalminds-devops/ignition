@@ -1,4 +1,4 @@
-import { expect, request, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
   checkAccessibility,
@@ -29,16 +29,7 @@ test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
 }) => {
   // The longest journey: sign-in, password change, six steps, two uploads, and axe on each.
   test.slow();
-  const api = await request.newContext({
-    baseURL,
-    ignoreHTTPSErrors: baseURL === 'https://127.0.0.1:3443',
-    // The API accepts sign-ins and changes only from the app's origin.
-    extraHTTPHeaders: {
-      Origin: new URL(baseURL ?? 'http://localhost:3000').origin,
-    },
-  });
-  const driver = await seedDriver(api, 'J2');
-  await api.dispose();
+  const driver = await seedDriver(baseURL, 'J2');
   await signInAsDriver(page, driver);
 
   await test.step('Home offers Start trip for the assigned vehicle', async () => {

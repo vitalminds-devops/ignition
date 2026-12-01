@@ -1,4 +1,4 @@
-import { expect, request, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   checkAccessibility,
   photo,
@@ -11,14 +11,7 @@ test('J6 Driver records a car wash with a photo and sees it under Wash', async (
   baseURL,
 }) => {
   test.slow();
-  const origin = new URL(baseURL ?? 'http://localhost:3000').origin;
-  const api = await request.newContext({
-    baseURL,
-    ignoreHTTPSErrors: origin === 'https://127.0.0.1:3443',
-    extraHTTPHeaders: { Origin: origin },
-  });
-  const driver = await seedDriver(api, 'J6');
-  await api.dispose();
+  const driver = await seedDriver(baseURL, 'J6');
   await signInAsDriver(page, driver);
 
   await test.step('Wash opens an empty list and defaults the new form to the assignment', async () => {

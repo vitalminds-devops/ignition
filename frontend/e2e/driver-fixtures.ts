@@ -1,13 +1,13 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect } from '@playwright/test';
-import type { APIRequestContext, Page } from '@playwright/test';
+import { request } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 
-// The workflow seeds users.admin.test with admin.test's password; J1 changes only admin.test's.
-const admin = process.env.SEED_USERS_ADMIN_USERNAME ?? 'users.admin.test';
-const password = process.env.SEED_ADMIN_PASSWORD ?? '';
 // CI serves the API on the same origin; local dev runs can point at the API directly.
-const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
+export const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
+// Written by admin-session.setup.ts, which the phone projects depend on.
+export const ADMIN_SESSION = 'playwright/.auth/admin.json';
 // A 1×1 PNG, enough for license images and odometer photos.
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -32,18 +32,30 @@ export async function checkAccessibility(page: Page) {
   ).toEqual([]);
 }
 
-async function apiSession(api: APIRequestContext) {
-  const login = await api.post(API + '/auth/login', {
-    data: { username: admin, password },
+export function apiContext(
+  baseURL = 'http://localhost:3000',
+  storageState?: string,
+) {
+  const origin = new URL(baseURL).origin;
+  return request.newContext({
+    baseURL,
+    ignoreHTTPSErrors: origin === 'https://127.0.0.1:3443',
+    // The API accepts sign-ins and changes only from the app's origin.
+    extraHTTPHeaders: { Origin: origin },
+    storageState,
   });
-  expect(login.status(), 'the seeded Admin signs in').toBe(200);
-  const { data } = (await login.json()) as { data: { csrfToken: string } };
-  return { 'X-CSRF-Token': data.csrfToken };
 }
 
 /** A driver, a Company vehicle assigned to them, and their Driver login, created as the Admin. */
-export async function seedDriver(api: APIRequestContext, journey: 'J2' | 'J6') {
-  const headers = await apiSession(api);
+export async function seedDriver(
+  baseURL: string | undefined,
+  journey: 'J2' | 'J6',
+) {
+  const api = await apiContext(baseURL, ADMIN_SESSION);
+  const me = await api.get(API + '/auth/me');
+  expect(me.status(), 'the shared Admin session is valid').toBe(200);
+  const { data } = (await me.json()) as { data: { csrfToken: string } };
+  const headers = { 'X-CSRF-Token': data.csrfToken };
   const created = async (path: string, data: unknown) => {
     const response = await api.post(API + path, { headers, data });
     expect(response.status(), `POST ${path}`).toBe(201);
@@ -104,6 +116,7 @@ export async function seedDriver(api: APIRequestContext, journey: 'J2' | 'J6') {
     driverId,
     temporaryPassword,
   });
+  await api.dispose();
   return { username, temporaryPassword, plateNumber, driverId, vehicleId };
 }
 
