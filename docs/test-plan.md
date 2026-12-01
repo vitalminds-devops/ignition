@@ -450,7 +450,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | # | Journey | Stories | Spec file | Projects |
 |---|---|---|---|---|
 | J1 | Sign in, forced password change for an Admin-created user, role-based landing | US-01, US-02 | `e2e/auth.spec.ts` | desktop Chromium |
-| J2 | Driver trip: start trip (vehicle, odometer photo, 11 items, tools, remarks), then end trip with odometer out | US-27, US-28 | `e2e/driver-trip.spec.ts` | Pixel 7, iPhone 14 |
+| J2 | Driver trip: start trip (vehicle, odometer photo, 11 items, tools, remarks), then end trip with odometer out. Sets up its own driver, vehicle, assignment, and Driver login through the API as `users.admin.test` | US-27, US-28 | `e2e/driver-trip.spec.ts` | Pixel 7, iPhone 14 |
 | J3 | Job order: create with a stock part, submit, approve as a second user, start, complete (stock issued, vehicle status changes), attach receipt, print PDF | US-17 to US-23 | `e2e/job-order-lifecycle.spec.ts` | desktop Chromium |
 | J4 | Fuel entry with an odometer jump confirmation, then add the sales invoice | US-14, US-15 | `e2e/fuel-entry.spec.ts` | desktop Chromium |
 | J5 | Registration renewal: expiring vehicle on the Compliance board (the dashboard step joins with T-5.2), add the next period, badge returns to Compliant | US-09, US-10, US-12 | `e2e/compliance-renewal.spec.ts` | desktop Chromium |

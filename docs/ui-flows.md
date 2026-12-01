@@ -373,7 +373,8 @@ app/
 ### Driver: `/m/trips`, `/m/trips/new`, `/m/trips/{id}`
 - Data: `GET /checklists` (own only) · `GET /checklists/new-context` · `GET /lookups?type=SITE_AREA&isActive=true` · `GET /checklists/{id}`
 - New trip: a step-by-step form (§4.11): vehicle → odometer and photo → inspection → tools → remarks → review.
-- Trip detail: read-only summary. An open trip offers "Edit" and **End trip** (odometer out with photo).
+- Trips list: cards (date, plate, Open, Overdue, or Completed, distance), newest first, with "Load more".
+- Trip detail: read-only summary. An open trip offers "Edit" and **End trip** (odometer out with photo). Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in needs a new photo.
 - Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
 - Components: Card, Form, ToggleGroup (Good / Bad / For repair, large tap targets), *app* CameraField, Progress (steps), Button
 - Stories: US-27, US-28, AC-30.3
