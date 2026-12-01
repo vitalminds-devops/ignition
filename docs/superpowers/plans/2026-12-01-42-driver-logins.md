@@ -10,7 +10,8 @@ Admins can create and edit Driver users linked to exactly one driver record (AC-
 - Driver record:
   - Missing → 400 `VALIDATION_FAILED` on `driverId`, the same as a missing department.
   - Inactive → 422 `INACTIVE_REFERENCE`, unless it is the user's current link.
-  - Linked to another user → 422 `DRIVER_ALREADY_LINKED`. The service checks before writing. If the write still hits a unique violation, it looks the driver up again, so a race reports `DRIVER_ALREADY_LINKED` instead of "Username already taken".
+  - Linked to another user → 422 `DRIVER_ALREADY_LINKED`. The service locks the driver row (`FOR UPDATE`) before checking, so of two racing saves, the second sees the first's link.
+  - `DRIVER_LINK_REQUIRED` and `DRIVER_ALREADY_LINKED` carry no field details, so the form shows them as an Alert (UI flows).
 - `User.driver` is `PersonRef { id, name }`, built with `formatPersonName`. The link is part of `userSelect`, so the audit diff records link changes.
 - `assignedVehicleId` comes from the linked driver's current assignment (`endedAt` null).
   - It is read through `accountSelect`, which the session reloads on every request.
@@ -44,7 +45,7 @@ Admins can create and edit Driver users linked to exactly one driver record (AC-
   - The Admin creates a driver record and a Driver login on the desktop page.
   - The driver signs in in a `browser.newContext({ ...devices['Pixel 7'] })`, changes the password, and lands on `/m` with axe clean.
   - The driver opens `/dashboard` and is redirected to `/m`.
-  - The project list and the CI workflow don't change.
+  - The project list doesn't change. J9 signs in as a second seeded Admin, `users.admin.test`, because J1 changes `admin.test`'s password in parallel. The CI Playwright seed and `seed-dev.ts` add it (approved during the build).
 
 ## Risks
 - The CHECK migration fails on a database that already holds an unlinked Driver user. None can exist through the API.
