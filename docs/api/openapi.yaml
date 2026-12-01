@@ -3311,6 +3311,39 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
+  "/car-washes/vehicle-options":
+    get:
+      operationId: "listCarWashVehicleOptions"
+      summary: "List eligible vehicle choices for a car wash"
+      tags:
+        - "CarWashes"
+      description: "**Permission:** create CarWash. **Stories:** AC-31.1, AC-32.1.\n\nReturns only the ID, plate number, brand, and model of Company vehicles eligible for a wash. Excludes Disposed vehicles. Search by plate, brand, or model. Ordered by plate number, then ID."
+      x-permission: "create CarWash"
+      parameters:
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/PageSize"
+        - "$ref": "#/components/parameters/Q"
+      responses:
+        "200":
+          description: "A page of vehicle choices"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required: ["data", "meta"]
+                properties:
+                  data:
+                    type: "array"
+                    items:
+                      "$ref": "#/components/schemas/VehicleRef"
+                  meta:
+                    "$ref": "#/components/schemas/PaginationMeta"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
   "/car-washes/{carWashId}":
     get:
       operationId: "getCarWash"
