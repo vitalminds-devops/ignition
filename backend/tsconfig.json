@@ -12,5 +12,5 @@
     "noEmit": true,
     "types": ["node", "multer"]
   },
-  "include": ["src", "test", "prisma", "*.ts"]
+  "include": ["src", "test", "prisma", "scripts", "*.ts"]
 }
