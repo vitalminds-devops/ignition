@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import type { Reference } from '../../scripts/migration/audit-files.js';
+import type { AuditRows } from '../../scripts/migration/extract-audit.js';
+import { summarizeInventory } from '../../scripts/migration/inventory.js';
+import {
+  applyReviewedInputs,
+  checkReviewedChecksums,
+  parseReviewedInputs,
+} from '../../scripts/migration/reviewed-inputs.js';
+
+const sourceFingerprint = 'a'.repeat(64);
+const fileSha256 = 'b'.repeat(64);
+const at = '2026-12-02T00:00:00Z';
+const recordedAt = at;
+const row = {
+  table: 'insurance' as const,
+  id: '17',
+  vehicleId: '9',
+  start: '2025-01-01',
+  end: '2025-12-31',
+  voided: true,
+  userId: null,
+  createdAt: null,
+  updatedAt: null,
+};
+const entry = {
+  sourceTable: 'insurance',
+  legacyId: '17',
+  sourceFingerprint,
+  vehicleLegacyId: '9',
+  snapshotDates: { startDate: row.start, endDate: row.end },
+  approvedDates: { startDate: '2026-01-01', endDate: '2026-12-31' },
+  snapshotFilename: 'old.jpg',
+  recordedFilename: 'new.pdf',
+  existingFileLinks: [],
+  legacyStatus: 'VOIDED',
+  fileStatus: 'VERIFIED',
+  fileSha256,
+  observedMime: 'application/pdf',
+};
+const corrections = {
+  version: 1,
+  state: 'APPROVED_DATES_FOR_MIGRATION_REVIEW',
+  approval: { at, source: 'Test approval' },
+  entries: [entry],
+};
+const deferrals = {
+  version: 1,
+  recordedAt,
+  entries: [
+    {
+      sourceTable: 'drivers',
+      legacyId: '5',
+      sourceFingerprint,
+      disposition: 'DEFERRED_BY_SCOPE',
+      reason: 'No document',
+      deferredAttachmentFields: ['licenseFront', 'licenseBack'],
+      affectedInScopeJobOrderIds: [],
+    },
+  ],
+};
+const rows: AuditRows = {
+  vehicles: [],
+  companyDetails: [],
+  drivers: [],
+  compliance: [row],
+  orders: [],
+  materials: [],
+  receipts: [],
+  companyIds: [],
+  mechanicIds: [],
+  departments: [],
+  users: [],
+};
+const references: Reference[] = [
+  { table: 'drivers', id: '5', kind: 'licenseFront', filename: 'front.jpg' },
+  { table: 'drivers', id: '5', kind: 'licenseBack', filename: 'back.jpg' },
+  { table: 'insurance', id: '17', kind: 'insurance', filename: 'old.jpg' },
+];
+const { inventory } = summarizeInventory({
+  vehicles: [],
+  drivers: [
+    {
+      id: '5',
+      missingFront: 0,
+      missingBack: 0,
+      invalidIssuedDay: 0,
+      invalidExpiryDay: 0,
+      reversedLicenseDates: 0,
+    },
+  ],
+  insurance: [],
+  registration: [],
+  job_orders: [],
+  job_order_materials: [],
+  jo_receipt: [],
+});
+const source = {
+  rows,
+  references,
+  inventory,
+  fingerprints: new Map([
+    ['insurance:17', sourceFingerprint],
+    ['drivers:5', sourceFingerprint],
+  ]),
+};
+
+describe('reviewed migration scope', () => {
+  it('uses corrected dates and the actual file extension in memory and defers both driver images', () => {
+    const result = applyReviewedInputs(
+      parseReviewedInputs(corrections, deferrals),
+      source,
+    );
+    expect(result.rows.compliance[0]).toMatchObject({
+      start: '2026-01-01',
+      end: '2026-12-31',
+      voided: true,
+    });
+    expect(source.rows.compliance[0]?.start).toBe('2025-01-01');
+    expect(result.inventory.drivers).toMatchObject({
+      total: 1,
+      inScope: 0,
+      deferred: 1,
+      deferredIds: ['5'],
+    });
+    expect(result.references).toEqual([
+      { table: 'insurance', id: '17', kind: 'insurance', filename: 'new.pdf' },
+    ]);
+    expect(result.summary.deferredAttachmentReferences).toBe(2);
+  });
+
+  it('rejects a stale date decision', () => {
+    expect(() =>
+      applyReviewedInputs(parseReviewedInputs(corrections, undefined), {
+        ...source,
+        fingerprints: new Map(),
+      }),
+    ).toThrow('stale');
+  });
+
+  it('rejects a driver who has an in-scope job order', () => {
+    const order = {
+      id: '1',
+      driverId: '5',
+      vehicleId: '9',
+      number: 'JO-2026-0001',
+      serviceType: 'Repair',
+      status: 'Completed',
+      approvalStatus: 'Approved',
+      mechanicId: null,
+      requestedBy: null,
+      approvedBy: null,
+      completedBy: null,
+      requestedAt: '2026-01-01 00:00:00',
+      startedAt: null,
+      completedAt: null,
+      approvedAt: null,
+      complaint: null,
+      odometer: null,
+      materialsCost: '0',
+      otherCost: '0',
+      totalCost: '0',
+      createdAt: null,
+      updatedAt: null,
+    };
+    expect(() =>
+      applyReviewedInputs(parseReviewedInputs(undefined, deferrals), {
+        ...source,
+        rows: { ...rows, orders: [order] },
+      }),
+    ).toThrow('job order dependency');
+  });
+
+  it('blocks a replacement file whose checksum differs from the approved evidence', () => {
+    const { corrections: approved } = applyReviewedInputs(
+      parseReviewedInputs(corrections, undefined),
+      source,
+    );
+    const result = checkReviewedChecksums(
+      {
+        references: 1,
+        physicalFiles: 1,
+        matchedPhysicalFiles: 1,
+        unreferencedByScope: 0,
+        skippedUnsafeEntries: 0,
+        distinctVerifiedChecksums: 1,
+        duplicateContentSets: 0,
+        anomalies: [],
+        entries: [
+          {
+            sourceTable: 'insurance',
+            legacyId: '17',
+            field: 'insurance',
+            status: 'VERIFIED',
+            mimeType: 'application/pdf',
+            sha256: 'c'.repeat(64),
+            sizeBytes: 20,
+          },
+        ],
+      },
+      approved,
+    );
+    expect(result.entries[0]?.status).toBe('BLOCKED');
+    expect(result.anomalies[0]?.code).toBe('FILE_CHECKSUM_MISMATCH');
+  });
+});

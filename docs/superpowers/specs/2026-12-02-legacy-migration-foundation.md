@@ -116,6 +116,8 @@ pnpm run migration plan --as-of 2026-12-02
 
 Within a fixed audit day, identical inputs produce identical plan bytes and a stable plan fingerprint. Exit code `1` means the plan has blockers. A plan without blockers still needs review. The counter floor is computed as the largest of the current counter, the highest destination order sequence and the highest scoped source sequence for each year. Existing candidate parents keep their destination values. Their child records remain blocked pending relationship review.
 
+`plan` and `audit-files` read two optional private decisions in `resolutions/`. `driver-deferrals.json` identifies fingerprinted drivers to defer and their missing attachment slots. A driver linked to any in-scope job order cannot be deferred through this input. `compliance-date-corrections.json` binds corrected dates and alternate filenames for voided periods to the original source record fingerprint and the verified file SHA-256. The planner audits the corrected dates in memory. Existing void attribution and reference-number requirements still apply. The source audit continues to show the original snapshot values.
+
 Docs impact: the migration spec documents the plan and tests. Existing application contracts and deployed schemas do not change.
 
 Docs impact: this spec describes the audit and test scope. The application contract and data model do not change.

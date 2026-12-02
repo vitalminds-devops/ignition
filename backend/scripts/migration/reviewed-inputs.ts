@@ -1,0 +1,298 @@
+import { z } from 'zod';
+import type { Reference, auditFiles } from './audit-files.js';
+import { extractFileReferences, isSafeLegacyFilename } from './audit-files.js';
+import { InspectionError } from './config.js';
+import type { AuditRows } from './extract-audit.js';
+import type { summarizeInventory } from './inventory.js';
+import type { LegacyReader } from './legacy.js';
+import { fingerprintFindings, fingerprintSourceScope } from './resolutions.js';
+
+const id = z.string().regex(/^\d+$/);
+const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
+const dates = z.strictObject({
+  startDate: z.iso.date(),
+  endDate: z.iso.date(),
+});
+const approvedDates = dates.refine(
+  ({ startDate, endDate }) => startDate > '0000-12-31' && startDate < endDate,
+);
+const complianceTable = z.enum(['insurance', 'registration']);
+const correction = z.strictObject({
+  sourceTable: complianceTable,
+  legacyId: id,
+  sourceFingerprint: fingerprint,
+  vehicleLegacyId: id,
+  snapshotDates: dates,
+  approvedDates,
+  snapshotFilename: z.string().min(1),
+  recordedFilename: z.string().refine(isSafeLegacyFilename),
+  existingFileLinks: z.array(
+    z.strictObject({ sourceTable: complianceTable, legacyId: id }),
+  ),
+  legacyStatus: z.literal('VOIDED'),
+  fileStatus: z.literal('VERIFIED'),
+  fileSha256: fingerprint,
+  observedMime: z.enum(['application/pdf', 'image/jpeg', 'image/png']),
+});
+const deferral = z.strictObject({
+  sourceTable: z.literal('drivers'),
+  legacyId: id,
+  sourceFingerprint: fingerprint,
+  disposition: z.literal('DEFERRED_BY_SCOPE'),
+  reason: z.string().trim().min(1),
+  deferredAttachmentFields: z.tuple([
+    z.literal('licenseFront'),
+    z.literal('licenseBack'),
+  ]),
+  affectedInScopeJobOrderIds: z.tuple([]),
+});
+const correctionsFile = z.strictObject({
+  version: z.literal(1),
+  state: z.literal('APPROVED_DATES_FOR_MIGRATION_REVIEW'),
+  approval: z.strictObject({
+    at: z.iso.datetime({ offset: true }),
+    source: z.string().trim().min(1),
+  }),
+  entries: z.array(correction),
+});
+const deferralsFile = z.strictObject({
+  version: z.literal(1),
+  recordedAt: z.iso.datetime({ offset: true }),
+  entries: z.array(deferral),
+});
+
+export function parseReviewedInputs(corrections: unknown, deferrals: unknown) {
+  const approved = correctionsFile.optional().safeParse(corrections);
+  const deferred = deferralsFile.optional().safeParse(deferrals);
+  if (!approved.success)
+    throw new InspectionError(
+      'The private compliance-date-corrections.json file is invalid.',
+      2,
+    );
+  if (!deferred.success)
+    throw new InspectionError(
+      'The private driver-deferrals.json file is invalid.',
+      2,
+    );
+  return { corrections: approved.data, deferrals: deferred.data };
+}
+
+export type ReviewedInputs = ReturnType<typeof parseReviewedInputs>;
+type Inventory = ReturnType<typeof summarizeInventory>['inventory'];
+type Files = Awaited<ReturnType<typeof auditFiles>>;
+type Correction = z.output<typeof correction>;
+
+const keyFor = (table: string, legacyId: string) => `${table}:${legacyId}`;
+
+export async function readReviewedSource(
+  input: ReviewedInputs,
+  read: LegacyReader,
+  source: { rows: AuditRows; inventory: Inventory },
+) {
+  const { rows, inventory } = source;
+  const references = await extractFileReferences(read, inventory);
+  const decisions = [
+    ...(input.corrections?.entries ?? []),
+    ...(input.deferrals?.entries ?? []),
+  ];
+  const fingerprints = await fingerprintFindings(
+    read,
+    decisions.map(({ sourceTable, legacyId }) => ({
+      sourceTable,
+      legacyId,
+      resolutionRequired: true,
+    })),
+  );
+  const reviewed = applyReviewedInputs(input, {
+    rows,
+    inventory,
+    references,
+    fingerprints,
+  });
+  const scopeFingerprint = await fingerprintSourceScope(read, {
+    vehicles: inventory.vehicles.inScopeIds,
+    drivers: inventory.drivers.inScopeIds,
+    insurance: inventory.insurance.inScopeIds,
+    registration: inventory.registration.inScopeIds,
+    job_orders: inventory.job_orders.inScopeIds,
+    job_order_materials: inventory.job_order_materials.inScopeIds,
+    jo_receipt: inventory.jo_receipt.inScopeIds,
+    company_vehicles: rows.companyDetails.map(({ id }) => id),
+  });
+  return { ...reviewed, rawSource: { inventory, rows, scopeFingerprint } };
+}
+
+function validateDeferrals(
+  input: ReviewedInputs,
+  rows: AuditRows,
+  inventory: Inventory,
+  fingerprints: ReadonlyMap<string, string>,
+): string[] {
+  const drivers = new Set<string>();
+  for (const entry of input.deferrals?.entries ?? []) {
+    const { legacyId, sourceFingerprint } = entry;
+    if (
+      drivers.has(legacyId) ||
+      !inventory.drivers.inScopeIds.includes(legacyId) ||
+      sourceFingerprint !== fingerprints.get(keyFor('drivers', legacyId))
+    ) {
+      throw new InspectionError(
+        `Driver deferral is duplicate, out of scope, or stale for legacy ID ${legacyId}.`,
+        1,
+      );
+    }
+    if (rows.orders.some(({ driverId }) => driverId === legacyId)) {
+      throw new InspectionError(
+        `Driver deferral has an in-scope job order dependency for legacy ID ${legacyId}.`,
+        1,
+      );
+    }
+    drivers.add(legacyId);
+  }
+  return [...drivers];
+}
+
+function validateCorrections(
+  input: ReviewedInputs,
+  rows: AuditRows,
+  references: Reference[],
+  fingerprints: ReadonlyMap<string, string>,
+): Map<string, Correction> {
+  const corrections = new Map<string, Correction>();
+  for (const entry of input.corrections?.entries ?? []) {
+    const {
+      sourceTable,
+      legacyId,
+      sourceFingerprint,
+      vehicleLegacyId,
+      snapshotDates,
+      snapshotFilename,
+    } = entry;
+    const key = keyFor(sourceTable, legacyId);
+    const row = rows.compliance.find(
+      ({ table, id }) => table === sourceTable && id === legacyId,
+    );
+    const reference = references.find(
+      ({ table, id }) => table === sourceTable && id === legacyId,
+    );
+    if (
+      corrections.has(key) ||
+      sourceFingerprint !== fingerprints.get(key) ||
+      !row?.voided ||
+      row.vehicleId !== vehicleLegacyId ||
+      row.start !== snapshotDates.startDate ||
+      row.end !== snapshotDates.endDate ||
+      reference?.filename !== snapshotFilename
+    ) {
+      throw new InspectionError(
+        `Compliance correction is duplicate, out of scope, or stale for ${sourceTable} legacy ID ${legacyId}.`,
+        1,
+      );
+    }
+    corrections.set(key, entry);
+  }
+  return corrections;
+}
+
+export function applyReviewedInputs(
+  input: ReviewedInputs,
+  source: {
+    rows: AuditRows;
+    inventory: Inventory;
+    references: Reference[];
+    fingerprints: ReadonlyMap<string, string>;
+  },
+) {
+  const { rows, inventory, references, fingerprints } = source;
+  const deferredIds = validateDeferrals(input, rows, inventory, fingerprints);
+  const corrections = validateCorrections(
+    input,
+    rows,
+    references,
+    fingerprints,
+  );
+  const deferred = new Set(deferredIds);
+  const drivers = inventory.drivers;
+  return {
+    inventory: {
+      ...inventory,
+      drivers: {
+        ...drivers,
+        inScope: drivers.inScope - deferred.size,
+        deferred: drivers.deferred + deferred.size,
+        inScopeIds: drivers.inScopeIds.filter(
+          (legacyId) => !deferred.has(legacyId),
+        ),
+        deferredIds: [...drivers.deferredIds, ...deferredIds],
+      },
+    },
+    rows: {
+      ...rows,
+      drivers: rows.drivers.filter(({ id }) => !deferred.has(id)),
+      compliance: rows.compliance.map((row) => {
+        const approved = corrections.get(
+          keyFor(row.table, row.id),
+        )?.approvedDates;
+        return approved
+          ? { ...row, start: approved.startDate, end: approved.endDate }
+          : row;
+      }),
+    },
+    references: references
+      .filter(({ table, id }) => table !== 'drivers' || !deferred.has(id))
+      .map((reference) => {
+        const corrected = corrections.get(
+          keyFor(reference.table, reference.id),
+        );
+        return corrected
+          ? { ...reference, filename: corrected.recordedFilename }
+          : reference;
+      }),
+    deferred,
+    corrections,
+    summary: {
+      deferredDriverIds: deferredIds,
+      complianceDateCorrections: [...corrections.values()].map(
+        ({ sourceTable, legacyId, approvedDates }) => ({
+          sourceTable,
+          legacyId,
+          ...approvedDates,
+        }),
+      ),
+      deferredAttachmentReferences: references.filter(
+        ({ table, id }) => table === 'drivers' && deferred.has(id),
+      ).length,
+    },
+  };
+}
+
+export function checkReviewedChecksums(
+  files: Files,
+  corrections: ReadonlyMap<string, Correction>,
+): Files {
+  const anomalies = [...files.anomalies];
+  const entries = files.entries.map((entry) => {
+    const corrected = corrections.get(
+      keyFor(entry.sourceTable, entry.legacyId),
+    );
+    if (
+      !corrected ||
+      entry.status !== 'VERIFIED' ||
+      (entry.sha256 === corrected.fileSha256 &&
+        entry.mimeType === corrected.observedMime)
+    )
+      return entry;
+    anomalies.push({
+      sourceTable: entry.sourceTable,
+      legacyId: entry.legacyId,
+      field: entry.field,
+      code: 'FILE_CHECKSUM_MISMATCH',
+      message: 'The file no longer matches the approved correction evidence.',
+      severity: 'ERROR',
+      blocking: true,
+      resolutionRequired: true,
+    });
+    return { ...entry, status: 'BLOCKED' };
+  });
+  return { ...files, entries, anomalies };
+}

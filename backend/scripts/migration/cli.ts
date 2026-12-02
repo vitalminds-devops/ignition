@@ -23,6 +23,7 @@ import { extractAuditRows } from './extract-audit.js';
 import type { Anomaly } from './inventory.js';
 import { inspectLegacy, withLegacySnapshot } from './legacy.js';
 import { inspectTarget } from './target.js';
+import type { ReviewedInputs } from './reviewed-inputs.js';
 import {
   buildMigrationPlan,
   fingerprintPlanValue,
@@ -32,7 +33,6 @@ import {
 import {
   createResolutionTemplate,
   fingerprintFindings,
-  fingerprintSourceScope,
   validateResolutions,
 } from './resolutions.js';
 
@@ -153,41 +153,34 @@ const REPLACED_INSPECTION_CODES = new Set([
 async function getSourceAudit(
   config: ReturnType<typeof readSourceConfig>,
   asOf: string,
-  mode: 'audit' | 'resolve' | 'plan',
+  mode: 'audit' | 'resolve' | ReviewedInputs,
 ) {
   return withLegacySnapshot(config.legacy, async (read, source) => {
-    const rows = await extractAuditRows(read, source.inventory);
+    const rawRows = await extractAuditRows(read, source.inventory);
+    const planning =
+      typeof mode === 'object'
+        ? await (
+            await import('./reviewed-inputs.js')
+          ).readReviewedSource(mode, read, {
+            rows: rawRows,
+            inventory: source.inventory,
+          })
+        : null;
+    const rows = planning?.rows ?? rawRows;
     const { anomalies: auditAnomalies, ...details } = auditSource(rows, asOf);
     const anomalies = [
       ...source.anomalies.filter(
-        ({ code }) => !REPLACED_INSPECTION_CODES.has(code),
+        ({ code, sourceTable, legacyId }) =>
+          !REPLACED_INSPECTION_CODES.has(code) &&
+          !(sourceTable === 'drivers' && planning?.deferred.has(legacyId)),
       ),
       ...auditAnomalies,
     ];
-    const { inventory } = source;
-    const planning =
-      mode === 'plan'
-        ? {
-            references: await (
-              await import('./audit-files.js')
-            ).extractFileReferences(read, inventory),
-            scopeFingerprint: await fingerprintSourceScope(read, {
-              vehicles: inventory.vehicles.inScopeIds,
-              drivers: inventory.drivers.inScopeIds,
-              insurance: inventory.insurance.inScopeIds,
-              registration: inventory.registration.inScopeIds,
-              job_orders: inventory.job_orders.inScopeIds,
-              job_order_materials: inventory.job_order_materials.inScopeIds,
-              jo_receipt: inventory.jo_receipt.inScopeIds,
-              company_vehicles: rows.companyDetails.map(({ id }) => id),
-            }),
-          }
-        : null;
     return {
       details: {
         ...details,
         database: source.catalog.identity,
-        inventory: source.inventory,
+        inventory: planning?.inventory ?? source.inventory,
         totals: source.totals,
         attachmentReferences: source.attachments,
         deferredDisposition: 'DEFERRED_BY_SCOPE',
@@ -227,11 +220,15 @@ async function audit(asOf: string): Promise<void> {
   if (blockingCount) process.exitCode = 1;
 }
 
-async function readResolutions(
+async function readPrivateJson(
   directory: string,
-  fallback: ReturnType<typeof createResolutionTemplate>,
+  name:
+    | 'resolutions.json'
+    | 'compliance-date-corrections.json'
+    | 'driver-deferrals.json',
+  fallback?: unknown,
 ): Promise<unknown> {
-  const path = join(directory, 'resolutions.json');
+  const path = join(directory, name);
   try {
     const metadata = await lstat(path);
     if (
@@ -241,7 +238,7 @@ async function readResolutions(
       (process.platform !== 'win32' && (metadata.mode & 0o077) !== 0)
     ) {
       throw new InspectionError(
-        'Use a private regular resolutions.json file under the resolutions directory.',
+        `Use a private regular ${name} file under the resolutions directory.`,
         2,
       );
     }
@@ -264,6 +261,15 @@ async function readResolutions(
   }
 }
 
+async function loadReviewedInputs(directory: string): Promise<ReviewedInputs> {
+  const [{ parseReviewedInputs }, corrections, deferrals] = await Promise.all([
+    import('./reviewed-inputs.js'),
+    readPrivateJson(directory, 'compliance-date-corrections.json'),
+    readPrivateJson(directory, 'driver-deferrals.json'),
+  ]);
+  return parseReviewedInputs(corrections, deferrals);
+}
+
 async function resolveFindings(asOf: string): Promise<void> {
   const config = readSourceConfig(process.env);
   const reports = await openPrivateDirectory(config.workspace);
@@ -279,7 +285,7 @@ async function resolveFindings(asOf: string): Promise<void> {
   const template = createResolutionTemplate(anomalies, fingerprints);
   const result = validateResolutions(
     template,
-    await readResolutions(resolutions, template),
+    await readPrivateJson(resolutions, 'resolutions.json', template),
   );
   await writeReport(
     reports,
@@ -308,6 +314,7 @@ function isNotFound(error: unknown): boolean {
 
 async function createPlan(asOf: string): Promise<void> {
   const { auditFiles } = await import('./audit-files.js');
+  const { checkReviewedChecksums } = await import('./reviewed-inputs.js');
   const config = readSourceConfig(process.env);
   const targetConfig =
     process.env.MIGRATION_TARGET_DATABASE_URL === undefined
@@ -318,12 +325,17 @@ async function createPlan(asOf: string): Promise<void> {
     config.workspace,
     'resolutions',
   );
+  const reviewedInputs = await loadReviewedInputs(resolutions);
   const { anomalies, fingerprints, rows, details, planning } =
-    await getSourceAudit(config, asOf, 'plan');
+    await getSourceAudit(config, asOf, reviewedInputs);
   if (!planning)
     throw new InspectionError('The source plan inputs were unavailable.');
   const template = createResolutionTemplate(anomalies, fingerprints);
-  const inputResolutions = await readResolutions(resolutions, template);
+  const inputResolutions = await readPrivateJson(
+    resolutions,
+    'resolutions.json',
+    template,
+  );
   const files = await auditFiles(
     config.workspace,
     config.uploadRoot,
@@ -340,11 +352,7 @@ async function createPlan(asOf: string): Promise<void> {
       )
     : { status: 'NOT_CONFIGURED' as const };
   const plan = buildMigrationPlan({
-    sourceFingerprint: fingerprintPlanValue({
-      rows,
-      inventory: details.inventory,
-      records: planning.scopeFingerprint,
-    }),
+    sourceFingerprint: fingerprintPlanValue(planning.rawSource),
     configurationFingerprint: fingerprintPlanValue({
       workspace: config.workspace,
       uploads: config.uploadRoot,
@@ -359,7 +367,10 @@ async function createPlan(asOf: string): Promise<void> {
           }
         : null,
     }),
-    resolutionFingerprint: fingerprintPlanValue(inputResolutions),
+    resolutionFingerprint: fingerprintPlanValue({
+      inputResolutions,
+      reviewedInputs,
+    }),
     inventory: details.inventory,
     rows,
     metrics: {
@@ -370,8 +381,9 @@ async function createPlan(asOf: string): Promise<void> {
     },
     anomalies,
     resolutions: validateResolutions(template, inputResolutions),
-    files,
+    files: files ? checkReviewedChecksums(files, planning.corrections) : null,
     target,
+    scopeDecisions: planning.summary,
   });
   await writeReport(
     reports,
@@ -385,22 +397,32 @@ async function createPlan(asOf: string): Promise<void> {
 }
 
 async function auditSourceFiles(): Promise<void> {
-  const { auditFiles, extractFileReferences } =
-    await import('./audit-files.js');
+  const { auditFiles } = await import('./audit-files.js');
+  const { checkReviewedChecksums, readReviewedSource } =
+    await import('./reviewed-inputs.js');
   const config = readSourceConfig(process.env);
   const reports = await openPrivateDirectory(config.workspace);
-  const references = await withLegacySnapshot(config.legacy, (read, source) =>
-    extractFileReferences(read, source.inventory),
-  );
-  const result = await auditFiles(
+  const resolutions = await openPrivateDirectory(
     config.workspace,
-    config.uploadRoot,
-    references,
+    'resolutions',
+  );
+  const decisions = await loadReviewedInputs(resolutions);
+  const reviewed = await withLegacySnapshot(
+    config.legacy,
+    async (read, source) =>
+      readReviewedSource(decisions, read, {
+        rows: await extractAuditRows(read, source.inventory),
+        inventory: source.inventory,
+      }),
+  );
+  const result = checkReviewedChecksums(
+    await auditFiles(config.workspace, config.uploadRoot, reviewed.references),
+    reviewed.corrections,
   );
   await writeReport(
     reports,
     'file-audit.json',
-    `${JSON.stringify({ inspectedAt: new Date().toISOString(), ...result }, null, 2)}\n`,
+    `${JSON.stringify({ inspectedAt: new Date().toISOString(), scopeDecisions: reviewed.summary, ...result }, null, 2)}\n`,
   );
   const passed = result.entries.filter(
     ({ status }) => status === 'VERIFIED',

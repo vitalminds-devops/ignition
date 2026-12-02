@@ -227,7 +227,7 @@ export function validateResolutions(
 
 export async function fingerprintFindings(
   read: LegacyReader,
-  anomalies: Anomaly[],
+  anomalies: Pick<Anomaly, 'sourceTable' | 'legacyId' | 'resolutionRequired'>[],
 ): Promise<Map<string, string>> {
   const fingerprints = new Map<string, string>();
   const needsResolution = anomalies.filter(

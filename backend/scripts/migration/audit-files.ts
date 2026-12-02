@@ -19,7 +19,7 @@ const KIND_TO_CATEGORY = {
 } as const satisfies Record<string, FileCategory>;
 
 type Kind = keyof typeof KIND_TO_CATEGORY;
-interface Reference {
+export interface Reference {
   table: 'drivers' | 'insurance' | 'registration' | 'jo_receipt';
   id: string;
   kind: Kind;

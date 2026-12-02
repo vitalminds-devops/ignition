@@ -12,6 +12,7 @@ import {
 } from './inventory.js';
 import type { validateResolutions } from './resolutions.js';
 import { withTargetInspection } from './target.js';
+import type { applyReviewedInputs } from './reviewed-inputs.js';
 
 type Table = (typeof BUSINESS_TABLES)[number];
 type IdentityTable = 'vehicles' | 'drivers' | 'job_orders';
@@ -246,6 +247,7 @@ interface PlanInput {
   resolutions: ReturnType<typeof validateResolutions>;
   files: Files | null;
   target: Target;
+  scopeDecisions?: ReturnType<typeof applyReviewedInputs>['summary'];
 }
 
 function recordKey(table: string, id: string): string {
@@ -380,6 +382,7 @@ export function buildMigrationPlan(input: PlanInput) {
           : input.target.fingerprint,
     },
     blockers,
+    scopeDecisions: input.scopeDecisions,
     metrics: input.metrics,
     dispositions,
     target: input.target,
