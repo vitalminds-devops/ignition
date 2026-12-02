@@ -747,7 +747,7 @@ async function createDashboardChecklists(ctx: Ctx): Promise<void> {
       originSiteId: lookup(ctx, 'SITE_AREA', 'Calapan'),
       destinationSiteId: lookup(ctx, 'SITE_AREA', 'Naujan'),
       odometerIn: 48_600,
-      odometerInPhotoId,
+      odometerInPhotoId: odometerPhotoId,
       brakes: 'BAD',
       lights: 'GOOD',
       oil: 'GOOD',
