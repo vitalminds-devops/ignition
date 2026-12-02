@@ -3,11 +3,13 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import { HistoryList } from '@/components/history-list';
 import { ErrorState, StatusPage } from '@/components/page-states';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatMoney } from '@/lib/formatters';
 import {
@@ -123,10 +125,21 @@ export function PartDetail({
           )}
         </CardContent>
       </Card>
-      <div className="space-y-3">
-        <h2 className="text-base font-semibold">Stock ledger</h2>
-        <StockLedger partId={id} canRecord={canRecord && part.isActive} />
-      </div>
+      <Tabs defaultValue="ledger">
+        <TabsList aria-label="Spare part sections">
+          <TabsTrigger value="ledger">Stock ledger</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
+        </TabsList>
+        <TabsContent value="ledger">
+          <StockLedger partId={id} canRecord={canRecord && part.isActive} />
+        </TabsContent>
+        <TabsContent value="history">
+          <HistoryList
+            url={partPath(id)}
+            queryKey={[...partsKey, 'history', id]}
+          />
+        </TabsContent>
+      </Tabs>
       {editing && (
         <PartDialog
           part={part}

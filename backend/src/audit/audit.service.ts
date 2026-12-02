@@ -3,6 +3,8 @@ import { ClsService } from 'nestjs-cls';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
 import type { Paginated } from '#src/common/schemas.js';
+import { manilaTimestampRange } from '#src/common/date-range.js';
+import type { AuditQuery } from './audit.controller.js';
 import { buildAuditDiff, sanitizeAuditRecord } from './audit-diff.js';
 import type { AuditSnapshot } from './audit-diff.js';
 import { formatHistoryEntry } from './history.js';
@@ -19,6 +21,30 @@ export interface AuditEvent {
 }
 
 const AUDIT_TRANSACTION = Symbol('audit transaction');
+const actorSelect = {
+  id: true,
+  firstName: true,
+  middleName: true,
+  lastName: true,
+} as const;
+const latestFirst = [
+  { createdAt: 'desc' },
+  { id: 'desc' },
+] satisfies Prisma.AuditLogOrderByWithRelationInput[];
+const historySelect = {
+  id: true,
+  action: true,
+  entityType: true,
+  changes: true,
+  createdAt: true,
+  actor: { select: actorSelect },
+} as const;
+
+function actorRef(
+  actor: Prisma.UserGetPayload<{ select: typeof actorSelect }> | null,
+) {
+  return actor && { id: actor.id, name: formatPersonName(actor) };
+}
 
 @Injectable()
 export class AuditService {
@@ -64,6 +90,56 @@ export class AuditService {
     return tx;
   }
 
+  async recentActivity(entityTypes?: string[]): Promise<HistoryEntry[]> {
+    const rows = await this.prisma.auditLog.findMany({
+      where: entityTypes ? { entityType: { in: entityTypes } } : undefined,
+      orderBy: latestFirst,
+      take: 10,
+      select: historySelect,
+    });
+    return rows.map(({ actor, ...row }) =>
+      formatHistoryEntry(row, actorRef(actor)),
+    );
+  }
+
+  async list(query: AuditQuery) {
+    const { page, pageSize, actorId, entityType, entityId, action } = query;
+    const where = {
+      actorId,
+      entityType,
+      entityId,
+      action,
+      createdAt: manilaTimestampRange(query),
+    };
+    const [rows, totalItems] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: latestFirst,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          ...historySelect,
+          entityId: true,
+          metadata: true,
+          requestId: true,
+        },
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ actor, ...row }) => ({
+        ...row,
+        actor: actorRef(actor),
+      })),
+      meta: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages: Math.ceil(totalItems / pageSize),
+      },
+    };
+  }
+
   /** One record's change history, newest first, for the profile History tabs (AC-40.3). */
   async listHistory(
     entityType: string,
@@ -74,33 +150,16 @@ export class AuditService {
     const [rows, totalItems] = await Promise.all([
       this.prisma.auditLog.findMany({
         where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: latestFirst,
         skip: (page - 1) * pageSize,
         take: pageSize,
-        select: {
-          id: true,
-          action: true,
-          entityType: true,
-          changes: true,
-          createdAt: true,
-          actor: {
-            select: {
-              id: true,
-              firstName: true,
-              middleName: true,
-              lastName: true,
-            },
-          },
-        },
+        select: historySelect,
       }),
       this.prisma.auditLog.count({ where }),
     ]);
     return {
       items: rows.map(({ actor, ...row }) =>
-        formatHistoryEntry(
-          row,
-          actor && { id: actor.id, name: formatPersonName(actor) },
-        ),
+        formatHistoryEntry(row, actorRef(actor)),
       ),
       meta: {
         page,

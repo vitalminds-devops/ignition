@@ -86,6 +86,13 @@ test('J5 renews an expiring registration and the vehicle returns to Compliant', 
     .data;
   const plate = await seedExpiringVehicle(page.request, csrfToken);
 
+  await test.step('drill down from the dashboard Expiring soon count', async () => {
+    await page.goto('/dashboard');
+    await page.getByRole('link', { name: /^Expiring soon/ }).click();
+    await expect(page).toHaveURL('/vehicles?compliance=EXPIRING_SOON');
+    await expect(page.getByRole('link', { name: plate })).toBeVisible();
+  });
+
   await test.step('find the vehicle on the Compliance board', async () => {
     await page.goto('/compliance');
     await page.getByRole('tab', { name: 'Expiring soon' }).click();

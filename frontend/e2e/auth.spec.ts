@@ -58,9 +58,7 @@ test('J1 seeded Admin changes the temporary password before reaching the dashboa
   await page.getByRole('button', { name: 'Save password' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  await expect(
-    page.getByRole('heading', { name: 'No fleet activity yet' }),
-  ).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Available/ })).toBeVisible();
   const officeNav = page.getByRole('navigation', { name: 'Office navigation' });
   const toggle = page.getByRole('button', { name: 'Toggle office navigation' });
   await expect(officeNav).toBeVisible();

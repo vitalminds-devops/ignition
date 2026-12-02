@@ -3717,7 +3717,7 @@ paths:
       summary: "Dashboard widgets"
       tags:
         - "Dashboard"
-      description: "**Permission:** read Dashboard. **Stories:** US-38.\n\nDefault range: current month."
+      description: "**Permission:** read Dashboard. **Stories:** US-38.\n\nWithout dates, the range is the current Manila month. If one date is supplied, the other defaults to the corresponding boundary of that date's month."
       x-permission: "read Dashboard"
       parameters:
         - "$ref": "#/components/parameters/From"
@@ -3746,7 +3746,7 @@ paths:
       summary: "Export a report as .xlsx"
       tags:
         - "Reports"
-      description: "**Permission:** export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes). **Stories:** US-39.\n\nStreamed. Filters are printed at the top of the sheet. Personal fields masked except for Admin and Fleet Officer. 422 REPORT_TOO_LARGE above 50,000 rows: narrow the range."
+      description: "**Permission:** export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes). **Stories:** US-39.\n\nStreamed. Filters are printed at the top of each sheet. Dates are inclusive Manila days. Personal fields masked except for Admin and Fleet Officer. 422 REPORT_TOO_LARGE above 50,000 data rows across all worksheets: narrow the range."
       x-permission: "export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)"
       parameters:
         - name: "reportType"
@@ -3775,6 +3775,8 @@ paths:
           "$ref": "#/components/responses/Unauthenticated"
         "403":
           "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
   "/audit-logs":
@@ -3783,7 +3785,7 @@ paths:
       summary: "Audit log"
       tags:
         - "Audit"
-      description: "**Permission:** read AuditLog. **Stories:** US-40.\n\nSort: createdAt:desc (fixed)."
+      description: "**Permission:** read AuditLog. **Stories:** US-40.\n\nSort: createdAt:desc (fixed). Date filters are inclusive Manila days."
       x-permission: "read AuditLog"
       parameters:
         - "$ref": "#/components/parameters/Page"
@@ -5553,6 +5555,31 @@ components:
           type: "integer"
           examples:
             - 12
+        vehicle:
+          oneOf:
+            - "$ref": "#/components/schemas/VehicleRef"
+            - type: "null"
+        driver:
+          oneOf:
+            - "$ref": "#/components/schemas/PersonRef"
+            - type: "null"
+        recordId:
+          "$ref": "#/components/schemas/Uuid"
+    DashboardExpiry:
+      type: "object"
+      description: "A future renewal or license expiry, including dates beyond the reminder window."
+      required: ["kind", "status", "dueDate", "daysLeft", "vehicle", "driver", "recordId"]
+      properties:
+        kind:
+          "$ref": "#/components/schemas/ReminderKind"
+        status:
+          type: "string"
+          enum: ["EXPIRING_SOON", "UPCOMING"]
+        dueDate:
+          "$ref": "#/components/schemas/Date"
+        daysLeft:
+          type: "integer"
+          minimum: 0
         vehicle:
           oneOf:
             - "$ref": "#/components/schemas/VehicleRef"
@@ -7546,7 +7573,7 @@ components:
         propertyName: "type"
     Dashboard:
       type: "object"
-      description: "A section is null when the user can't read it (AC-38.x). Fuel figures use the date range; the rest are current."
+      description: "A section is null when the user can't read it (AC-38.x). A failed section is null and listed in sectionErrors. Fuel figures use the date range; the rest are current."
       required:
         - "from"
         - "to"
@@ -7562,6 +7589,12 @@ components:
           "$ref": "#/components/schemas/Date"
         to:
           "$ref": "#/components/schemas/Date"
+        sectionErrors:
+          type: "array"
+          description: "Authorized sections that failed to load. Omitted when all authorized sections loaded."
+          items:
+            type: "string"
+            enum: ["fleet", "compliance", "jobOrders", "checklists", "fuel", "lowStockParts", "recentActivity"]
         fleet:
           type:
             - "object"
@@ -7636,7 +7669,7 @@ components:
             upcoming:
               type: "array"
               items:
-                "$ref": "#/components/schemas/ReminderItem"
+                "$ref": "#/components/schemas/DashboardExpiry"
               maxItems: 10
         jobOrders:
           type:

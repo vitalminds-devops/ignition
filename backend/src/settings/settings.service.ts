@@ -78,7 +78,8 @@ export class SettingsService {
   private async read(
     client: Prisma.TransactionClient,
   ): Promise<SettingsRecord> {
-    const record = await client.systemSettings.findUnique({
+    // Prisma batches findUnique calls using IN, which is unsupported for boolean keys.
+    const record = await client.systemSettings.findFirst({
       where: { singleton: true },
       select: settingsSelect,
     });

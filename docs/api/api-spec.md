@@ -4863,7 +4863,9 @@ Dashboard (F12).
 #### `GET /dashboard`: Dashboard widgets
 - Permission: `read Dashboard`
 - Query: `from`, `to`
-- Notes: Default range: current month.
+- Notes: Without dates, the range is the current Manila month. If one date is supplied, the other defaults to the corresponding boundary of that date's month. Fuel uses this date range. The other sections show current data.
+- Partial failures: `sectionErrors` lists the keys for authorized sections that failed to load. Their values are null and the other sections remain available.
+- Upcoming renewals and license expiries are ordered by due date. Items beyond the configured reminder window have status `UPCOMING`. Recent activity for non-Admins includes only records their role can read.
 - Response 200:
 ```json
 {
@@ -4995,9 +4997,11 @@ Excel exports (F13).
 #### `GET /reports/{reportType}`: Export a report as .xlsx
 - Permission: `export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)`
 - Query: `vehicleId`, `from`, `to`
-- Notes: Streamed. Filters are printed at the top of the sheet. Personal fields masked except for Admin and Fleet Officer. 422 REPORT_TOO_LARGE above 50,000 rows: narrow the range.
+- Notes: Streamed. Filters are printed at the top of every sheet. Personal fields are masked except for Admin and Fleet Officer. A vehicle is required for the vehicle summary.
+- Dates are inclusive Manila days. Operational records use the date of the purchase, request, stock movement, wash, assignment start, or trip start. Master lists use creation date. The compliance report filters by the displayed registration or insurance expiry. The vehicle summary keeps the selected vehicle and its current compliance as context and applies dates to its activity sheets.
+- Returns 422 `REPORT_TOO_LARGE` when the workbook would exceed 50,000 data rows across its sheets.
 - Response 200: file stream (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`)
-- Errors: 400, 401, 403, 422
+- Errors: 400, 401, 403, 404, 422
 - Stories: US-39
 
 ### Audit
@@ -5006,7 +5010,7 @@ Audit trail (F14).
 #### `GET /audit-logs`: Audit log
 - Permission: `read AuditLog`
 - Query: `actorId`, `entityType`, `entityId`, `action`, `page`, `pageSize`, `sort`, `from`, `to`
-- Notes: Sort: createdAt:desc (fixed).
+- Notes: Sort: createdAt:desc (fixed). Date filters include the whole Manila day.
 - Response 200:
 ```json
 {

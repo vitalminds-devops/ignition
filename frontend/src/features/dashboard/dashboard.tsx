@@ -1,0 +1,489 @@
+'use client';
+
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { ArrowUpRight } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { Bar, BarChart, XAxis, YAxis } from 'recharts';
+import { DatePicker } from '@/components/forms/date-picker';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/chart';
+import { Skeleton } from '@/components/ui/skeleton';
+import { vehicleStatusLabels, vehicleStatuses } from '@/features/vehicles/api';
+import { getBrowserApi } from '@/lib/api-client';
+import {
+  formatLiters,
+  formatManilaDate,
+  formatManilaDateTime,
+  formatMoney,
+} from '@/lib/formatters';
+import type { DashboardData, DashboardSections } from './api';
+
+const complianceLabels = {
+  COMPLIANT: 'Compliant',
+  EXPIRING_SOON: 'Expiring soon',
+  EXPIRED: 'Expired',
+  MISSING: 'Missing',
+} as const;
+const renewalLabels = {
+  REGISTRATION: 'Registration',
+  INSURANCE: 'Insurance',
+  DRIVER_LICENSE: 'Driver license',
+};
+const labels: Record<keyof DashboardSections, string> = {
+  fleet: 'Fleet status',
+  compliance: 'Compliance',
+  jobOrders: 'Job orders',
+  checklists: 'Checklists',
+  fuel: 'Fuel usage',
+  lowStockParts: 'Low-stock parts',
+  recentActivity: 'Recent activity',
+};
+
+type Range = { from?: string; to?: string };
+
+export function Dashboard({
+  canApprove,
+  sections,
+}: {
+  canApprove: boolean;
+  sections: Record<keyof DashboardSections, boolean>;
+}) {
+  const [range, setRange] = useState<Range>({});
+  const [draft, setDraft] = useState<Range | null>(null);
+  const query = useQuery({
+    queryKey: ['dashboard', range],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams();
+      if (range.from) params.set('from', range.from);
+      if (range.to) params.set('to', range.to);
+      return getBrowserApi().request<DashboardData>('/dashboard?' + params, {
+        signal,
+      });
+    },
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+  const data = query.data;
+  const selected = draft ?? { from: data?.from, to: data?.to };
+  const approval = data?.jobOrders?.awaitingMyApproval;
+
+  function widget(
+    key: keyof DashboardSections,
+    content: ReactNode,
+    controls?: ReactNode,
+  ) {
+    if (!sections[key]) return null;
+    const fuelLoading = key === 'fuel' && query.isPlaceholderData;
+    const pending = query.isPending || fuelLoading;
+    const failed = query.isError || data?.sectionErrors?.includes(key);
+    if (!pending && !failed && data?.[key] === null) return null;
+    return (
+      <Card className="min-w-0">
+        <CardHeader>
+          <CardTitle role="heading" aria-level={2}>
+            {labels[key]}
+          </CardTitle>
+          {controls}
+        </CardHeader>
+        <CardContent aria-busy={pending}>
+          {pending ? (
+            <Skeleton aria-label={`Loading ${labels[key]}`} className="h-24" />
+          ) : failed ? (
+            <div className="space-y-2">
+              <p role="alert" className="text-sm text-danger">
+                Could not load {labels[key].toLowerCase()}.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void query.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : (
+            content
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+      {canApprove && approval !== undefined && (
+        <Alert>
+          <AlertTitle>Awaiting my approval · {approval}</AlertTitle>
+          <AlertDescription>
+            <Link
+              href="/job-orders?awaitingMyApproval=true"
+              className="underline"
+            >
+              Review job orders waiting for your approval
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
+      {widget(
+        'fleet',
+        data?.fleet && (
+          <Stats>
+            {vehicleStatuses.map((status) => (
+              <Stat
+                key={status}
+                label={vehicleStatusLabels[status]}
+                value={data.fleet!.byStatus[status]}
+                href={`/vehicles?status=${status}`}
+              />
+            ))}
+          </Stats>
+        ),
+      )}
+      {widget(
+        'compliance',
+        data?.compliance && (
+          <div className="space-y-5">
+            <Stats>
+              {Object.entries(data.compliance.counts).map(([key, count]) => (
+                <Stat
+                  key={key}
+                  label={complianceLabels[key as keyof typeof complianceLabels]}
+                  value={count}
+                  href={`/vehicles?compliance=${key}`}
+                />
+              ))}
+            </Stats>
+            <div>
+              <div className="flex justify-between gap-3">
+                <h3 className="font-medium">
+                  Upcoming renewals and license expiries
+                </h3>
+                <Link href="/expiring" className="shrink-0 text-sm underline">
+                  Expiry board
+                </Link>
+              </div>
+              {data.compliance.upcoming.length ? (
+                <ul className="mt-2 divide-y">
+                  {data.compliance.upcoming.map((item) => (
+                    <li
+                      key={`${item.kind}-${item.recordId}`}
+                      className="flex justify-between gap-4 py-2 text-sm"
+                    >
+                      <span>
+                        {item.vehicle ? (
+                          <Link
+                            href={`/vehicles/${item.vehicle.id}?tab=compliance`}
+                            className="font-mono underline"
+                          >
+                            {item.vehicle.plateNumber}
+                          </Link>
+                        ) : (
+                          item.driver && (
+                            <Link
+                              href={`/drivers/${item.driver.id}`}
+                              className="underline"
+                            >
+                              {item.driver.name}
+                            </Link>
+                          )
+                        )}{' '}
+                        <span className="text-muted-foreground">
+                          {renewalLabels[item.kind]}
+                        </span>
+                      </span>
+                      <time dateTime={item.dueDate}>
+                        {formatManilaDate(item.dueDate)}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  No upcoming expiries.
+                </p>
+              )}
+            </div>
+          </div>
+        ),
+      )}
+      <div className="grid gap-5 xl:grid-cols-2 empty:hidden">
+        {widget(
+          'jobOrders',
+          data?.jobOrders && (
+            <Stats>
+              <Stat
+                label="For approval"
+                value={data.jobOrders.awaitingApproval}
+                href="/job-orders?status=FOR_APPROVAL"
+              />
+              <Stat
+                label="In progress"
+                value={data.jobOrders.inProgress}
+                href="/job-orders?status=IN_PROGRESS"
+              />
+              <Stat
+                label="On hold"
+                value={data.jobOrders.onHold}
+                href="/job-orders?status=ON_HOLD"
+              />
+            </Stats>
+          ),
+        )}
+        {widget(
+          'checklists',
+          data?.checklists && (
+            <Stats>
+              <Stat
+                label="Flagged"
+                value={data.checklists.flagged}
+                href="/checklists?hasIssues=true"
+              />
+              <Stat
+                label="Overdue"
+                value={data.checklists.overdue}
+                href="/checklists?overdue=true"
+              />
+            </Stats>
+          ),
+        )}
+      </div>
+      {widget(
+        'fuel',
+        data?.fuel && <Fuel data={data.fuel} from={data.from} to={data.to} />,
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setRange(selected);
+          }}
+        >
+          <DatePicker
+            label="From"
+            value={selected.from}
+            max={selected.to}
+            onChange={(from) =>
+              setDraft({ ...selected, from: from ?? undefined })
+            }
+          />
+          <DatePicker
+            label="To"
+            value={selected.to}
+            min={selected.from}
+            onChange={(to) => setDraft({ ...selected, to: to ?? undefined })}
+          />
+          <Button type="submit" variant="outline">
+            Apply dates
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setDraft(null);
+              setRange({});
+            }}
+          >
+            Current month
+          </Button>
+        </form>,
+      )}
+      <div className="grid gap-5 xl:grid-cols-2 empty:hidden">
+        {widget(
+          'lowStockParts',
+          data?.lowStockParts && (
+            <>
+              <Link
+                href="/spare-parts?lowStock=true&isActive=true"
+                className="text-sm underline"
+              >
+                {data.lowStockParts.length} low-stock parts
+              </Link>
+              <ul className="mt-2 divide-y">
+                {data.lowStockParts.map((part) => (
+                  <li
+                    key={part.id}
+                    className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 text-sm"
+                  >
+                    <Link
+                      href={`/spare-parts/${part.id}`}
+                      className="underline"
+                    >
+                      {part.code} · {part.name}
+                    </Link>
+                    <span>
+                      {part.currentStock} on hand · {part.minimumStock} minimum
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ),
+        )}
+        {widget(
+          'recentActivity',
+          data?.recentActivity &&
+            (data.recentActivity.length ? (
+              <ul className="divide-y">
+                {data.recentActivity.map((entry) => (
+                  <li key={entry.id} className="py-2 text-sm">
+                    <p>{entry.description}</p>
+                    <p className="text-muted-foreground">
+                      {entry.actor?.name ?? 'System'} ·{' '}
+                      {formatManilaDateTime(entry.createdAt)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No recent activity.
+              </p>
+            )),
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Stats({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      {children}
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  href,
+}: {
+  label: string;
+  value: ReactNode;
+  href?: string;
+}) {
+  const display = (
+    <>
+      <span className="flex items-start justify-between gap-2 text-sm text-muted-foreground">
+        {label}
+        {href && <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />}
+      </span>
+      <span className="text-xl font-semibold tabular-nums">{value}</span>
+    </>
+  );
+  const className =
+    'flex min-w-0 flex-col gap-1 rounded-lg border px-3 py-2 sm:min-w-28 sm:flex-1';
+  return href ? (
+    <Link href={href} className={className + ' hover:bg-muted'}>
+      {display}
+    </Link>
+  ) : (
+    <div className={className}>{display}</div>
+  );
+}
+
+const chartConfig = {
+  spend: { label: 'Fuel spend (PHP)', color: 'var(--chart-1)' },
+};
+
+function Fuel({
+  data,
+  from,
+  to,
+}: {
+  data: NonNullable<DashboardSections['fuel']>;
+  from: string;
+  to: string;
+}) {
+  const href = '/fuel?' + new URLSearchParams({ from, to });
+  return (
+    <div className="space-y-5">
+      <Stats>
+        <Stat
+          label="Vehicles"
+          value={formatMoney(data.vehicles.spend)}
+          href={href + '&consumerType=VEHICLE'}
+        />
+        <Stat
+          label="Vehicle volume"
+          value={`${formatLiters(data.vehicles.liters)} L`}
+          href={href + '&consumerType=VEHICLE'}
+        />
+        <Stat
+          label="Containers"
+          value={formatMoney(data.containers.spend)}
+          href={href + '&consumerType=CONTAINER'}
+        />
+        <Stat
+          label="Container volume"
+          value={`${formatLiters(data.containers.liters)} L`}
+          href={href + '&consumerType=CONTAINER'}
+        />
+        <Stat
+          label="Average price per liter"
+          value={
+            data.averagePricePerLiter
+              ? formatMoney(data.averagePricePerLiter)
+              : '—'
+          }
+        />
+        <Stat
+          label="Fleet km/L"
+          value={data.fleetKmPerLiter ?? 'Not enough data'}
+        />
+      </Stats>
+      <h3 className="font-medium">Top vehicles by fuel spend</h3>
+      {data.topVehicles.length ? (
+        <>
+          <ChartContainer
+            config={chartConfig}
+            className="h-52 w-full aspect-auto"
+          >
+            <BarChart
+              accessibilityLayer
+              data={data.topVehicles.map(({ vehicle, spend }) => ({
+                plate: vehicle.plateNumber,
+                spend: Number(spend.amount),
+              }))}
+            >
+              <XAxis dataKey="plate" tickLine={false} axisLine={false} />
+              <YAxis width={52} tickLine={false} axisLine={false} />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Bar dataKey="spend" fill="var(--color-spend)" radius={4} />
+            </BarChart>
+          </ChartContainer>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {data.topVehicles.map(({ vehicle, liters, spend }) => (
+              <li
+                key={vehicle.id}
+                className="flex flex-wrap justify-between gap-x-3 rounded-md border px-2 py-1 text-sm"
+              >
+                <Link
+                  href={href + `&vehicleId=${vehicle.id}`}
+                  className="font-mono underline"
+                >
+                  {vehicle.plateNumber}
+                </Link>
+                <span>
+                  {formatLiters(liters)} L · {formatMoney(spend)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          No vehicle fuel entries in this range.
+        </p>
+      )}
+    </div>
+  );
+}
