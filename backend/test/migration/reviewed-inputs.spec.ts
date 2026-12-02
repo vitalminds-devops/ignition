@@ -106,6 +106,69 @@ const source = {
 };
 
 describe('reviewed migration scope', () => {
+  const complianceDeferrals = {
+    version: 1,
+    recordedAt,
+    entries: [
+      {
+        sourceTable: 'insurance',
+        legacyId: '17',
+        sourceFingerprint,
+        disposition: 'DEFERRED_BY_SCOPE',
+        reason: 'Original actor is unknown',
+      },
+    ],
+  };
+  const scopeWithPeriod = {
+    ...inventory,
+    insurance: {
+      ...inventory.insurance,
+      total: 1,
+      inScope: 1,
+      inScopeIds: ['17'],
+    },
+  };
+
+  it('defers a voided period and its attachment and preserves its approved correction for follow-up', () => {
+    const result = applyReviewedInputs(
+      parseReviewedInputs(corrections, undefined, complianceDeferrals),
+      { ...source, inventory: scopeWithPeriod },
+    );
+    expect(result.inventory.insurance).toMatchObject({
+      total: 1,
+      inScope: 0,
+      deferred: 1,
+      deferredIds: ['17'],
+    });
+    expect(result.rows.compliance).toEqual([]);
+    expect(result.references.map(({ table }) => table)).toEqual([
+      'drivers',
+      'drivers',
+    ]);
+    expect(result.summary.complianceDateCorrections).toEqual([]);
+    expect(result.summary.deferredComplianceDateCorrections).toEqual([
+      {
+        sourceTable: 'insurance',
+        legacyId: '17',
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+      },
+    ]);
+  });
+
+  it('rejects a compliance deferral if the period is active', () => {
+    expect(() =>
+      applyReviewedInputs(
+        parseReviewedInputs(undefined, undefined, complianceDeferrals),
+        {
+          ...source,
+          inventory: scopeWithPeriod,
+          rows: { ...rows, compliance: [{ ...row, voided: false }] },
+        },
+      ),
+    ).toThrow('Voided period deferral');
+  });
+
   it('uses corrected dates and the actual file extension in memory and defers both driver images', () => {
     const result = applyReviewedInputs(
       parseReviewedInputs(corrections, deferrals),

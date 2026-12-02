@@ -60,10 +60,30 @@ const deferralsFile = z.strictObject({
   recordedAt: z.iso.datetime({ offset: true }),
   entries: z.array(deferral),
 });
+const complianceDeferralsFile = z.strictObject({
+  version: z.literal(1),
+  recordedAt: z.iso.datetime({ offset: true }),
+  entries: z.array(
+    z.strictObject({
+      sourceTable: complianceTable,
+      legacyId: id,
+      sourceFingerprint: fingerprint,
+      disposition: z.literal('DEFERRED_BY_SCOPE'),
+      reason: z.string().trim().min(1),
+    }),
+  ),
+});
 
-export function parseReviewedInputs(corrections: unknown, deferrals: unknown) {
+export function parseReviewedInputs(
+  corrections: unknown,
+  deferrals: unknown,
+  complianceDeferrals?: unknown,
+) {
   const approved = correctionsFile.optional().safeParse(corrections);
   const deferred = deferralsFile.optional().safeParse(deferrals);
+  const deferredCompliance = complianceDeferralsFile
+    .optional()
+    .safeParse(complianceDeferrals);
   if (!approved.success)
     throw new InspectionError(
       'The private compliance-date-corrections.json file is invalid.',
@@ -74,7 +94,16 @@ export function parseReviewedInputs(corrections: unknown, deferrals: unknown) {
       'The private driver-deferrals.json file is invalid.',
       2,
     );
-  return { corrections: approved.data, deferrals: deferred.data };
+  if (!deferredCompliance.success)
+    throw new InspectionError(
+      'The private compliance-deferrals.json file is invalid.',
+      2,
+    );
+  return {
+    corrections: approved.data,
+    deferrals: deferred.data,
+    complianceDeferrals: deferredCompliance.data,
+  };
 }
 
 export type ReviewedInputs = ReturnType<typeof parseReviewedInputs>;
@@ -94,6 +123,7 @@ export async function readReviewedSource(
   const decisions = [
     ...(input.corrections?.entries ?? []),
     ...(input.deferrals?.entries ?? []),
+    ...(input.complianceDeferrals?.entries ?? []),
   ];
   const fingerprints = await fingerprintFindings(
     read,
@@ -194,6 +224,60 @@ function validateCorrections(
   return corrections;
 }
 
+function validateComplianceDeferrals(
+  input: ReviewedInputs,
+  source: {
+    rows: AuditRows;
+    inventory: Inventory;
+    fingerprints: ReadonlyMap<string, string>;
+  },
+) {
+  const deferred = new Map<
+    string,
+    z.output<typeof complianceDeferralsFile>['entries'][number]
+  >();
+  for (const entry of input.complianceDeferrals?.entries ?? []) {
+    const { sourceTable, legacyId, sourceFingerprint } = entry;
+    const key = keyFor(sourceTable, legacyId);
+    const row = source.rows.compliance.find(
+      ({ table, id }) => table === sourceTable && id === legacyId,
+    );
+    if (
+      deferred.has(key) ||
+      !row?.voided ||
+      !source.inventory[sourceTable].inScopeIds.includes(legacyId) ||
+      sourceFingerprint !== source.fingerprints.get(key)
+    ) {
+      throw new InspectionError(
+        `Voided period deferral is duplicate, out of scope, or stale for ${sourceTable} legacy ID ${legacyId}.`,
+        1,
+      );
+    }
+    deferred.set(key, entry);
+  }
+  return deferred;
+}
+
+function deferInventoryRows(
+  inventory: Inventory,
+  table: 'drivers' | 'insurance' | 'registration',
+  deferred: ReadonlySet<string>,
+): Inventory[string] {
+  const counts = inventory[table];
+  const deferredIds = counts.inScopeIds.filter((legacyId) =>
+    deferred.has(keyFor(table, legacyId)),
+  );
+  return {
+    ...counts,
+    inScope: counts.inScope - deferredIds.length,
+    deferred: counts.deferred + deferredIds.length,
+    inScopeIds: counts.inScopeIds.filter(
+      (legacyId) => !deferred.has(keyFor(table, legacyId)),
+    ),
+    deferredIds: [...counts.deferredIds, ...deferredIds],
+  };
+}
+
 export function applyReviewedInputs(
   input: ReviewedInputs,
   source: {
@@ -211,35 +295,43 @@ export function applyReviewedInputs(
     references,
     fingerprints,
   );
-  const deferred = new Set(deferredIds);
-  const drivers = inventory.drivers;
+  const deferredCompliance = validateComplianceDeferrals(input, source);
+  const deferred = new Set([
+    ...deferredIds.map((legacyId) => keyFor('drivers', legacyId)),
+    ...deferredCompliance.keys(),
+  ]);
+  const dateCorrections = [...corrections.values()].map(
+    ({ sourceTable, legacyId, approvedDates }) => ({
+      sourceTable,
+      legacyId,
+      ...approvedDates,
+    }),
+  );
   return {
     inventory: {
       ...inventory,
-      drivers: {
-        ...drivers,
-        inScope: drivers.inScope - deferred.size,
-        deferred: drivers.deferred + deferred.size,
-        inScopeIds: drivers.inScopeIds.filter(
-          (legacyId) => !deferred.has(legacyId),
-        ),
-        deferredIds: [...drivers.deferredIds, ...deferredIds],
-      },
+      drivers: deferInventoryRows(inventory, 'drivers', deferred),
+      insurance: deferInventoryRows(inventory, 'insurance', deferred),
+      registration: deferInventoryRows(inventory, 'registration', deferred),
     },
     rows: {
       ...rows,
-      drivers: rows.drivers.filter(({ id }) => !deferred.has(id)),
-      compliance: rows.compliance.map((row) => {
-        const approved = corrections.get(
-          keyFor(row.table, row.id),
-        )?.approvedDates;
-        return approved
-          ? { ...row, start: approved.startDate, end: approved.endDate }
-          : row;
-      }),
+      drivers: rows.drivers.filter(
+        ({ id }) => !deferred.has(keyFor('drivers', id)),
+      ),
+      compliance: rows.compliance
+        .filter(({ table, id }) => !deferred.has(keyFor(table, id)))
+        .map((row) => {
+          const approved = corrections.get(
+            keyFor(row.table, row.id),
+          )?.approvedDates;
+          return approved
+            ? { ...row, start: approved.startDate, end: approved.endDate }
+            : row;
+        }),
     },
     references: references
-      .filter(({ table, id }) => table !== 'drivers' || !deferred.has(id))
+      .filter(({ table, id }) => !deferred.has(keyFor(table, id)))
       .map((reference) => {
         const corrected = corrections.get(
           keyFor(reference.table, reference.id),
@@ -252,15 +344,19 @@ export function applyReviewedInputs(
     corrections,
     summary: {
       deferredDriverIds: deferredIds,
-      complianceDateCorrections: [...corrections.values()].map(
-        ({ sourceTable, legacyId, approvedDates }) => ({
-          sourceTable,
-          legacyId,
-          ...approvedDates,
-        }),
+      deferredCompliancePeriods: [...deferredCompliance.values()].map(
+        ({ sourceTable, legacyId }) => ({ sourceTable, legacyId }),
       ),
-      deferredAttachmentReferences: references.filter(
-        ({ table, id }) => table === 'drivers' && deferred.has(id),
+      complianceDateCorrections: dateCorrections.filter(
+        ({ sourceTable, legacyId }) =>
+          !deferred.has(keyFor(sourceTable, legacyId)),
+      ),
+      deferredComplianceDateCorrections: dateCorrections.filter(
+        ({ sourceTable, legacyId }) =>
+          deferred.has(keyFor(sourceTable, legacyId)),
+      ),
+      deferredAttachmentReferences: references.filter(({ table, id }) =>
+        deferred.has(keyFor(table, id)),
       ).length,
     },
   };
