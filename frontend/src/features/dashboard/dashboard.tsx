@@ -34,6 +34,7 @@ import {
   ItemTitle,
 } from '@/components/ui/item';
 import { PlateChip } from '@/components/plate-chip';
+import { StatusBadge } from '@/components/status-badge';
 import { vehicleStatusLabels, vehicleStatuses } from '@/features/vehicles/api';
 import { getBrowserApi } from '@/lib/api-client';
 import {
@@ -261,23 +262,64 @@ export function Dashboard({
         {widget(
           'jobOrders',
           data?.jobOrders && (
-            <Stats>
-              <Stat
-                label="For approval"
-                value={data.jobOrders.awaitingApproval}
-                href="/job-orders?status=FOR_APPROVAL"
-              />
-              <Stat
-                label="In progress"
-                value={data.jobOrders.inProgress}
-                href="/job-orders?status=IN_PROGRESS"
-              />
-              <Stat
-                label="On hold"
-                value={data.jobOrders.onHold}
-                href="/job-orders?status=ON_HOLD"
-              />
-            </Stats>
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                {data.jobOrders.awaitingApproval + data.jobOrders.inProgress + data.jobOrders.onHold}{' '}
+                job orders across approval, active, and paused work
+              </p>
+              <ItemGroup aria-label="Job orders by status" className="rounded-xl border bg-card px-3">
+                <Item role="listitem" size="sm" className="px-1">
+                  <ItemContent>
+                    <ItemTitle>
+                      <Link href="/job-orders?status=FOR_APPROVAL" className="hover:underline">
+                        Open approval queue
+                      </Link>
+                    </ItemTitle>
+                    <ItemDescription>Review work waiting for a decision</ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="ml-auto grid grid-cols-[3rem_9rem] gap-2">
+                    <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.jobOrders.awaitingApproval}</span>
+                    <span className="flex w-36 justify-end">
+                      <StatusBadge tone="progress" icon="waiting">For approval</StatusBadge>
+                    </span>
+                  </ItemActions>
+                </Item>
+                <ItemSeparator />
+                <Item role="listitem" size="sm" className="px-1">
+                  <ItemContent>
+                    <ItemTitle>
+                      <Link href="/job-orders?status=IN_PROGRESS" className="hover:underline">
+                        View work underway
+                      </Link>
+                    </ItemTitle>
+                    <ItemDescription>Job orders currently being worked on</ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="ml-auto grid grid-cols-[3rem_9rem] gap-2">
+                    <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.jobOrders.inProgress}</span>
+                    <span className="flex w-36 justify-end">
+                      <StatusBadge tone="progress">In progress</StatusBadge>
+                    </span>
+                  </ItemActions>
+                </Item>
+                <ItemSeparator />
+                <Item role="listitem" size="sm" className="px-1">
+                  <ItemContent>
+                    <ItemTitle>
+                      <Link href="/job-orders?status=ON_HOLD" className="hover:underline">
+                        Review paused work
+                      </Link>
+                    </ItemTitle>
+                    <ItemDescription>Job orders waiting for follow-up</ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="ml-auto grid grid-cols-[3rem_9rem] gap-2">
+                    <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.jobOrders.onHold}</span>
+                    <span className="flex w-36 justify-end">
+                      <StatusBadge tone="warning" icon="pause">On hold</StatusBadge>
+                    </span>
+                  </ItemActions>
+                </Item>
+              </ItemGroup>
+            </div>
           ),
         )}
         {widget(
