@@ -5,7 +5,7 @@ import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bar, BarChart, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, Cell, Pie, PieChart, XAxis, YAxis } from 'recharts';
 import { DatePicker } from '@/components/forms/date-picker';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -136,16 +136,7 @@ export function Dashboard({
       {widget(
         'fleet',
         data?.fleet && (
-          <Stats>
-            {vehicleStatuses.map((status) => (
-              <Stat
-                key={status}
-                label={vehicleStatusLabels[status]}
-                value={data.fleet!.byStatus[status]}
-                href={`/vehicles?status=${status}`}
-              />
-            ))}
-          </Stats>
+          <Fleet data={data.fleet} />
         ),
       )}
       {widget(
@@ -348,6 +339,73 @@ export function Dashboard({
               </p>
             )),
         )}
+      </div>
+    </div>
+  );
+}
+
+const fleetColors = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+  'var(--muted-foreground)',
+  'var(--border)',
+];
+
+function Fleet({ data }: { data: NonNullable<DashboardSections['fleet']> }) {
+  const entries = vehicleStatuses.map((status, index) => ({
+    status,
+    label: vehicleStatusLabels[status],
+    value: data.byStatus[status],
+    color: fleetColors[index],
+  }));
+  const chartData = entries.filter((entry) => entry.value > 0);
+  const chartConfig = Object.fromEntries(
+    entries.map(({ status, label, color }) => [status, { label, color }]),
+  );
+  return (
+    <div className="grid items-center gap-5 md:grid-cols-[minmax(180px,0.8fr)_2fr]">
+      <div className="relative mx-auto w-full max-w-56">
+        <ChartContainer config={chartConfig} className="aspect-square w-full">
+          <PieChart accessibilityLayer>
+            <ChartTooltip content={<ChartTooltipContent nameKey="status" />} />
+            <Pie
+              data={chartData}
+              dataKey="value"
+              nameKey="status"
+              innerRadius="68%"
+              outerRadius="92%"
+              paddingAngle={chartData.length > 1 ? 3 : 0}
+              strokeWidth={0}
+            >
+              {chartData.map((entry) => (
+                <Cell key={entry.status} fill={`var(--color-${entry.status})`} />
+              ))}
+            </Pie>
+          </PieChart>
+        </ChartContainer>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-3xl font-semibold tabular-nums">{data.total}</span>
+          <span className="text-xs text-muted-foreground">Total vehicles</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {entries.map(({ status, label, value, color }) => (
+          <Link
+            key={status}
+            href={`/vehicles?status=${status}`}
+            className="group flex min-w-0 items-center gap-2 rounded-lg border p-3 transition-colors hover:bg-muted"
+          >
+            <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs text-muted-foreground">{label}</span>
+              <span className="text-lg font-semibold tabular-nums">{value}</span>
+            </span>
+            <ArrowUpRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+          </Link>
+        ))}
       </div>
     </div>
   );
