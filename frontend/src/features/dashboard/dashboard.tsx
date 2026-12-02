@@ -1,11 +1,11 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, CalendarDays } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bar, BarChart, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from 'recharts';
 import { DatePicker } from '@/components/forms/date-picker';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,26 @@ import {
   ChartTooltipContent,
 } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Progress } from '@/components/ui/progress';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from '@/components/ui/empty';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+} from '@/components/ui/item';
+import { PlateChip } from '@/components/plate-chip';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { StatusBadge } from '@/components/status-badge';
 import { vehicleStatusLabels, vehicleStatuses } from '@/features/vehicles/api';
 import { getBrowserApi } from '@/lib/api-client';
 import {
@@ -74,6 +94,9 @@ export function Dashboard({
   const data = query.data;
   const selected = draft ?? { from: data?.from, to: data?.to };
   const approval = data?.jobOrders?.awaitingMyApproval;
+  const complianceTotal = data?.compliance
+    ? Object.values(data.compliance.counts).reduce((sum, count) => sum + count, 0)
+    : 0;
 
   function widget(
     key: keyof DashboardSections,
@@ -136,82 +159,103 @@ export function Dashboard({
       {widget(
         'fleet',
         data?.fleet && (
-          <Stats>
-            {vehicleStatuses.map((status) => (
-              <Stat
-                key={status}
-                label={vehicleStatusLabels[status]}
-                value={data.fleet!.byStatus[status]}
-                href={`/vehicles?status=${status}`}
-              />
-            ))}
-          </Stats>
+          <Fleet data={data.fleet} />
         ),
       )}
       {widget(
         'compliance',
         data?.compliance && (
-          <div className="space-y-5">
-            <Stats>
-              {Object.entries(data.compliance.counts).map(([key, count]) => (
-                <Stat
-                  key={key}
-                  label={complianceLabels[key as keyof typeof complianceLabels]}
-                  value={count}
-                  href={`/vehicles?compliance=${key}`}
-                />
-              ))}
-            </Stats>
-            <div>
-              <div className="flex justify-between gap-3">
-                <h3 className="font-medium">
-                  Upcoming renewals and license expiries
-                </h3>
-                <Link href="/expiring" className="shrink-0 text-sm underline">
-                  Expiry board
-                </Link>
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              {Object.entries(data.compliance.counts).map(([key, count]) => {
+                const status = key as keyof typeof complianceStyles;
+                const style = complianceStyles[status];
+                const percent = complianceTotal
+                  ? Math.round((count / complianceTotal) * 100)
+                  : 0;
+                return (
+                  <Link
+                    key={key}
+                    href={`/vehicles?compliance=${key}`}
+                    className="group rounded-xl border p-3 transition-colors hover:bg-muted/60 sm:p-4"
+                  >
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <span className={`size-2 rounded-full ${style.dot}`} />
+                      {complianceLabels[status]}
+                      <ArrowUpRight aria-hidden className="ml-auto size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-2">
+                      <span className="text-2xl font-semibold tabular-nums">{count}</span>
+                      <span className="text-xs text-muted-foreground">{percent}%</span>
+                    </div>
+                    <Progress
+                      value={percent}
+                      aria-label={`${complianceLabels[status]}: ${percent}%`}
+                      className={`mt-3 h-1.5 bg-muted ${style.bar}`}
+                    />
+                  </Link>
+                );
+              })}
+            </div>
+
+            <section aria-labelledby="upcoming-expiries-title" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 id="upcoming-expiries-title" className="font-medium">Upcoming renewals and expiries</h3>
+                  <p className="text-sm text-muted-foreground">The next items that need attention</p>
+                </div>
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/expiring">Open expiry board <ArrowUpRight aria-hidden /></Link>
+                </Button>
               </div>
               {data.compliance.upcoming.length ? (
-                <ul className="mt-2 divide-y">
-                  {data.compliance.upcoming.map((item) => (
-                    <li
-                      key={`${item.kind}-${item.recordId}`}
-                      className="flex justify-between gap-4 py-2 text-sm"
-                    >
-                      <span>
-                        {item.vehicle ? (
-                          <Link
-                            href={`/vehicles/${item.vehicle.id}?tab=compliance`}
-                            className="font-mono underline"
-                          >
-                            {item.vehicle.plateNumber}
-                          </Link>
-                        ) : (
-                          item.driver && (
-                            <Link
-                              href={`/drivers/${item.driver.id}`}
-                              className="underline"
-                            >
-                              {item.driver.name}
-                            </Link>
-                          )
-                        )}{' '}
-                        <span className="text-muted-foreground">
-                          {renewalLabels[item.kind]}
-                        </span>
-                      </span>
-                      <time dateTime={item.dueDate}>
-                        {formatManilaDate(item.dueDate)}
-                      </time>
-                    </li>
-                  ))}
-                </ul>
+                <ItemGroup aria-label="Upcoming renewals and expiries" className="rounded-xl border bg-card px-3">
+                  {data.compliance.upcoming.map((item, index) => {
+                    const href = item.vehicle
+                      ? `/vehicles/${item.vehicle.id}?tab=compliance`
+                      : item.driver
+                        ? `/drivers/${item.driver.id}`
+                        : undefined;
+                    return (
+                      <Fragment key={`${item.kind}-${item.recordId}`}>
+                        {index > 0 && <ItemSeparator />}
+                        <Item role="listitem" size="sm" className="px-1">
+                          <ItemMedia>
+                            <CalendarDays aria-hidden className="size-4 text-muted-foreground" />
+                          </ItemMedia>
+                          <ItemContent>
+                            <ItemTitle>
+                              {item.vehicle ? (
+                                <Link href={`/vehicles/${item.vehicle.id}?tab=compliance`} aria-label={`View vehicle ${item.vehicle.plateNumber}`}>
+                                  <PlateChip>{item.vehicle.plateNumber}</PlateChip>
+                                </Link>
+                              ) : item.driver && href ? (
+                                <Link href={href} className="hover:underline">{item.driver.name}</Link>
+                              ) : (
+                                item.driver?.name ?? 'Record'
+                              )}
+                            </ItemTitle>
+                            <ItemDescription>{renewalLabels[item.kind]}</ItemDescription>
+                          </ItemContent>
+                          <ItemActions className="ml-auto flex-col items-end gap-0.5 sm:flex-row sm:gap-2">
+                            <span className="text-sm text-muted-foreground">
+                              Due <time dateTime={item.dueDate}>{formatManilaDate(item.dueDate)}</time>
+                            </span>
+                          </ItemActions>
+                        </Item>
+                      </Fragment>
+                    );
+                  })}
+                </ItemGroup>
               ) : (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  No upcoming expiries.
-                </p>
+                <Empty className="min-h-36 rounded-xl border bg-card p-6">
+                  <EmptyHeader>
+                    <EmptyTitle>No upcoming expiries</EmptyTitle>
+                    <EmptyDescription>Renewals and license expiries will appear here when they are due.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               )}
-            </div>
+            </section>
           </div>
         ),
       )}
@@ -219,40 +263,104 @@ export function Dashboard({
         {widget(
           'jobOrders',
           data?.jobOrders && (
-            <Stats>
-              <Stat
-                label="For approval"
-                value={data.jobOrders.awaitingApproval}
-                href="/job-orders?status=FOR_APPROVAL"
-              />
-              <Stat
-                label="In progress"
-                value={data.jobOrders.inProgress}
-                href="/job-orders?status=IN_PROGRESS"
-              />
-              <Stat
-                label="On hold"
-                value={data.jobOrders.onHold}
-                href="/job-orders?status=ON_HOLD"
-              />
-            </Stats>
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                {data.jobOrders.awaitingApproval + data.jobOrders.inProgress + data.jobOrders.onHold}{' '}
+                job orders across approval, active, and paused work
+              </p>
+              <ItemGroup aria-label="Job orders by status" className="rounded-xl border bg-card px-3">
+                <Item role="listitem" size="sm" className="px-1">
+                  <ItemContent>
+                    <ItemTitle>
+                      <Link href="/job-orders?status=FOR_APPROVAL" className="hover:underline">
+                        Open approval queue
+                      </Link>
+                    </ItemTitle>
+                    <ItemDescription>Review work waiting for a decision</ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="ml-auto grid grid-cols-[3rem_9rem] gap-2">
+                    <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.jobOrders.awaitingApproval}</span>
+                    <span className="flex w-36 justify-end">
+                      <StatusBadge tone="progress" icon="waiting">For approval</StatusBadge>
+                    </span>
+                  </ItemActions>
+                </Item>
+                <ItemSeparator />
+                <Item role="listitem" size="sm" className="px-1">
+                  <ItemContent>
+                    <ItemTitle>
+                      <Link href="/job-orders?status=IN_PROGRESS" className="hover:underline">
+                        View work underway
+                      </Link>
+                    </ItemTitle>
+                    <ItemDescription>Job orders currently being worked on</ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="ml-auto grid grid-cols-[3rem_9rem] gap-2">
+                    <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.jobOrders.inProgress}</span>
+                    <span className="flex w-36 justify-end">
+                      <StatusBadge tone="progress">In progress</StatusBadge>
+                    </span>
+                  </ItemActions>
+                </Item>
+                <ItemSeparator />
+                <Item role="listitem" size="sm" className="px-1">
+                  <ItemContent>
+                    <ItemTitle>
+                      <Link href="/job-orders?status=ON_HOLD" className="hover:underline">
+                        Review paused work
+                      </Link>
+                    </ItemTitle>
+                    <ItemDescription>Job orders waiting for follow-up</ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="ml-auto grid grid-cols-[3rem_9rem] gap-2">
+                    <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.jobOrders.onHold}</span>
+                    <span className="flex w-36 justify-end">
+                      <StatusBadge tone="warning" icon="pause">On hold</StatusBadge>
+                    </span>
+                  </ItemActions>
+                </Item>
+              </ItemGroup>
+            </div>
           ),
         )}
         {widget(
           'checklists',
           data?.checklists && (
-            <Stats>
-              <Stat
-                label="Flagged"
-                value={data.checklists.flagged}
-                href="/checklists?hasIssues=true"
-              />
-              <Stat
-                label="Overdue"
-                value={data.checklists.overdue}
-                href="/checklists?overdue=true"
-              />
-            </Stats>
+            <ItemGroup aria-label="Checklists needing attention" className="rounded-xl border bg-card px-3">
+              <Item role="listitem" size="sm" className="px-1">
+                <ItemContent>
+                  <ItemTitle>
+                    <Link href="/checklists?hasIssues=true" className="hover:underline">
+                      Review flagged inspections
+                    </Link>
+                  </ItemTitle>
+                  <ItemDescription>Checklists reporting one or more issues</ItemDescription>
+                </ItemContent>
+                <ItemActions className="ml-auto grid grid-cols-[3rem_6rem] gap-2">
+                  <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.checklists.flagged}</span>
+                  <span className="flex w-24 justify-end">
+                    <StatusBadge tone="danger">Issues</StatusBadge>
+                  </span>
+                </ItemActions>
+              </Item>
+              <ItemSeparator />
+              <Item role="listitem" size="sm" className="px-1">
+                <ItemContent>
+                  <ItemTitle>
+                    <Link href="/checklists?overdue=true" className="hover:underline">
+                      Review overdue checklists
+                    </Link>
+                  </ItemTitle>
+                  <ItemDescription>Open for more than 24 hours</ItemDescription>
+                </ItemContent>
+                <ItemActions className="ml-auto grid grid-cols-[3rem_6rem] gap-2">
+                  <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.checklists.overdue}</span>
+                  <span className="flex w-24 justify-end">
+                    <StatusBadge tone="warning">Overdue</StatusBadge>
+                  </span>
+                </ItemActions>
+              </Item>
+            </ItemGroup>
           ),
         )}
       </div>
@@ -266,20 +374,24 @@ export function Dashboard({
             setRange(selected);
           }}
         >
-          <DatePicker
-            label="From"
-            value={selected.from}
-            max={selected.to}
-            onChange={(from) =>
-              setDraft({ ...selected, from: from ?? undefined })
-            }
-          />
-          <DatePicker
-            label="To"
-            value={selected.to}
-            min={selected.from}
-            onChange={(to) => setDraft({ ...selected, to: to ?? undefined })}
-          />
+          <div className="w-40 shrink-0">
+            <DatePicker
+              label="From"
+              value={selected.from}
+              max={selected.to}
+              onChange={(from) =>
+                setDraft({ ...selected, from: from ?? undefined })
+              }
+            />
+          </div>
+          <div className="w-40 shrink-0">
+            <DatePicker
+              label="To"
+              value={selected.to}
+              min={selected.from}
+              onChange={(to) => setDraft({ ...selected, to: to ?? undefined })}
+            />
+          </div>
           <Button type="submit" variant="outline">
             Apply dates
           </Button>
@@ -299,55 +411,209 @@ export function Dashboard({
         {widget(
           'lowStockParts',
           data?.lowStockParts && (
-            <>
-              <Link
-                href="/spare-parts?lowStock=true&isActive=true"
-                className="text-sm underline"
-              >
-                {data.lowStockParts.length} low-stock parts
-              </Link>
-              <ul className="mt-2 divide-y">
-                {data.lowStockParts.map((part) => (
-                  <li
-                    key={part.id}
-                    className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 text-sm"
-                  >
-                    <Link
-                      href={`/spare-parts/${part.id}`}
-                      className="underline"
-                    >
-                      {part.code} · {part.name}
-                    </Link>
-                    <span>
-                      {part.currentStock} on hand · {part.minimumStock} minimum
+            data.lowStockParts.length ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium">
+                      {data.lowStockParts.length} parts at or below minimum
                     </span>
-                  </li>
-                ))}
-              </ul>
-            </>
+                    <StatusBadge tone="danger">Low stock</StatusBadge>
+                  </div>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/spare-parts?lowStock=true&isActive=true">
+                      View parts <ArrowUpRight aria-hidden />
+                    </Link>
+                  </Button>
+                </div>
+                <ItemGroup
+                  aria-label="Low-stock parts"
+                  className="rounded-xl border bg-card px-3"
+                >
+                  {data.lowStockParts.slice(0, 5).map((part, index) => (
+                    <Fragment key={part.id}>
+                      {index > 0 && <ItemSeparator />}
+                      <Item role="listitem" size="sm" className="px-1">
+                        <ItemContent>
+                          <ItemTitle>
+                            <Link
+                              href={'/spare-parts/' + part.id}
+                              className="hover:underline"
+                            >
+                              {part.code} / {part.name}
+                            </Link>
+                          </ItemTitle>
+                          <ItemDescription>
+                            Minimum {part.minimumStock}
+                          </ItemDescription>
+                        </ItemContent>
+                        <ItemActions className="ml-auto flex-col items-end gap-0.5">
+                          <span className="text-sm font-semibold tabular-nums">
+                            {part.currentStock}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            On hand
+                          </span>
+                        </ItemActions>
+                      </Item>
+                    </Fragment>
+                  ))}
+                </ItemGroup>
+                {data.lowStockParts.length > 5 && (
+                  <p className="text-xs text-muted-foreground">
+                    Showing 5 of {data.lowStockParts.length} low-stock parts.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <Empty className="min-h-36 rounded-xl border bg-card p-6">
+                <EmptyHeader>
+                  <EmptyTitle>No low-stock parts</EmptyTitle>
+                  <EmptyDescription>
+                    Active parts are at or above their minimum stock levels.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )
           ),
         )}
         {widget(
           'recentActivity',
-          data?.recentActivity &&
-            (data.recentActivity.length ? (
-              <ul className="divide-y">
-                {data.recentActivity.map((entry) => (
-                  <li key={entry.id} className="py-2 text-sm">
-                    <p>{entry.description}</p>
-                    <p className="text-muted-foreground">
-                      {entry.actor?.name ?? 'System'} ·{' '}
-                      {formatManilaDateTime(entry.createdAt)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+          data?.recentActivity && (
+            data.recentActivity.length ? (
+              <ItemGroup aria-label="Recent activity" className="rounded-xl border bg-card px-3">
+                {data.recentActivity.map((entry, index) => {
+                  const initials = entry.actor?.name
+                    .trim()
+                    .split(/\s+/)
+                    .map((name) => name[0])
+                    .slice(0, 2)
+                    .join("")
+                    .toUpperCase() || "S";
+                  return (
+                    <Fragment key={entry.id}>
+                      {index > 0 && <ItemSeparator />}
+                      <Item role="listitem" size="sm" className="px-1">
+                        <ItemMedia>
+                          <Avatar aria-hidden size="sm">
+                            <AvatarFallback>{initials}</AvatarFallback>
+                          </Avatar>
+                        </ItemMedia>
+                        <ItemContent className="min-w-0">
+                          <ItemTitle className="max-w-full truncate">
+                            {entry.description}
+                          </ItemTitle>
+                          <ItemDescription>
+                            {entry.actor?.name ?? "System"}
+                            {" | "}
+                            <time dateTime={entry.createdAt}>
+                              {formatManilaDateTime(entry.createdAt)}
+                            </time>
+                          </ItemDescription>
+                        </ItemContent>
+                      </Item>
+                    </Fragment>
+                  );
+                })}
+              </ItemGroup>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                No recent activity.
-              </p>
-            )),
+              <Empty className="min-h-36 rounded-xl border bg-card p-6">
+                <EmptyHeader>
+                  <EmptyTitle>No recent activity</EmptyTitle>
+                  <EmptyDescription>
+                    Updates will appear here as work is recorded.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )
+          ),
         )}
+      </div>
+    </div>
+  );
+}
+
+const fleetColors = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+  'var(--muted-foreground)',
+  'var(--border)',
+];
+
+const complianceStyles = {
+  COMPLIANT: {
+    dot: 'bg-emerald-500',
+    bar: '[&_[data-slot=progress-indicator]]:bg-emerald-500',
+  },
+  EXPIRING_SOON: {
+    dot: 'bg-amber-500',
+    bar: '[&_[data-slot=progress-indicator]]:bg-amber-500',
+  },
+  EXPIRED: {
+    dot: 'bg-rose-500',
+    bar: '[&_[data-slot=progress-indicator]]:bg-rose-500',
+  },
+  MISSING: {
+    dot: 'bg-slate-400',
+    bar: '[&_[data-slot=progress-indicator]]:bg-slate-400',
+  },
+} as const;
+
+function Fleet({ data }: { data: NonNullable<DashboardSections['fleet']> }) {
+  const entries = vehicleStatuses.map((status, index) => ({
+    status,
+    label: vehicleStatusLabels[status],
+    value: data.byStatus[status],
+    color: fleetColors[index],
+  }));
+  const chartData = entries.filter((entry) => entry.value > 0);
+  const chartConfig = Object.fromEntries(
+    entries.map(({ status, label, color }) => [status, { label, color }]),
+  );
+  return (
+    <div className="grid items-center gap-5 md:grid-cols-[minmax(180px,0.8fr)_2fr]">
+      <div className="relative mx-auto w-full max-w-56">
+        <ChartContainer config={chartConfig} className="aspect-square w-full">
+          <PieChart accessibilityLayer>
+            <ChartTooltip content={<ChartTooltipContent nameKey="status" />} />
+            <Pie
+              data={chartData}
+              dataKey="value"
+              nameKey="status"
+              innerRadius="68%"
+              outerRadius="92%"
+              paddingAngle={chartData.length > 1 ? 3 : 0}
+              strokeWidth={0}
+            >
+              {chartData.map((entry) => (
+                <Cell key={entry.status} fill={`var(--color-${entry.status})`} />
+              ))}
+            </Pie>
+          </PieChart>
+        </ChartContainer>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-3xl font-semibold tabular-nums">{data.total}</span>
+          <span className="text-xs text-muted-foreground">Total vehicles</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {entries.map(({ status, label, value, color }) => (
+          <Link
+            key={status}
+            href={`/vehicles?status=${status}`}
+            className="group flex min-w-0 items-center gap-2 rounded-lg border p-3 transition-colors hover:bg-muted"
+          >
+            <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs text-muted-foreground">{label}</span>
+              <span className="text-lg font-semibold tabular-nums">{value}</span>
+            </span>
+            <ArrowUpRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+          </Link>
+        ))}
       </div>
     </div>
   );
@@ -393,6 +659,12 @@ function Stat({
 const chartConfig = {
   spend: { label: 'Fuel spend (PHP)', color: 'var(--chart-1)' },
 };
+const compactPhp = new Intl.NumberFormat('en-PH', {
+  style: 'currency',
+  currency: 'PHP',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
 
 function Fuel({
   data,
@@ -406,78 +678,150 @@ function Fuel({
   const href = '/fuel?' + new URLSearchParams({ from, to });
   return (
     <div className="space-y-5">
-      <Stats>
-        <Stat
-          label="Vehicles"
-          value={formatMoney(data.vehicles.spend)}
-          href={href + '&consumerType=VEHICLE'}
-        />
-        <Stat
-          label="Vehicle volume"
-          value={`${formatLiters(data.vehicles.liters)} L`}
-          href={href + '&consumerType=VEHICLE'}
-        />
-        <Stat
-          label="Containers"
-          value={formatMoney(data.containers.spend)}
-          href={href + '&consumerType=CONTAINER'}
-        />
-        <Stat
-          label="Container volume"
-          value={`${formatLiters(data.containers.liters)} L`}
-          href={href + '&consumerType=CONTAINER'}
-        />
-        <Stat
-          label="Average price per liter"
-          value={
-            data.averagePricePerLiter
-              ? formatMoney(data.averagePricePerLiter)
-              : '—'
-          }
-        />
-        <Stat
-          label="Fleet km/L"
-          value={data.fleetKmPerLiter ?? 'Not enough data'}
-        />
-      </Stats>
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <ItemGroup
+          aria-label="Fuel use by consumer"
+          className="rounded-xl border bg-card px-3"
+        >
+          <Item role="listitem" size="sm" className="px-1">
+                        <ItemContent className="min-w-0">
+              <ItemTitle>
+                <Link
+                  href={href + '&consumerType=VEHICLE'}
+                  className="hover:underline"
+                >
+                  Vehicle fuel <ArrowUpRight aria-hidden className="size-3.5" />
+                </Link>
+              </ItemTitle>
+              <ItemDescription>
+                {formatLiters(data.vehicles.liters)} recorded
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions className="ml-auto">
+              <span className="text-lg font-semibold tabular-nums">
+                {formatMoney(data.vehicles.spend)}
+              </span>
+            </ItemActions>
+          </Item>
+          <ItemSeparator />
+          <Item role="listitem" size="sm" className="px-1">
+            <ItemContent>
+              <ItemTitle>
+                <Link
+                  href={href + '&consumerType=CONTAINER'}
+                  className="hover:underline"
+                >
+                  Container fuel{' '}
+                  <ArrowUpRight aria-hidden className="size-3.5" />
+                </Link>
+              </ItemTitle>
+              <ItemDescription>
+                {formatLiters(data.containers.liters)} recorded
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions className="ml-auto">
+              <span className="text-lg font-semibold tabular-nums">
+                {formatMoney(data.containers.spend)}
+              </span>
+            </ItemActions>
+          </Item>
+        </ItemGroup>
+        <Stats>
+          <Stat
+            label="Average price per liter"
+            value={
+              data.averagePricePerLiter
+                ? formatMoney(data.averagePricePerLiter)
+                : '—'
+            }
+          />
+          <Stat
+            label="Fleet km/L"
+            value={data.fleetKmPerLiter ?? 'Not enough data'}
+          />
+        </Stats>
+      </div>
       <h3 className="font-medium">Top vehicles by fuel spend</h3>
       {data.topVehicles.length ? (
         <>
           <ChartContainer
             config={chartConfig}
-            className="h-52 w-full aspect-auto"
+            className="w-full aspect-auto"
+            style={{
+              height: `${Math.max(160, data.topVehicles.length * 34)}px`,
+            }}
           >
             <BarChart
               accessibilityLayer
+              layout="vertical"
+              margin={{ left: 4, right: 12 }}
               data={data.topVehicles.map(({ vehicle, spend }) => ({
                 plate: vehicle.plateNumber,
                 spend: Number(spend.amount),
               }))}
             >
-              <XAxis dataKey="plate" tickLine={false} axisLine={false} />
-              <YAxis width={52} tickLine={false} axisLine={false} />
-              <ChartTooltip content={<ChartTooltipContent />} />
-              <Bar dataKey="spend" fill="var(--color-spend)" radius={4} />
+              <CartesianGrid horizontal={false} />
+              <XAxis
+                type="number"
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(value) => compactPhp.format(Number(value))}
+              />
+              <YAxis
+                type="category"
+                dataKey="plate"
+                width={82}
+                tickLine={false}
+                axisLine={false}
+              />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    formatter={(value) =>
+                      formatMoney({
+                        amount: Number(value).toFixed(2),
+                        currency: 'PHP',
+                      })
+                    }
+                  />
+                }
+              />
+              <Bar
+                dataKey="spend"
+                fill="var(--color-spend)"
+                radius={4}
+                barSize={16}
+              />
             </BarChart>
           </ChartContainer>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {data.topVehicles.map(({ vehicle, liters, spend }) => (
-              <li
-                key={vehicle.id}
-                className="flex flex-wrap justify-between gap-x-3 rounded-md border px-2 py-1 text-sm"
-              >
-                <Link
-                  href={href + `&vehicleId=${vehicle.id}`}
-                  className="font-mono underline"
-                >
-                  {vehicle.plateNumber}
-                </Link>
-                <span>
-                  {formatLiters(liters)} L · {formatMoney(spend)}
-                </span>
-              </li>
+          <ItemGroup
+            aria-label="Top vehicles fuel details"
+            className="rounded-xl border bg-card px-3"
+          >
+            {data.topVehicles.map(({ vehicle, liters, spend }, index) => (
+              <Fragment key={vehicle.id}>
+                {index > 0 && <ItemSeparator />}
+                <Item role="listitem" size="sm" className="px-1">
+                  <ItemContent>
+                    <ItemTitle>
+                      <Link
+                        href={href + `&vehicleId=${vehicle.id}`}
+                        className="hover:underline"
+                      >
+                        <PlateChip>{vehicle.plateNumber}</PlateChip>
+                      </Link>
+                    </ItemTitle>
+                    <ItemDescription>{formatLiters(liters)} recorded</ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="ml-auto">
+                    <span className="text-sm font-medium tabular-nums">
+                      {formatMoney(spend)}
+                    </span>
+                  </ItemActions>
+                </Item>
+              </Fragment>
             ))}
-          </ul>
+          </ItemGroup>
         </>
       ) : (
         <p className="text-sm text-muted-foreground">
