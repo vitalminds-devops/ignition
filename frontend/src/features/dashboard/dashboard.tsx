@@ -325,18 +325,41 @@ export function Dashboard({
         {widget(
           'checklists',
           data?.checklists && (
-            <Stats>
-              <Stat
-                label="Flagged"
-                value={data.checklists.flagged}
-                href="/checklists?hasIssues=true"
-              />
-              <Stat
-                label="Overdue"
-                value={data.checklists.overdue}
-                href="/checklists?overdue=true"
-              />
-            </Stats>
+            <ItemGroup aria-label="Checklists needing attention" className="rounded-xl border bg-card px-3">
+              <Item role="listitem" size="sm" className="px-1">
+                <ItemContent>
+                  <ItemTitle>
+                    <Link href="/checklists?hasIssues=true" className="hover:underline">
+                      Review flagged inspections
+                    </Link>
+                  </ItemTitle>
+                  <ItemDescription>Checklists reporting one or more issues</ItemDescription>
+                </ItemContent>
+                <ItemActions className="ml-auto grid grid-cols-[3rem_6rem] gap-2">
+                  <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.checklists.flagged}</span>
+                  <span className="flex w-24 justify-end">
+                    <StatusBadge tone="danger">Issues</StatusBadge>
+                  </span>
+                </ItemActions>
+              </Item>
+              <ItemSeparator />
+              <Item role="listitem" size="sm" className="px-1">
+                <ItemContent>
+                  <ItemTitle>
+                    <Link href="/checklists?overdue=true" className="hover:underline">
+                      Review overdue checklists
+                    </Link>
+                  </ItemTitle>
+                  <ItemDescription>Open for more than 24 hours</ItemDescription>
+                </ItemContent>
+                <ItemActions className="ml-auto grid grid-cols-[3rem_6rem] gap-2">
+                  <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.checklists.overdue}</span>
+                  <span className="flex w-24 justify-end">
+                    <StatusBadge tone="warning">Overdue</StatusBadge>
+                  </span>
+                </ItemActions>
+              </Item>
+            </ItemGroup>
           ),
         )}
       </div>
