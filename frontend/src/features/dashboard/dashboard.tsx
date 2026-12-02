@@ -410,32 +410,70 @@ export function Dashboard({
         {widget(
           'lowStockParts',
           data?.lowStockParts && (
-            <>
-              <Link
-                href="/spare-parts?lowStock=true&isActive=true"
-                className="text-sm underline"
-              >
-                {data.lowStockParts.length} low-stock parts
-              </Link>
-              <ul className="mt-2 divide-y">
-                {data.lowStockParts.map((part) => (
-                  <li
-                    key={part.id}
-                    className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 text-sm"
-                  >
-                    <Link
-                      href={`/spare-parts/${part.id}`}
-                      className="underline"
-                    >
-                      {part.code} · {part.name}
-                    </Link>
-                    <span>
-                      {part.currentStock} on hand · {part.minimumStock} minimum
+            data.lowStockParts.length ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium">
+                      {data.lowStockParts.length} parts at or below minimum
                     </span>
-                  </li>
-                ))}
-              </ul>
-            </>
+                    <StatusBadge tone="danger">Low stock</StatusBadge>
+                  </div>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/spare-parts?lowStock=true&isActive=true">
+                      View parts <ArrowUpRight aria-hidden />
+                    </Link>
+                  </Button>
+                </div>
+                <ItemGroup
+                  aria-label="Low-stock parts"
+                  className="rounded-xl border bg-card px-3"
+                >
+                  {data.lowStockParts.slice(0, 5).map((part, index) => (
+                    <Fragment key={part.id}>
+                      {index > 0 && <ItemSeparator />}
+                      <Item role="listitem" size="sm" className="px-1">
+                        <ItemContent>
+                          <ItemTitle>
+                            <Link
+                              href={'/spare-parts/' + part.id}
+                              className="hover:underline"
+                            >
+                              {part.code} / {part.name}
+                            </Link>
+                          </ItemTitle>
+                          <ItemDescription>
+                            Minimum {part.minimumStock}
+                          </ItemDescription>
+                        </ItemContent>
+                        <ItemActions className="ml-auto flex-col items-end gap-0.5">
+                          <span className="text-sm font-semibold tabular-nums">
+                            {part.currentStock}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            On hand
+                          </span>
+                        </ItemActions>
+                      </Item>
+                    </Fragment>
+                  ))}
+                </ItemGroup>
+                {data.lowStockParts.length > 5 && (
+                  <p className="text-xs text-muted-foreground">
+                    Showing 5 of {data.lowStockParts.length} low-stock parts.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <Empty className="min-h-36 rounded-xl border bg-card p-6">
+                <EmptyHeader>
+                  <EmptyTitle>No low-stock parts</EmptyTitle>
+                  <EmptyDescription>
+                    Active parts are at or above their minimum stock levels.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )
           ),
         )}
         {widget(
