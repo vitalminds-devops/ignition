@@ -107,6 +107,7 @@ interface Ctx {
   vendors: Map<string, string>;
   mechanics: Map<string, string>;
   jobOrders: Map<string, string>;
+  vehicleOdometers: Map<string, number>;
   files: { storageKey: string; data: Buffer }[];
 }
 
@@ -269,8 +270,8 @@ async function createAccounts(
 
 // ---------- lookups ----------
 const EXTRA_LOOKUPS: { type: LookupType; name: string }[] = [
-  { type: 'VEHICLE_COMPANY', name: 'Sample Fleet Co.' },
-  { type: 'VEHICLE_COMPANY', name: 'Sample Logistics Inc.' },
+  { type: 'VEHICLE_COMPANY', name: 'Eastern Mindoro Fleet Services' },
+  { type: 'VEHICLE_COMPANY', name: 'Mindoro Logistics Cooperative' },
   { type: 'CONTAINER', name: 'Generator tank - Calapan' },
 ];
 
@@ -309,7 +310,7 @@ interface VehicleSpec {
 
 const VEHICLES: VehicleSpec[] = [
   {
-    plate: 'CMP 1001',
+    plate: 'NCA 4182',
     brand: 'Mitsubishi',
     model: 'L300',
     category: 'L300',
@@ -318,7 +319,7 @@ const VEHICLES: VehicleSpec[] = [
     insurance: 'active',
   },
   {
-    plate: 'CMP 1002',
+    plate: 'NCB 2917',
     brand: 'Toyota',
     model: 'Lite Ace',
     category: 'Lite Ace',
@@ -327,7 +328,7 @@ const VEHICLES: VehicleSpec[] = [
     insurance: 'active',
   },
   {
-    plate: 'SOON 1003',
+    plate: 'NCC 7351',
     brand: 'Suzuki',
     model: 'Carry',
     category: 'Others',
@@ -335,7 +336,7 @@ const VEHICLES: VehicleSpec[] = [
     insurance: 'active',
   },
   {
-    plate: 'EXP 1004',
+    plate: 'NCD 6048',
     brand: 'Mitsubishi',
     model: 'L300',
     category: 'L300',
@@ -343,7 +344,7 @@ const VEHICLES: VehicleSpec[] = [
     insurance: 'expired',
   },
   {
-    plate: 'MISS 1005',
+    plate: 'NCE 2196',
     brand: 'Bajaj',
     model: 'RE',
     category: 'Toktok',
@@ -351,7 +352,7 @@ const VEHICLES: VehicleSpec[] = [
     insurance: 'active',
   },
   {
-    plate: 'UPC 1006',
+    plate: 'NCF 8543',
     brand: 'Toyota',
     model: 'Lite Ace',
     category: 'Lite Ace',
@@ -359,7 +360,7 @@ const VEHICLES: VehicleSpec[] = [
     insurance: 'upcoming',
   },
   {
-    plate: 'VOID 1007',
+    plate: 'NCG 3902',
     brand: 'Isuzu',
     model: 'Traviz',
     category: 'Others',
@@ -368,7 +369,7 @@ const VEHICLES: VehicleSpec[] = [
     insurance: 'active',
   },
   {
-    plate: 'HOLD 1008',
+    plate: 'NCH 1375',
     brand: 'Mitsubishi',
     model: 'L300',
     category: 'L300',
@@ -376,7 +377,7 @@ const VEHICLES: VehicleSpec[] = [
     insurance: 'active',
   },
   {
-    plate: 'OOS 1009',
+    plate: 'NCJ 5924',
     brand: 'Toyota',
     model: 'Hilux',
     category: 'Others',
@@ -388,7 +389,7 @@ const VEHICLES: VehicleSpec[] = [
     },
   },
   {
-    plate: 'DISP 1010',
+    plate: 'NCK 4681',
     brand: 'Suzuki',
     model: 'Multicab',
     category: 'Others',
@@ -397,7 +398,7 @@ const VEHICLES: VehicleSpec[] = [
     manual: { status: 'DISPOSED', reason: 'Sold at auction.' },
   },
   {
-    plate: 'FDS 1011',
+    plate: 'NCL 7620',
     brand: 'Bajaj',
     model: 'RE',
     category: 'Toktok',
@@ -406,25 +407,25 @@ const VEHICLES: VehicleSpec[] = [
     manual: { status: 'FOR_DISPOSAL', reason: 'Beyond economical repair.' },
   },
   {
-    plate: 'AVL 1012',
+    plate: 'NCM 2438',
     brand: 'Toyota',
     model: 'Lite Ace',
     category: 'Lite Ace',
-    company: 'Sample Logistics Inc.',
+    company: 'Mindoro Logistics Cooperative',
     registration: 'active',
     insurance: 'active',
   },
   {
-    plate: 'PRS 2001',
+    plate: 'NAA 5816',
     brand: 'Honda',
     model: 'City',
-    owner: { first: 'Paolo', last: 'Personal', department: 'Sales' },
+    owner: { first: 'Paolo', last: 'Ramos', department: 'Sales' },
   },
   {
-    plate: 'PRS 2002',
+    plate: 'NAA 9264',
     brand: 'Toyota',
     model: 'Vios',
-    owner: { first: 'Pia', last: 'Personal', department: 'Technical' },
+    owner: { first: 'Pia', last: 'Dela Cruz', department: 'Technical' },
   },
 ];
 
@@ -453,7 +454,11 @@ async function createVehicles(ctx: Ctx): Promise<void> {
         model: spec.model,
         companyId: isPersonal
           ? null
-          : lookup(ctx, 'VEHICLE_COMPANY', spec.company ?? 'Sample Fleet Co.'),
+          : lookup(
+              ctx,
+              'VEHICLE_COMPANY',
+              spec.company ?? 'Eastern Mindoro Fleet Services',
+            ),
         categoryId: spec.category
           ? lookup(ctx, 'VEHICLE_CATEGORY', spec.category)
           : null,
@@ -579,13 +584,13 @@ const DRIVERS: DriverSpec[] = [
 
 /** [driver, plate, startOffset, endOffset | null]. */
 const ASSIGNMENTS: [string, string, number, number | null][] = [
-  ['inactive', 'CMP 1001', -300, -121],
-  ['assigned', 'CMP 1001', -120, null],
-  ['expiring', 'CMP 1002', -90, null],
-  ['hold', 'HOLD 1008', -60, null],
-  ['history', 'AVL 1012', -200, -100],
-  ['pool', 'AVL 1012', -99, -40],
-  ['history', 'SOON 1003', -90, -30],
+  ['inactive', 'NCA 4182', -300, -121],
+  ['assigned', 'NCA 4182', -120, null],
+  ['expiring', 'NCB 2917', -90, null],
+  ['hold', 'NCH 1375', -60, null],
+  ['history', 'NCM 2438', -200, -100],
+  ['pool', 'NCM 2438', -99, -40],
+  ['history', 'NCC 7351', -90, -30],
 ];
 
 async function createDrivers(ctx: Ctx): Promise<void> {
@@ -647,15 +652,49 @@ async function createAssignments(ctx: Ctx): Promise<void> {
 }
 
 // ---------- fuel ----------
-const PRICE_PER_LITER = new Prisma.Decimal('62.50');
-/** [plate, department, starting odometer, current driver key]. */
-const FUELED: [string, string, number, string | null][] = [
-  ['CMP 1001', 'Network', 48_200, 'assigned'],
-  ['CMP 1002', 'Technical', 61_750, 'expiring'],
-  ['SOON 1003', 'Sales', 22_400, null],
-  ['AVL 1012', 'Network', 35_100, null],
-  ['PRS 2001', 'Sales', 15_300, null],
-  ['PRS 2002', 'Technical', 9_850, null],
+interface FuelProfile {
+  plate: string;
+  department: string;
+  startingOdometer: number;
+  driver: string | null;
+}
+const FUELED: FuelProfile[] = [
+  {
+    plate: 'NCA 4182',
+    department: 'Network',
+    startingOdometer: 48_200,
+    driver: 'assigned',
+  },
+  {
+    plate: 'NCB 2917',
+    department: 'Technical',
+    startingOdometer: 61_750,
+    driver: 'expiring',
+  },
+  {
+    plate: 'NCC 7351',
+    department: 'Sales',
+    startingOdometer: 22_400,
+    driver: null,
+  },
+  {
+    plate: 'NCM 2438',
+    department: 'Network',
+    startingOdometer: 35_100,
+    driver: null,
+  },
+  {
+    plate: 'NAA 5816',
+    department: 'Sales',
+    startingOdometer: 15_300,
+    driver: null,
+  },
+  {
+    plate: 'NAA 9264',
+    department: 'Technical',
+    startingOdometer: 9_850,
+    driver: null,
+  },
 ];
 const SITE_AREAS = [
   'Calapan',
@@ -664,63 +703,93 @@ const SITE_AREAS = [
   'Roxas',
   'Puerto Galera',
 ];
-const FILLS_PER_VEHICLE = 9;
+const FILL_DAY_OFFSETS = [-89, -78, -67, -55, -44, -33, -21, -10, -2];
+const FILL_LITERS = [34.8, 38.2, 41.5, 36.4, 39.7, 33.2, 42.1, 37.6, 40.3];
+const KM_PER_LITER = [11.8, 12.5, 11.2, 13.1, 10.9, 12.2, 11.5, 12.8, 11.7];
+const PRICE_PER_LITER = [
+  '59.90',
+  '60.40',
+  '61.25',
+  '62.10',
+  '61.80',
+  '63.15',
+  '62.45',
+  '61.95',
+  '63.40',
+];
+const FUEL_STATIONS = ['Petron', 'Shell', 'Caltex', 'Seaoil'];
 
-function fuelAmounts(liters: Prisma.Decimal): {
+function fuelAmounts(
+  liters: Prisma.Decimal,
+  pricePerLiter: Prisma.Decimal,
+): {
   actualAmount: Prisma.Decimal;
   poAmount: Prisma.Decimal;
 } {
-  const actualAmount = liters.mul(PRICE_PER_LITER).toDecimalPlaces(2);
+  const actualAmount = liters.mul(pricePerLiter).toDecimalPlaces(2);
   return { actualAmount, poAmount: actualAmount.div(100).ceil().mul(100) };
 }
 
 async function createFuelEntries(ctx: Ctx): Promise<void> {
   let sequence = 1;
-  for (const [plate, department, startOdometer, driver] of FUELED) {
-    let odometer = startOdometer;
-    for (let fill = 0; fill < FILLS_PER_VEHICLE; fill++) {
-      odometer += 380 + (fill % 3) * 45;
-      const liters = new Prisma.Decimal(35 + (fill % 4) * 2.5);
+  for (const [vehicleIndex, profile] of FUELED.entries()) {
+    let odometer = profile.startingOdometer;
+    for (const [fill, offset] of FILL_DAY_OFFSETS.entries()) {
+      const liters = new Prisma.Decimal(
+        FILL_LITERS[(fill + vehicleIndex * 2) % FILL_LITERS.length] ?? 38,
+      );
+      const efficiency =
+        KM_PER_LITER[(fill + vehicleIndex * 3) % KM_PER_LITER.length] ?? 11.5;
+      odometer += Math.round(liters.toNumber() * efficiency);
+      const purchaseDate = day(offset);
+      const stationIndex = (fill + vehicleIndex) % FUEL_STATIONS.length;
+      const station = FUEL_STATIONS[stationIndex] ?? 'Petron';
+      const basePrice =
+        PRICE_PER_LITER[(fill * 2 + vehicleIndex) % PRICE_PER_LITER.length] ??
+        '62.00';
+      const unitPrice = new Prisma.Decimal(basePrice).add(stationIndex * 0.2);
+      const orderYear = String(purchaseDate.getUTCFullYear()).slice(-2);
       await ctx.tx.fuelEntry.create({
         data: {
-          purchaseDate: day(-90 + fill * 11),
+          purchaseDate,
           consumerType: 'VEHICLE',
-          vehicleId: get(ctx.vehicles, plate),
+          vehicleId: get(ctx.vehicles, profile.plate),
           odometer: new Prisma.Decimal(odometer),
-          poNumber: `PO-26-${String(sequence).padStart(4, '0')}`,
-          ...fuelAmounts(liters),
+          poNumber: `PO-${orderYear}-${String(sequence).padStart(4, '0')}`,
+          ...fuelAmounts(liters, unitPrice),
           liters,
-          // SOON 1003's latest fill has no invoice yet, for the Missing invoice flow.
+          // NCC 7351's latest fill has no invoice for the missing-invoice flow.
           salesInvoice:
-            plate === 'SOON 1003' && fill === FILLS_PER_VEHICLE - 1
+            profile.plate === 'NCC 7351' && fill === FILL_DAY_OFFSETS.length - 1
               ? null
               : `SI-${String(sequence).padStart(5, '0')}`,
-          fuelStationId: lookup(
-            ctx,
-            'FUEL_STATION',
-            fill % 4 === 3 ? 'Others' : 'Petron',
-          ),
-          departmentId: lookup(ctx, 'DEPARTMENT', department),
+          fuelStationId: lookup(ctx, 'FUEL_STATION', station),
+          departmentId: lookup(ctx, 'DEPARTMENT', profile.department),
           siteAreaId: lookup(
             ctx,
             'SITE_AREA',
-            SITE_AREAS[fill % SITE_AREAS.length] ?? 'Calapan',
+            SITE_AREAS[(fill + vehicleIndex) % SITE_AREAS.length] ?? 'Calapan',
           ),
-          driverId: driver ? get(ctx.drivers, driver) : null,
+          driverId: profile.driver ? get(ctx.drivers, profile.driver) : null,
         },
       });
       sequence++;
     }
+    ctx.vehicleOdometers.set(profile.plate, odometer);
   }
-  for (const offset of [-75, -45, -15]) {
-    const liters = new Prisma.Decimal(60);
+  for (const [index, offset] of [-75, -44, -15].entries()) {
+    const liters = new Prisma.Decimal([72, 65, 78][index] ?? 70);
+    const unitPrice = new Prisma.Decimal(
+      ['60.20', '61.35', '62.80'][index] ?? '61.00',
+    );
+    const purchaseDate = day(offset);
     await ctx.tx.fuelEntry.create({
       data: {
-        purchaseDate: day(offset),
+        purchaseDate,
         consumerType: 'CONTAINER',
         containerId: lookup(ctx, 'CONTAINER', 'Generator tank - Calapan'),
-        poNumber: `PO-26-${String(sequence++).padStart(4, '0')}`,
-        ...fuelAmounts(liters),
+        poNumber: `PO-${String(purchaseDate.getUTCFullYear()).slice(-2)}-${String(sequence++).padStart(4, '0')}`,
+        ...fuelAmounts(liters, unitPrice),
         liters,
         fuelStationId: lookup(ctx, 'FUEL_STATION', 'Petron'),
         departmentId: lookup(ctx, 'DEPARTMENT', 'Network'),
@@ -733,6 +802,9 @@ async function createFuelEntries(ctx: Ctx): Promise<void> {
 
 // ---------- dashboard checklist examples ----------
 async function createDashboardChecklists(ctx: Ctx): Promise<void> {
+  const odometerAtLastFill = ctx.vehicleOdometers.get('NCA 4182');
+  if (odometerAtLastFill === undefined)
+    throw new Error('Dev seed: missing fuel odometer for NCA 4182.');
   const odometerPhotoId = await createFile(
     ctx,
     'ODOMETER_PHOTO',
@@ -741,12 +813,12 @@ async function createDashboardChecklists(ctx: Ctx): Promise<void> {
   );
   await ctx.tx.checklist.create({
     data: {
-      vehicleId: get(ctx.vehicles, 'CMP 1001'),
+      vehicleId: get(ctx.vehicles, 'NCA 4182'),
       driverId: get(ctx.drivers, 'assigned'),
-      startedAt: at(-2),
+      startedAt: at(-1),
       originSiteId: lookup(ctx, 'SITE_AREA', 'Calapan'),
       destinationSiteId: lookup(ctx, 'SITE_AREA', 'Naujan'),
-      odometerIn: 48_600,
+      odometerIn: odometerAtLastFill + 120,
       odometerInPhotoId: odometerPhotoId,
       brakes: 'BAD',
       lights: 'GOOD',
@@ -949,7 +1021,7 @@ const MOVEMENTS: MovementSpec[] = [
     type: 'ISSUED',
     quantity: -3,
     offset: -50,
-    plate: 'AVL 1012',
+    plate: 'NCM 2438',
     reference: 'Front and rear brakes',
   },
   {
@@ -957,7 +1029,7 @@ const MOVEMENTS: MovementSpec[] = [
     type: 'RETURNED',
     quantity: 1,
     offset: -49,
-    plate: 'AVL 1012',
+    plate: 'NCM 2438',
     reason: 'One set was not needed.',
   },
   {
@@ -966,7 +1038,7 @@ const MOVEMENTS: MovementSpec[] = [
     quantity: -2,
     // Linked parts leave stock when a job order completes (T-3.6), on day 4 of its events.
     offset: -26,
-    plate: 'OOS 1009',
+    plate: 'NCJ 5924',
     jobOrder: 'completed',
   },
   {
@@ -1059,7 +1131,7 @@ const FILTER = {
 const JOB_ORDERS: JobOrderSpec[] = [
   {
     key: 'history',
-    plate: 'CMP 1001',
+    plate: 'NCA 4182',
     serviceType: 'MAINTENANCE',
     status: 'COMPLETED',
     requested: -60,
@@ -1072,7 +1144,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
   },
   {
     key: 'completed',
-    plate: 'OOS 1009',
+    plate: 'NCJ 5924',
     serviceType: 'MAINTENANCE',
     status: 'COMPLETED',
     requested: -30,
@@ -1094,7 +1166,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
   },
   {
     key: 'cancelled',
-    plate: 'AVL 1012',
+    plate: 'NCM 2438',
     serviceType: 'REPAIR',
     status: 'CANCELLED',
     requested: -20,
@@ -1104,7 +1176,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
   },
   {
     key: 'onHold',
-    plate: 'HOLD 1008',
+    plate: 'NCH 1375',
     serviceType: 'REPAIR',
     status: 'ON_HOLD',
     requested: -10,
@@ -1125,7 +1197,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
   },
   {
     key: 'returned',
-    plate: 'SOON 1003',
+    plate: 'NCC 7351',
     serviceType: 'REPAIR',
     status: 'DRAFT',
     requested: -6,
@@ -1135,7 +1207,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
   },
   {
     key: 'approved',
-    plate: 'EXP 1004',
+    plate: 'NCD 6048',
     serviceType: 'MAINTENANCE',
     status: 'APPROVED',
     requested: -5,
@@ -1155,7 +1227,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
   },
   {
     key: 'inProgress',
-    plate: 'CMP 1002',
+    plate: 'NCB 2917',
     serviceType: 'REPAIR',
     status: 'IN_PROGRESS',
     requested: -4,
@@ -1176,7 +1248,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
   },
   {
     key: 'forApproval',
-    plate: 'UPC 1006',
+    plate: 'NCF 8543',
     serviceType: 'MAINTENANCE',
     status: 'FOR_APPROVAL',
     requested: -2,
@@ -1195,7 +1267,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
   },
   {
     key: 'ownSubmission',
-    plate: 'VOID 1007',
+    plate: 'NCG 3902',
     serviceType: 'REPAIR',
     status: 'FOR_APPROVAL',
     requested: -2,
@@ -1212,7 +1284,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
   },
   {
     key: 'draft',
-    plate: 'MISS 1005',
+    plate: 'NCE 2196',
     serviceType: 'MAINTENANCE',
     status: 'DRAFT',
     requested: -1,
@@ -1450,6 +1522,7 @@ try {
         vendors: new Map(),
         mechanics: new Map(),
         jobOrders: new Map(),
+        vehicleOdometers: new Map(),
         files: [],
       };
       if (

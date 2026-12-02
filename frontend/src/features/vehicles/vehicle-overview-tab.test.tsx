@@ -99,14 +99,27 @@ it('says Not enough data with fewer than two readings (TC-BR-15)', async () => {
 
 it('groups liters by month without float drift', () => {
   expect(
-    litersByMonth([
-      { purchaseDate: '2026-11-03', liters: '0.100' },
-      { purchaseDate: '2026-10-31', liters: '30.000' },
-      { purchaseDate: '2026-11-02', liters: '0.200' },
-    ]),
+    litersByMonth(
+      [
+        { purchaseDate: '2026-11-03', liters: '0.100' },
+        { purchaseDate: '2026-10-31', liters: '30.000' },
+        { purchaseDate: '2026-11-02', liters: '0.200' },
+      ],
+      2026,
+    ),
   ).toEqual([
+    { month: 'Jan 2026', liters: 0 },
+    { month: 'Feb 2026', liters: 0 },
+    { month: 'Mar 2026', liters: 0 },
+    { month: 'Apr 2026', liters: 0 },
+    { month: 'May 2026', liters: 0 },
+    { month: 'Jun 2026', liters: 0 },
+    { month: 'Jul 2026', liters: 0 },
+    { month: 'Aug 2026', liters: 0 },
+    { month: 'Sep 2026', liters: 0 },
     { month: 'Oct 2026', liters: 30 },
     { month: 'Nov 2026', liters: 0.3 },
+    { month: 'Dec 2026', liters: 0 },
   ]);
 });
 

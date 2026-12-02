@@ -47,7 +47,7 @@ const referenceLists: Partial<Record<LookupType, string[]>> = {
   ],
   VEHICLE_CATEGORY: ['Toktok', 'L300', 'Lite Ace', 'Others'],
   PARTNER: ['JK2L2', 'MYFI', 'ICE', 'Optimus'],
-  FUEL_STATION: ['Petron', 'Others'],
+  FUEL_STATION: ['Petron', 'Shell', 'Caltex', 'Seaoil', 'Others'],
 };
 
 const adminSettings = z.object({
