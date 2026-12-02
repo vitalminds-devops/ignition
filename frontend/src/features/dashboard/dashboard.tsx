@@ -34,6 +34,7 @@ import {
   ItemTitle,
 } from '@/components/ui/item';
 import { PlateChip } from '@/components/plate-chip';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { StatusBadge } from '@/components/status-badge';
 import { vehicleStatusLabels, vehicleStatuses } from '@/features/vehicles/api';
 import { getBrowserApi } from '@/lib/api-client';
@@ -478,24 +479,54 @@ export function Dashboard({
         )}
         {widget(
           'recentActivity',
-          data?.recentActivity &&
-            (data.recentActivity.length ? (
-              <ul className="divide-y">
-                {data.recentActivity.map((entry) => (
-                  <li key={entry.id} className="py-2 text-sm">
-                    <p>{entry.description}</p>
-                    <p className="text-muted-foreground">
-                      {entry.actor?.name ?? 'System'} ·{' '}
-                      {formatManilaDateTime(entry.createdAt)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+          data?.recentActivity && (
+            data.recentActivity.length ? (
+              <ItemGroup aria-label="Recent activity" className="rounded-xl border bg-card px-3">
+                {data.recentActivity.map((entry, index) => {
+                  const initials = entry.actor?.name
+                    .trim()
+                    .split(/\s+/)
+                    .map((name) => name[0])
+                    .slice(0, 2)
+                    .join("")
+                    .toUpperCase() || "S";
+                  return (
+                    <Fragment key={entry.id}>
+                      {index > 0 && <ItemSeparator />}
+                      <Item role="listitem" size="sm" className="px-1">
+                        <ItemMedia>
+                          <Avatar aria-hidden size="sm">
+                            <AvatarFallback>{initials}</AvatarFallback>
+                          </Avatar>
+                        </ItemMedia>
+                        <ItemContent className="min-w-0">
+                          <ItemTitle className="max-w-full truncate">
+                            {entry.description}
+                          </ItemTitle>
+                          <ItemDescription>
+                            {entry.actor?.name ?? "System"}
+                            {" | "}
+                            <time dateTime={entry.createdAt}>
+                              {formatManilaDateTime(entry.createdAt)}
+                            </time>
+                          </ItemDescription>
+                        </ItemContent>
+                      </Item>
+                    </Fragment>
+                  );
+                })}
+              </ItemGroup>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                No recent activity.
-              </p>
-            )),
+              <Empty className="min-h-36 rounded-xl border bg-card p-6">
+                <EmptyHeader>
+                  <EmptyTitle>No recent activity</EmptyTitle>
+                  <EmptyDescription>
+                    Updates will appear here as work is recorded.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )
+          ),
         )}
       </div>
     </div>
@@ -653,7 +684,7 @@ function Fuel({
           className="rounded-xl border bg-card px-3"
         >
           <Item role="listitem" size="sm" className="px-1">
-            <ItemContent>
+                        <ItemContent className="min-w-0">
               <ItemTitle>
                 <Link
                   href={href + '&consumerType=VEHICLE'}
