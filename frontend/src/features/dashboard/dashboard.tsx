@@ -5,7 +5,7 @@ import { ArrowUpRight, CalendarDays } from 'lucide-react';
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bar, BarChart, Cell, Pie, PieChart, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from 'recharts';
 import { DatePicker } from '@/components/forms/date-picker';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -373,20 +373,24 @@ export function Dashboard({
             setRange(selected);
           }}
         >
-          <DatePicker
-            label="From"
-            value={selected.from}
-            max={selected.to}
-            onChange={(from) =>
-              setDraft({ ...selected, from: from ?? undefined })
-            }
-          />
-          <DatePicker
-            label="To"
-            value={selected.to}
-            min={selected.from}
-            onChange={(to) => setDraft({ ...selected, to: to ?? undefined })}
-          />
+          <div className="w-40 shrink-0">
+            <DatePicker
+              label="From"
+              value={selected.from}
+              max={selected.to}
+              onChange={(from) =>
+                setDraft({ ...selected, from: from ?? undefined })
+              }
+            />
+          </div>
+          <div className="w-40 shrink-0">
+            <DatePicker
+              label="To"
+              value={selected.to}
+              min={selected.from}
+              onChange={(to) => setDraft({ ...selected, to: to ?? undefined })}
+            />
+          </div>
           <Button type="submit" variant="outline">
             Apply dates
           </Button>
@@ -586,6 +590,12 @@ function Stat({
 const chartConfig = {
   spend: { label: 'Fuel spend (PHP)', color: 'var(--chart-1)' },
 };
+const compactPhp = new Intl.NumberFormat('en-PH', {
+  style: 'currency',
+  currency: 'PHP',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
 
 function Fuel({
   data,
@@ -599,78 +609,150 @@ function Fuel({
   const href = '/fuel?' + new URLSearchParams({ from, to });
   return (
     <div className="space-y-5">
-      <Stats>
-        <Stat
-          label="Vehicles"
-          value={formatMoney(data.vehicles.spend)}
-          href={href + '&consumerType=VEHICLE'}
-        />
-        <Stat
-          label="Vehicle volume"
-          value={`${formatLiters(data.vehicles.liters)} L`}
-          href={href + '&consumerType=VEHICLE'}
-        />
-        <Stat
-          label="Containers"
-          value={formatMoney(data.containers.spend)}
-          href={href + '&consumerType=CONTAINER'}
-        />
-        <Stat
-          label="Container volume"
-          value={`${formatLiters(data.containers.liters)} L`}
-          href={href + '&consumerType=CONTAINER'}
-        />
-        <Stat
-          label="Average price per liter"
-          value={
-            data.averagePricePerLiter
-              ? formatMoney(data.averagePricePerLiter)
-              : '—'
-          }
-        />
-        <Stat
-          label="Fleet km/L"
-          value={data.fleetKmPerLiter ?? 'Not enough data'}
-        />
-      </Stats>
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <ItemGroup
+          aria-label="Fuel use by consumer"
+          className="rounded-xl border bg-card px-3"
+        >
+          <Item role="listitem" size="sm" className="px-1">
+            <ItemContent>
+              <ItemTitle>
+                <Link
+                  href={href + '&consumerType=VEHICLE'}
+                  className="hover:underline"
+                >
+                  Vehicle fuel <ArrowUpRight aria-hidden className="size-3.5" />
+                </Link>
+              </ItemTitle>
+              <ItemDescription>
+                {formatLiters(data.vehicles.liters)} recorded
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions className="ml-auto">
+              <span className="text-lg font-semibold tabular-nums">
+                {formatMoney(data.vehicles.spend)}
+              </span>
+            </ItemActions>
+          </Item>
+          <ItemSeparator />
+          <Item role="listitem" size="sm" className="px-1">
+            <ItemContent>
+              <ItemTitle>
+                <Link
+                  href={href + '&consumerType=CONTAINER'}
+                  className="hover:underline"
+                >
+                  Container fuel{' '}
+                  <ArrowUpRight aria-hidden className="size-3.5" />
+                </Link>
+              </ItemTitle>
+              <ItemDescription>
+                {formatLiters(data.containers.liters)} recorded
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions className="ml-auto">
+              <span className="text-lg font-semibold tabular-nums">
+                {formatMoney(data.containers.spend)}
+              </span>
+            </ItemActions>
+          </Item>
+        </ItemGroup>
+        <Stats>
+          <Stat
+            label="Average price per liter"
+            value={
+              data.averagePricePerLiter
+                ? formatMoney(data.averagePricePerLiter)
+                : '—'
+            }
+          />
+          <Stat
+            label="Fleet km/L"
+            value={data.fleetKmPerLiter ?? 'Not enough data'}
+          />
+        </Stats>
+      </div>
       <h3 className="font-medium">Top vehicles by fuel spend</h3>
       {data.topVehicles.length ? (
         <>
           <ChartContainer
             config={chartConfig}
-            className="h-52 w-full aspect-auto"
+            className="w-full aspect-auto"
+            style={{
+              height: `${Math.max(160, data.topVehicles.length * 34)}px`,
+            }}
           >
             <BarChart
               accessibilityLayer
+              layout="vertical"
+              margin={{ left: 4, right: 12 }}
               data={data.topVehicles.map(({ vehicle, spend }) => ({
                 plate: vehicle.plateNumber,
                 spend: Number(spend.amount),
               }))}
             >
-              <XAxis dataKey="plate" tickLine={false} axisLine={false} />
-              <YAxis width={52} tickLine={false} axisLine={false} />
-              <ChartTooltip content={<ChartTooltipContent />} />
-              <Bar dataKey="spend" fill="var(--color-spend)" radius={4} />
+              <CartesianGrid horizontal={false} />
+              <XAxis
+                type="number"
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(value) => compactPhp.format(Number(value))}
+              />
+              <YAxis
+                type="category"
+                dataKey="plate"
+                width={82}
+                tickLine={false}
+                axisLine={false}
+              />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    formatter={(value) =>
+                      formatMoney({
+                        amount: Number(value).toFixed(2),
+                        currency: 'PHP',
+                      })
+                    }
+                  />
+                }
+              />
+              <Bar
+                dataKey="spend"
+                fill="var(--color-spend)"
+                radius={4}
+                barSize={16}
+              />
             </BarChart>
           </ChartContainer>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {data.topVehicles.map(({ vehicle, liters, spend }) => (
-              <li
-                key={vehicle.id}
-                className="flex flex-wrap justify-between gap-x-3 rounded-md border px-2 py-1 text-sm"
-              >
-                <Link
-                  href={href + `&vehicleId=${vehicle.id}`}
-                  className="font-mono underline"
-                >
-                  {vehicle.plateNumber}
-                </Link>
-                <span>
-                  {formatLiters(liters)} L · {formatMoney(spend)}
-                </span>
-              </li>
+          <ItemGroup
+            aria-label="Top vehicles fuel details"
+            className="rounded-xl border bg-card px-3"
+          >
+            {data.topVehicles.map(({ vehicle, liters, spend }, index) => (
+              <Fragment key={vehicle.id}>
+                {index > 0 && <ItemSeparator />}
+                <Item role="listitem" size="sm" className="px-1">
+                  <ItemContent>
+                    <ItemTitle>
+                      <Link
+                        href={href + `&vehicleId=${vehicle.id}`}
+                        className="hover:underline"
+                      >
+                        <PlateChip>{vehicle.plateNumber}</PlateChip>
+                      </Link>
+                    </ItemTitle>
+                    <ItemDescription>{formatLiters(liters)} recorded</ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="ml-auto">
+                    <span className="text-sm font-medium tabular-nums">
+                      {formatMoney(spend)}
+                    </span>
+                  </ItemActions>
+                </Item>
+              </Fragment>
             ))}
-          </ul>
+          </ItemGroup>
         </>
       ) : (
         <p className="text-sm text-muted-foreground">
