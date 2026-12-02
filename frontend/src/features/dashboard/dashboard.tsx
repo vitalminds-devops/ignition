@@ -1,9 +1,9 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, CalendarDays } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Bar, BarChart, Cell, Pie, PieChart, XAxis, YAxis } from 'recharts';
 import { DatePicker } from '@/components/forms/date-picker';
@@ -16,6 +16,24 @@ import {
   ChartTooltipContent,
 } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Progress } from '@/components/ui/progress';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from '@/components/ui/empty';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+} from '@/components/ui/item';
+import { PlateChip } from '@/components/plate-chip';
 import { vehicleStatusLabels, vehicleStatuses } from '@/features/vehicles/api';
 import { getBrowserApi } from '@/lib/api-client';
 import {
@@ -74,6 +92,9 @@ export function Dashboard({
   const data = query.data;
   const selected = draft ?? { from: data?.from, to: data?.to };
   const approval = data?.jobOrders?.awaitingMyApproval;
+  const complianceTotal = data?.compliance
+    ? Object.values(data.compliance.counts).reduce((sum, count) => sum + count, 0)
+    : 0;
 
   function widget(
     key: keyof DashboardSections,
@@ -142,67 +163,97 @@ export function Dashboard({
       {widget(
         'compliance',
         data?.compliance && (
-          <div className="space-y-5">
-            <Stats>
-              {Object.entries(data.compliance.counts).map(([key, count]) => (
-                <Stat
-                  key={key}
-                  label={complianceLabels[key as keyof typeof complianceLabels]}
-                  value={count}
-                  href={`/vehicles?compliance=${key}`}
-                />
-              ))}
-            </Stats>
-            <div>
-              <div className="flex justify-between gap-3">
-                <h3 className="font-medium">
-                  Upcoming renewals and license expiries
-                </h3>
-                <Link href="/expiring" className="shrink-0 text-sm underline">
-                  Expiry board
-                </Link>
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              {Object.entries(data.compliance.counts).map(([key, count]) => {
+                const status = key as keyof typeof complianceStyles;
+                const style = complianceStyles[status];
+                const percent = complianceTotal
+                  ? Math.round((count / complianceTotal) * 100)
+                  : 0;
+                return (
+                  <Link
+                    key={key}
+                    href={`/vehicles?compliance=${key}`}
+                    className="group rounded-xl border p-3 transition-colors hover:bg-muted/60 sm:p-4"
+                  >
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <span className={`size-2 rounded-full ${style.dot}`} />
+                      {complianceLabels[status]}
+                      <ArrowUpRight aria-hidden className="ml-auto size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-2">
+                      <span className="text-2xl font-semibold tabular-nums">{count}</span>
+                      <span className="text-xs text-muted-foreground">{percent}%</span>
+                    </div>
+                    <Progress
+                      value={percent}
+                      aria-label={`${complianceLabels[status]}: ${percent}%`}
+                      className={`mt-3 h-1.5 bg-muted ${style.bar}`}
+                    />
+                  </Link>
+                );
+              })}
+            </div>
+
+            <section aria-labelledby="upcoming-expiries-title" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 id="upcoming-expiries-title" className="font-medium">Upcoming renewals and expiries</h3>
+                  <p className="text-sm text-muted-foreground">The next items that need attention</p>
+                </div>
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/expiring">Open expiry board <ArrowUpRight aria-hidden /></Link>
+                </Button>
               </div>
               {data.compliance.upcoming.length ? (
-                <ul className="mt-2 divide-y">
-                  {data.compliance.upcoming.map((item) => (
-                    <li
-                      key={`${item.kind}-${item.recordId}`}
-                      className="flex justify-between gap-4 py-2 text-sm"
-                    >
-                      <span>
-                        {item.vehicle ? (
-                          <Link
-                            href={`/vehicles/${item.vehicle.id}?tab=compliance`}
-                            className="font-mono underline"
-                          >
-                            {item.vehicle.plateNumber}
-                          </Link>
-                        ) : (
-                          item.driver && (
-                            <Link
-                              href={`/drivers/${item.driver.id}`}
-                              className="underline"
-                            >
-                              {item.driver.name}
-                            </Link>
-                          )
-                        )}{' '}
-                        <span className="text-muted-foreground">
-                          {renewalLabels[item.kind]}
-                        </span>
-                      </span>
-                      <time dateTime={item.dueDate}>
-                        {formatManilaDate(item.dueDate)}
-                      </time>
-                    </li>
-                  ))}
-                </ul>
+                <ItemGroup aria-label="Upcoming renewals and expiries" className="rounded-xl border bg-card px-3">
+                  {data.compliance.upcoming.map((item, index) => {
+                    const href = item.vehicle
+                      ? `/vehicles/${item.vehicle.id}?tab=compliance`
+                      : item.driver
+                        ? `/drivers/${item.driver.id}`
+                        : undefined;
+                    return (
+                      <Fragment key={`${item.kind}-${item.recordId}`}>
+                        {index > 0 && <ItemSeparator />}
+                        <Item role="listitem" size="sm" className="px-1">
+                          <ItemMedia>
+                            <CalendarDays aria-hidden className="size-4 text-muted-foreground" />
+                          </ItemMedia>
+                          <ItemContent>
+                            <ItemTitle>
+                              {item.vehicle ? (
+                                <Link href={`/vehicles/${item.vehicle.id}?tab=compliance`} aria-label={`View vehicle ${item.vehicle.plateNumber}`}>
+                                  <PlateChip>{item.vehicle.plateNumber}</PlateChip>
+                                </Link>
+                              ) : item.driver && href ? (
+                                <Link href={href} className="hover:underline">{item.driver.name}</Link>
+                              ) : (
+                                item.driver?.name ?? 'Record'
+                              )}
+                            </ItemTitle>
+                            <ItemDescription>{renewalLabels[item.kind]}</ItemDescription>
+                          </ItemContent>
+                          <ItemActions className="ml-auto flex-col items-end gap-0.5 sm:flex-row sm:gap-2">
+                            <span className="text-sm text-muted-foreground">
+                              Due <time dateTime={item.dueDate}>{formatManilaDate(item.dueDate)}</time>
+                            </span>
+                          </ItemActions>
+                        </Item>
+                      </Fragment>
+                    );
+                  })}
+                </ItemGroup>
               ) : (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  No upcoming expiries.
-                </p>
+                <Empty className="min-h-36 rounded-xl border bg-card p-6">
+                  <EmptyHeader>
+                    <EmptyTitle>No upcoming expiries</EmptyTitle>
+                    <EmptyDescription>Renewals and license expiries will appear here when they are due.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               )}
-            </div>
+            </section>
           </div>
         ),
       )}
@@ -353,6 +404,25 @@ const fleetColors = [
   'var(--muted-foreground)',
   'var(--border)',
 ];
+
+const complianceStyles = {
+  COMPLIANT: {
+    dot: 'bg-emerald-500',
+    bar: '[&_[data-slot=progress-indicator]]:bg-emerald-500',
+  },
+  EXPIRING_SOON: {
+    dot: 'bg-amber-500',
+    bar: '[&_[data-slot=progress-indicator]]:bg-amber-500',
+  },
+  EXPIRED: {
+    dot: 'bg-rose-500',
+    bar: '[&_[data-slot=progress-indicator]]:bg-rose-500',
+  },
+  MISSING: {
+    dot: 'bg-slate-400',
+    bar: '[&_[data-slot=progress-indicator]]:bg-slate-400',
+  },
+} as const;
 
 function Fleet({ data }: { data: NonNullable<DashboardSections['fleet']> }) {
   const entries = vehicleStatuses.map((status, index) => ({
