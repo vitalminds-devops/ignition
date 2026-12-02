@@ -1,7 +1,6 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { EmptyState, ForbiddenState } from '@/components/page-states';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { ApprovalNotice } from '@/features/dashboard/approval-notice';
 import { requireSession } from '@/features/auth/server-session';
 import {
   canOpen,
@@ -30,19 +29,8 @@ export default async function OfficeSection({
   return (
     <div className="space-y-5">
       <h1 className="text-3xl font-semibold tracking-tight">{item.label}</h1>
-      {/* shortcut: the M5 dashboard (T-5.2) replaces this placeholder banner. */}
       {awaiting > 0 && (
-        <Alert>
-          <AlertTitle>Awaiting my approval · {awaiting}</AlertTitle>
-          <AlertDescription>
-            <Link
-              href="/job-orders?awaitingMyApproval=true"
-              className="underline"
-            >
-              Review job orders waiting for your approval
-            </Link>
-          </AlertDescription>
-        </Alert>
+        <ApprovalNotice count={awaiting} />
       )}
       <EmptyState
         title={

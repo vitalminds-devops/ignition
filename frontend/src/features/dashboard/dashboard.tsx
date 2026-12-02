@@ -7,7 +7,6 @@ import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Cell, Pie, PieChart } from 'recharts';
 import { DatePicker } from '@/components/forms/date-picker';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -37,6 +36,7 @@ import { PlateChip } from '@/components/plate-chip';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { StatusBadge } from '@/components/status-badge';
 import { vehicleStatusLabels, vehicleStatuses } from '@/features/vehicles/api';
+import { ApprovalNotice } from './approval-notice';
 import { getBrowserApi } from '@/lib/api-client';
 import {
   formatLiters,
@@ -144,17 +144,7 @@ export function Dashboard({
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
       {canApprove && approval !== undefined && (
-        <Alert>
-          <AlertTitle>Awaiting my approval · {approval}</AlertTitle>
-          <AlertDescription>
-            <Link
-              href="/job-orders?awaitingMyApproval=true"
-              className="underline"
-            >
-              Review job orders waiting for your approval
-            </Link>
-          </AlertDescription>
-        </Alert>
+        <ApprovalNotice count={approval} />
       )}
       {widget(
         'fleet',
