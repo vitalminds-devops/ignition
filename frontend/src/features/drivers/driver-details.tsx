@@ -232,6 +232,8 @@ export function DriverView({
               filter={{ driverId: driver.id }}
               csrfToken={csrfToken}
               canRelease={permissions.canAssign}
+              canAssign={permissions.canAssign}
+              canDeactivateDriver={permissions.canUpdate}
             />
           </TabsContent>
         )}

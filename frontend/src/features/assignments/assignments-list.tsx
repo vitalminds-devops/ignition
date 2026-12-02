@@ -60,9 +60,11 @@ function useFilterOptions() {
 /** `/assignments`: every assignment, filterable by driver, vehicle, current, and date (AC-26.6). */
 export function AssignmentsList({
   canChange,
+  canDeactivateDriver,
   csrfToken,
 }: {
   canChange: boolean;
+  canDeactivateDriver: boolean;
   csrfToken: string;
 }) {
   const params = assignmentsQuery(useSearchParams());
@@ -76,8 +78,14 @@ export function AssignmentsList({
   });
   const options = useFilterOptions();
   const columns = useMemo(
-    () => assignmentColumns({ csrfToken, canRelease: canChange }),
-    [csrfToken, canChange],
+    () =>
+      assignmentColumns({
+        csrfToken,
+        canRelease: canChange,
+        canAssign: canChange,
+        canDeactivateDriver,
+      }),
+    [csrfToken, canChange, canDeactivateDriver],
   );
 
   function replace(next: URLSearchParams): void {

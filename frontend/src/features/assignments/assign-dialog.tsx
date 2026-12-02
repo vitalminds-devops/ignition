@@ -66,19 +66,36 @@ export function AssignDialog({
   vehicle,
   trigger,
   title = 'Assign driver',
+  open: controlledOpen,
+  onOpenChange,
+  returnFocus,
 }: {
   csrfToken: string;
   driver?: Fixed;
   vehicle?: Fixed;
-  trigger: ReactNode;
+  trigger?: ReactNode;
   title?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  returnFocus?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const changeOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+    <Dialog open={open} onOpenChange={changeOpen}>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent
         size="md"
+        onCloseAutoFocus={(event) => {
+          if (returnFocus) {
+            event.preventDefault();
+            returnFocus();
+          }
+        }}
         onPointerDownOutside={(event) => event.preventDefault()}
       >
         <DialogHeader>
@@ -92,7 +109,7 @@ export function AssignDialog({
             csrfToken={csrfToken}
             driver={driver}
             vehicle={vehicle}
-            onDone={() => setOpen(false)}
+            onDone={() => changeOpen(false)}
           />
         )}
       </DialogContent>

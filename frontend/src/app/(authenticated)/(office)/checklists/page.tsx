@@ -5,7 +5,12 @@ import { createAbility } from '@/features/shell/navigation';
 
 export default async function ChecklistsPage() {
   const session = await requireSession('office');
-  if (!createAbility(session.rules).can('read', 'Checklist'))
-    return <ForbiddenState />;
-  return <ChecklistsList />;
+  const ability = createAbility(session.rules);
+  if (!ability.can('read', 'Checklist')) return <ForbiddenState />;
+  return (
+    <ChecklistsList
+      csrfToken={session.csrfToken}
+      canCreateJobOrder={ability.can('create', 'JobOrder')}
+    />
+  );
 }

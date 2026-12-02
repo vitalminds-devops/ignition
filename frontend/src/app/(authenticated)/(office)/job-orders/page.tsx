@@ -10,8 +10,8 @@ export default async function JobOrdersPage() {
   return (
     <JobOrdersList
       canCreate={ability.can('create', 'JobOrder')}
-      canUpdate={ability.can('update', 'JobOrder')}
       canApprove={ability.can('approve', 'JobOrder')}
+      csrfToken={session.csrfToken}
     />
   );
 }

@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { assignmentKeys } from '@/features/assignments/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { driverKeys, driverName, driverUrl } from './api';
 import type { Driver } from './api';
@@ -61,6 +62,7 @@ function useDriverAction(driver: Driver, csrfToken: string) {
       void queryClient.invalidateQueries({
         queryKey: driverKeys.history(driver.id),
       });
+      void queryClient.invalidateQueries({ queryKey: assignmentKeys.all });
       toast.success(SUCCESS[action]);
       return true;
     } catch (error) {
@@ -144,7 +146,7 @@ export function DriverActions({
         {...control('edit')}
         returnFocus={() => editButton.current?.focus()}
       />
-      <StatusDialog
+      <DriverStatusDialog
         driver={driver}
         csrfToken={csrfToken}
         {...control('status')}
@@ -170,7 +172,7 @@ interface DialogProps {
   returnFocus: () => void;
 }
 
-function StatusDialog({
+export function DriverStatusDialog({
   driver,
   csrfToken,
   open,

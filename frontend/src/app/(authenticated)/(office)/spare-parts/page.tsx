@@ -12,6 +12,7 @@ export default async function Page() {
       csrfToken={session.csrfToken}
       canCreate={ability.can('create', 'SparePart')}
       canEdit={ability.can('update', 'SparePart')}
+      canRecord={ability.can('create', 'StockMovement')}
     />
   );
 }

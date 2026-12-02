@@ -58,6 +58,7 @@ export interface ProfilePermissions extends CompliancePermissions {
   canReadHistory: boolean;
   canReadAssignments: boolean;
   canAssign: boolean;
+  canDeactivateDriver: boolean;
   canRecordFuel: boolean;
   canReadSummary: boolean;
   canReadFuel: boolean;
@@ -201,6 +202,8 @@ export function VehicleProfileView({
               filter={{ vehicleId: vehicle.id }}
               csrfToken={csrfToken}
               canRelease={permissions.canAssign}
+              canAssign={permissions.canAssign}
+              canDeactivateDriver={permissions.canDeactivateDriver}
             />
           </TabsContent>
           <TabsContent value="parts" className="min-w-0">

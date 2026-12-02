@@ -11,6 +11,7 @@ export default async function DriversPage() {
     <DriversList
       canCreate={ability.can('create', 'Driver')}
       canUpdate={ability.can('update', 'Driver')}
+      canAssign={ability.can('create', 'Assignment')}
       csrfToken={session.csrfToken}
     />
   );

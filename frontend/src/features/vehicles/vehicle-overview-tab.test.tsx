@@ -116,6 +116,7 @@ const permissions: ProfilePermissions = {
   canReadHistory: true,
   canReadAssignments: true,
   canAssign: false,
+  canDeactivateDriver: false,
   canRecordFuel: false,
   canReadSummary: true,
   canReadFuel: true,

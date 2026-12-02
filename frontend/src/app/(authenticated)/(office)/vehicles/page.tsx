@@ -11,6 +11,9 @@ export default async function VehiclesPage() {
     <VehiclesList
       canCreate={ability.can('create', 'Vehicle')}
       canUpdate={ability.can('update', 'Vehicle')}
+      canAssign={ability.can('create', 'Assignment')}
+      canRecordFuel={ability.can('create', 'FuelEntry')}
+      canCreateJobOrder={ability.can('create', 'JobOrder')}
       csrfToken={session.csrfToken}
     />
   );

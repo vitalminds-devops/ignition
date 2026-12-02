@@ -47,24 +47,41 @@ type TabsState = Record<MovementType, TabState>;
 export function RecordMovementButton({
   part,
   csrfToken,
+  trigger,
+  open: controlledOpen,
+  onOpenChange,
+  returnFocus,
 }: {
   part: SparePart;
   csrfToken: string;
+  trigger?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  returnFocus?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const changeOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [pending, setPending] = useState(false);
   return (
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (!pending) setOpen(value);
+        if (!pending) changeOpen(value);
       }}
     >
-      <DialogTrigger asChild>
-        <Button>Record movement</Button>
-      </DialogTrigger>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent
         size="lg"
+        onCloseAutoFocus={(event) => {
+          if (returnFocus) {
+            event.preventDefault();
+            returnFocus();
+          }
+        }}
         onPointerDownOutside={(event) => event.preventDefault()}
       >
         <DialogHeader>
@@ -79,7 +96,7 @@ export function RecordMovementButton({
             csrfToken={csrfToken}
             pending={pending}
             setPending={setPending}
-            onDone={() => setOpen(false)}
+            onDone={() => changeOpen(false)}
           />
         )}
       </DialogContent>

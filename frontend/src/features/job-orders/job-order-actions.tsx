@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Pencil, Printer } from 'lucide-react';
+import { ArrowUpRight, Ellipsis, Pencil, Printer } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -10,6 +10,13 @@ import { DatePicker } from '@/components/forms/date-picker';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Dialog,
   DialogBody,
@@ -23,8 +30,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { getPublicEnv } from '@/lib/env';
 import { manilaToday } from '@/lib/formatters';
-import { jobOrderKeys, jobOrderUrl } from './api';
-import type { JobOrder } from './api';
+import { useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
+import { jobOrderKeys, jobOrderUrl, getJobOrder } from './api';
+import type { JobOrder, JobOrderListItem } from './api';
 
 type Transition =
   | 'submit'
@@ -139,7 +148,7 @@ export function pdfUrl(id: string): string {
  * Runs a lifecycle action. A 409 means someone else acted first: say what
  * happened and reload the record (AC-20.3). Other errors go to the caller.
  */
-export function useTransition(order: JobOrder, csrfToken: string) {
+export function useTransition(order: JobOrder | null, csrfToken: string) {
   const queryClient = useQueryClient();
   async function refresh(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
@@ -151,6 +160,7 @@ export function useTransition(order: JobOrder, csrfToken: string) {
     action: Transition,
     json?: Record<string, string>,
   ): Promise<'done' | 'changed'> {
+    if (!order) return 'changed';
     try {
       await getBrowserApi().request<JobOrder>(
         jobOrderUrl(order.id) + '/' + action,
@@ -238,6 +248,125 @@ export function JobOrderActions({
         />
       )}
     </div>
+  );
+}
+
+/** Workflow actions for a job order row, using the detail endpoint's allowedActions. */
+export function JobOrderRowActions({
+  order,
+  csrfToken,
+}: {
+  order: JobOrderListItem;
+  csrfToken: string;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dialog, setDialog] = useState<DialogAction | null>(null);
+  const [pending, setPending] = useState<Transition | null>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const detail = useQuery({
+    queryKey: jobOrderKeys.detail(order.id),
+    queryFn: ({ signal }) => getJobOrder(order.id, signal),
+    enabled: menuOpen,
+    retry: false,
+  });
+  const record = detail.data;
+  const allowed = new Set(record?.allowedActions ?? []);
+  const run = useTransition(record ?? null, csrfToken);
+
+  async function press(action: Transition): Promise<void> {
+    if (action in DIALOGS) {
+      setDialog(action as DialogAction);
+      return;
+    }
+    setPending(action);
+    try {
+      await toast.promise(run(action), { loading: 'Saving…' }).unwrap();
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : 'Unable to reach VMS. Please try again.',
+      );
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <>
+      <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={menuButton}
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Actions for ${order.number}`}
+          >
+            <Ellipsis aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-52">
+          {!record ? (
+            <DropdownMenuItem disabled>
+              {detail.isError ? 'Could not load actions' : 'Loading actions…'}
+            </DropdownMenuItem>
+          ) : (
+            <>
+              {ORDER.filter(
+                (action) => action !== 'cancel' && allowed.has(action),
+              ).map((action) => (
+                <DropdownMenuItem
+                  key={action}
+                  disabled={pending !== null}
+                  onSelect={() => void press(action)}
+                >
+                  {BUTTON_LABELS[action]}
+                </DropdownMenuItem>
+              ))}
+              {(allowed.has('update') || allowed.has('cancel')) && (
+                <DropdownMenuSeparator />
+              )}
+              {allowed.has('update') && (
+                <DropdownMenuItem asChild>
+                  <Link href={jobOrderUrl(order.id) + '/edit'}>
+                    <Pencil aria-hidden /> Edit
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem asChild>
+                <a href={pdfUrl(order.id)} target="_blank" rel="noreferrer">
+                  <Printer aria-hidden /> Print
+                </a>
+              </DropdownMenuItem>
+              {allowed.has('cancel') && <DropdownMenuSeparator />}
+              {allowed.has('cancel') && (
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={pending !== null}
+                  onSelect={() => void press('cancel')}
+                >
+                  {BUTTON_LABELS.cancel}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link href={jobOrderUrl(order.id)}>
+                  <ArrowUpRight aria-hidden /> View details
+                </Link>
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialog && record && (
+        <TransitionDialog
+          action={dialog}
+          order={record}
+          run={run}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
   );
 }
 
