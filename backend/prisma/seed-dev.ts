@@ -731,6 +731,42 @@ async function createFuelEntries(ctx: Ctx): Promise<void> {
   }
 }
 
+// ---------- dashboard checklist examples ----------
+async function createDashboardChecklists(ctx: Ctx): Promise<void> {
+  const odometerPhotoId = await createFile(
+    ctx,
+    'ODOMETER_PHOTO',
+    'checklist-odometer-in.png',
+    'driver.assigned.test',
+  );
+  await ctx.tx.checklist.create({
+    data: {
+      vehicleId: get(ctx.vehicles, 'CMP 1001'),
+      driverId: get(ctx.drivers, 'assigned'),
+      startedAt: at(-2),
+      originSiteId: lookup(ctx, 'SITE_AREA', 'Calapan'),
+      destinationSiteId: lookup(ctx, 'SITE_AREA', 'Naujan'),
+      odometerIn: 48_600,
+      odometerInPhotoId,
+      brakes: 'BAD',
+      lights: 'GOOD',
+      oil: 'GOOD',
+      water: 'GOOD',
+      battery: 'GOOD',
+      air: 'GOOD',
+      gas: 'GOOD',
+      engine: 'GOOD',
+      tires: 'GOOD',
+      tools: 'GOOD',
+      self: 'GOOD',
+      hasIssues: true,
+      remarks: 'Brake pedal feels soft; please inspect before next trip.',
+      comments: 'Seeded example for the dashboard checklist cards.',
+      createdById: get(ctx.users, 'driver.assigned.test'),
+    },
+  });
+}
+
 // ---------- vendors, mechanics, parts ----------
 async function createVendorsAndMechanics(ctx: Ctx): Promise<void> {
   const vendors: [string, string, boolean][] = [
@@ -1440,6 +1476,7 @@ try {
       );
       await createAssignments(ctx);
       await createFuelEntries(ctx);
+      await createDashboardChecklists(ctx);
       await createVendorsAndMechanics(ctx);
       await createParts(ctx);
       await createJobOrders(ctx);
