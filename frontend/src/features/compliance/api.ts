@@ -76,3 +76,8 @@ export function fileUrl(fileId: string): string {
     getPublicEnv().NEXT_PUBLIC_API_URL + '/files/' + encodeURIComponent(fileId)
   );
 }
+
+/** Inline image response for previews when the file has no generated thumbnail. */
+export function filePreviewUrl(fileId: string): string {
+  return fileUrl(fileId) + '/preview';
+}

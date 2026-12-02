@@ -8,7 +8,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { fileUrl } from '@/features/compliance/api';
+import { filePreviewUrl, fileUrl } from '@/features/compliance/api';
 import type { FileRef } from '@/features/drivers/api';
 import { cn } from '@/lib/utils';
 
@@ -34,10 +34,18 @@ export function CarWashPhoto({
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- private API file uses the browser session cookie */}
           <img
-            src={photo.hasThumbnail ? url + '/thumbnail' : url}
+            crossOrigin="use-credentials"
+            src={
+              photo.hasThumbnail ? url + '/thumbnail' : filePreviewUrl(photo.id)
+            }
             alt=""
             loading="lazy"
             className="size-full object-cover"
+            onError={(event) => {
+              const previewUrl = filePreviewUrl(photo.id);
+              if (event.currentTarget.src !== previewUrl)
+                event.currentTarget.src = previewUrl;
+            }}
           />
         </button>
       </DialogTrigger>
@@ -47,7 +55,8 @@ export function CarWashPhoto({
         </DialogHeader>
         {/* eslint-disable-next-line @next/next/no-img-element -- private API file uses the browser session cookie */}
         <img
-          src={url}
+          crossOrigin="use-credentials"
+          src={filePreviewUrl(photo.id)}
           alt="Car wash photo"
           className="max-h-[65vh] w-full rounded-md object-contain"
         />
