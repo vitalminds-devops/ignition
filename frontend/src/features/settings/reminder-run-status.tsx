@@ -1,5 +1,12 @@
 import { CircleAlert } from 'lucide-react';
-import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { formatManilaDate } from '@/lib/formatters';
 import type { SystemSettings } from './api';
@@ -23,7 +30,7 @@ export function ReminderRunStatus({
   run: SystemSettings['lastReminderRun'];
 }) {
   return (
-    <div className="grid max-w-2xl gap-4">
+    <div className="grid gap-4">
       {run?.status === 'FAILED' && (
         <Alert variant="destructive">
           <CircleAlert aria-hidden />
@@ -34,26 +41,57 @@ export function ReminderRunStatus({
           </AlertDescription>
         </Alert>
       )}
-      <DetailCard>
-        <DetailSection title="Last reminder email">
+      <Card>
+        <CardHeader>
+          <CardTitle>Delivery status</CardTitle>
+          <CardDescription>
+            The most recent daily reminder email run.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
           {run ? (
-            <>
-              <DetailRow label="Date">
-                {formatManilaDate(run.runDate)}
-              </DetailRow>
-              <DetailRow label="Status">{STATUS_LABELS[run.status]}</DetailRow>
-              <DetailRow label="Attempts">{run.attempts}</DetailRow>
-              <DetailRow label="Finished">
-                {run.finishedAt && timeFormat.format(new Date(run.finishedAt))}
-              </DetailRow>
-            </>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
+              <div className="space-y-1">
+                <dt className="text-sm text-muted-foreground">Date</dt>
+                <dd className="font-medium">{formatManilaDate(run.runDate)}</dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-sm text-muted-foreground">Status</dt>
+                <dd>
+                  <Badge
+                    variant={
+                      run.status === 'FAILED' ? 'destructive' : 'secondary'
+                    }
+                  >
+                    {STATUS_LABELS[run.status]}
+                  </Badge>
+                </dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-sm text-muted-foreground">Attempts</dt>
+                <dd className="font-mono font-medium tabular-nums">
+                  {run.attempts}
+                </dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-sm text-muted-foreground">Finished</dt>
+                <dd className="font-medium">
+                  {run.finishedAt
+                    ? timeFormat.format(new Date(run.finishedAt))
+                    : '—'}
+                </dd>
+              </div>
+            </dl>
           ) : (
-            <p className="text-muted-foreground">
-              No reminder email has run yet.
-            </p>
+            <div className="rounded-lg border border-dashed px-4 py-8 text-center">
+              <p className="font-medium">No reminder run yet</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Delivery details will appear here after the first scheduled run.
+              </p>
+            </div>
           )}
-        </DetailSection>
-      </DetailCard>
+        </CardContent>
+      </Card>
     </div>
   );
 }
