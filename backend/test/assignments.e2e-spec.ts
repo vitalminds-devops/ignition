@@ -145,6 +145,17 @@ it('assigns a free driver to a free Company vehicle and marks it Assigned (TC-26
     where: { entityId: created.id, action: 'assignment.started' },
   });
   expect(event.metadata).toEqual({ note: 'Morning route' });
+  const history = await http()
+    .get(`${api}/vehicles/${vehicle.id}/history`)
+    .set(session)
+    .expect(200);
+  expect(dataOf(history.body)).toMatchObject([
+    {
+      action: 'vehicle.derived_status_changed',
+      actor: { id: user.id },
+      changes: [{ field: 'derivedStatus', from: 'AVAILABLE', to: 'ASSIGNED' }],
+    },
+  ]);
 
   const vehicleView = await http()
     .get(`${api}/vehicles/${vehicle.id}`)

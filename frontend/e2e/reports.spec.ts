@@ -1,0 +1,207 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { ADMIN_SESSION, apiContext } from './driver-fixtures';
+
+test.use({ storageState: ADMIN_SESSION });
+
+// The full-stack browser job installs the backend, which owns the ExcelJS dependency.
+const requireBackend = createRequire(
+  new URL('../../backend/package.json', import.meta.url),
+);
+type Workbook = {
+  xlsx: { readFile: (path: string) => Promise<unknown> };
+  worksheets: {
+    name: string;
+    getCell: (address: string) => { value: unknown };
+  }[];
+};
+
+const allReports = [
+  ['Vehicles master list', 'vehicles', 'Vehicles', 'Plate number'],
+  ['Compliance status', 'compliance', 'Compliance', 'Plate number'],
+  ['Drivers master list', 'drivers', 'Drivers', 'Driver'],
+  ['Driver assignments', 'assignments', 'Assignments', 'Plate number'],
+  ['Fuel usage', 'fuel-entries', 'Fuel entries', 'Purchase date'],
+  ['Job orders', 'job-orders', 'Job orders', 'Job order'],
+  [
+    'Job orders with materials',
+    'job-orders-with-materials',
+    'Materials',
+    'Job order',
+  ],
+  ['Spare parts inventory', 'spare-parts', 'Spare parts', 'Part code'],
+  ['Stock ledger', 'stock-ledger', 'Stock ledger', 'Movement date'],
+  ['Daily checklists', 'checklists', 'Checklists', 'Started at (Manila)'],
+  ['Car washes', 'car-washes', 'Car washes', 'Wash date'],
+  ['Vehicle summary', 'vehicle-summary', 'Vehicles', 'Plate number'],
+] as const;
+const seedPassword = process.env.SEED_ADMIN_PASSWORD ?? '';
+
+async function signIn(
+  page: Page,
+  baseURL: string | undefined,
+  username: string,
+  password: string,
+) {
+  const login = await page.request.post('/api/v1/auth/login', {
+    headers: { Origin: new URL(baseURL ?? 'http://localhost:3000').origin },
+    data: { username, password },
+  });
+  expect(login.status(), `Sign in as ${username}`).toBe(200);
+  return ((await login.json()) as { data: { csrfToken: string } }).data
+    .csrfToken;
+}
+
+async function signInAsViewer(page: Page, baseURL: string | undefined) {
+  const me = await page.request.get('/api/v1/auth/me');
+  expect(me.status()).toBe(200);
+  const { csrfToken: csrf } = (
+    (await me.json()) as { data: { csrfToken: string } }
+  ).data;
+  const username = 'j8.viewer.' + randomBytes(4).toString('hex');
+  const password = randomBytes(18).toString('hex');
+  const create = await page.request.post('/api/v1/users', {
+    headers: { 'X-CSRF-Token': csrf },
+    data: {
+      username,
+      firstName: 'Test',
+      lastName: 'Viewer',
+      role: 'VIEWER',
+      temporaryPassword: password,
+    },
+  });
+  expect(create.status()).toBe(201);
+  const { id } = ((await create.json()) as { data: { id: string } }).data;
+  const viewerCsrf = await signIn(page, baseURL, username, password);
+  const change = await page.request.post('/api/v1/auth/password', {
+    headers: { 'X-CSRF-Token': viewerCsrf },
+    data: {
+      currentPassword: password,
+      newPassword: randomBytes(18).toString('hex'),
+    },
+  });
+  expect(change.status()).toBe(204);
+  return { id, csrf };
+}
+
+const maintenanceLabels = new Set([
+  'Job orders',
+  'Job orders with materials',
+  'Spare parts inventory',
+  'Stock ledger',
+  'Daily checklists',
+  'Car washes',
+]);
+
+async function checkReports(page: Page, maintenance = false) {
+  const { Workbook: ExcelWorkbook } = requireBackend('exceljs') as {
+    Workbook: new () => Workbook;
+  };
+  await page.goto('/reports');
+  await expect(page.getByRole('heading', { name: 'Reports' })).toBeVisible();
+  const picker = page.getByRole('button', { name: 'Report type', exact: true });
+  const allowed = maintenance
+    ? allReports.filter(([label]) => maintenanceLabels.has(label))
+    : allReports;
+  await picker.click();
+  await expect(page.getByRole('option')).toHaveText(
+    allowed.map(([label]) => label),
+  );
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveAttribute('aria-expanded', 'false');
+
+  for (const [label, type, sheetName, header] of allowed) {
+    await test.step(label, async () => {
+      await picker.click();
+      await page.getByRole('option', { name: label, exact: true }).click();
+      const button = page.getByRole('button', { name: 'Download .xlsx' });
+      if (type === 'vehicle-summary') {
+        await expect(button).toBeDisabled();
+        await page.getByLabel('Vehicle', { exact: true }).click();
+        await page
+          .getByRole('option', { name: 'TEST STOCK', exact: true })
+          .click();
+      }
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        button.click(),
+      ]);
+      expect(download.suggestedFilename()).toBe(type + '.xlsx');
+      expect(await download.failure()).toBeNull();
+      const workbook = new ExcelWorkbook();
+      const path = await download.path();
+      if (!path) throw new Error('The downloaded workbook has no local path.');
+      await workbook.xlsx.readFile(path);
+      const sheet = workbook.worksheets.find(({ name }) => name === sheetName);
+      expect(sheet?.getCell('A6').value).toBe(header);
+      if (type === 'vehicle-summary')
+        expect(sheet?.getCell('B4').value).toBe('TEST STOCK');
+    });
+  }
+}
+
+test('J8 checks every available workbook across all office roles', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  await test.step('Admin downloads all reports and sees export audit details', async () => {
+    await checkReports(page);
+    await page.goto('/admin/audit-log');
+    await expect(
+      page.getByRole('heading', { name: 'Audit log' }),
+    ).toBeVisible();
+    await page.getByLabel('Action', { exact: true }).fill('report.exported');
+    await page.getByRole('button', { name: 'Apply filters' }).click();
+    const results = page.getByRole('table', { name: 'Audit entries' });
+    const exported = results
+      .getByRole('row')
+      .filter({ hasText: 'report.exported' })
+      .first();
+    await exported.getByRole('button', { name: 'Show details' }).click();
+    await expect(
+      results.getByText('vehicle-summary', { exact: true }),
+    ).toBeVisible();
+  });
+  const { id, csrf } = await signInAsViewer(page, baseURL);
+  await test.step('Viewer downloads all reports and receives access denied for audit logs', async () => {
+    await checkReports(page);
+    await page.goto('/admin/audit-log');
+    await expect(
+      page.getByRole('heading', { name: 'Access denied' }),
+    ).toBeVisible();
+  });
+  // The API reloads permissions on each request. Reuse the disposable account
+  // so the full browser suite fits within the shared sign-in rate limit.
+  const administrator = await apiContext(baseURL, ADMIN_SESSION);
+  try {
+    for (const [label, role] of [
+      ['Fleet Officer', 'FLEET_OFFICER'],
+      ['Maintenance Officer', 'MAINTENANCE_OFFICER'],
+    ] as const) {
+      await test.step(`${label} downloads every permitted report`, async () => {
+        const updated = await administrator.patch(`/api/v1/users/${id}`, {
+          headers: { 'X-CSRF-Token': csrf },
+          data: { role },
+        });
+        expect(updated.status()).toBe(200);
+        await checkReports(page, role === 'MAINTENANCE_OFFICER');
+      });
+    }
+  } finally {
+    await administrator.dispose();
+  }
+});
+
+test('J8 Driver cannot open reports or download a workbook', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, baseURL, 'driver.test', seedPassword);
+  await page.goto('/reports');
+  await expect(page).toHaveURL('/m');
+  const response = await page.request.get('/api/v1/reports/vehicles');
+  expect(response.status()).toBe(403);
+});

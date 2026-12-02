@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { argon2id, hash, verify } from 'argon2';
 import { randomBytes } from 'node:crypto';
+import { AuditService } from '#src/audit/audit.service.js';
 import { AbilityFactory } from '#src/authz/ability.factory.js';
 import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { ApiException } from '#src/common/api-error.js';
@@ -35,6 +36,7 @@ export class AuthService implements OnModuleInit {
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     private readonly sessions: SessionsService,
     private readonly abilities: AbilityFactory,
+    private readonly audit: AuditService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -107,12 +109,33 @@ export class AuthService implements OnModuleInit {
     user: AuthAccount,
     changes: ProfileInput,
   ): Promise<AuthUser> {
-    const saved = await this.prisma.user.update({
-      where: { id: user.id },
-      data: changes,
-      select: accountSelect,
+    return this.audit.runInTransaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
+      const before = await tx.user.findUniqueOrThrow({
+        where: { id: user.id },
+        select: accountSelect,
+      });
+      const saved = await tx.user.update({
+        where: { id: user.id },
+        data: changes,
+        select: accountSelect,
+      });
+      const profile = ({
+        firstName,
+        middleName,
+        lastName,
+        jobTitle,
+      }: AuthAccount) => ({ firstName, middleName, lastName, jobTitle });
+      await this.audit.record(tx, {
+        action: 'user.profile_updated',
+        entityType: 'User',
+        entityId: user.id,
+        actorId: user.id,
+        before: profile(before),
+        after: profile(saved),
+      });
+      return toAuthUser(saved);
     });
-    return toAuthUser(saved);
   }
 
   async changePassword(
@@ -121,7 +144,12 @@ export class AuthService implements OnModuleInit {
   ): Promise<IssuedSession> {
     const account = await this.prisma.user.findUniqueOrThrow({
       where: { id: session.user.id },
-      select: { id: true, username: true, passwordHash: true },
+      select: {
+        id: true,
+        username: true,
+        passwordHash: true,
+        mustChangePassword: true,
+      },
     });
     if (!(await verify(account.passwordHash, input.currentPassword)))
       throw wrongPassword();
@@ -153,6 +181,14 @@ export class AuthService implements OnModuleInit {
       const next = await tx.user.findUniqueOrThrow({
         where: { id: account.id },
         select: accountSelect,
+      });
+      await this.audit.record(tx, {
+        action: 'user.password_changed',
+        entityType: 'User',
+        entityId: account.id,
+        actorId: account.id,
+        before: { requiresCredentialChange: account.mustChangePassword },
+        after: { requiresCredentialChange: false },
       });
       return this.sessions.issue(tx, next);
     });

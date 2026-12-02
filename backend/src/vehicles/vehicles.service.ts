@@ -19,7 +19,10 @@ import { summarizeFuel } from './fuel-summary.js';
 import type { FuelSummary } from './fuel-summary.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
-import type { VehicleOwnership } from '#src/generated/prisma/enums.js';
+import type {
+  DerivedVehicleStatus,
+  VehicleOwnership,
+} from '#src/generated/prisma/enums.js';
 import { LookupsService } from '#src/lookups/lookups.service.js';
 import type { LookupReference } from '#src/lookups/lookup-references.js';
 import { VehicleActivityRegistry } from './vehicle-activity.registry.js';
@@ -278,7 +281,10 @@ export class VehiclesService {
         manualStatusSetAt: new Date(),
       },
     });
-    return this.audited(await this.recalculateStatus(vehicleId, tx), before);
+    return this.audited(
+      await this.recalculateStatus(vehicleId, tx, { auditAction: null }),
+      before,
+    );
   }
 
   async clearManualStatus(
@@ -294,17 +300,56 @@ export class VehiclesService {
         manualStatusSetAt: null,
       },
     });
-    return this.audited(await this.recalculateStatus(vehicleId, tx), before);
+    return this.audited(
+      await this.recalculateStatus(vehicleId, tx, { auditAction: null }),
+      before,
+    );
   }
 
   /** The one place `derivedStatus` changes; call it in the same transaction as the change (BR-07). */
-  async recalculateStatus(vehicleId: string, tx: Tx): Promise<VehicleRecord> {
+  async recalculateStatus(
+    vehicleId: string,
+    tx: Tx,
+    {
+      lockedStatus,
+      auditAction = 'vehicle.derived_status_changed',
+    }: {
+      lockedStatus?: DerivedVehicleStatus;
+      auditAction?:
+        'vehicle.derived_status_changed' | 'vehicle.status_drift' | null;
+    } = {},
+  ): Promise<VehicleRecord> {
+    const storedStatus =
+      lockedStatus ??
+      (
+        await tx.$queryRaw<{ derivedStatus: DerivedVehicleStatus }[]>`
+      SELECT derived_status AS "derivedStatus" FROM vehicles WHERE id = ${vehicleId}::uuid FOR UPDATE
+    `
+      ).at(0)?.derivedStatus;
+    if (!storedStatus) throw new NotFoundException('Vehicle not found.');
     const activity = await this.activity.getActivity(vehicleId, tx);
-    return tx.vehicle.update({
+    const derivedStatus = deriveStatus(activity);
+    if (derivedStatus === storedStatus)
+      return tx.vehicle.findUniqueOrThrow({
+        where: { id: vehicleId },
+        select: vehicleSelect,
+      });
+    const updated = await tx.vehicle.update({
       where: { id: vehicleId },
-      data: { derivedStatus: deriveStatus(activity) },
+      data: { derivedStatus },
       select: vehicleSelect,
     });
+    if (auditAction)
+      await this.audit.record(tx, {
+        action: auditAction,
+        entityType: 'Vehicle',
+        entityId: vehicleId,
+        actorId: this.cls.get<AuthSession | undefined>(REQUEST_SESSION)?.user
+          .id,
+        before: { derivedStatus: storedStatus },
+        after: { derivedStatus },
+      });
+    return updated;
   }
 
   async getLatestOdometer(

@@ -83,10 +83,11 @@ function validatePath(path: string): void {
   }
 }
 
-export function createApiClient(baseUrl: string): ApiClient {
-  async function request(
+function createApiTransport(baseUrl: string) {
+  return async function request(
     path: string,
     options: RequestOptions = {},
+    timeout = API_TIMEOUT_MS,
   ): Promise<Response> {
     validatePath(path);
     const {
@@ -100,12 +101,12 @@ export function createApiClient(baseUrl: string): ApiClient {
     const headers = new Headers(initialHeaders);
     if (!headers.has('X-Request-Id'))
       headers.set('X-Request-Id', crypto.randomUUID());
-    headers.set('Accept', 'application/json');
+    if (!headers.has('Accept')) headers.set('Accept', 'application/json');
     if (csrfToken && mutationMethods.has(init.method?.toUpperCase() ?? 'GET')) {
       headers.set('X-CSRF-Token', csrfToken);
     }
     if (json !== undefined) headers.set('Content-Type', 'application/json');
-    const deadline = AbortSignal.timeout(API_TIMEOUT_MS);
+    const deadline = AbortSignal.timeout(timeout);
     const response = await fetch(`${baseUrl}${path}`, {
       ...init,
       headers,
@@ -116,8 +117,11 @@ export function createApiClient(baseUrl: string): ApiClient {
     });
     if (!response.ok) await throwApiError(response);
     return response;
-  }
+  };
+}
 
+export function createApiClient(baseUrl: string): ApiClient {
+  const request = createApiTransport(baseUrl);
   return {
     async request<T>(path: string, options?: RequestOptions): Promise<T> {
       const response = await request(path, options);
@@ -187,6 +191,16 @@ export function createApiClient(baseUrl: string): ApiClient {
 
 export function getBrowserApi(): ReturnType<typeof createApiClient> {
   return createApiClient(getPublicEnv().NEXT_PUBLIC_API_URL);
+}
+
+export async function downloadFromBrowserApi(path: string): Promise<Blob> {
+  const request = createApiTransport(getPublicEnv().NEXT_PUBLIC_API_URL);
+  const response = await request(
+    path,
+    { headers: { Accept: 'application/octet-stream, application/json' } },
+    120_000,
+  );
+  return response.blob();
 }
 
 async function throwApiError(response: Response): Promise<never> {

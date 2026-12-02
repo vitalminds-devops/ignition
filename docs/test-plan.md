@@ -392,7 +392,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-MUST-01 | BR-03 | API | With mustChangePassword, every endpoint except /auth/me, /auth/password, /auth/logout returns 403 PASSWORD_CHANGE_REQUIRED |
 | TC-AUD-01 | AC-40.1, AC-40.5 | API, DB | Each audited action writes one entry in the same transaction (rolled-back actions write none); the app's database role can't UPDATE or DELETE audit rows |
 | TC-JOB-01 | ADR-0006 | Unit, API | Reminder digest runs once per day even when triggered twice in parallel; FAILED runs retry on the next tick; the run log shows status and attempts |
-| TC-JOB-02 | Tech design §8 | Unit | Nightly status check repairs a drifted `derivedStatus` and logs `vehicle.status_drift` |
+| TC-JOB-02 | Tech design §8 | API, DB | The 02:00 Manila job repairs a drifted `derivedStatus`, logs `vehicle.status_drift`, and records before and after values in the audit trail |
 | TC-RPT-01 | AC-39.2 | API | Every report type returns a valid .xlsx (opened with exceljs in the test) with the expected sheets and headers; personal fields masked for Viewer and Maintenance Officer |
 | TC-PDF-01 | AC-23.1 | API | The job order PDF is a valid one-page A4 PDF containing the number, materials, totals, approval status, and signature labels. Long orders stay on one page and show an overflow note and full totals |
 | TC-UI-01 | AC-03.1, AC-03.2 | FE unit, E2E | Add user Dialog: a valid create shows the temporary password once with a copy button and adds the row; CONFLICT shows "Username already taken" on the field; a failed save keeps the entered values |
@@ -455,7 +455,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | J2 | Driver trip: start trip (vehicle, odometer photo, 11 items, tools, remarks), then end trip with odometer out. Sets up its own driver, vehicle, assignment, and Driver login through the API as `users.admin.test` | US-27, US-28 | `e2e/driver-trip.spec.ts` | Pixel 7, iPhone 14 |
 | J3 | Job order: create with a stock part, submit, approve as a second user, start, complete (stock issued, vehicle status changes), attach receipt, print PDF | US-17 to US-23 | `e2e/job-order-lifecycle.spec.ts` | desktop Chromium |
 | J4 | Fuel entry with an odometer jump confirmation, then add the sales invoice | US-14, US-15 | `e2e/fuel-entry.spec.ts` | desktop Chromium |
-| J5 | Registration renewal: expiring vehicle on the Compliance board (the dashboard step joins with T-5.2), add the next period, badge returns to Compliant | US-09, US-10, US-12 | `e2e/compliance-renewal.spec.ts` | desktop Chromium |
+| J5 | Registration renewal: follow the dashboard's Expiring soon count, find the vehicle on the Compliance board, add the next period, and confirm the Compliant badge | US-09, US-10, US-12, US-38 | `e2e/compliance-renewal.spec.ts` | desktop Chromium |
 | J6 | Driver car wash with a photo | US-31 | `e2e/driver-car-wash.spec.ts` | Pixel 7, iPhone 14 |
 | J7 | Assign, transfer, and release a driver; vehicle status follows | US-26 | `e2e/assignments.spec.ts` | desktop Chromium |
 | J8 | Download each report type the role may use; file is a valid .xlsx | US-39 | `e2e/reports.spec.ts` | desktop Chromium |

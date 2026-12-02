@@ -72,13 +72,17 @@ function sanitizeValue(
 ): Prisma.JsonValue {
   if (value === null) return null;
   if (personalFields.has(normalizeField(name))) {
-    const text = typeof value === 'string' ? Array.from(value) : [];
-    return text.length > 4 ? '••••' + text.slice(-4).join('') : '••••';
+    return maskPersonalValue(typeof value === 'string' ? value : '');
   }
   if (Array.isArray(value))
     return value.map((item) => sanitizeValue(item, name));
   if (typeof value === 'object') return sanitizeAuditRecord(value);
   return value;
+}
+
+export function maskPersonalValue(value: string): string {
+  const text = Array.from(value);
+  return text.length > 4 ? '••••' + text.slice(-4).join('') : '••••';
 }
 
 function normalizeField(name: string): string {

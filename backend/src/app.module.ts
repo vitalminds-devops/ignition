@@ -11,6 +11,7 @@ import { AuthzModule } from '#src/authz/authz.module.js';
 import { AssignmentsModule } from '#src/assignments/assignments.module.js';
 import { ComplianceModule } from '#src/compliance/compliance.module.js';
 import { DriversModule } from '#src/drivers/drivers.module.js';
+import { DashboardModule } from '#src/dashboard/dashboard.module.js';
 import { CarWashesModule } from '#src/car-washes/car-washes.module.js';
 import { ChecklistsModule } from '#src/checklists/checklists.module.js';
 import { FuelModule } from '#src/fuel/fuel.module.js';
@@ -33,6 +34,7 @@ import { MechanicsModule } from '#src/mechanics/mechanics.module.js';
 import { VendorsModule } from '#src/vendors/vendors.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
 import { RemindersModule } from '#src/reminders/reminders.module.js';
+import { ReportsModule } from '#src/reports/reports.module.js';
 import { SettingsModule } from '#src/settings/settings.module.js';
 import { SparePartsModule } from '#src/spare-parts/spare-parts.module.js';
 import { UsersModule } from '#src/users/users.module.js';
@@ -110,6 +112,8 @@ import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
     ChecklistsModule,
     CarWashesModule,
     RemindersModule,
+    DashboardModule,
+    ReportsModule,
     TerminusModule.forRoot({ logger: false }),
   ],
   controllers: [HealthController],
