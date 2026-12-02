@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
 import { ErrorState } from '@/components/page-states';
 import {
   ChartContainer,
@@ -132,7 +132,7 @@ function FuelByMonth({
           className="aspect-auto h-56 w-full"
           aria-hidden
         >
-          <BarChart
+          <LineChart
             data={data}
             margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
           >
@@ -148,13 +148,15 @@ function FuelByMonth({
               cursor={false}
               content={<ChartTooltipContent indicator="dot" />}
             />
-            <Bar
+            <Line
               dataKey="liters"
-              fill="var(--color-liters)"
-              radius={[4, 4, 0, 0]}
-              maxBarSize={48}
+              type="monotone"
+              stroke="var(--color-liters)"
+              strokeWidth={2}
+              dot={{ r: 3, fill: 'var(--color-liters)' }}
+              activeDot={{ r: 5 }}
             />
-          </BarChart>
+          </LineChart>
         </ChartContainer>
         <table className="sr-only">
           <caption>Liters by month</caption>
