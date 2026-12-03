@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { JSX } from 'react';
+import { RecordListHeading } from '@/components/record-list-heading';
 import { DataTableFacetedFilter } from '@/components/data-table-faceted-filter';
 import { DataTablePagination } from '@/components/data-table-pagination';
 import { DatePicker } from '@/components/forms/date-picker';
@@ -104,10 +105,13 @@ export function CarWashesList({
 
   return (
     <section className="min-w-0 space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Car washes</h1>
+      <RecordListHeading
+        title="Car washes"
+        total={washes.data?.meta.totalItems}
+        description="Review vehicle wash records, photos, and notes."
+      >
         {canCreate && <CarWashDialog csrfToken={csrfToken} />}
-      </header>
+      </RecordListHeading>
       <div
         role="group"
         aria-label="Car wash filters"

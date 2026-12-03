@@ -13,6 +13,7 @@ import {
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
+import { RecordListHeading } from '@/components/record-list-heading';
 import { DataTable } from '@/components/data-table';
 import { DataTableColumnHeader } from '@/components/data-table-column-header';
 import { DataTableFacetedFilter } from '@/components/data-table-faceted-filter';
@@ -224,8 +225,11 @@ export function PartsList({
   );
   return (
     <section className="min-w-0 space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Spare parts</h1>
+      <RecordListHeading
+        title="Spare parts"
+        total={data.data?.meta.totalItems}
+        description="View spare parts, stock levels, and supplier information."
+      >
         {canCreate && (
           <Button
             onClick={(event) => {
@@ -236,7 +240,7 @@ export function PartsList({
             <Plus aria-hidden /> New spare part
           </Button>
         )}
-      </header>
+      </RecordListHeading>
       <div className="flex flex-wrap items-center gap-2">
         <form
           role="search"

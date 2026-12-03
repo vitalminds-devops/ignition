@@ -18,6 +18,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowDownAZ, GripVertical, Pencil } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -26,6 +27,7 @@ import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table';
 import type { DataTableRowProps } from '@/components/data-table';
+import { RecordListHeading } from '@/components/record-list-heading';
 import {
   EmptyState,
   ErrorState,
@@ -71,14 +73,18 @@ export function LookupsPage({ csrfToken }: { csrfToken: string }) {
   const router = useRouter();
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const type = toLookupType(useSearchParams().get('type'));
+  const values = useQuery({
+    queryKey: lookupKeys.list(type, false),
+    queryFn: ({ signal }) => listAllLookups(type, { signal }),
+    retry: false,
+  });
   return (
     <section className="min-w-0 space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Lookups</h1>
-        <p className="text-muted-foreground">
-          The choices forms offer. Deactivated values stay on past records.
-        </p>
-      </header>
+      <RecordListHeading
+        title="Lookups"
+        total={values.data?.length}
+        description="The choices forms offer. Deactivated values stay on past records."
+      />
       <Tabs
         value={type}
         onValueChange={(value) =>
@@ -98,12 +104,15 @@ export function LookupsPage({ csrfToken }: { csrfToken: string }) {
         </div>
         {lookupTypes.map(({ value, label }) => (
           <TabsContent key={value} value={value} className="space-y-4">
-            <LookupList
-              type={value}
-              label={label}
-              csrfToken={csrfToken}
-              toolbar={toolbar}
-            />
+            {value === type && (
+              <LookupList
+                type={value}
+                label={label}
+                values={values}
+                csrfToken={csrfToken}
+                toolbar={toolbar}
+              />
+            )}
           </TabsContent>
         ))}
       </Tabs>
@@ -114,21 +123,18 @@ export function LookupsPage({ csrfToken }: { csrfToken: string }) {
 function LookupList({
   type,
   label,
+  values,
   csrfToken,
   toolbar,
 }: {
   type: LookupType;
   label: string;
+  values: UseQueryResult<LookupValue[]>;
   csrfToken: string;
   /** Slot at the end of the tab row; only the open tab's list is mounted. */
   toolbar: HTMLElement | null;
 }) {
   const queryClient = useQueryClient();
-  const values = useQuery({
-    queryKey: lookupKeys.list(type, false),
-    queryFn: ({ signal }) => listAllLookups(type, { signal }),
-    retry: false,
-  });
   const save = useSaveLookup(csrfToken);
   const [editingId, setEditingId] = useState<string>();
   const [isSaving, setIsSaving] = useState(false);
