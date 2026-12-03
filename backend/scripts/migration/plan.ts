@@ -375,7 +375,14 @@ export function buildMigrationPlan(input: PlanInput) {
       source: input.sourceFingerprint,
       configuration: input.configurationFingerprint,
       resolutions: input.resolutionFingerprint,
-      attachments: input.files ? fingerprintPlanValue(input.files) : null,
+      attachments: input.files
+        ? fingerprintPlanValue({
+            ...input.files,
+            entries: input.files.entries.map(
+              ({ sourcePath: _path, ...entry }) => entry,
+            ),
+          })
+        : null,
       target:
         input.target.status === 'NOT_CONFIGURED'
           ? null

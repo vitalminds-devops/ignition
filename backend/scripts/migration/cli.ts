@@ -155,6 +155,7 @@ async function getSourceAudit(
   config: ReturnType<typeof readSourceConfig>,
   asOf: string,
   mode: 'audit' | 'resolve' | ReviewedInputs,
+  forRehearsal = false,
 ) {
   return withLegacySnapshot(config.legacy, async (read, source) => {
     const rawRows = await extractAuditRows(read, source.inventory);
@@ -197,6 +198,11 @@ async function getSourceAudit(
       anomalies,
       rows,
       planning,
+      supplements: forRehearsal
+        ? await (
+            await import('./rehearsal-mapping.js')
+          ).extractRehearsalDetails(read, rows)
+        : undefined,
       fingerprints:
         mode !== 'audit'
           ? await fingerprintFindings(read, anomalies)
@@ -340,22 +346,25 @@ function isNotFound(error: unknown): boolean {
   );
 }
 
-async function createPlan(asOf: string): Promise<void> {
+async function preparePlan(asOf: string, forRehearsal = false) {
   const { auditFiles } = await import('./audit-files.js');
   const { checkReviewedChecksums } = await import('./reviewed-inputs.js');
-  const config = readSourceConfig(process.env);
+  const env = forRehearsal
+    ? { ...process.env, MIGRATION_ALLOW_WRITE: 'false' }
+    : process.env;
+  const config = readSourceConfig(env);
   const targetConfig =
     process.env.MIGRATION_TARGET_DATABASE_URL === undefined
       ? null
-      : readConfig(process.env).target;
+      : readConfig(env).target;
   const reports = await openPrivateDirectory(config.workspace);
   const resolutions = await openPrivateDirectory(
     config.workspace,
     'resolutions',
   );
   const reviewedInputs = await loadReviewedInputs(resolutions);
-  const { anomalies, fingerprints, rows, details, planning } =
-    await getSourceAudit(config, asOf, reviewedInputs);
+  const { anomalies, fingerprints, rows, details, planning, supplements } =
+    await getSourceAudit(config, asOf, reviewedInputs, forRehearsal);
   if (!planning)
     throw new InspectionError('The source plan inputs were unavailable.');
   const template = createResolutionTemplate(anomalies, fingerprints);
@@ -368,6 +377,7 @@ async function createPlan(asOf: string): Promise<void> {
     config.workspace,
     config.uploadRoot,
     planning.references,
+    forRehearsal,
   ).catch((error: unknown) => {
     if (isNotFound(error)) return null;
     throw error;
@@ -421,6 +431,21 @@ async function createPlan(asOf: string): Promise<void> {
     target,
     scopeDecisions: planning.summary,
   });
+  return {
+    plan,
+    reports,
+    config,
+    targetConfig,
+    rows,
+    supplements,
+    checkedFiles,
+    inputResolutions,
+    rawSource: forRehearsal ? planning.rawSource : undefined,
+  };
+}
+
+async function createPlan(asOf: string): Promise<void> {
+  const { reports, plan } = await preparePlan(asOf);
   await writeReport(
     reports,
     'migration-plan.json',
@@ -430,6 +455,101 @@ async function createPlan(asOf: string): Promise<void> {
     `Migration plan ${plan.status}. ${String(plan.dispositions.length)} records accounted for. Fingerprint ${plan.planFingerprint}.`,
   );
   if (plan.blockers.length) process.exitCode = 1;
+}
+
+async function runRehearsal(args: string[]): Promise<void> {
+  const [modeFlag, approvalFlag, approved, dateFlag, asOf] = args;
+  const mode =
+    modeFlag === '--execute'
+      ? 'execute'
+      : modeFlag === '--dry-run'
+        ? 'dry-run'
+        : modeFlag === '--verify'
+          ? 'verify'
+          : null;
+  if (
+    !mode ||
+    args.length !== 5 ||
+    approvalFlag !== '--approve-plan' ||
+    !/^[a-f0-9]{64}$/.test(approved) ||
+    dateFlag !== '--as-of' ||
+    !z.iso.date().safeParse(asOf).success
+  )
+    throw new InspectionError(
+      'Use rehearsal --dry-run|--execute|--verify --approve-plan FINGERPRINT --as-of YYYY-MM-DD.',
+      2,
+    );
+  const timezone = process.env.LEGACY_TIMEZONE;
+  if (!timezone)
+    throw new InspectionError(
+      'Set LEGACY_TIMEZONE explicitly for the rehearsal.',
+      2,
+    );
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: timezone });
+  } catch {
+    throw new InspectionError(
+      'LEGACY_TIMEZONE must be a valid IANA time zone.',
+      2,
+    );
+  }
+  const { readRehearsalTarget, rehearse } = await import('./rehearsal.js');
+  const reader = readConfig({
+    ...process.env,
+    MIGRATION_ALLOW_WRITE: 'false',
+  }).target;
+  const target = readRehearsalTarget(process.env, reader);
+  const {
+    config,
+    plan,
+    reports,
+    rows,
+    supplements,
+    checkedFiles,
+    inputResolutions,
+    rawSource,
+  } = await preparePlan(asOf, true);
+  if (
+    !supplements ||
+    !checkedFiles ||
+    checkedFiles.entries.some((item) => item.status !== 'VERIFIED')
+  )
+    throw new InspectionError(
+      'Full source and attachment checks are required for a rehearsal.',
+      1,
+    );
+  const result = await rehearse({
+    config,
+    target,
+    plan,
+    approved,
+    mode,
+    mapping: {
+      rows,
+      timezone,
+      resolutions: inputResolutions,
+      details: supplements,
+      files: checkedFiles.entries,
+      decisions: plan.scopeDecisions?.secondPassDecisions,
+    },
+  });
+  if (mode !== 'dry-run') {
+    await writeReport(
+      reports,
+      `rehearsal-source-${approved}.json`,
+      `${JSON.stringify({ planFingerprint: approved, rawSource, supplementalFields: supplements }, null, 2)}\n`,
+    );
+  }
+  const report =
+    mode === 'execute' && result.status === 'COMMITTED'
+      ? 'rehearsal-reconciliation.json'
+      : mode === 'dry-run'
+        ? 'rehearsal-dry-run.json'
+        : 'rehearsal-verification.json';
+  await writeReport(reports, report, `${JSON.stringify(result, null, 2)}\n`);
+  console.log(
+    `Rehearsal ${result.status}. Results saved under the private migration workspace.`,
+  );
 }
 
 async function auditSourceFiles(): Promise<void> {
@@ -573,12 +693,13 @@ async function run(args: string[]): Promise<void> {
   const [command, option, date] = args;
   if (!command || (args.length === 1 && ['--help', '-h'].includes(command))) {
     console.log(
-      'Usage: pnpm run migration inspect | audit | resolve | audit-files | plan. Audit, resolve and plan accept --as-of YYYY-MM-DD.',
+      'Usage: pnpm run migration inspect | audit | resolve | audit-files | plan | rehearsal. Audit, resolve and plan accept --as-of YYYY-MM-DD.',
     );
     return;
   }
   if (command === 'inspect' && args.length === 1) return inspect();
   if (command === 'audit-files' && args.length === 1) return auditSourceFiles();
+  if (command === 'rehearsal') return runRehearsal(args.slice(1));
   const datedCommands = { audit, resolve: resolveFindings, plan: createPlan };
   if (command === 'audit' || command === 'resolve' || command === 'plan') {
     const runSourceCommand = datedCommands[command];

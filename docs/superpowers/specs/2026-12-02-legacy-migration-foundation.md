@@ -128,4 +128,20 @@ The private `resolutions/reviewed-driver-and-vehicle-fields.json` records approv
 
 The private `resolutions/second-pass-decisions.json` records reviewed driver date corrections, vehicle status mappings, job orders mapped to `FOR_APPROVAL`, and deferrals for company vehicles whose owner is unavailable. The planner checks each source fingerprint, audits the corrected driver dates, and includes dependent records in vehicle deferrals. Manual vehicle statuses carry approved migration notes. Unknown status dates stay null, and job order status mappings carry no new approval or submission events.
 
+## Disposable PostgreSQL rehearsal
+
+The loader accepts a loopback target named `vms_migration_rehearsal` with schema `public`. Configure `MIGRATION_TARGET_DATABASE_URL` with the inspection reader and `MIGRATION_REHEARSAL_DATABASE_URL` with the separate local writer on the same PostgreSQL instance. Set `MIGRATION_ALLOW_WRITE=true` and explicitly set `LEGACY_TIMEZONE=Asia/Manila` for this rehearsal. The SQL dump lacks independent evidence of the legacy session timezone. The loader treats modern MariaDB DATETIME fields as Manila wall time and reads TIMESTAMP fields through a UTC session. Nullable source update timestamps use the source creation timestamp in required destination fields. The restricted source evidence report preserves the original timestamp values.
+
+```bash
+pnpm run migration rehearsal --dry-run --approve-plan FINGERPRINT --as-of 2026-12-02
+pnpm run migration rehearsal --execute --approve-plan FINGERPRINT --as-of 2026-12-02
+pnpm run migration rehearsal --verify --approve-plan FINGERPRINT --as-of 2026-12-02
+```
+
+Use the fingerprint from the reviewed plan for every command, including retries. Dry run rebuilds the plan and mappings and leaves the database and upload directories untouched. Execute creates the two tracking tables in the separate `vms_migration` schema of the disposable database, uses an advisory lock, and takes write-conflicting locks on the affected application tables for the import transaction. It reconciles stored values, relationships, exact decimal totals, and counter floors before commit. Historical approval and receipt actors are copied as inactive viewers using only source names. The importer owns the mandatory creator or uploader links where the legacy record does not establish those roles. Historical requester IDs remain in the private evidence. No legacy password hashes, sessions, workflow events, stock movements, or notifications are imported.
+
+Uploads use the app's category and UUID storage keys in private `rehearsal-uploads`. Each byte-for-byte copy is staged with a durable manifest. The loader publishes by hard link without replacing existing files and verifies their checksums. The workspace filesystem must support hard links. After an interrupted run, keep the staging directory and manifest. Retry the same approved fingerprint. The loader consults the committed tracking row, verifies committed data, and only resumes publication for an uncommitted run when existing files are proven to be links to its staging files. A conflicting file or manifest stops the run for investigation. The loader performs no destructive cleanup. Keep the source evidence, reconciliation and verification reports private.
+
+This command is authorized only for the disposable rehearsal. Production still needs approved historical actor mappings, confirmed timezone semantics, the production grants and backup procedure, and separate execution authorization.
+
 Docs impact: this spec describes the audit and test scope. The application contract and data model do not change.

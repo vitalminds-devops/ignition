@@ -297,6 +297,7 @@ export async function auditFiles(
   workspace: string,
   uploadPath: string,
   references: Reference[],
+  includeSourcePaths = false,
 ) {
   const workspacePath = await realpath(workspace);
   const requested = resolve(workspacePath, uploadPath);
@@ -311,7 +312,16 @@ export async function auditFiles(
   const matched = new Set<string>();
   const checksums = new Map<string, Set<string>>();
   const anomalies: Anomaly[] = [];
-  const entries = [];
+  const entries: {
+    sourceTable: Reference['table'];
+    legacyId: string;
+    field: Reference['kind'];
+    status: 'VERIFIED' | 'BLOCKED';
+    sourcePath?: string;
+    mimeType?: string;
+    sizeBytes?: number;
+    sha256?: string;
+  }[] = [];
   for (const reference of references) {
     const identity = {
       sourceTable: reference.table,
@@ -363,7 +373,12 @@ export async function auditFiles(
         });
       }
       checksums.set(verified.sha256, sameContent);
-      entries.push({ ...identity, status: 'VERIFIED', ...verified });
+      entries.push({
+        ...identity,
+        status: 'VERIFIED',
+        ...verified,
+        sourcePath: includeSourcePaths ? path : undefined,
+      });
     } else entries.push({ ...identity, status: 'BLOCKED', ...verified });
   }
   const physicalFiles = [...files.values()].reduce(

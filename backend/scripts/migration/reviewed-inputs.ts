@@ -643,7 +643,7 @@ export function checkReviewedChecksums(
   corrections: ReadonlyMap<string, Correction>,
 ): Files {
   const anomalies = [...files.anomalies];
-  const entries = files.entries.map((entry) => {
+  const entries = files.entries.map((entry): Files['entries'][number] => {
     const corrected = corrections.get(
       keyFor(entry.sourceTable, entry.legacyId),
     );
