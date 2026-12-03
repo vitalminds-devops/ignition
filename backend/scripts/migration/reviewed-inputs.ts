@@ -70,6 +70,9 @@ const complianceDeferralsFile = z.strictObject({
       sourceFingerprint: fingerprint,
       disposition: z.literal('DEFERRED_BY_SCOPE'),
       reason: z.string().trim().min(1),
+      basis: z
+        .enum(['UNKNOWN_VOID_ACTOR', 'REFERENCE_UNAVAILABLE'])
+        .default('UNKNOWN_VOID_ACTOR'),
     }),
   ),
 });
@@ -237,19 +240,20 @@ function validateComplianceDeferrals(
     z.output<typeof complianceDeferralsFile>['entries'][number]
   >();
   for (const entry of input.complianceDeferrals?.entries ?? []) {
-    const { sourceTable, legacyId, sourceFingerprint } = entry;
+    const { sourceTable, legacyId, sourceFingerprint, basis } = entry;
     const key = keyFor(sourceTable, legacyId);
     const row = source.rows.compliance.find(
       ({ table, id }) => table === sourceTable && id === legacyId,
     );
     if (
       deferred.has(key) ||
-      !row?.voided ||
+      !row ||
+      row.voided !== (basis === 'UNKNOWN_VOID_ACTOR') ||
       !source.inventory[sourceTable].inScopeIds.includes(legacyId) ||
       sourceFingerprint !== source.fingerprints.get(key)
     ) {
       throw new InspectionError(
-        `Voided period deferral is duplicate, out of scope, or stale for ${sourceTable} legacy ID ${legacyId}.`,
+        `Compliance period deferral is duplicate, out of scope, or stale for ${sourceTable} legacy ID ${legacyId}.`,
         1,
       );
     }

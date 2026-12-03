@@ -166,7 +166,29 @@ describe('reviewed migration scope', () => {
           rows: { ...rows, compliance: [{ ...row, voided: false }] },
         },
       ),
-    ).toThrow('Voided period deferral');
+    ).toThrow('Compliance period deferral');
+  });
+
+  it('defers an active period only with an explicit unavailable-reference decision', () => {
+    const active = {
+      ...source,
+      inventory: scopeWithPeriod,
+      rows: { ...rows, compliance: [{ ...row, voided: false }] },
+    };
+    const withoutReference = {
+      ...complianceDeferrals,
+      entries: [
+        { ...complianceDeferrals.entries[0], basis: 'REFERENCE_UNAVAILABLE' },
+      ],
+    };
+    const result = applyReviewedInputs(
+      parseReviewedInputs(undefined, undefined, withoutReference),
+      active,
+    );
+    expect(result.inventory.insurance.deferredIds).toEqual(['17']);
+    expect(result.references.some(({ table }) => table === 'insurance')).toBe(
+      false,
+    );
   });
 
   it('uses corrected dates and the actual file extension in memory and defers both driver images', () => {
