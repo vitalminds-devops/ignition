@@ -32,6 +32,7 @@ import {
 } from './plan.js';
 import {
   createResolutionTemplate,
+  excludeAppliedFindings,
   fingerprintFindings,
   validateResolutions,
 } from './resolutions.js';
@@ -354,6 +355,14 @@ async function createPlan(asOf: string): Promise<void> {
         details.jobOrders.highestSequenceByYear,
       )
     : { status: 'NOT_CONFIGURED' as const };
+  const checkedFiles = files
+    ? checkReviewedChecksums(files, planning.corrections)
+    : null;
+  const resolutionReview = validateResolutions(
+    template,
+    inputResolutions,
+    checkedFiles?.entries ?? null,
+  );
   const plan = buildMigrationPlan({
     sourceFingerprint: fingerprintPlanValue(planning.rawSource),
     configurationFingerprint: fingerprintPlanValue({
@@ -382,9 +391,9 @@ async function createPlan(asOf: string): Promise<void> {
       supporting: details.supporting,
       financial: details.financial,
     },
-    anomalies,
-    resolutions: validateResolutions(template, inputResolutions),
-    files: files ? checkReviewedChecksums(files, planning.corrections) : null,
+    anomalies: excludeAppliedFindings(anomalies, resolutionReview),
+    resolutions: resolutionReview,
+    files: checkedFiles,
     target,
     scopeDecisions: planning.summary,
   });

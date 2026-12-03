@@ -359,7 +359,7 @@ export function buildMigrationPlan(input: PlanInput) {
     blockers.push('FILE_INPUT_NOT_FULLY_VERIFIED');
   if (input.resolutions.pending || input.resolutions.issues.length)
     blockers.push('RESOLUTIONS_PENDING_OR_INVALID');
-  if (input.resolutions.accepted)
+  if (input.resolutions.accepted > (input.resolutions.applied?.length ?? 0))
     blockers.push('APPROVALS_REQUIRE_MAPPING_VALIDATION');
   if (
     anomalies.length ||

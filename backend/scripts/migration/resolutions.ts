@@ -45,7 +45,8 @@ type IssueCode =
   | 'DUPLICATE_DECISION'
   | 'UNKNOWN_FINDING'
   | 'STALE_FINGERPRINT'
-  | 'INVALID_APPROVED_VALUE';
+  | 'INVALID_APPROVED_VALUE'
+  | 'DOCUMENT_EVIDENCE_UNVERIFIED';
 interface Issue {
   code: IssueCode;
   sourceTable?: string;
@@ -181,7 +182,15 @@ function checkApprovedValue(entry: z.output<typeof approved>): boolean {
 export function validateResolutions(
   template: Template,
   input: unknown,
-): { accepted: number; pending: number; issues: Issue[] } {
+  documents?:
+    | readonly {
+        sourceTable: string;
+        legacyId: string;
+        status: string;
+        sha256?: string;
+      }[]
+    | null,
+): { accepted: number; pending: number; issues: Issue[]; applied?: string[] } {
   const parsed = resolutionFile.safeParse(input);
   if (!parsed.success)
     return {
@@ -194,6 +203,7 @@ export function validateResolutions(
   );
   const seen = new Set<string>();
   const accepted = new Set<string>();
+  const applied = new Set<string>();
   const issues: Issue[] = [];
   for (const entry of parsed.data.resolutions) {
     const key = resolutionKey(entry);
@@ -206,6 +216,7 @@ export function validateResolutions(
     };
     if (seen.has(key)) {
       accepted.delete(key);
+      applied.delete(key);
       issues.push({ ...identity, code: 'DUPLICATE_DECISION' });
       continue;
     }
@@ -214,15 +225,61 @@ export function validateResolutions(
     else if (current.sourceFingerprint !== entry.sourceFingerprint)
       issues.push({ ...identity, code: 'STALE_FINGERPRINT' });
     else if (entry.status === 'APPROVED') {
-      if (checkApprovedValue(entry)) accepted.add(key);
-      else issues.push({ ...identity, code: 'INVALID_APPROVED_VALUE' });
+      if (!checkApprovedValue(entry)) {
+        issues.push({ ...identity, code: 'INVALID_APPROVED_VALUE' });
+        continue;
+      }
+      const isComplianceReference =
+        entry.field === 'referenceNumber' &&
+        (entry.sourceTable === 'insurance' ||
+          entry.sourceTable === 'registration') &&
+        [
+          'COMPLIANCE_REFERENCE_UNVERIFIED',
+          'COMPLIANCE_REFERENCE_CANDIDATE_MISSING',
+        ].includes(entry.code);
+      if (isComplianceReference && documents !== undefined) {
+        const document = documents?.find(
+          (item) =>
+            item.sourceTable === entry.sourceTable &&
+            item.legacyId === entry.legacyId,
+        );
+        if (
+          !document?.sha256 ||
+          document.status !== 'VERIFIED' ||
+          entry.evidenceReference !== `sha256:${document.sha256}`
+        ) {
+          issues.push({ ...identity, code: 'DOCUMENT_EVIDENCE_UNVERIFIED' });
+          continue;
+        }
+        applied.add(key);
+      }
+      accepted.add(key);
     }
   }
   return {
     accepted: accepted.size,
     pending: expected.size - accepted.size,
     issues,
+    applied: [...applied],
   };
+}
+
+export function excludeAppliedFindings(
+  findings: Anomaly[],
+  validation: ReturnType<typeof validateResolutions>,
+): Anomaly[] {
+  const applied = new Set(validation.applied);
+  return findings.filter(
+    (finding) =>
+      !applied.has(
+        JSON.stringify([
+          finding.sourceTable,
+          finding.legacyId,
+          finding.code,
+          finding.field ?? null,
+        ]),
+      ),
+  );
 }
 
 export async function fingerprintFindings(

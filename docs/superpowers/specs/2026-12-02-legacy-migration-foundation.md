@@ -96,6 +96,8 @@ The offline check also found no active compliance overlaps or invalid coverage r
 
 The template leaves decisions pending. An approval requires a verified replacement value, a reason, an evidence reference, an approver and an approval timestamp. The checker rejects mismatched fingerprints, duplicate entries and decisions whose findings are absent. A structurally valid approval is input to the mapping and plan stages. Those stages must verify that the decision actually satisfies target relationships and workflow constraints before it can clear a blocker.
 
+For an approved insurance or registration reference number, use `sha256:<document checksum>` as the evidence reference. The planner clears that reference finding once it verifies both the source fingerprint and the evidence file checksum. Other findings on the record still apply. Reference values stay in the private resolution input.
+
 Run `pnpm run migration resolve --as-of 2026-12-02` from `backend/` with the legacy reader settings loaded. Copy `reports/resolutions-template.json` to the private `resolutions/resolutions.json` when starting review. Keep `sourceTable`, `legacyId`, `code`, `field` and `sourceFingerprint` intact. Set `status` to `APPROVED` only after recording `approvedValue`, `reason`, `evidenceReference`, `approvedBy`, and `approvedAt` as an ISO timestamp with an offset. Use private file permissions on POSIX. Rerunning `resolve` refreshes the template and `reports/resolution-validation.json`. The approved input stays in place. Exit code `1` indicates pending decisions or validation issues.
 
 Docs impact: this spec records the CLI and its validation rules. No application schema, API or deployment changes are part of resolution intake.

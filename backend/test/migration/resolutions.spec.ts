@@ -32,6 +32,48 @@ const approval = {
 };
 
 describe('resolution intake', () => {
+  it('applies a compliance reference only when the evidence checksum still matches', () => {
+    const review = {
+      ...finding,
+      sourceTable: 'insurance',
+      code: 'COMPLIANCE_REFERENCE_UNVERIFIED',
+      field: 'referenceNumber',
+    };
+    const current = createResolutionTemplate(
+      [review],
+      new Map([['insurance:17', fingerprint]]),
+    );
+    const sha256 = 'a'.repeat(64);
+    const input = {
+      version: 1,
+      resolutions: [
+        {
+          ...approval,
+          ...current.resolutions[0],
+          status: 'APPROVED',
+          approvedValue: '0000123',
+          reason: approval.reason,
+          approvedBy: approval.approvedBy,
+          approvedAt: approval.approvedAt,
+          evidenceReference: `sha256:${sha256}`,
+        },
+      ],
+    };
+    const evidence = {
+      sourceTable: 'insurance',
+      legacyId: '17',
+      status: 'VERIFIED',
+      sha256,
+    };
+    expect(
+      validateResolutions(current, input, [evidence]).applied,
+    ).toHaveLength(1);
+    const changed = validateResolutions(current, input, [
+      { ...evidence, sha256: 'b'.repeat(64) },
+    ]);
+    expect(changed).toMatchObject({ accepted: 0, pending: 1, applied: [] });
+    expect(changed.issues[0]?.code).toBe('DOCUMENT_EVIDENCE_UNVERIFIED');
+  });
   it('fingerprints flat source rows consistently regardless of column order', () => {
     expect(fingerprintRow({ issueDate: '0000-00-00', id: '17' })).toBe(
       fingerprint,
