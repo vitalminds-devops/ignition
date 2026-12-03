@@ -42,7 +42,6 @@ import type {
 } from './drivers.schemas.js';
 
 type Tx = Prisma.TransactionClient;
-type DateFields = 'birthdate' | 'licenseIssuedOn' | 'licenseExpiresOn';
 
 const ANONYMIZED_NAME = 'Anonymized';
 const ANONYMIZED_BIRTHDATE = '1900-01-01';
@@ -122,7 +121,9 @@ export class DriversService {
       data: {
         ...input,
         birthdate: fromDay(input.birthdate),
-        licenseIssuedOn: fromDay(input.licenseIssuedOn),
+        licenseIssuedOn: input.licenseIssuedOn
+          ? fromDay(input.licenseIssuedOn)
+          : null,
         licenseExpiresOn: fromDay(input.licenseExpiresOn),
         licenseKey,
       },
@@ -365,15 +366,15 @@ export class DriversService {
   }
 }
 
-function withDates<T extends Partial<Record<DateFields, string>>>(
-  input: T,
-): Omit<T, DateFields> & Partial<Record<DateFields, Date>> {
+function withDates(input: UpdateDriverInput) {
   const { birthdate, licenseIssuedOn, licenseExpiresOn, ...rest } = input;
   return {
     ...rest,
     birthdate: birthdate === undefined ? undefined : fromDay(birthdate),
     licenseIssuedOn:
-      licenseIssuedOn === undefined ? undefined : fromDay(licenseIssuedOn),
+      typeof licenseIssuedOn === 'string'
+        ? fromDay(licenseIssuedOn)
+        : licenseIssuedOn,
     licenseExpiresOn:
       licenseExpiresOn === undefined ? undefined : fromDay(licenseExpiresOn),
   };
@@ -384,9 +385,12 @@ function assertLicenseDates(
   before: DriverRecord,
   input: UpdateDriverInput,
 ): void {
-  const issuedOn = input.licenseIssuedOn ?? toDay(before.licenseIssuedOn);
+  const issuedOn =
+    input.licenseIssuedOn === undefined && before.licenseIssuedOn
+      ? toDay(before.licenseIssuedOn)
+      : input.licenseIssuedOn;
   const expiresOn = input.licenseExpiresOn ?? toDay(before.licenseExpiresOn);
-  if (expiresOn > issuedOn) return;
+  if (!issuedOn || expiresOn > issuedOn) return;
   throw new ApiException(400, 'VALIDATION_FAILED', {
     message: 'Some fields are invalid.',
     details: [

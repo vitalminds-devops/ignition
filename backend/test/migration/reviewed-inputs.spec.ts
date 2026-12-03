@@ -77,6 +77,58 @@ const references: Reference[] = [
   { table: 'drivers', id: '5', kind: 'licenseBack', filename: 'back.jpg' },
   { table: 'insurance', id: '17', kind: 'insurance', filename: 'old.jpg' },
 ];
+
+it('maps a reviewed zero issue date to null and rejects a changed record', () => {
+  const driver = {
+    id: '5',
+    firstName: 'Example',
+    middleName: null,
+    lastName: 'Driver',
+    birthdate: '1990-01-01',
+    contact: '09171234567',
+    partner: null,
+    license: 'EXAMPLE-1',
+    licenseType: 'Professional',
+    issued: '0000-00-00',
+    expires: '2027-01-01',
+    status: 'active',
+    userId: null,
+    createdAt: null,
+    updatedAt: null,
+  };
+  const input = parseReviewedInputs(undefined, undefined, undefined, {
+    version: 1,
+    approvedAt: at,
+    unavailableIssueDates: [
+      {
+        sourceTable: 'drivers',
+        legacyId: '5',
+        sourceFingerprint,
+        evidenceNote: 'The original license does not record a date.',
+      },
+    ],
+    vehicleCategories: [],
+  });
+  const source = {
+    rows: { ...rows, drivers: [driver] },
+    inventory,
+    references,
+    fingerprints: new Map([['drivers:5', sourceFingerprint]]),
+  };
+  const reviewed = applyReviewedInputs(input, source);
+  expect(reviewed.rows.drivers[0]?.issued).toBeNull();
+  expect(driver.issued).toBe('0000-00-00');
+  expect(reviewed.summary.driversWithUnknownLicenseIssueDate).toEqual(['5']);
+  expect(() =>
+    applyReviewedInputs(input, { ...source, fingerprints: new Map() }),
+  ).toThrow('stale');
+  expect(() =>
+    applyReviewedInputs(input, {
+      ...source,
+      rows: { ...rows, drivers: [{ ...driver, issued: '2024-01-01' }] },
+    }),
+  ).toThrow('stale');
+});
 const { inventory } = summarizeInventory({
   vehicles: [],
   drivers: [

@@ -273,7 +273,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 |---|---|---|---|---|
 | TC-25.1 | AC-25.1 | API | the driver form | the driver is created as Active |
 | TC-25.2 | AC-25.2 | API | a license number already used by another driver (ignoring case and spaces) | the save is refused |
-| TC-25.3 | AC-25.3 | API | a license expiry date on or before the issue date | the save is refused |
+| TC-25.3 | AC-25.3 | API | save an expiry on or before a known issue date, create without an issue date, or clear a stored issue date | an invalid order is refused. An unknown issue date is saved and returned as null. |
 | TC-25.4 | AC-25.4 | Unit, API | license images | they're served only to Admins and Fleet Officers (unit: AbilityFactory field rules (Driver)) |
 | TC-25.5 | AC-25.5 | API | a driver | their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in |
 | TC-26.1 | AC-26.1 | API, E2E | an active driver with no vehicle and a Company vehicle with no driver that isn't Disposed | the assignment starts now and records who made it |

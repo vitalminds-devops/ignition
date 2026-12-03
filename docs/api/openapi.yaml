@@ -1711,7 +1711,7 @@ paths:
       summary: "Create a driver"
       tags:
         - "Drivers"
-      description: "**Permission:** create Driver. **Stories:** US-25.\n\n409 CONFLICT for a license number in use (AC-25.2). 400 when licenseExpiresOn ≤ licenseIssuedOn."
+      description: "**Permission:** create Driver. **Stories:** US-25.\n\n409 CONFLICT for a license number in use (AC-25.2). The issue date may be omitted or null. The expiry date is required and must follow a supplied issue date."
       x-permission: "create Driver"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -5667,7 +5667,9 @@ components:
         licenseType:
           "$ref": "#/components/schemas/LicenseType"
         licenseIssuedOn:
-          "$ref": "#/components/schemas/Date"
+          oneOf:
+            - "$ref": "#/components/schemas/Date"
+            - type: "null"
         licenseExpiresOn:
           "$ref": "#/components/schemas/Date"
         licenseStatus:
@@ -5707,7 +5709,6 @@ components:
         - "contactNumber"
         - "licenseNumber"
         - "licenseType"
-        - "licenseIssuedOn"
         - "licenseExpiresOn"
         - "licenseFrontFileId"
         - "licenseBackFileId"
@@ -5750,7 +5751,9 @@ components:
         licenseType:
           "$ref": "#/components/schemas/LicenseType"
         licenseIssuedOn:
-          "$ref": "#/components/schemas/Date"
+          oneOf:
+            - "$ref": "#/components/schemas/Date"
+            - type: "null"
         licenseExpiresOn:
           "$ref": "#/components/schemas/Date"
         licenseFrontFileId:
@@ -5798,7 +5801,10 @@ components:
         licenseType:
           "$ref": "#/components/schemas/LicenseType"
         licenseIssuedOn:
-          "$ref": "#/components/schemas/Date"
+          description: "Send null to clear the issue date. Omit to keep the stored value."
+          oneOf:
+            - "$ref": "#/components/schemas/Date"
+            - type: "null"
         licenseExpiresOn:
           "$ref": "#/components/schemas/Date"
         licenseFrontFileId:

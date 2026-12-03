@@ -354,7 +354,7 @@ model Driver {
   licenseNumber      String      @map("license_number") @db.VarChar(30)
   licenseKey         String      @unique @map("license_key") @db.VarChar(50)
   licenseType        LicenseType @map("license_type")
-  licenseIssuedOn    DateTime    @map("license_issued_on") @db.Date
+  licenseIssuedOn    DateTime?   @map("license_issued_on") @db.Date
   licenseExpiresOn   DateTime    @map("license_expires_on") @db.Date
   licenseFrontFileId String?     @unique @map("license_front_file_id") @db.Uuid
   licenseBackFileId  String?     @unique @map("license_back_file_id") @db.Uuid

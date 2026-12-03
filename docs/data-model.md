@@ -130,8 +130,8 @@ Driver records and licenses. Serves: US-25, US-26, US-13
 | licenseNumber | varchar(30) | required | Field rule restricted; masked elsewhere |
 | licenseKey | varchar(50) | unique | Uppercase, no spaces (AC-25.2) |
 | licenseType | LicenseType | required | |
-| licenseIssuedOn | date | required | |
-| licenseExpiresOn | date | required | CHECK > licenseIssuedOn (AC-25.3) |
+| licenseIssuedOn | date | nullable | |
+| licenseExpiresOn | date | required | CHECK > licenseIssuedOn when known (AC-25.3) |
 | licenseFrontFileId | UUID | FK files, unique, optional | Required on create in the service; null after anonymizing |
 | licenseBackFileId | UUID | FK files, unique, optional | Same |
 | isActive | boolean | default true | BR-25 |
@@ -916,7 +916,7 @@ model Driver {
   licenseNumber      String      @map("license_number") @db.VarChar(30)
   licenseKey         String      @unique @map("license_key") @db.VarChar(50)
   licenseType        LicenseType @map("license_type")
-  licenseIssuedOn    DateTime    @map("license_issued_on") @db.Date
+  licenseIssuedOn    DateTime?   @map("license_issued_on") @db.Date
   licenseExpiresOn   DateTime    @map("license_expires_on") @db.Date
   licenseFrontFileId String?     @unique @map("license_front_file_id") @db.Uuid
   licenseBackFileId  String?     @unique @map("license_back_file_id") @db.Uuid

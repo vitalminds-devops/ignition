@@ -173,6 +173,11 @@ async function getSourceAudit(
       ...source.anomalies.filter(
         ({ code, sourceTable, legacyId }) =>
           !REPLACED_INSPECTION_CODES.has(code) &&
+          !(
+            code === 'COMPANY_CATEGORY_MISSING' &&
+            sourceTable === 'vehicles' &&
+            planning?.vehicleCategories.has(legacyId)
+          ) &&
           !planning?.deferred.has(`${sourceTable}:${legacyId}`),
       ),
       ...auditAnomalies,
@@ -227,7 +232,8 @@ async function readPrivateJson(
     | 'resolutions.json'
     | 'compliance-date-corrections.json'
     | 'compliance-deferrals.json'
-    | 'driver-deferrals.json',
+    | 'driver-deferrals.json'
+    | 'reviewed-driver-and-vehicle-fields.json',
   fallback?: unknown,
 ): Promise<unknown> {
   const path = join(directory, name);
@@ -264,14 +270,25 @@ async function readPrivateJson(
 }
 
 async function loadReviewedInputs(directory: string): Promise<ReviewedInputs> {
-  const [{ parseReviewedInputs }, corrections, deferrals, complianceDeferrals] =
-    await Promise.all([
-      import('./reviewed-inputs.js'),
-      readPrivateJson(directory, 'compliance-date-corrections.json'),
-      readPrivateJson(directory, 'driver-deferrals.json'),
-      readPrivateJson(directory, 'compliance-deferrals.json'),
-    ]);
-  return parseReviewedInputs(corrections, deferrals, complianceDeferrals);
+  const [
+    { parseReviewedInputs },
+    corrections,
+    deferrals,
+    complianceDeferrals,
+    reviewedFields,
+  ] = await Promise.all([
+    import('./reviewed-inputs.js'),
+    readPrivateJson(directory, 'compliance-date-corrections.json'),
+    readPrivateJson(directory, 'driver-deferrals.json'),
+    readPrivateJson(directory, 'compliance-deferrals.json'),
+    readPrivateJson(directory, 'reviewed-driver-and-vehicle-fields.json'),
+  ]);
+  return parseReviewedInputs(
+    corrections,
+    deferrals,
+    complianceDeferrals,
+    reviewedFields,
+  );
 }
 
 async function resolveFindings(asOf: string): Promise<void> {

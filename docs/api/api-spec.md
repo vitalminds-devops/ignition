@@ -1704,7 +1704,7 @@ Drivers and licenses (F7).
 
 #### `POST /drivers`: Create a driver
 - Permission: `create Driver`
-- Notes: 409 CONFLICT for a license number in use (AC-25.2). 400 when licenseExpiresOn ≤ licenseIssuedOn.
+- Returns 409 CONFLICT when the license number is already in use (AC-25.2). Omit `licenseIssuedOn` or send `null` when it is unknown. The expiry date is required and must follow any supplied issue date.
 - Request:
 ```json
 {
@@ -1830,6 +1830,7 @@ Drivers and licenses (F7).
 
 #### `PATCH /drivers/{driverId}`: Edit a driver
 - Permission: `update Driver`
+- Send `licenseIssuedOn: null` to clear the issue date. Omit the field to keep its current value.
 - Request:
 ```json
 {

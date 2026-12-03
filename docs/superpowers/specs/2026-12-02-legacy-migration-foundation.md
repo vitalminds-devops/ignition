@@ -120,6 +120,10 @@ Within a fixed audit day, identical inputs produce identical plan bytes and a st
 
 `plan` and `audit-files` read optional private decisions in `resolutions/`. `driver-deferrals.json` identifies fingerprinted drivers to defer and their missing attachment slots. A driver linked to any in-scope job order cannot be deferred through this input. `compliance-deferrals.json` identifies individual periods deferred with their attachment references. Each period must still be in scope and match its saved source fingerprint. The default `UNKNOWN_VOID_ACTOR` applies to voided periods. An active period requires an explicit `REFERENCE_UNAVAILABLE` decision. `compliance-date-corrections.json` binds corrected dates and alternate filenames for voided periods to the original source record fingerprint and verified file SHA-256. The planner audits corrections in memory for included periods and records corrections reserved for deferred periods. Existing void attribution and reference-number requirements still apply when these records are brought over. The source audit continues to show the original snapshot values.
 
-Docs impact: the migration spec documents the plan and tests. Existing application contracts and deployed schemas do not change.
+### Reviewed license dates and vehicle categories
+
+The driver issue date is optional. The PostgreSQL migration allows null and retains the date ordering check for known issue dates. The planner verifies this column before preparing destination candidates.
+
+The private `resolutions/reviewed-driver-and-vehicle-fields.json` records approved zero issue dates that can be stored as null and approved category labels. Each entry binds the legacy ID to a source fingerprint and evidence note. A zero date without this approval still needs review. Category entries use the existing `VEHICLE_CATEGORY` lookup type. A vehicle without company details still needs a verified company. The read-only planner records these decisions and leaves lookup creation to the authorized load.
 
 Docs impact: this spec describes the audit and test scope. The application contract and data model do not change.

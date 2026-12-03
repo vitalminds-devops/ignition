@@ -76,17 +76,42 @@ const complianceDeferralsFile = z.strictObject({
     }),
   ),
 });
+const reviewedDriverAndVehicleFieldsFile = z.strictObject({
+  version: z.literal(1),
+  approvedAt: z.iso.datetime({ offset: true }),
+  unavailableIssueDates: z.array(
+    z.strictObject({
+      sourceTable: z.literal('drivers'),
+      legacyId: id,
+      sourceFingerprint: fingerprint,
+      evidenceNote: z.string().trim().min(1),
+    }),
+  ),
+  vehicleCategories: z.array(
+    z.strictObject({
+      sourceTable: z.literal('vehicles'),
+      legacyId: id,
+      sourceFingerprint: fingerprint,
+      category: z.string().trim().min(1).max(100),
+      evidenceNote: z.string().trim().min(1),
+    }),
+  ),
+});
 
 export function parseReviewedInputs(
   corrections: unknown,
   deferrals: unknown,
   complianceDeferrals?: unknown,
+  reviewedFields?: unknown,
 ) {
   const approved = correctionsFile.optional().safeParse(corrections);
   const deferred = deferralsFile.optional().safeParse(deferrals);
   const deferredCompliance = complianceDeferralsFile
     .optional()
     .safeParse(complianceDeferrals);
+  const fields = reviewedDriverAndVehicleFieldsFile
+    .optional()
+    .safeParse(reviewedFields);
   if (!approved.success)
     throw new InspectionError(
       'The private compliance-date-corrections.json file is invalid.',
@@ -102,10 +127,16 @@ export function parseReviewedInputs(
       'The private compliance-deferrals.json file is invalid.',
       2,
     );
+  if (!fields.success)
+    throw new InspectionError(
+      'The private reviewed-driver-and-vehicle-fields.json file is invalid.',
+      2,
+    );
   return {
     corrections: approved.data,
     deferrals: deferred.data,
     complianceDeferrals: deferredCompliance.data,
+    reviewedFields: fields.data,
   };
 }
 
@@ -127,6 +158,8 @@ export async function readReviewedSource(
     ...(input.corrections?.entries ?? []),
     ...(input.deferrals?.entries ?? []),
     ...(input.complianceDeferrals?.entries ?? []),
+    ...(input.reviewedFields?.unavailableIssueDates ?? []),
+    ...(input.reviewedFields?.vehicleCategories ?? []),
   ];
   const fingerprints = await fingerprintFindings(
     read,
@@ -304,6 +337,43 @@ export function applyReviewedInputs(
     ...deferredIds.map((legacyId) => keyFor('drivers', legacyId)),
     ...deferredCompliance.keys(),
   ]);
+  const unavailableIssueDates = new Set<string>();
+  for (const entry of input.reviewedFields?.unavailableIssueDates ?? []) {
+    const { legacyId, sourceFingerprint } = entry;
+    const key = keyFor('drivers', legacyId);
+    const row = rows.drivers.find(({ id }) => id === legacyId);
+    if (
+      unavailableIssueDates.has(legacyId) ||
+      deferred.has(key) ||
+      !inventory.drivers.inScopeIds.includes(legacyId) ||
+      row?.issued !== '0000-00-00' ||
+      sourceFingerprint !== fingerprints.get(key)
+    )
+      throw new InspectionError(
+        `Unavailable license issue date is duplicate, out of scope, or stale for driver legacy ID ${legacyId}.`,
+        1,
+      );
+    unavailableIssueDates.add(legacyId);
+  }
+  const vehicleCategories = new Map<string, string>();
+  for (const { legacyId, sourceFingerprint, category } of input.reviewedFields
+    ?.vehicleCategories ?? []) {
+    const details = rows.companyDetails.filter(
+      ({ vehicleId }) => vehicleId === legacyId,
+    );
+    if (
+      vehicleCategories.has(legacyId) ||
+      !inventory.vehicles.inScopeIds.includes(legacyId) ||
+      details.length > 1 ||
+      details[0]?.category?.trim() ||
+      sourceFingerprint !== fingerprints.get(keyFor('vehicles', legacyId))
+    )
+      throw new InspectionError(
+        `Vehicle category is duplicate, out of scope, already recorded, or stale for vehicle legacy ID ${legacyId}.`,
+        1,
+      );
+    vehicleCategories.set(legacyId, category);
+  }
   const dateCorrections = [...corrections.values()].map(
     ({ sourceTable, legacyId, approvedDates }) => ({
       sourceTable,
@@ -320,9 +390,15 @@ export function applyReviewedInputs(
     },
     rows: {
       ...rows,
-      drivers: rows.drivers.filter(
-        ({ id }) => !deferred.has(keyFor('drivers', id)),
-      ),
+      companyDetails: rows.companyDetails.map((row) => ({
+        ...row,
+        category: vehicleCategories.get(row.vehicleId) ?? row.category,
+      })),
+      drivers: rows.drivers
+        .filter(({ id }) => !deferred.has(keyFor('drivers', id)))
+        .map((row) =>
+          unavailableIssueDates.has(row.id) ? { ...row, issued: null } : row,
+        ),
       compliance: rows.compliance
         .filter(({ table, id }) => !deferred.has(keyFor(table, id)))
         .map((row) => {
@@ -346,8 +422,17 @@ export function applyReviewedInputs(
       }),
     deferred,
     corrections,
+    vehicleCategories,
     summary: {
       deferredDriverIds: deferredIds,
+      driversWithUnknownLicenseIssueDate: [...unavailableIssueDates].sort(),
+      vehicleCategoryMappings: [...vehicleCategories].map(
+        ([legacyId, name]) => ({
+          legacyId,
+          lookupType: 'VEHICLE_CATEGORY' as const,
+          name,
+        }),
+      ),
       deferredCompliancePeriods: [...deferredCompliance.values()].map(
         ({ sourceTable, legacyId }) => ({ sourceTable, legacyId }),
       ),

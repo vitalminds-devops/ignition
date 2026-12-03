@@ -45,7 +45,14 @@ async function readCatalog(tx: Prisma.TransactionClient, schema: string) {
         has_table_privilege(c.oid, 'DELETE') AS "canDelete"
       FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = ${schema} AND c.relkind IN ('r', 'p') ORDER BY c.relname`,
-      tx.$queryRaw`
+      tx.$queryRaw<
+        {
+          tableName: string;
+          columnName: string;
+          type: string;
+          nullable: boolean;
+        }[]
+      >`
       SELECT c.relname AS "tableName", a.attname AS "columnName",
         pg_catalog.format_type(a.atttypid, a.atttypmod) AS type, NOT a.attnotnull AS nullable
       FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
@@ -119,6 +126,15 @@ async function inspectTargetSchema(
           constraint.validated,
       ),
   ).map(([table, name]) => `${table}.${name}`);
+  if (
+    !catalog.columns.some(
+      ({ tableName, columnName, nullable }) =>
+        tableName === 'drivers' &&
+        columnName === 'license_issued_on' &&
+        nullable,
+    )
+  )
+    missingConstraints.push('drivers.license_issued_on must allow null');
   const vehicleTable = catalog.tables.find(
     (table) => table.name === 'vehicles',
   );

@@ -40,7 +40,7 @@ export function driverFormSchema(today: string) {
           (value) => value === 'PROFESSIONAL' || value === 'NON_PROFESSIONAL',
           'Choose the license type.',
         ),
-      licenseIssuedOn: date('Choose the issue date.'),
+      licenseIssuedOn: z.union([z.literal(''), z.iso.date()]),
       licenseExpiresOn: date('Choose the expiry date.'),
       licenseFrontFileId: z.string().min(1, 'Attach the front of the license.'),
       licenseBackFileId: z.string().min(1, 'Attach the back of the license.'),

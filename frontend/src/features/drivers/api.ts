@@ -45,7 +45,7 @@ export interface Driver {
   partner: NamedRef | null;
   licenseNumber: string;
   licenseType: LicenseType;
-  licenseIssuedOn: string;
+  licenseIssuedOn: string | null;
   licenseExpiresOn: string;
   licenseStatus: LicenseStatus;
   licenseFront?: FileRef | null;

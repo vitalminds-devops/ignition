@@ -67,7 +67,7 @@ export interface DriverView {
   partner: { id: string; name: string } | null;
   licenseNumber: string;
   licenseType: DriverRecord['licenseType'];
-  licenseIssuedOn: Day;
+  licenseIssuedOn: Day | null;
   licenseExpiresOn: Day;
   licenseStatus: LicenseStatus;
   licenseFront?: FileRef | null;
@@ -137,7 +137,9 @@ export function toDriverView(
     lastName: record.lastName,
     partner: record.partner,
     licenseType: record.licenseType,
-    licenseIssuedOn: toDay(record.licenseIssuedOn),
+    licenseIssuedOn: record.licenseIssuedOn
+      ? toDay(record.licenseIssuedOn)
+      : null,
     licenseExpiresOn,
     licenseStatus: licenseStatus(licenseExpiresOn, today, windowDays),
     ...restrictedFields(record, ability),
@@ -161,7 +163,9 @@ export function toDriverSnapshot(record: DriverRecord) {
     partnerId: record.partner?.id ?? null,
     licenseNumber: record.licenseNumber,
     licenseType: record.licenseType,
-    licenseIssuedOn: toDay(record.licenseIssuedOn),
+    licenseIssuedOn: record.licenseIssuedOn
+      ? toDay(record.licenseIssuedOn)
+      : null,
     licenseExpiresOn: toDay(record.licenseExpiresOn),
     licenseFrontFileId: record.licenseFrontFileId,
     licenseBackFileId: record.licenseBackFileId,

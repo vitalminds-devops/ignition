@@ -208,7 +208,7 @@ function checkDriverRows(
       );
     checkTimestamps(flag, row);
     const birth = getDay(row.birthdate, flag, 'birthdate');
-    const issued = getDay(row.issued, flag, 'licenseIssuedOn');
+    const issued = getDay(row.issued, flag, 'licenseIssuedOn', false);
     const expires = getDay(row.expires, flag, 'licenseExpiresOn');
     if (birth && issued && issued <= birth)
       flag(
