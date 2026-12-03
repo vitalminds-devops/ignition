@@ -102,4 +102,18 @@ export class FilesController {
       this.cls.get<AppAbility>(REQUEST_ABILITY),
     );
   }
+
+  @Get(':fileId/preview')
+  @AnyUser()
+  @RawResponse()
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  preview(@Param({ schema: fileParams }) { fileId }: { fileId: string }) {
+    return this.files.download(
+      fileId,
+      false,
+      this.cls.get<AppAbility>(REQUEST_ABILITY),
+      true,
+    );
+  }
 }

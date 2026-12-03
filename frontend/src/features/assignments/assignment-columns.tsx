@@ -1,8 +1,15 @@
 'use client';
 
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowUpRight, Ellipsis, UserMinus } from 'lucide-react';
+import {
+  ArrowUpRight,
+  CarFront,
+  Ellipsis,
+  UserMinus,
+  UserX,
+} from 'lucide-react';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { PlateChip } from '@/components/plate-chip';
 import { StatusBadge } from '@/components/status-badge';
@@ -11,9 +18,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { formatManilaDate } from '@/lib/formatters';
+import { driverKeys, getDriver } from '@/features/drivers/api';
+import { AssignDialog } from './assign-dialog';
+import { DriverStatusDialog } from '@/features/drivers/driver-actions';
 import type { Assignment } from './api';
 import { ReleaseDialog } from './release-dialog';
 
@@ -91,10 +102,14 @@ const periodColumns: ColumnDef<Assignment>[] = [
 export function assignmentColumns({
   csrfToken,
   canRelease,
+  canAssign,
+  canDeactivateDriver,
   omit,
 }: {
   csrfToken: string;
   canRelease: boolean;
+  canAssign?: boolean;
+  canDeactivateDriver?: boolean;
   omit?: 'driver' | 'vehicle';
 }): ColumnDef<Assignment>[] {
   return [
@@ -110,6 +125,8 @@ export function assignmentColumns({
           assignment={row.original}
           csrfToken={csrfToken}
           canRelease={canRelease}
+          canAssign={canAssign ?? false}
+          canDeactivateDriver={canDeactivateDriver ?? false}
         />
       ),
     },
@@ -120,14 +137,27 @@ function AssignmentRowActions({
   assignment,
   csrfToken,
   canRelease,
+  canAssign,
+  canDeactivateDriver,
 }: {
   assignment: Assignment;
   csrfToken: string;
   canRelease: boolean;
+  canAssign: boolean;
+  canDeactivateDriver: boolean;
 }) {
   const [isReleasing, setIsReleasing] = useState(false);
+  const [isAssigning, setIsAssigning] = useState(false);
+  const [isDeactivating, setIsDeactivating] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const isReleasable = !assignment.endedAt && canRelease;
+  const canManageDriver = !assignment.endedAt;
+  const driver = useQuery({
+    queryKey: driverKeys.detail(assignment.driver.id),
+    queryFn: ({ signal }) => getDriver(assignment.driver.id, signal),
+    enabled: isDeactivating,
+    retry: false,
+  });
   return (
     <>
       <DropdownMenu modal={false}>
@@ -142,12 +172,9 @@ function AssignmentRowActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-48">
-          {isReleasable && (
-            <DropdownMenuItem
-              variant="destructive"
-              onSelect={() => setIsReleasing(true)}
-            >
-              <UserMinus aria-hidden /> Release
+          {canAssign && canManageDriver && (
+            <DropdownMenuItem onSelect={() => setIsAssigning(true)}>
+              <CarFront aria-hidden /> Transfer vehicle
             </DropdownMenuItem>
           )}
           <DropdownMenuItem asChild>
@@ -160,6 +187,27 @@ function AssignmentRowActions({
               <ArrowUpRight aria-hidden /> View vehicle
             </Link>
           </DropdownMenuItem>
+          {((canAssign && canManageDriver) ||
+            isReleasable ||
+            (canDeactivateDriver && canManageDriver)) && (
+            <DropdownMenuSeparator />
+          )}
+          {canDeactivateDriver && canManageDriver && (
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => setIsDeactivating(true)}
+            >
+              <UserX aria-hidden /> Deactivate driver
+            </DropdownMenuItem>
+          )}
+          {isReleasable && (
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => setIsReleasing(true)}
+            >
+              <UserMinus aria-hidden /> Release
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {isReleasable && (
@@ -168,6 +216,25 @@ function AssignmentRowActions({
           csrfToken={csrfToken}
           open={isReleasing}
           onOpenChange={setIsReleasing}
+          returnFocus={() => menuButton.current?.focus()}
+        />
+      )}
+      {canAssign && canManageDriver && (
+        <AssignDialog
+          csrfToken={csrfToken}
+          driver={{ id: assignment.driver.id, label: assignment.driver.name }}
+          title="Transfer driver"
+          open={isAssigning}
+          onOpenChange={setIsAssigning}
+          returnFocus={() => menuButton.current?.focus()}
+        />
+      )}
+      {canDeactivateDriver && canManageDriver && driver.data && (
+        <DriverStatusDialog
+          driver={driver.data}
+          csrfToken={csrfToken}
+          open={isDeactivating}
+          onOpenChange={setIsDeactivating}
           returnFocus={() => menuButton.current?.focus()}
         />
       )}

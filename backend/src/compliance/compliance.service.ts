@@ -67,21 +67,28 @@ export class ComplianceService implements VehicleComplianceProvider {
     client: Tx,
   ): Promise<Map<string, VehicleCompliance>> {
     // Sequential: `client` may be an interactive transaction.
-    const periods = await client.compliancePeriod.findMany({
-      where: { vehicleId: { in: vehicleIds }, status: 'ACTIVE' },
-      select: { vehicleId: true, type: true, startDate: true, endDate: true },
-    });
     const { today, windowDays } = await this.context(client);
-    return new Map(
-      vehicleIds.map((id) => [
-        id,
-        vehicleCompliance(
-          periods.filter(({ vehicleId }) => vehicleId === id),
-          today,
-          windowDays,
-        ),
-      ]),
-    );
+    const states = new Map<string, VehicleCompliance>();
+    const batchSize = 2500;
+    for (let offset = 0; offset < vehicleIds.length; offset += batchSize) {
+      const ids = vehicleIds.slice(offset, offset + batchSize);
+      const periods = await client.compliancePeriod.findMany({
+        where: { vehicleId: { in: ids }, status: 'ACTIVE' },
+        select: { vehicleId: true, type: true, startDate: true, endDate: true },
+      });
+      const byVehicle = new Map<string, typeof periods>();
+      for (const period of periods) {
+        const matching = byVehicle.get(period.vehicleId);
+        if (matching) matching.push(period);
+        else byVehicle.set(period.vehicleId, [period]);
+      }
+      for (const id of ids)
+        states.set(
+          id,
+          vehicleCompliance(byVehicle.get(id) ?? [], today, windowDays),
+        );
+    }
+    return states;
   }
 
   /**

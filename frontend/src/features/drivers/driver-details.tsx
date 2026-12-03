@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AssignDialog } from '@/features/assignments/assign-dialog';
 import { AssignmentHistory } from '@/features/assignments/assignment-history';
 import { fileUrl } from '@/features/compliance/api';
@@ -165,77 +166,86 @@ export function DriverView({
           />
         </div>
       </header>
-      <DetailCard>
-        <DetailSection title="Person">
-          <DetailRow label="Full name">{fullName}</DetailRow>
-          {'birthdate' in driver && (
-            <DetailRow label="Birthdate">
-              {driver.birthdate && formatManilaDate(driver.birthdate)}
-            </DetailRow>
+      <Tabs defaultValue="details">
+        <TabsList aria-label="Driver sections">
+          <TabsTrigger value="details">Details</TabsTrigger>
+          {permissions.canReadAssignments && (
+            <TabsTrigger value="assignments">Assignments</TabsTrigger>
           )}
-          {'contactNumber' in driver && (
-            <DetailRow label="Contact number">
-              <span className="font-mono">{driver.contactNumber}</span>
-            </DetailRow>
+          {permissions.canReadHistory && (
+            <TabsTrigger value="history">History</TabsTrigger>
           )}
-          <DetailRow label="Partner">{driver.partner?.name}</DetailRow>
-          <DetailRow label="Current vehicle">
-            {driver.currentVehicle && (
-              <Link
-                href={'/vehicles/' + driver.currentVehicle.id}
-                className="inline-block rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                <PlateChip>{driver.currentVehicle.plateNumber}</PlateChip>
-              </Link>
-            )}
-          </DetailRow>
-        </DetailSection>
-        <DetailSection title="License">
-          <DetailRow label="License number">
-            <span className="font-mono">{driver.licenseNumber}</span>
-          </DetailRow>
-          <DetailRow label="Type">
-            {licenseTypeLabels[driver.licenseType]}
-          </DetailRow>
-          <DetailRow label="Issued on">
-            {formatManilaDate(driver.licenseIssuedOn)}
-          </DetailRow>
-          <DetailRow label="Expires on">
-            {formatManilaDate(driver.licenseExpiresOn)}
-          </DetailRow>
-          {'licenseFront' in driver && (
-            <DetailRow label="License images">
-              <LicenseImages
-                front={driver.licenseFront}
-                back={driver.licenseBack}
-              />
-            </DetailRow>
-          )}
-        </DetailSection>
-      </DetailCard>
-      {permissions.canReadAssignments && (
-        <section aria-labelledby="driver-assignments" className="grid gap-3">
-          <h2 id="driver-assignments" className="text-base font-semibold">
-            Assignments
-          </h2>
-          <AssignmentHistory
-            filter={{ driverId: driver.id }}
-            csrfToken={csrfToken}
-            canRelease={permissions.canAssign}
-          />
-        </section>
-      )}
-      {permissions.canReadHistory && (
-        <section aria-labelledby="driver-history" className="grid gap-3">
-          <h2 id="driver-history" className="text-base font-semibold">
-            History
-          </h2>
-          <HistoryList
-            url={driverUrl(driver.id)}
-            queryKey={driverKeys.history(driver.id)}
-          />
-        </section>
-      )}
+        </TabsList>
+        <TabsContent value="details">
+          <DetailCard>
+            <DetailSection title="Person">
+              <DetailRow label="Full name">{fullName}</DetailRow>
+              {'birthdate' in driver && (
+                <DetailRow label="Birthdate">
+                  {driver.birthdate && formatManilaDate(driver.birthdate)}
+                </DetailRow>
+              )}
+              {'contactNumber' in driver && (
+                <DetailRow label="Contact number">
+                  <span className="font-mono">{driver.contactNumber}</span>
+                </DetailRow>
+              )}
+              <DetailRow label="Partner">{driver.partner?.name}</DetailRow>
+              <DetailRow label="Current vehicle">
+                {driver.currentVehicle && (
+                  <Link
+                    href={'/vehicles/' + driver.currentVehicle.id}
+                    className="inline-block rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <PlateChip>{driver.currentVehicle.plateNumber}</PlateChip>
+                  </Link>
+                )}
+              </DetailRow>
+            </DetailSection>
+            <DetailSection title="License">
+              <DetailRow label="License number">
+                <span className="font-mono">{driver.licenseNumber}</span>
+              </DetailRow>
+              <DetailRow label="Type">
+                {licenseTypeLabels[driver.licenseType]}
+              </DetailRow>
+              <DetailRow label="Issued on">
+                {formatManilaDate(driver.licenseIssuedOn)}
+              </DetailRow>
+              <DetailRow label="Expires on">
+                {formatManilaDate(driver.licenseExpiresOn)}
+              </DetailRow>
+              {'licenseFront' in driver && (
+                <DetailRow label="License images">
+                  <LicenseImages
+                    front={driver.licenseFront}
+                    back={driver.licenseBack}
+                  />
+                </DetailRow>
+              )}
+            </DetailSection>
+          </DetailCard>
+        </TabsContent>
+        {permissions.canReadAssignments && (
+          <TabsContent value="assignments">
+            <AssignmentHistory
+              filter={{ driverId: driver.id }}
+              csrfToken={csrfToken}
+              canRelease={permissions.canAssign}
+              canAssign={permissions.canAssign}
+              canDeactivateDriver={permissions.canUpdate}
+            />
+          </TabsContent>
+        )}
+        {permissions.canReadHistory && (
+          <TabsContent value="history">
+            <HistoryList
+              url={driverUrl(driver.id)}
+              queryKey={driverKeys.history(driver.id)}
+            />
+          </TabsContent>
+        )}
+      </Tabs>
     </>
   );
 }

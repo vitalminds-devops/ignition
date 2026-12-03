@@ -91,6 +91,7 @@ export class FilesService {
     id: string,
     thumbnail: boolean,
     ability: AppAbility,
+    inlineImage = false,
   ): Promise<StreamableFile> {
     const file = await this.prisma.file.findUnique({
       where: { id },
@@ -99,6 +100,11 @@ export class FilesService {
     if (
       !file ||
       !(await this.owners.get(file.category)?.canRead(id, ability, this.prisma))
+    )
+      throw new NotFoundException();
+    if (
+      inlineImage &&
+      !['image/jpeg', 'image/png', 'image/webp'].includes(file.mimeType)
     )
       throw new NotFoundException();
     const key = thumbnail ? file.thumbnailKey : file.storageKey;
@@ -111,8 +117,18 @@ export class FilesService {
       },
     );
     return new StreamableFile(handle.createReadStream(), {
-      type: thumbnail ? 'image/jpeg' : 'application/octet-stream',
-      disposition: disposition(thumbnail ? 'thumbnail.jpg' : file.originalName),
+      type: thumbnail
+        ? 'image/jpeg'
+        : inlineImage
+          ? file.mimeType
+          : 'application/octet-stream',
+      ...(inlineImage
+        ? {}
+        : {
+            disposition: disposition(
+              thumbnail ? 'thumbnail.jpg' : file.originalName,
+            ),
+          }),
       length: thumbnail ? undefined : file.sizeBytes,
     });
   }

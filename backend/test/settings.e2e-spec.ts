@@ -8,6 +8,7 @@ import { AppModule } from '#src/app.module.js';
 import { configureApp } from '#src/configure-app.js';
 import type { User, UserRole } from '#src/generated/prisma/client.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
+import { SettingsService } from '#src/settings/settings.service.js';
 import { createUser } from './factories/user.factory.js';
 import { dataOf, errorOf } from './response-body.js';
 import { getTestDatabaseUrl } from './setup-database.js';
@@ -83,6 +84,15 @@ it('returns the defaults without writing when no settings are saved', async () =
     lastReminderRun: null,
   });
   expect(await prisma.systemSettings.count()).toBe(0);
+});
+
+it('reads a persisted settings row concurrently for dashboard and compliance', async () => {
+  await prisma.systemSettings.create({ data: { reminderWindowDays: 45 } });
+  const service = app.get(SettingsService);
+  expect(await Promise.all([service.values(), service.values()])).toEqual([
+    { reminderWindowDays: 45, reminderSendTime: '07:00' },
+    { reminderWindowDays: 45, reminderSendTime: '07:00' },
+  ]);
 });
 
 it('saves the reminder window and send time and audits the change', async () => {

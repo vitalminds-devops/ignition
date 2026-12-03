@@ -17,6 +17,7 @@ const seededTests = [
   '**/job-orders.spec.ts',
   '**/job-order-lifecycle.spec.ts',
   '**/admin-driver-login.spec.ts',
+  '**/reports.spec.ts',
 ];
 // Driver journeys run on the phone profiles only, and also need the seed credentials.
 const phoneJourneys = ['**/driver-trip.spec.ts', '**/driver-car-wash.spec.ts'];
@@ -57,6 +58,7 @@ export default defineConfig({
       name: 'desktop-chromium',
       use: { ...devices['Desktop Chrome'] },
       testIgnore: testAuth ? phoneJourneys : [...seededTests, ...phoneJourneys],
+      dependencies: phoneDependencies,
     },
     {
       name: 'pixel-7',

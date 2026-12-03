@@ -2,7 +2,14 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Ellipsis, Plus, Search } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowUpRight,
+  Ellipsis,
+  Pencil,
+  Plus,
+  Search,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
@@ -16,6 +23,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -33,6 +41,7 @@ import {
 } from './api';
 import type { SparePart } from './api';
 import { PartDialog } from './part-dialog';
+import { RecordMovementButton } from './movement-dialog';
 
 const sizes = [10, 20, 50, 100] as const;
 const statuses = [
@@ -124,10 +133,12 @@ export function PartsList({
   csrfToken,
   canCreate,
   canEdit,
+  canRecord,
 }: {
   csrfToken: string;
   canCreate: boolean;
   canEdit: boolean;
+  canRecord: boolean;
 }) {
   const search = useSearchParams();
   const router = useRouter();
@@ -135,6 +146,7 @@ export function PartsList({
   const serialized = params.toString();
   const [field, order] = (params.get('sort') ?? 'name:asc').split(':');
   const [editing, setEditing] = useState<SparePart | null | undefined>();
+  const [moving, setMoving] = useState<SparePart | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const data = useQuery({
     queryKey: [...partsKey, 'list', serialized],
@@ -185,20 +197,30 @@ export function PartsList({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild>
-                <Link href={partPath(row.original.id)}>View details</Link>
-              </DropdownMenuItem>
               {canEdit && (
                 <DropdownMenuItem onSelect={() => setEditing(row.original)}>
-                  Edit
+                  <Pencil aria-hidden /> Edit
                 </DropdownMenuItem>
               )}
+              {canRecord && row.original.isActive && (
+                <DropdownMenuItem onSelect={() => setMoving(row.original)}>
+                  <ArrowLeftRight aria-hidden /> Record movement
+                </DropdownMenuItem>
+              )}
+              {(canEdit || (canRecord && row.original.isActive)) && (
+                <DropdownMenuSeparator />
+              )}
+              <DropdownMenuItem asChild>
+                <Link href={partPath(row.original.id)}>
+                  <ArrowUpRight aria-hidden /> View details
+                </Link>
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         ),
       },
     ],
-    [canEdit, setEditing],
+    [canEdit, canRecord, setEditing, setMoving],
   );
   return (
     <section className="min-w-0 space-y-6">
@@ -310,6 +332,15 @@ export function PartsList({
           part={editing ?? undefined}
           csrfToken={csrfToken}
           close={() => setEditing(undefined)}
+          returnFocus={() => opener.current?.focus()}
+        />
+      )}
+      {moving && (
+        <RecordMovementButton
+          part={moving}
+          csrfToken={csrfToken}
+          open
+          onOpenChange={(open) => !open && setMoving(null)}
           returnFocus={() => opener.current?.focus()}
         />
       )}

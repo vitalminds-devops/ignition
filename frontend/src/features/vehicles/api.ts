@@ -142,10 +142,20 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** The profile's `from` and `to`, kept to valid days. */
 export function rangeQuery(input: URLSearchParams): URLSearchParams {
   const query = new URLSearchParams();
+  const values = new Map<string, string>();
   for (const key of ['from', 'to']) {
     const value = input.get(key);
-    if (value && DAY.test(value)) query.set(key, value);
+    if (value && DAY.test(value)) values.set(key, value);
   }
+  if (!values.has('from') && !values.has('to')) {
+    const year = new Intl.DateTimeFormat('en', {
+      year: 'numeric',
+      timeZone: 'Asia/Manila',
+    }).format(new Date());
+    values.set('from', `${year}-01-01`);
+    values.set('to', `${year}-12-31`);
+  }
+  for (const [key, value] of values) query.set(key, value);
   return query;
 }
 

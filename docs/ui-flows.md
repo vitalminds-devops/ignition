@@ -123,7 +123,7 @@ app/
 
 ### `/dashboard`: Fleet readiness
 - Roles: office roles
-- Data: `GET /dashboard?from&to`. Sections that come back null are not rendered.
+- Data: `GET /dashboard?from&to`. Hide unavailable sections and show inline retry for authorized sections listed in `sectionErrors`.
 - Layout, top to bottom:
   - "Awaiting my approval" banner (approvers, AC-38.6).
   - Fleet status counts as stat cards, each linking to `/vehicles?status=` (AC-38.1).
@@ -204,6 +204,7 @@ app/
 - New driver on `/drivers` and Edit on `/drivers/{id}` open Dialogs (§4.7); each row's ⋯ menu has Edit and View details. `/drivers/new` redirects to `/drivers` and `/drivers/{id}/edit` to the driver.
 - Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
 - Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images (front and back, through `GET /files/{id}`).
+- The History tab shows masked audit entries for the driver (AC-40.3).
 - Actions:
   - Edit: Dialog, §4.7.
   - Deactivate: AlertDialog warns "This also ends the current assignment" → `POST /drivers/{id}/deactivate`.
@@ -304,6 +305,7 @@ app/
 - Roles: Admin and Maintenance Officer (manage), Viewer (read)
 - List data: `GET /spare-parts` (search, "Low stock" toggle, active, vendor). Columns: code, name, unit, condition, current stock (red when at or below minimum), last unit price.
 - Detail: `GET /spare-parts/{id}` and `GET /stock-movements?sparePartId=`. Part card plus the ledger table: type, quantity change (+/−), stock after, vehicle or vendor, job order, by, date.
+- The History tab reads `GET /spare-parts/{id}/history` and shows masked audit entries for the part (AC-40.3).
 - Actions: New spare part on the list and Edit details on the part open Dialogs (§4.13); `/spare-parts/new` redirects to `/spare-parts`. Record movement: a Dialog with type tabs Receive · Issue · Return · Adjust (§4.14).
 - `/spare-parts/{id}/edit` redirects to the part.
 - Empty ledger: "No stock movements yet. Record the first delivery."

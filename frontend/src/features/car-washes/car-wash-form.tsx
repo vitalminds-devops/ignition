@@ -10,7 +10,11 @@ import { Combobox } from '@/components/forms/combobox';
 import { DatePicker } from '@/components/forms/date-picker';
 import { CameraField } from '@/components/forms/file-upload-field';
 import { showFormError } from '@/components/forms/form-errors';
-import { describedBy, FormField } from '@/components/forms/form-field';
+import {
+  describedBy,
+  FormField,
+  FormSection,
+} from '@/components/forms/form-field';
 import { useIdempotencyKey } from '@/components/forms/use-idempotency-key';
 import { Button } from '@/components/ui/button';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
@@ -163,125 +167,136 @@ export function CarWashForm({
   }
 
   const fields = (
-    <div className="grid gap-4">
-      <Controller
-        control={form.control}
-        name="vehicleId"
-        render={({ field, fieldState }) => (
-          <Combobox
-            label="Vehicle"
-            options={vehicleOptions}
-            value={field.value}
-            onChange={field.onChange}
-            disabled={
-              isSubmitting || (vehicles.isPending && !vehicleOptions.length)
-            }
-            error={fieldState.error?.message}
+    <div className="grid gap-6">
+      <FormSection title="Wash details">
+        <div className="grid gap-4">
+          <Controller
+            control={form.control}
+            name="vehicleId"
+            render={({ field, fieldState }) => (
+              <Combobox
+                label="Vehicle"
+                options={vehicleOptions}
+                value={field.value}
+                onChange={field.onChange}
+                disabled={
+                  isSubmitting || (vehicles.isPending && !vehicleOptions.length)
+                }
+                error={fieldState.error?.message}
+              />
+            )}
           />
-        )}
-      />
-      {office && (
-        <Controller
-          control={form.control}
-          name="driverId"
-          render={({ field, fieldState }) => (
-            <Combobox
-              label="Driver"
-              options={driverOptions}
-              value={field.value}
-              onChange={field.onChange}
-              disabled={
-                isSubmitting || (drivers.isPending && !driverOptions.length)
-              }
-              error={fieldState.error?.message}
+          {office && (
+            <Controller
+              control={form.control}
+              name="driverId"
+              render={({ field, fieldState }) => (
+                <Combobox
+                  label="Driver"
+                  options={driverOptions}
+                  value={field.value}
+                  onChange={field.onChange}
+                  disabled={
+                    isSubmitting || (drivers.isPending && !driverOptions.length)
+                  }
+                  error={fieldState.error?.message}
+                />
+              )}
             />
           )}
-        />
-      )}
-      {(vehicles.isError || (office && drivers.isError)) && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
-          Could not load all vehicle or driver choices.
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            onClick={() => {
-              if (vehicles.isError) void vehicles.refetch();
-              if (office && drivers.isError) void drivers.refetch();
-            }}
-          >
-            Try again
-          </Button>
-        </div>
-      )}
-      <Controller
-        control={form.control}
-        name="washDate"
-        render={({ field, fieldState }) => (
-          <DatePicker
-            label="Wash date"
-            value={field.value}
-            onChange={(day) => field.onChange(day ?? '')}
-            max={today}
-            disabled={isSubmitting}
-            error={fieldState.error?.message}
-          />
-        )}
-      />
-      <FormField
-        id={locationId}
-        label="Location"
-        error={errors.location?.message}
-      >
-        <Input
-          id={locationId}
-          maxLength={100}
-          disabled={isSubmitting}
-          aria-invalid={!!errors.location}
-          aria-describedby={describedBy(locationId, {
-            error: errors.location?.message,
-          })}
-          {...form.register('location')}
-        />
-      </FormField>
-      <FormField
-        id={notesId}
-        label="Notes"
-        optional
-        error={errors.notes?.message}
-      >
-        <Textarea
-          id={notesId}
-          maxLength={2000}
-          disabled={isSubmitting}
-          aria-invalid={!!errors.notes}
-          aria-describedby={describedBy(notesId, {
-            error: errors.notes?.message,
-          })}
-          {...form.register('notes')}
-        />
-      </FormField>
-      <Controller
-        control={form.control}
-        name="photoFileId"
-        render={({ field, fieldState }) => (
-          <div className="space-y-2">
-            {wash && field.value === wash.photo.id && (
-              <CarWashPhoto photo={wash.photo} />
+          {(vehicles.isError || (office && drivers.isError)) && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-2 text-sm"
+            >
+              Could not load all vehicle or driver choices.
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => {
+                  if (vehicles.isError) void vehicles.refetch();
+                  if (office && drivers.isError) void drivers.refetch();
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+          <Controller
+            control={form.control}
+            name="washDate"
+            render={({ field, fieldState }) => (
+              <DatePicker
+                label="Wash date"
+                value={field.value}
+                onChange={(day) => field.onChange(day ?? '')}
+                max={today}
+                disabled={isSubmitting}
+                error={fieldState.error?.message}
+              />
             )}
-            <CameraField
-              category="CAR_WASH_PHOTO"
-              label="Wash photo"
-              csrfToken={csrfToken}
-              value={field.value}
-              onChange={(photoId) => field.onChange(photoId ?? '')}
-              onPendingChange={setIsUploading}
+          />
+          <FormField
+            id={locationId}
+            label="Location"
+            error={errors.location?.message}
+          >
+            <Input
+              id={locationId}
+              maxLength={100}
               disabled={isSubmitting}
-              error={fieldState.error?.message}
+              aria-invalid={!!errors.location}
+              aria-describedby={describedBy(locationId, {
+                error: errors.location?.message,
+              })}
+              {...form.register('location')}
             />
-          </div>
-        )}
-      />
+          </FormField>
+        </div>
+      </FormSection>
+      <FormSection title="Photo">
+        <Controller
+          control={form.control}
+          name="photoFileId"
+          render={({ field, fieldState }) => (
+            <div className="space-y-2">
+              {wash && field.value === wash.photo.id && (
+                <CarWashPhoto photo={wash.photo} />
+              )}
+              <CameraField
+                category="CAR_WASH_PHOTO"
+                label="Wash photo"
+                csrfToken={csrfToken}
+                value={field.value}
+                onChange={(photoId) => field.onChange(photoId ?? '')}
+                onPendingChange={setIsUploading}
+                disabled={isSubmitting}
+                error={fieldState.error?.message}
+              />
+            </div>
+          )}
+        />
+      </FormSection>
+      <FormSection title="Additional notes">
+        <FormField
+          id={notesId}
+          label="Notes"
+          optional
+          error={errors.notes?.message}
+        >
+          <Textarea
+            id={notesId}
+            maxLength={2000}
+            disabled={isSubmitting}
+            aria-invalid={!!errors.notes}
+            aria-describedby={describedBy(notesId, {
+              error: errors.notes?.message,
+            })}
+            {...form.register('notes')}
+          />
+        </FormField>
+      </FormSection>
     </div>
   );
   const actions = (
@@ -309,7 +324,11 @@ export function CarWashForm({
     <form
       noValidate
       onSubmit={(event) => void form.handleSubmit(submit)(event)}
-      className="flex min-h-0 flex-1 flex-col"
+      className={
+        office
+          ? 'flex min-h-0 flex-1 flex-col'
+          : 'flex h-full min-h-0 flex-1 flex-col'
+      }
     >
       {office ? (
         <>
@@ -318,8 +337,8 @@ export function CarWashForm({
         </>
       ) : (
         <>
-          {fields}
-          <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="min-h-0 flex-1 overflow-y-auto pb-4">{fields}</div>
+          <div className="-mx-4 flex shrink-0 gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {actions}
           </div>
         </>

@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { ArrowUpRight, Ellipsis, Pencil, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DataTable } from '@/components/data-table';
@@ -17,12 +17,6 @@ import {
 } from '@/components/page-states';
 import { PlateChip } from '@/components/plate-chip';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { recordName } from '@/features/maintenance-directory/directory';
@@ -41,8 +35,9 @@ import {
   listJobOrders,
   SERVICE_TYPES,
 } from './api';
-import type { JobOrderListItem, JobOrderStatus } from './api';
+import type { JobOrderListItem } from './api';
 import { JobOrderStatusBadge } from './job-order-status-badge';
+import { JobOrderRowActions } from './job-order-actions';
 
 const FILTER_KEYS = [
   'q',
@@ -59,7 +54,6 @@ const SORT_FIELDS: Record<string, string> = {
   date: 'dateRequested',
   total: 'totalCost',
 };
-const LOCKED: ReadonlySet<JobOrderStatus> = new Set(['COMPLETED', 'CANCELLED']);
 // shortcut: filter pickers list the first 100 vehicles; add server search past that.
 const VEHICLE_OPTIONS = 'pageSize=100';
 const dash = <span className="text-muted-foreground">—</span>;
@@ -78,7 +72,7 @@ function queryFromSorting(sorting: SortingState): string {
   return sort === DEFAULT_SORT ? '' : sort;
 }
 
-function columns(canUpdate: boolean): ColumnDef<JobOrderListItem>[] {
+function columns(csrfToken: string): ColumnDef<JobOrderListItem>[] {
   return [
     {
       id: 'number',
@@ -145,47 +139,10 @@ function columns(canUpdate: boolean): ColumnDef<JobOrderListItem>[] {
       header: () => <span className="sr-only">Actions</span>,
       meta: { className: 'w-14 px-2 text-right' },
       cell: ({ row }) => (
-        <RowActions order={row.original} canUpdate={canUpdate} />
+        <JobOrderRowActions order={row.original} csrfToken={csrfToken} />
       ),
     },
   ];
-}
-
-function RowActions({
-  order,
-  canUpdate,
-}: {
-  order: JobOrderListItem;
-  canUpdate: boolean;
-}) {
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Actions for ${order.number}`}
-        >
-          <Ellipsis aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        {/* The edit page re-checks the record's allowedActions. */}
-        {canUpdate && !LOCKED.has(order.status) && (
-          <DropdownMenuItem asChild>
-            <Link href={jobOrderUrl(order.id) + '/edit'}>
-              <Pencil aria-hidden /> Edit
-            </Link>
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem asChild>
-          <Link href={jobOrderUrl(order.id)}>
-            <ArrowUpRight aria-hidden /> View details
-          </Link>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 }
 
 function useFilterOptions() {
@@ -217,12 +174,12 @@ function useFilterOptions() {
 /** `/job-orders`: filters, tab, sort, and page live in the URL (US-24, AC-19.2). */
 export function JobOrdersList({
   canCreate,
-  canUpdate,
   canApprove,
+  csrfToken,
 }: {
   canCreate: boolean;
-  canUpdate: boolean;
   canApprove: boolean;
+  csrfToken: string;
 }) {
   const params = jobOrderQuery(useSearchParams());
   const router = useRouter();
@@ -408,7 +365,7 @@ export function JobOrdersList({
       ) : (
         <DataTable
           caption="Job orders"
-          columns={columns(canUpdate)}
+          columns={columns(csrfToken)}
           rows={orders.data?.data ?? []}
           rowId={(row) => row.id}
           isLoading={orders.isPending}

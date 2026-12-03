@@ -3,7 +3,6 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
 import {
   EmptyState,
   ErrorState,
@@ -17,6 +16,14 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
+import { Badge } from '@/components/ui/badge';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api-client';
 import { getVehicle, vehicleKeys, vehiclesPath } from './api';
@@ -108,39 +115,64 @@ export function VehicleProfile({
 }
 
 function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
+  const isCompany = vehicle.ownership === 'COMPANY';
+  const ownerName = vehicle.owner
+    ? [
+        vehicle.owner.firstName,
+        vehicle.owner.middleName,
+        vehicle.owner.lastName,
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : null;
+  const details: {
+    label: string;
+    value: string | null | undefined;
+    mono?: boolean;
+  }[] = isCompany
+    ? [
+        { label: 'Company', value: vehicle.company?.name },
+        { label: 'Category', value: vehicle.category?.name },
+        { label: 'Partner', value: vehicle.partner?.name },
+        { label: 'MV number', value: vehicle.mvNumber, mono: true },
+        { label: 'OR number', value: vehicle.orNumber, mono: true },
+      ]
+    : [
+        { label: 'Owner', value: ownerName },
+        { label: 'Department', value: vehicle.owner?.department.name },
+      ];
   return (
-    <DetailCard>
-      {vehicle.ownership === 'COMPANY' ? (
-        <DetailSection title="Company vehicle">
-          <DetailRow label="Company">{vehicle.company?.name}</DetailRow>
-          <DetailRow label="Category">{vehicle.category?.name}</DetailRow>
-          <DetailRow label="Partner">{vehicle.partner?.name}</DetailRow>
-          <DetailRow label="MV number">{vehicle.mvNumber}</DetailRow>
-          <DetailRow label="OR number">{vehicle.orNumber}</DetailRow>
-          <DetailRow label="Has top load">
-            {vehicle.hasTopLoad ? 'Yes' : 'No'}
-          </DetailRow>
-        </DetailSection>
-      ) : (
-        <DetailSection title="Owner">
-          <DetailRow label="Name">
-            {vehicle.owner &&
-              [
-                vehicle.owner.firstName,
-                vehicle.owner.middleName,
-                vehicle.owner.lastName,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-          </DetailRow>
-          <DetailRow label="Department">
-            {vehicle.owner?.department.name}
-          </DetailRow>
-          <DetailRow label="Has top load">
-            {vehicle.hasTopLoad ? 'Yes' : 'No'}
-          </DetailRow>
-        </DetailSection>
-      )}
-    </DetailCard>
+    <Card className="gap-0 overflow-hidden py-0">
+      <CardHeader className="border-b bg-muted/20 py-4">
+        <CardTitle>
+          {isCompany ? 'Company vehicle' : 'Personal vehicle'}
+        </CardTitle>
+        <CardDescription>
+          {isCompany
+            ? 'Fleet ownership and registration information.'
+            : 'Owner and vehicle information.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-x-8 gap-y-6 py-5 sm:grid-cols-2 lg:grid-cols-3">
+        {details.map(({ label, value, mono }) => (
+          <dl key={label} className="min-w-0 space-y-1">
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd
+              className={'break-words font-medium' + (mono ? ' font-mono' : '')}
+            >
+              {value || <span className="text-muted-foreground">—</span>}
+            </dd>
+          </dl>
+        ))}
+        <dl className="space-y-1">
+          <dt className="text-sm text-muted-foreground">Has top load</dt>
+          <dd>
+            <Badge variant={vehicle.hasTopLoad ? 'default' : 'outline'}>
+              {vehicle.hasTopLoad ? 'Yes' : 'No'}
+            </Badge>
+          </dd>
+        </dl>
+      </CardContent>
+    </Card>
   );
 }

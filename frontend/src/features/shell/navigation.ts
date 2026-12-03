@@ -27,7 +27,26 @@ import { unpackRules } from '@casl/ability/extra';
 import type { Session } from '@/features/auth/session';
 
 export function createAbility(rules: Session['rules']) {
-  return createMongoAbility(unpackRules(rules));
+  return createMongoAbility(
+    unpackRules(rules).map((rule) => {
+      if (!rule.conditions) return rule;
+      // The API packs Prisma rules. CASL's browser matcher uses Mongo operators.
+      const conditions = Object.fromEntries(
+        Object.entries(rule.conditions).map(
+          ([field, value]: [string, unknown]) => [
+            field,
+            value &&
+            typeof value === 'object' &&
+            'in' in value &&
+            Array.isArray(value.in)
+              ? { $in: value.in }
+              : value,
+          ],
+        ),
+      );
+      return { ...rule, conditions };
+    }),
+  );
 }
 
 interface NavItem {

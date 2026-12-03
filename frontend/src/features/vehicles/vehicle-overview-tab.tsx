@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
 import { ErrorState } from '@/components/page-states';
 import {
   ChartContainer,
@@ -32,6 +32,22 @@ const monthFormat = new Intl.DateTimeFormat('en-PH', {
   year: 'numeric',
   timeZone: 'UTC',
 });
+const currentManilaYear = () =>
+  Number(
+    new Intl.DateTimeFormat('en', {
+      year: 'numeric',
+      timeZone: 'Asia/Manila',
+    }).format(new Date()),
+  );
+
+function chartYear(range: string): number {
+  const params = new URLSearchParams(range);
+  const selectedYear =
+    params.get('to')?.slice(0, 4) ?? params.get('from')?.slice(0, 4);
+  return selectedYear && /^\d{4}$/.test(selectedYear)
+    ? Number(selectedYear)
+    : currentManilaYear();
+}
 
 /**
  * Liters per month as display numbers. Amounts are summed in milliliters
@@ -39,10 +55,17 @@ const monthFormat = new Intl.DateTimeFormat('en-PH', {
  */
 export function litersByMonth(
   entries: { purchaseDate: string; liters: string }[],
+  year: number,
 ): { month: string; liters: number }[] {
-  const totals = new Map<string, number>();
+  const totals = new Map<string, number>(
+    Array.from({ length: 12 }, (_, index) => [
+      `${year}-${String(index + 1).padStart(2, '0')}`,
+      0,
+    ]),
+  );
   for (const { purchaseDate, liters } of entries) {
     const key = purchaseDate.slice(0, 7);
+    if (!totals.has(key)) continue;
     const milliliters = Math.round(Number(liters) * 1000);
     totals.set(key, (totals.get(key) ?? 0) + milliliters);
   }
@@ -107,8 +130,11 @@ function FuelByMonth({
   vehicleId: string;
   range: string;
 }) {
+  const year = chartYear(range);
   const query = new URLSearchParams(range);
   query.set('vehicleId', vehicleId);
+  query.set('from', `${year}-01-01`);
+  query.set('to', `${year}-12-31`);
   query.set('pageSize', String(CHART_LIMIT));
   const key = query.toString();
   const entries = useQuery({
@@ -119,25 +145,31 @@ function FuelByMonth({
   if (entries.isPending)
     return <Skeleton aria-label="Loading fuel by month" className="h-56" />;
   if (entries.isError) return null;
-  const data = litersByMonth(entries.data.data);
-  if (!data.length) return null;
+  const data = litersByMonth(entries.data.data, year);
+  if (!entries.data.data.length) return null;
   return (
     <Card className="p-5">
       <figure className="grid gap-3">
         <figcaption className="text-sm font-semibold">
-          Liters by month
+          Liters by month · {year}
         </figcaption>
         <ChartContainer
           config={chartConfig}
           className="aspect-auto h-56 w-full"
           aria-hidden
         >
-          <BarChart
+          <LineChart
             data={data}
-            margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+            margin={{ top: 8, right: 28, left: 0, bottom: 0 }}
           >
             <CartesianGrid vertical={false} />
-            <XAxis dataKey="month" tickLine={false} axisLine={false} />
+            <XAxis
+              dataKey="month"
+              tickLine={false}
+              axisLine={false}
+              interval={0}
+              tickFormatter={(month: string) => month.slice(0, 3)}
+            />
             <YAxis
               width={48}
               tickLine={false}
@@ -148,13 +180,15 @@ function FuelByMonth({
               cursor={false}
               content={<ChartTooltipContent indicator="dot" />}
             />
-            <Bar
+            <Line
               dataKey="liters"
-              fill="var(--color-liters)"
-              radius={[4, 4, 0, 0]}
-              maxBarSize={48}
+              type="monotone"
+              stroke="var(--color-liters)"
+              strokeWidth={2}
+              dot={{ r: 3, fill: 'var(--color-liters)' }}
+              activeDot={{ r: 5 }}
             />
-          </BarChart>
+          </LineChart>
         </ChartContainer>
         <table className="sr-only">
           <caption>Liters by month</caption>

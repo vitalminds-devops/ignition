@@ -153,7 +153,7 @@ it('shows the original odometer photo when it has no thumbnail (BR-28)', async (
   });
   expect(within(button).getByRole('presentation')).toHaveAttribute(
     'src',
-    expect.stringMatching(/\/files\/photo-in$/),
+    expect.stringMatching(/\/files\/photo-in\/preview$/),
   );
 });
 

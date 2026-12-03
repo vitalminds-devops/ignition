@@ -10,6 +10,7 @@ export default async function AssignmentsPage() {
   return (
     <AssignmentsList
       canChange={ability.can('create', 'Assignment')}
+      canDeactivateDriver={ability.can('update', 'Driver')}
       csrfToken={session.csrfToken}
     />
   );

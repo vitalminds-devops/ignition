@@ -14,10 +14,14 @@ export function AssignmentHistory({
   filter,
   csrfToken,
   canRelease,
+  canAssign,
+  canDeactivateDriver,
 }: {
   filter: { driverId: string } | { vehicleId: string };
   csrfToken: string;
   canRelease: boolean;
+  canAssign: boolean;
+  canDeactivateDriver: boolean;
 }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -37,9 +41,11 @@ export function AssignmentHistory({
       assignmentColumns({
         csrfToken,
         canRelease,
+        canAssign,
+        canDeactivateDriver,
         omit: isDriver ? 'driver' : 'vehicle',
       }),
-    [csrfToken, canRelease, isDriver],
+    [csrfToken, canAssign, canDeactivateDriver, canRelease, isDriver],
   );
   if (assignments.isError)
     return (

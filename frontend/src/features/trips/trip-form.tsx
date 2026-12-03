@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -393,6 +393,13 @@ function TripSteps({
       className="flex min-h-[calc(100svh-5rem)] flex-col"
     >
       <div className="flex-1 space-y-6">
+        {!trip && (
+          <Button asChild variant="ghost" size="sm" className="-ml-2">
+            <Link href="/m">
+              <ArrowLeft aria-hidden /> Cancel trip
+            </Link>
+          </Button>
+        )}
         <StepHeader step={step} headingRef={heading} />
         {alerts}
         <StepBody
@@ -541,7 +548,7 @@ function ActionBar({
           type="button"
           variant="outline"
           size="lg"
-          className="h-12 flex-1"
+          className="h-12 flex-[1]"
           disabled={isSubmitting}
           onClick={onBack}
         >
@@ -554,7 +561,7 @@ function ActionBar({
           key="save"
           type="submit"
           size="lg"
-          className="h-12 flex-1"
+          className={step > 0 ? 'h-12 flex-[4]' : 'h-12 flex-1'}
           isPending={isSubmitting}
         >
           {saveLabel}
@@ -564,7 +571,7 @@ function ActionBar({
           key="continue"
           type="button"
           size="lg"
-          className="h-12 flex-1"
+          className={step > 0 ? 'h-12 flex-[4]' : 'h-12 flex-1'}
           onClick={onNext}
         >
           Continue

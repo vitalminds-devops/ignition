@@ -93,29 +93,46 @@ export function AddFuelDialog({ csrfToken }: { csrfToken: string }) {
 export function RecordFuelButton({
   vehicle,
   csrfToken,
+  open: controlledOpen,
+  onOpenChange,
+  trigger,
+  returnFocus,
 }: {
   vehicle: Vehicle;
   csrfToken: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  trigger?: ReactNode;
+  returnFocus?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const changeOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   return (
     <FuelDialog
       title={'Record fuel for ' + vehicle.plateNumber}
       description="Record one fuel purchase for this vehicle."
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={changeOpen}
+      returnFocus={returnFocus}
       trigger={
-        <Button variant="outline">
-          <Fuel aria-hidden />
-          Record fuel
-        </Button>
+        trigger ??
+        (controlledOpen === undefined ? (
+          <Button variant="outline">
+            <Fuel aria-hidden />
+            Record fuel
+          </Button>
+        ) : undefined)
       }
     >
       <FuelForm
         vehicle={vehicle}
         csrfToken={csrfToken}
-        onCancel={() => setOpen(false)}
-        onSaved={() => setOpen(false)}
+        onCancel={() => changeOpen(false)}
+        onSaved={() => changeOpen(false)}
       />
     </FuelDialog>
   );

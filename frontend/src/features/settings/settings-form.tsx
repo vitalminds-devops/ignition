@@ -8,7 +8,14 @@ import { showFormError } from '@/components/forms/form-errors';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { ErrorState, ForbiddenState } from '@/components/page-states';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -64,11 +71,17 @@ export function SettingsPage({ csrfToken }: { csrfToken: string }) {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="text-muted-foreground">
-          When registration, insurance, and licenses count as expiring soon, and
-          when the daily reminder email goes out.
+          Configure expiry reminders and the daily email schedule.
         </p>
       </header>
-      {body}
+      {settings.data ? (
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(20rem,0.8fr)]">
+          <SettingsForm settings={settings.data} csrfToken={csrfToken} />
+          <ReminderRunStatus run={settings.data.lastReminderRun} />
+        </div>
+      ) : (
+        body
+      )}
     </section>
   );
 }
@@ -88,7 +101,7 @@ export function SettingsForm({
       reminderSendTime: settings.reminderSendTime,
     },
   });
-  const { errors, isSubmitting, dirtyFields } = form.formState;
+  const { errors, isSubmitting, dirtyFields, isDirty } = form.formState;
 
   async function submit(values: SettingsFormValues): Promise<void> {
     const json = Object.fromEntries(
@@ -121,14 +134,21 @@ export function SettingsForm({
   const timeHint = 'Asia/Manila time, in 30-minute steps.';
 
   return (
-    <Card className="max-w-2xl">
+    <Card>
+      <CardHeader>
+        <CardTitle>Reminder preferences</CardTitle>
+        <CardDescription>
+          Set when records are marked as expiring soon and when reminder emails
+          are sent.
+        </CardDescription>
+      </CardHeader>
       <CardContent>
         <form
           noValidate
           onSubmit={(event) => void form.handleSubmit(submit)(event)}
           className="space-y-6"
         >
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-2">
             <FormField
               id="reminderWindowDays"
               label="Reminder window"
@@ -187,12 +207,15 @@ export function SettingsForm({
               )}
             />
           </div>
-          <div className="flex justify-end">
-            <Button type="submit" disabled={isSubmitting}>
+          <CardFooter className="-mx-6 -mb-6 flex-col-reverse gap-3 border-t bg-muted/20 px-6 py-4 sm:flex-row sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              Times use Asia/Manila time.
+            </p>
+            <Button type="submit" disabled={isSubmitting || !isDirty}>
               {isSubmitting && <Spinner />}
-              {isSubmitting ? 'Saving' : 'Save settings'}
+              {isSubmitting ? 'Saving' : 'Save changes'}
             </Button>
-          </div>
+          </CardFooter>
         </form>
       </CardContent>
     </Card>

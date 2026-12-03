@@ -126,10 +126,12 @@ function usePartnerOptions() {
 export function DriversList({
   canCreate,
   canUpdate,
+  canAssign = false,
   csrfToken,
 }: {
   canCreate: boolean;
   canUpdate: boolean;
+  canAssign?: boolean;
   csrfToken: string;
 }) {
   const params = driversQuery(useSearchParams());
@@ -146,11 +148,12 @@ export function DriversList({
             driver={row.original}
             csrfToken={csrfToken}
             canUpdate={canUpdate}
+            canAssign={canAssign}
           />
         ),
       },
     ],
-    [csrfToken, canUpdate],
+    [canAssign, csrfToken, canUpdate],
   );
   const hasFilters = FILTER_KEYS.some((key) => params.has(key));
   const query = params.toString();

@@ -70,7 +70,13 @@ function useFilterOptions() {
 }
 
 /** `/checklists`: every trip checklist, with issue and overdue filters (US-29, US-30). */
-export function ChecklistsList() {
+export function ChecklistsList({
+  csrfToken = '',
+  canCreateJobOrder = false,
+}: {
+  csrfToken?: string;
+  canCreateJobOrder?: boolean;
+} = {}) {
   const params = checklistsQuery(useSearchParams());
   const router = useRouter();
   const query = params.toString();
@@ -81,7 +87,14 @@ export function ChecklistsList() {
     retry: false,
   });
   const options = useFilterOptions();
-  const columns = useMemo(() => checklistColumns({ canSort: true }), []);
+  const columns = useMemo(
+    () =>
+      checklistColumns({
+        canSort: true,
+        actions: { csrfToken, canCreateJobOrder },
+      }),
+    [canCreateJobOrder, csrfToken],
+  );
 
   function replace(next: URLSearchParams): void {
     const search = checklistsQuery(next).toString();

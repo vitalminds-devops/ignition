@@ -30,6 +30,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -251,16 +252,17 @@ function FuelRowActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-48">
-          {canUpdate && !entry.salesInvoice && (
-            <DropdownMenuItem onSelect={() => setDialog('invoice')}>
-              <ReceiptText aria-hidden /> Add invoice
-            </DropdownMenuItem>
-          )}
           {canUpdate && (
             <DropdownMenuItem onSelect={() => setDialog('edit')}>
               <Pencil aria-hidden /> Edit
             </DropdownMenuItem>
           )}
+          {canUpdate && !entry.salesInvoice && (
+            <DropdownMenuItem onSelect={() => setDialog('invoice')}>
+              <ReceiptText aria-hidden /> Add invoice
+            </DropdownMenuItem>
+          )}
+          {canUpdate && <DropdownMenuSeparator />}
           <DropdownMenuItem asChild>
             <Link href={`${fuelPath}/${entry.id}`}>
               <ArrowUpRight aria-hidden /> View details

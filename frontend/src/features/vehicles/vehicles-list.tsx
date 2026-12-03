@@ -151,6 +151,9 @@ const companyColumns: ColumnDef<Vehicle>[] = [
 interface RowActionProps {
   csrfToken: string;
   canUpdate: boolean;
+  canAssign: boolean;
+  canRecordFuel: boolean;
+  canCreateJobOrder: boolean;
 }
 
 function getActionsColumn(props: RowActionProps): ColumnDef<Vehicle> {
@@ -194,10 +197,16 @@ function useFilterOptions(type: LookupType) {
 export function VehiclesList({
   canCreate,
   canUpdate,
+  canAssign = false,
+  canRecordFuel = false,
+  canCreateJobOrder = false,
   csrfToken,
 }: {
   canCreate: boolean;
   canUpdate: boolean;
+  canAssign?: boolean;
+  canRecordFuel?: boolean;
+  canCreateJobOrder?: boolean;
   csrfToken: string;
 }) {
   const params = vehiclesQuery(useSearchParams());
@@ -206,9 +215,22 @@ export function VehiclesList({
   const columns = useMemo(
     () => [
       ...(isPersonal ? personalColumns : companyColumns),
-      getActionsColumn({ csrfToken, canUpdate }),
+      getActionsColumn({
+        csrfToken,
+        canUpdate,
+        canAssign: canAssign ?? false,
+        canRecordFuel: canRecordFuel ?? false,
+        canCreateJobOrder: canCreateJobOrder ?? false,
+      }),
     ],
-    [isPersonal, csrfToken, canUpdate],
+    [
+      isPersonal,
+      csrfToken,
+      canUpdate,
+      canAssign,
+      canRecordFuel,
+      canCreateJobOrder,
+    ],
   );
   const hasFilters = FILTER_KEYS.some((key) => params.has(key));
   const query = params.toString();

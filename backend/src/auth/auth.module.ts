@@ -1,6 +1,7 @@
 import { HeaderCountsRegistry } from './header-counts.registry.js';
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { AuditModule } from '#src/audit/audit.module.js';
 import { AuthzModule } from '#src/authz/authz.module.js';
 import { PrismaModule } from '#src/prisma/prisma.module.js';
 import { AuthController } from './auth.controller.js';
@@ -19,6 +20,7 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1_000;
 @Module({
   imports: [
     PrismaModule,
+    AuditModule,
     AuthzModule,
     ThrottlerModule.forRoot([
       { name: 'ip', ttl: LOGIN_WINDOW_MS, limit: 20 },

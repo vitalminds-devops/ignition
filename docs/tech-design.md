@@ -251,7 +251,7 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | Job | Trigger or schedule | What it does | Idempotency |
 |---|---|---|---|
 | Reminder digest | The reminder send time from settings (default 07:00 Asia/Manila), then every 30 min until 18:00 if not yet sent | Builds and emails the expiry digest (F4) | One `job_runs` row per (job, date); skips once SENT or NOTHING_TO_SEND |
-| Vehicle status check | 02:00 daily | Recalculates every vehicle's derived status; logs `vehicle.status_drift` for any change | Pure recalculation |
+| Vehicle status check | 02:00 daily | Recalculates every vehicle's derived status. Changes add a system audit entry and log `vehicle.status_drift` | Pure recalculation |
 | Session cleanup | 03:00 daily | Deletes sessions expired more than 7 days ago | Delete by date |
 | Orphan upload cleanup | 03:30 daily | Deletes files on the volume older than 24 h that no record references (left by failed saves) | Delete by reference check |
 
