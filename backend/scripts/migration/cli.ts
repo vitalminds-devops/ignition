@@ -48,7 +48,8 @@ async function openPrivateDirectory(
     !isAbsolute(location) &&
     location !== '..' &&
     !location.startsWith(`..${sep}`) &&
-    location !== 'migration-workspace'
+    location !== 'migration-workspace' &&
+    !location.startsWith(`migration-workspace${sep}`)
   ) {
     throw new InspectionError(
       'Choose the ignored migration-workspace or a workspace outside the repository.',
