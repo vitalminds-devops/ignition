@@ -179,6 +179,11 @@ async function getSourceAudit(
             sourceTable === 'vehicles' &&
             planning?.vehicleCategories.has(legacyId)
           ) &&
+          !(
+            code === 'COMPANY_DETAILS_MISSING' &&
+            sourceTable === 'vehicles' &&
+            planning?.restoredCompanies.has(legacyId)
+          ) &&
           !planning?.deferred.has(`${sourceTable}:${legacyId}`),
       ),
       ...auditAnomalies.filter(

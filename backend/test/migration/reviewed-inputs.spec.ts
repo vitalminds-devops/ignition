@@ -226,6 +226,68 @@ it('defers a company vehicle with no details and removes its compliance document
 });
 
 describe('reviewed migration scope', () => {
+  it('restores missing company details only with a matching company and reviewed category', () => {
+    const fields = {
+      version: 1,
+      approvedAt: at,
+      unavailableIssueDates: [],
+      vehicleCategories: [
+        {
+          sourceTable: 'vehicles',
+          legacyId: '9',
+          sourceFingerprint,
+          category: 'Backhoe',
+          evidenceNote: 'Reviewed category',
+        },
+      ],
+    };
+    const decisions = {
+      version: 1,
+      approvedAt: at,
+      decisions: [
+        {
+          sourceTable: 'vehicles',
+          legacyId: '9',
+          sourceFingerprint,
+          disposition: 'RESTORE_COMPANY_DETAILS',
+          companyId: '7',
+          companyName: 'Example Finance',
+          evidenceNote: 'Owner confirmed the company.',
+        },
+      ],
+    };
+    const input = parseReviewedInputs(
+      undefined,
+      undefined,
+      undefined,
+      fields,
+      decisions,
+    );
+    const fixture = {
+      ...source,
+      inventory: {
+        ...inventory,
+        vehicles: { ...inventory.vehicles, inScope: 1, inScopeIds: ['9'] },
+      },
+      fingerprints: new Map([['vehicles:9', sourceFingerprint]]),
+      confirmedCompanies: new Map([['7', 'Example Finance']]),
+    };
+    const restored = applyReviewedInputs(input, fixture);
+    expect(restored.rows.companyDetails).toEqual([
+      expect.objectContaining({
+        vehicleId: '9',
+        companyId: '7',
+        category: 'Backhoe',
+      }),
+    ]);
+    expect(restored.inventory.vehicles.inScopeIds).toEqual(['9']);
+    expect(() =>
+      applyReviewedInputs(input, {
+        ...fixture,
+        confirmedCompanies: new Map([['7', 'Different Company']]),
+      }),
+    ).toThrow('inapplicable');
+  });
   const complianceDeferrals = {
     version: 1,
     recordedAt,

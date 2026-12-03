@@ -106,7 +106,7 @@ const secondPassFile = z.strictObject({
   version: z.literal(1),
   approvedAt: z.iso.datetime({ offset: true }),
   decisions: z.array(
-    z.discriminatedUnion('sourceTable', [
+    z.union([
       z
         .strictObject({
           ...decisionFields,
@@ -135,11 +135,20 @@ const secondPassFile = z.strictObject({
         sourceTable: z.literal('job_orders'),
         status: z.literal('FOR_APPROVAL'),
       }),
-      z.strictObject({
-        ...decisionFields,
-        sourceTable: z.literal('vehicles'),
-        disposition: z.literal('DEFERRED_BY_SCOPE'),
-      }),
+      z.union([
+        z.strictObject({
+          ...decisionFields,
+          sourceTable: z.literal('vehicles'),
+          disposition: z.literal('DEFERRED_BY_SCOPE'),
+        }),
+        z.strictObject({
+          ...decisionFields,
+          sourceTable: z.literal('vehicles'),
+          disposition: z.literal('RESTORE_COMPANY_DETAILS'),
+          companyId: id,
+          companyName: z.string().trim().min(1).max(100),
+        }),
+      ]),
     ]),
   ),
 });
@@ -225,11 +234,24 @@ export async function readReviewedSource(
       resolutionRequired: true,
     })),
   );
+  const companyIds = (input.secondPass?.decisions ?? []).flatMap((decision) =>
+    decision.sourceTable === 'vehicles' &&
+    decision.disposition === 'RESTORE_COMPANY_DETAILS'
+      ? [decision.companyId]
+      : [],
+  );
+  const companies = companyIds.length
+    ? await read<{ id: string; name: string }>(
+        'SELECT CAST(id AS CHAR) AS id, name FROM vehicle_companies WHERE id IN (?)',
+        [companyIds],
+      )
+    : [];
   const reviewed = applyReviewedInputs(input, {
     rows,
     inventory,
     references,
     fingerprints,
+    confirmedCompanies: new Map(companies.map(({ id, name }) => [id, name])),
   });
   const scopeFingerprint = await fingerprintSourceScope(read, {
     vehicles: inventory.vehicles.inScopeIds,
@@ -377,6 +399,7 @@ function reviewSecondPass(
     rows: AuditRows;
     inventory: Inventory;
     fingerprints: ReadonlyMap<string, string>;
+    confirmedCompanies?: ReadonlyMap<string, string>;
   },
   deferred: Set<string>,
 ) {
@@ -391,6 +414,7 @@ function reviewSecondPass(
     'VEHICLE_STATUS_REVIEW' | 'JOB_ORDER_STATUS_REVIEW'
   >();
   const vehicleIds = new Set<string>();
+  const restoredCompanies = new Map<string, string>();
 
   for (const decision of input.secondPass?.decisions ?? []) {
     const { sourceTable, legacyId, sourceFingerprint } = decision;
@@ -444,8 +468,17 @@ function reviewSecondPass(
           rows.companyDetails.some(({ vehicleId }) => vehicleId === legacyId)
         )
           throw invalid();
-        vehicleIds.add(legacyId);
-        deferred.add(key);
+        if (decision.disposition === 'DEFERRED_BY_SCOPE') {
+          vehicleIds.add(legacyId);
+          deferred.add(key);
+        } else {
+          if (
+            source.confirmedCompanies?.get(decision.companyId) !==
+            decision.companyName
+          )
+            throw invalid();
+          restoredCompanies.set(legacyId, decision.companyId);
+        }
     }
   }
   const orderIds = new Set(
@@ -462,7 +495,7 @@ function reviewSecondPass(
   for (const row of rows.receipts)
     if (orderIds.has(row.orderId)) deferred.add(keyFor('jo_receipt', row.id));
 
-  return { drivers, statuses };
+  return { drivers, statuses, restoredCompanies };
 }
 
 export function applyReviewedInputs(
@@ -472,6 +505,7 @@ export function applyReviewedInputs(
     inventory: Inventory;
     references: Reference[];
     fingerprints: ReadonlyMap<string, string>;
+    confirmedCompanies?: ReadonlyMap<string, string>;
   },
 ) {
   const { rows, inventory, references, fingerprints } = source;
@@ -533,6 +567,28 @@ export function applyReviewedInputs(
       ...approvedDates,
     }),
   );
+  const restoredDetails = [...secondPass.restoredCompanies].map(
+    ([vehicleId, companyId]) => {
+      const category = vehicleCategories.get(vehicleId);
+      if (!category)
+        throw new InspectionError(
+          `Restored company vehicle legacy ID ${vehicleId} needs a verified category.`,
+          1,
+        );
+      return {
+        id: `reviewed:${vehicleId}`,
+        vehicleId,
+        companyId,
+        category,
+        partner: null,
+        status: 'Available',
+        mvNumber: '',
+        orNumber: '',
+        insuranceNumber: '',
+        registrationNumber: '',
+      };
+    },
+  );
   return {
     inventory: {
       ...inventory,
@@ -562,10 +618,19 @@ export function applyReviewedInputs(
       receipts: rows.receipts.filter(
         ({ id }) => !deferred.has(keyFor('jo_receipt', id)),
       ),
-      companyDetails: rows.companyDetails.map((row) => ({
-        ...row,
-        category: vehicleCategories.get(row.vehicleId) ?? row.category,
-      })),
+      companyDetails: [
+        ...rows.companyDetails.map((row) => ({
+          ...row,
+          category: vehicleCategories.get(row.vehicleId) ?? row.category,
+        })),
+        ...restoredDetails,
+      ],
+      companyIds: [
+        ...new Set([
+          ...rows.companyIds,
+          ...secondPass.restoredCompanies.values(),
+        ]),
+      ],
       drivers: rows.drivers
         .filter(({ id }) => !deferred.has(keyFor('drivers', id)))
         .map((row) => {
@@ -605,6 +670,7 @@ export function applyReviewedInputs(
     deferred,
     corrections,
     vehicleCategories,
+    restoredCompanies: secondPass.restoredCompanies,
     reviewedStatuses: secondPass.statuses,
     summary: {
       deferredDriverIds: deferredIds,
