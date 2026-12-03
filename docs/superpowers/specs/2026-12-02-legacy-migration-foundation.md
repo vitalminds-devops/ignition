@@ -126,4 +126,6 @@ The driver issue date is optional. The PostgreSQL migration allows null and reta
 
 The private `resolutions/reviewed-driver-and-vehicle-fields.json` records approved zero issue dates that can be stored as null and approved category labels. Each entry binds the legacy ID to a source fingerprint and evidence note. A zero date without this approval still needs review. Category entries use the existing `VEHICLE_CATEGORY` lookup type. A vehicle without company details still needs a verified company. The read-only planner records these decisions and leaves lookup creation to the authorized load.
 
+The private `resolutions/second-pass-decisions.json` records reviewed driver date corrections, vehicle status mappings, job orders mapped to `FOR_APPROVAL`, and deferrals for company vehicles whose owner is unavailable. The planner checks each source fingerprint, audits the corrected driver dates, and includes dependent records in vehicle deferrals. Manual vehicle statuses carry approved migration notes. Unknown status dates stay null, and job order status mappings carry no new approval or submission events.
+
 Docs impact: this spec describes the audit and test scope. The application contract and data model do not change.

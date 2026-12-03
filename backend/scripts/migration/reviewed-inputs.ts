@@ -3,7 +3,7 @@ import type { Reference, auditFiles } from './audit-files.js';
 import { extractFileReferences, isSafeLegacyFilename } from './audit-files.js';
 import { InspectionError } from './config.js';
 import type { AuditRows } from './extract-audit.js';
-import type { summarizeInventory } from './inventory.js';
+import type { BUSINESS_TABLES, summarizeInventory } from './inventory.js';
 import type { LegacyReader } from './legacy.js';
 import { fingerprintFindings, fingerprintSourceScope } from './resolutions.js';
 
@@ -97,12 +97,60 @@ const reviewedDriverAndVehicleFieldsFile = z.strictObject({
     }),
   ),
 });
+const decisionFields = {
+  legacyId: id,
+  sourceFingerprint: fingerprint,
+  evidenceNote: z.string().trim().min(1),
+};
+const secondPassFile = z.strictObject({
+  version: z.literal(1),
+  approvedAt: z.iso.datetime({ offset: true }),
+  decisions: z.array(
+    z.discriminatedUnion('sourceTable', [
+      z
+        .strictObject({
+          ...decisionFields,
+          sourceTable: z.literal('drivers'),
+          licenseIssuedOn: z.null(),
+          licenseExpiresOn: z.iso.date().optional(),
+          birthdate: z.iso.date().optional(),
+        })
+        .refine(
+          ({ birthdate, licenseExpiresOn }) =>
+            birthdate !== undefined || licenseExpiresOn !== undefined,
+        ),
+      z
+        .strictObject({
+          ...decisionFields,
+          sourceTable: z.literal('company_vehicles'),
+          status: z.enum(['AVAILABLE', 'OUT_OF_SERVICE', 'FOR_DISPOSAL']),
+          reason: z.string().trim().min(1).max(500).optional(),
+        })
+        .refine(
+          ({ status, reason }) =>
+            (status === 'AVAILABLE') === (reason === undefined),
+        ),
+      z.strictObject({
+        ...decisionFields,
+        sourceTable: z.literal('job_orders'),
+        status: z.literal('FOR_APPROVAL'),
+      }),
+      z.strictObject({
+        ...decisionFields,
+        sourceTable: z.literal('vehicles'),
+        disposition: z.literal('DEFERRED_BY_SCOPE'),
+      }),
+    ]),
+  ),
+});
+type SecondPassDecision = z.output<typeof secondPassFile>['decisions'][number];
 
 export function parseReviewedInputs(
   corrections: unknown,
   deferrals: unknown,
   complianceDeferrals?: unknown,
   reviewedFields?: unknown,
+  secondPass?: unknown,
 ) {
   const approved = correctionsFile.optional().safeParse(corrections);
   const deferred = deferralsFile.optional().safeParse(deferrals);
@@ -112,6 +160,7 @@ export function parseReviewedInputs(
   const fields = reviewedDriverAndVehicleFieldsFile
     .optional()
     .safeParse(reviewedFields);
+  const second = secondPassFile.optional().safeParse(secondPass);
   if (!approved.success)
     throw new InspectionError(
       'The private compliance-date-corrections.json file is invalid.',
@@ -132,11 +181,17 @@ export function parseReviewedInputs(
       'The private reviewed-driver-and-vehicle-fields.json file is invalid.',
       2,
     );
+  if (!second.success)
+    throw new InspectionError(
+      'The private second-pass-decisions.json file is invalid.',
+      2,
+    );
   return {
     corrections: approved.data,
     deferrals: deferred.data,
     complianceDeferrals: deferredCompliance.data,
     reviewedFields: fields.data,
+    secondPass: second.data,
   };
 }
 
@@ -160,6 +215,7 @@ export async function readReviewedSource(
     ...(input.complianceDeferrals?.entries ?? []),
     ...(input.reviewedFields?.unavailableIssueDates ?? []),
     ...(input.reviewedFields?.vehicleCategories ?? []),
+    ...(input.secondPass?.decisions ?? []),
   ];
   const fingerprints = await fingerprintFindings(
     read,
@@ -297,7 +353,7 @@ function validateComplianceDeferrals(
 
 function deferInventoryRows(
   inventory: Inventory,
-  table: 'drivers' | 'insurance' | 'registration',
+  table: (typeof BUSINESS_TABLES)[number],
   deferred: ReadonlySet<string>,
 ): Inventory[string] {
   const counts = inventory[table];
@@ -313,6 +369,100 @@ function deferInventoryRows(
     ),
     deferredIds: [...counts.deferredIds, ...deferredIds],
   };
+}
+
+function reviewSecondPass(
+  input: ReviewedInputs,
+  source: {
+    rows: AuditRows;
+    inventory: Inventory;
+    fingerprints: ReadonlyMap<string, string>;
+  },
+  deferred: Set<string>,
+) {
+  const { rows, inventory, fingerprints } = source;
+  const seen = new Set<string>();
+  const drivers = new Map<
+    string,
+    Extract<SecondPassDecision, { sourceTable: 'drivers' }>
+  >();
+  const statuses = new Map<
+    string,
+    'VEHICLE_STATUS_REVIEW' | 'JOB_ORDER_STATUS_REVIEW'
+  >();
+  const vehicleIds = new Set<string>();
+
+  for (const decision of input.secondPass?.decisions ?? []) {
+    const { sourceTable, legacyId, sourceFingerprint } = decision;
+    const key = keyFor(sourceTable, legacyId);
+    const invalid = () =>
+      new InspectionError(
+        `Second-pass decision is duplicate, inapplicable, or stale for ${sourceTable} legacy ID ${legacyId}.`,
+        1,
+      );
+    if (
+      seen.has(key) ||
+      deferred.has(key) ||
+      fingerprints.get(key) !== sourceFingerprint
+    )
+      throw invalid();
+    seen.add(key);
+    switch (sourceTable) {
+      case 'drivers': {
+        const row = rows.drivers.find(({ id }) => id === legacyId);
+        if (!row || !inventory.drivers.inScopeIds.includes(legacyId))
+          throw invalid();
+        drivers.set(legacyId, decision);
+        break;
+      }
+      case 'company_vehicles': {
+        const detail = rows.companyDetails.find(({ id }) => id === legacyId);
+        const expected = {
+          'Out of Service': 'OUT_OF_SERVICE',
+          'For Disposal': 'FOR_DISPOSAL',
+          Assigned: 'AVAILABLE',
+          'Under Inspection': 'OUT_OF_SERVICE',
+        } as const;
+        if (
+          !detail ||
+          expected[detail.status as keyof typeof expected] !== decision.status
+        )
+          throw invalid();
+        statuses.set(key, 'VEHICLE_STATUS_REVIEW');
+        break;
+      }
+      case 'job_orders': {
+        const row = rows.orders.find(({ id }) => id === legacyId);
+        if (row?.status !== 'In Progress' || row.approvalStatus !== 'Pending')
+          throw invalid();
+        statuses.set(key, 'JOB_ORDER_STATUS_REVIEW');
+        break;
+      }
+      case 'vehicles':
+        if (
+          !inventory.vehicles.inScopeIds.includes(legacyId) ||
+          rows.companyDetails.some(({ vehicleId }) => vehicleId === legacyId)
+        )
+          throw invalid();
+        vehicleIds.add(legacyId);
+        deferred.add(key);
+    }
+  }
+  const orderIds = new Set(
+    rows.orders
+      .filter(({ vehicleId }) => vehicleIds.has(vehicleId))
+      .map(({ id }) => id),
+  );
+  for (const row of rows.compliance)
+    if (vehicleIds.has(row.vehicleId)) deferred.add(keyFor(row.table, row.id));
+  for (const id of orderIds) deferred.add(keyFor('job_orders', id));
+  for (const row of rows.materials)
+    if (orderIds.has(row.orderId))
+      deferred.add(keyFor('job_order_materials', row.id));
+  for (const row of rows.receipts)
+    if (orderIds.has(row.orderId)) deferred.add(keyFor('jo_receipt', row.id));
+
+  return { drivers, statuses };
 }
 
 export function applyReviewedInputs(
@@ -337,6 +487,7 @@ export function applyReviewedInputs(
     ...deferredIds.map((legacyId) => keyFor('drivers', legacyId)),
     ...deferredCompliance.keys(),
   ]);
+  const secondPass = reviewSecondPass(input, source, deferred);
   const unavailableIssueDates = new Set<string>();
   for (const entry of input.reviewedFields?.unavailableIssueDates ?? []) {
     const { legacyId, sourceFingerprint } = entry;
@@ -344,6 +495,7 @@ export function applyReviewedInputs(
     const row = rows.drivers.find(({ id }) => id === legacyId);
     if (
       unavailableIssueDates.has(legacyId) ||
+      secondPass.drivers.has(legacyId) ||
       deferred.has(key) ||
       !inventory.drivers.inScopeIds.includes(legacyId) ||
       row?.issued !== '0000-00-00' ||
@@ -384,21 +536,51 @@ export function applyReviewedInputs(
   return {
     inventory: {
       ...inventory,
+      vehicles: deferInventoryRows(inventory, 'vehicles', deferred),
       drivers: deferInventoryRows(inventory, 'drivers', deferred),
       insurance: deferInventoryRows(inventory, 'insurance', deferred),
       registration: deferInventoryRows(inventory, 'registration', deferred),
+      job_orders: deferInventoryRows(inventory, 'job_orders', deferred),
+      job_order_materials: deferInventoryRows(
+        inventory,
+        'job_order_materials',
+        deferred,
+      ),
+      jo_receipt: deferInventoryRows(inventory, 'jo_receipt', deferred),
     },
     rows: {
       ...rows,
+      vehicles: rows.vehicles.filter(
+        ({ id }) => !deferred.has(keyFor('vehicles', id)),
+      ),
+      orders: rows.orders.filter(
+        ({ id }) => !deferred.has(keyFor('job_orders', id)),
+      ),
+      materials: rows.materials.filter(
+        ({ id }) => !deferred.has(keyFor('job_order_materials', id)),
+      ),
+      receipts: rows.receipts.filter(
+        ({ id }) => !deferred.has(keyFor('jo_receipt', id)),
+      ),
       companyDetails: rows.companyDetails.map((row) => ({
         ...row,
         category: vehicleCategories.get(row.vehicleId) ?? row.category,
       })),
       drivers: rows.drivers
         .filter(({ id }) => !deferred.has(keyFor('drivers', id)))
-        .map((row) =>
-          unavailableIssueDates.has(row.id) ? { ...row, issued: null } : row,
-        ),
+        .map((row) => {
+          const decision = secondPass.drivers.get(row.id);
+          if (decision)
+            return {
+              ...row,
+              issued: decision.licenseIssuedOn,
+              expires: decision.licenseExpiresOn ?? row.expires,
+              birthdate: decision.birthdate ?? row.birthdate,
+            };
+          return unavailableIssueDates.has(row.id)
+            ? { ...row, issued: null }
+            : row;
+        }),
       compliance: rows.compliance
         .filter(({ table, id }) => !deferred.has(keyFor(table, id)))
         .map((row) => {
@@ -423,9 +605,14 @@ export function applyReviewedInputs(
     deferred,
     corrections,
     vehicleCategories,
+    reviewedStatuses: secondPass.statuses,
     summary: {
       deferredDriverIds: deferredIds,
-      driversWithUnknownLicenseIssueDate: [...unavailableIssueDates].sort(),
+      driversWithUnknownLicenseIssueDate: [
+        ...unavailableIssueDates,
+        ...secondPass.drivers.keys(),
+      ].sort(),
+      secondPassDecisions: input.secondPass?.decisions,
       vehicleCategoryMappings: [...vehicleCategories].map(
         ([legacyId, name]) => ({
           legacyId,

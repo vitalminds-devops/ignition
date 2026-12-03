@@ -128,6 +128,37 @@ it('maps a reviewed zero issue date to null and rejects a changed record', () =>
       rows: { ...rows, drivers: [{ ...driver, issued: '2024-01-01' }] },
     }),
   ).toThrow('stale');
+
+  const secondPass = parseReviewedInputs(
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    {
+      version: 1,
+      approvedAt: at,
+      decisions: [
+        {
+          sourceTable: 'drivers',
+          legacyId: '5',
+          sourceFingerprint,
+          evidenceNote:
+            'The birthdate was confirmed and the issue date is unknown.',
+          birthdate: '1991-01-01',
+          licenseIssuedOn: null,
+        },
+      ],
+    },
+  );
+  const corrected = applyReviewedInputs(secondPass, source);
+  expect(corrected.rows.drivers[0]).toMatchObject({
+    birthdate: '1991-01-01',
+    issued: null,
+    expires: driver.expires,
+  });
+  expect(() =>
+    applyReviewedInputs(secondPass, { ...source, fingerprints: new Map() }),
+  ).toThrow('stale');
 });
 const { inventory } = summarizeInventory({
   vehicles: [],
@@ -156,6 +187,43 @@ const source = {
     ['drivers:5', sourceFingerprint],
   ]),
 };
+
+it('defers a company vehicle with no details and removes its compliance document from the file plan', () => {
+  const input = parseReviewedInputs(
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    {
+      version: 1,
+      approvedAt: at,
+      decisions: [
+        {
+          sourceTable: 'vehicles',
+          legacyId: '9',
+          sourceFingerprint,
+          disposition: 'DEFERRED_BY_SCOPE',
+          evidenceNote: 'The owning company is unknown.',
+        },
+      ],
+    },
+  );
+  const reviewed = applyReviewedInputs(input, {
+    ...source,
+    inventory: {
+      ...inventory,
+      vehicles: { ...inventory.vehicles, inScope: 1, inScopeIds: ['9'] },
+      insurance: { ...inventory.insurance, inScope: 1, inScopeIds: ['17'] },
+    },
+    fingerprints: new Map([['vehicles:9', sourceFingerprint]]),
+  });
+  expect(reviewed.inventory.vehicles.deferredIds).toEqual(['9']);
+  expect(reviewed.inventory.insurance.deferredIds).toEqual(['17']);
+  expect(reviewed.rows.compliance).toEqual([]);
+  expect(reviewed.references.some(({ table }) => table === 'insurance')).toBe(
+    false,
+  );
+});
 
 describe('reviewed migration scope', () => {
   const complianceDeferrals = {
