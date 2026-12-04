@@ -16,6 +16,7 @@ import { auditSource } from './audit.js';
 import {
   InspectionError,
   readConfig,
+  readDevelopmentPlanConfig,
   readSourceConfig,
   REPOSITORY_ROOT,
 } from './config.js';
@@ -352,17 +353,62 @@ function isNotFound(error: unknown): boolean {
   );
 }
 
-async function preparePlan(asOf: string, forRehearsal = false) {
+async function preparePlan(
+  asOf: string,
+  mode: 'plan' | 'rehearsal' | 'development' = 'plan',
+) {
   const { auditFiles } = await import('./audit-files.js');
   const { checkReviewedChecksums } = await import('./reviewed-inputs.js');
-  const env = forRehearsal
-    ? { ...process.env, MIGRATION_ALLOW_WRITE: 'false' }
-    : process.env;
-  const config = readSourceConfig(env);
+  const env =
+    mode === 'rehearsal'
+      ? { ...process.env, MIGRATION_ALLOW_WRITE: 'false' }
+      : process.env;
+  const development =
+    mode === 'development' ? readDevelopmentPlanConfig(env) : null;
+  const config = development ?? readSourceConfig(env);
   const targetConfig =
-    process.env.MIGRATION_TARGET_DATABASE_URL === undefined
+    development?.target ??
+    (env.MIGRATION_TARGET_DATABASE_URL === undefined
       ? null
-      : readConfig(env).target;
+      : readConfig(env).target);
+  let developmentDestination;
+  if (development) {
+    const uploadDirectory = development.developmentUploadRoot;
+    const uploadMetadata = await lstat(uploadDirectory).catch(
+      (error: unknown) => {
+        if (isNotFound(error))
+          throw new InspectionError(
+            'The development upload directory must already exist.',
+            2,
+          );
+        throw error;
+      },
+    );
+    const actualUploads = await realpath(uploadDirectory);
+    const workspace = await realpath(config.workspace);
+    const inside = (parent: string, child: string) => {
+      const path = relative(parent, child);
+      return !isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`);
+    };
+    if (
+      !uploadMetadata.isDirectory() ||
+      relative(uploadDirectory, actualUploads) ||
+      inside(workspace, actualUploads) ||
+      inside(actualUploads, workspace)
+    )
+      throw new InspectionError(
+        'Use a real development upload directory separate from the private migration workspace.',
+        2,
+      );
+    developmentDestination = {
+      authority: new URL(development.target.url).host,
+      database: development.target.database,
+      schema: development.target.schema,
+      uploadRoot: actualUploads,
+      timezone: development.timezone,
+      reader: decodeURIComponent(new URL(development.target.url).username),
+    };
+  }
   const reports = await openPrivateDirectory(config.workspace);
   const resolutions = await openPrivateDirectory(
     config.workspace,
@@ -370,7 +416,7 @@ async function preparePlan(asOf: string, forRehearsal = false) {
   );
   const reviewedInputs = await loadReviewedInputs(resolutions);
   const { anomalies, fingerprints, rows, details, planning, supplements } =
-    await getSourceAudit(config, asOf, reviewedInputs, forRehearsal);
+    await getSourceAudit(config, asOf, reviewedInputs, mode !== 'plan');
   if (!planning)
     throw new InspectionError('The source plan inputs were unavailable.');
   const template = createResolutionTemplate(anomalies, fingerprints);
@@ -383,7 +429,7 @@ async function preparePlan(asOf: string, forRehearsal = false) {
     config.workspace,
     config.uploadRoot,
     planning.references,
-    forRehearsal,
+    mode === 'rehearsal',
   ).catch((error: unknown) => {
     if (isNotFound(error)) return null;
     throw error;
@@ -393,6 +439,7 @@ async function preparePlan(asOf: string, forRehearsal = false) {
         targetConfig,
         getIdentityKeys(rows),
         details.jobOrders.highestSequenceByYear,
+        mode === 'development',
       )
     : { status: 'NOT_CONFIGURED' as const };
   const checkedFiles = files
@@ -406,6 +453,7 @@ async function preparePlan(asOf: string, forRehearsal = false) {
   const plan = buildMigrationPlan({
     sourceFingerprint: fingerprintPlanValue(planning.rawSource),
     configurationFingerprint: fingerprintPlanValue({
+      ...(developmentDestination && { developmentDestination, supplements }),
       workspace: config.workspace,
       uploads: config.uploadRoot,
       legacyHost: config.legacy.host,
@@ -446,8 +494,25 @@ async function preparePlan(asOf: string, forRehearsal = false) {
     supplements,
     checkedFiles,
     inputResolutions,
-    rawSource: forRehearsal ? planning.rawSource : undefined,
+    rawSource: mode === 'rehearsal' ? planning.rawSource : undefined,
+    developmentDestination,
   };
+}
+
+async function createDevelopmentPlan(asOf: string): Promise<void> {
+  const { reports, plan, developmentDestination } = await preparePlan(
+    asOf,
+    'development',
+  );
+  await writeReport(
+    reports,
+    'development-plan.json',
+    `${JSON.stringify({ destination: developmentDestination, plan }, null, 2)}\n`,
+  );
+  console.log(
+    `Development plan ${plan.status}. Fingerprint ${plan.planFingerprint}. Review the private development-plan.json.`,
+  );
+  if (plan.blockers.length) process.exitCode = 1;
 }
 
 async function createPlan(asOf: string): Promise<void> {
@@ -514,7 +579,7 @@ async function runRehearsal(args: string[]): Promise<void> {
     checkedFiles,
     inputResolutions,
     rawSource,
-  } = await preparePlan(asOf, true);
+  } = await preparePlan(asOf, 'rehearsal');
   if (
     !supplements ||
     !checkedFiles ||
@@ -699,15 +764,25 @@ async function run(args: string[]): Promise<void> {
   const [command, option, date] = args;
   if (!command || (args.length === 1 && ['--help', '-h'].includes(command))) {
     console.log(
-      'Usage: pnpm run migration inspect | audit | resolve | audit-files | plan | rehearsal. Audit, resolve and plan accept --as-of YYYY-MM-DD.',
+      'Usage: pnpm run migration inspect | audit | resolve | audit-files | plan | development-plan | rehearsal. Audit, resolve and both plan commands accept --as-of YYYY-MM-DD.',
     );
     return;
   }
   if (command === 'inspect' && args.length === 1) return inspect();
   if (command === 'audit-files' && args.length === 1) return auditSourceFiles();
   if (command === 'rehearsal') return runRehearsal(args.slice(1));
-  const datedCommands = { audit, resolve: resolveFindings, plan: createPlan };
-  if (command === 'audit' || command === 'resolve' || command === 'plan') {
+  const datedCommands = {
+    audit,
+    resolve: resolveFindings,
+    plan: createPlan,
+    'development-plan': createDevelopmentPlan,
+  };
+  if (
+    command === 'audit' ||
+    command === 'resolve' ||
+    command === 'plan' ||
+    command === 'development-plan'
+  ) {
     const runSourceCommand = datedCommands[command];
     if (args.length === 1) return runSourceCommand(manilaDate(new Date()));
     if (args.length === 3 && option === '--as-of') {

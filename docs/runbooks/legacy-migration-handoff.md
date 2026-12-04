@@ -34,13 +34,16 @@ Private evidence is under the ignored `migration-workspace/` directory. Preserve
 
 **Owner** Backend migration engineer and database operator.
 
-- [ ] Add explicit development target configuration and a guarded execution path. Keep the existing rehearsal guard. Bind authorization to the exact target database, schema, upload location, and approved plan fingerprint. Test rejection of wrong targets, stale plans, and missing authorization.
+- [x] Add a dedicated read-only development planner. It requires a loopback `vms_dev` target with schema `public`, the absolute path to an existing separate development upload directory, and the legacy timezone. Its fingerprint includes the destination and supplemental source inputs.
+- [ ] Add guarded development execution after the tracking and historical actor decisions below. Keep the existing rehearsal guard. Bind execution authorization to the exact approved plan fingerprint and test rejection of stale plans and missing authorization.
 - [ ] Agree on the additive tracking schema and least-privilege grants. The rehearsal creates tracking tables in `vms_migration` locally. Shared destinations need approved deployment and writer grants. Use a separate read-only role for planning.
 - [ ] Resolve historical actors against the actual development users. Confirm requester versus creator and submitter semantics. Approve any inactive historical identity or importer fallback explicitly. Preserve existing accounts and roles. The rehearsal used a local inactive importer for required links where the historical role was unverified.
 - [ ] Support existing destination records. Confirm natural-key matches before reusing UUIDs, preserve destination values, report differences, and block child imports where merging them would break relationships or financial totals. The current rehearsal loader supports a fresh fleet or exact committed replay.
 - [ ] Verify affected application writes and counter allocation under concurrent load. Choose targeted locking or an approved brief pause of affected writes based on the outcome. Preserve the counter maximum across existing and imported sequences.
 - [ ] Confirm destination storage permissions, same-filesystem staging and hard-link support, and file size and checksum checks. Test partial publication, stale manifests, database rollback, interruption before and after commit, and concurrent execution. Document how operators distinguish an uncommitted run from a committed one.
 - [ ] Review the seven disputed periods with fleet staff. The accepted batch excludes them. To include any later, obtain the matching registration document or insurer evidence showing the vehicle and dates, verify the reference, and issue a revised plan. The current migration scope keeps the 25 personal vehicles, assignments, and other deferred modules outside this batch.
+
+The proposed development tracking setup reuses `vms_migration.runs` and `vms_migration.id_map`. The database operator would install them before execution. The planning reader needs SELECT on the application tables it inspects and no write permissions there. The loader's dedicated writer needs the minimum grants required for the approved inserts, lookup reuse, counter reconciliation, and tracking records. Keep schema creation and ownership with the database operator. The selected lock strategy determines any additional privileges and must be tested on a disposable database before approving the grants.
 
 **Done when** A disposable test with existing data proves approved matches and retries preserve destination records, and operators have a tested recovery procedure and target-specific runbook.
 
@@ -55,10 +58,10 @@ From `backend/` after setting the connection variables:
 ```powershell
 $env:MIGRATION_ALLOW_WRITE = 'false'
 pnpm.cmd run migration inspect
-pnpm.cmd run migration plan --as-of 2026-12-03
+pnpm.cmd run migration development-plan --as-of 2026-12-03
 ```
 
-- [ ] Confirm `LEGACY_DATABASE_HOST`, `LEGACY_DATABASE_PORT`, `LEGACY_DATABASE_NAME`, `LEGACY_DATABASE_USER`, and `LEGACY_DATABASE_PASSWORD` select the isolated snapshot with SELECT-only grants. Set `MIGRATION_WORKSPACE` and `LEGACY_UPLOAD_ROOT` for the private copy. Use `MIGRATION_TARGET_DATABASE_URL` for the development reader.
+- [ ] Confirm `LEGACY_DATABASE_HOST`, `LEGACY_DATABASE_PORT`, `LEGACY_DATABASE_NAME`, `LEGACY_DATABASE_USER`, and `LEGACY_DATABASE_PASSWORD` select the isolated snapshot with SELECT-only grants. Set `MIGRATION_WORKSPACE` and `LEGACY_UPLOAD_ROOT` for the private copy. Set `MIGRATION_TARGET_DATABASE_URL` for the development reader, `MIGRATION_DEVELOPMENT_UPLOAD_ROOT` to the absolute path of the application's upload directory, and `LEGACY_TIMEZONE=Asia/Manila` for the reviewed snapshot. The planner writes `reports/development-plan.json` inside the private workspace.
 - [ ] Review target identity, schema constraints, application grants, counts, candidate matches, resolutions, attachments, and all fingerprints in the private report. A populated database may report `BLOCKED` while identity review is pending. The fixed as-of date reproduces the accepted comparison and must be recorded with the plan.
 - [ ] Have the owner approve changes to scope or identity mappings and the exact development fingerprint. Keep the earlier rehearsal plan in its own workspace.
 

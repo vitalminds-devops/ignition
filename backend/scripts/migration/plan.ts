@@ -3,6 +3,7 @@ import { toLicenseKey } from '#src/drivers/driver-rules.js';
 import { toPlateKey } from '#src/vehicles/vehicle-status.js';
 import type { auditFiles } from './audit-files.js';
 import type { auditSource } from './audit.js';
+import { InspectionError } from './config.js';
 import type { MigrationConfig } from './config.js';
 import type { AuditRows } from './extract-audit.js';
 import {
@@ -84,8 +85,20 @@ export async function readPlanTarget(
   config: MigrationConfig['target'],
   keys: IdentityKey[],
   sourceFloors: Record<string, number>,
+  requireReadOnlyRole = false,
 ): Promise<Target> {
   return withTargetInspection(config, async (tx, inspection) => {
+    if (
+      requireReadOnlyRole &&
+      inspection.tables.some(
+        ({ canInsert, canUpdate, canDelete }) =>
+          canInsert || canUpdate || canDelete,
+      )
+    )
+      throw new InspectionError(
+        'Use a development planning role without write privileges on application tables.',
+        2,
+      );
     const requestedTables = [
       'vehicles',
       'drivers',

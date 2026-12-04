@@ -101,3 +101,26 @@ export function readConfig(env: NodeJS.ProcessEnv) {
 }
 
 export type MigrationConfig = ReturnType<typeof readConfig>;
+
+/** Read-only planning for the repository's local development database. */
+export function readDevelopmentPlanConfig(env: NodeJS.ProcessEnv) {
+  const config = readConfig(env);
+  const uploadRoot = env.MIGRATION_DEVELOPMENT_UPLOAD_ROOT;
+  if (config.target.database !== 'vms_dev' || config.target.schema !== 'public')
+    throw new InspectionError(
+      'Development planning requires the local vms_dev database and public schema.',
+      2,
+    );
+  if (!uploadRoot || !isAbsolute(uploadRoot))
+    throw new InspectionError(
+      'Set MIGRATION_DEVELOPMENT_UPLOAD_ROOT to the absolute development upload path.',
+      2,
+    );
+  const timezone = env.LEGACY_TIMEZONE;
+  if (timezone !== 'Asia/Manila' && timezone !== 'UTC')
+    throw new InspectionError(
+      'Set LEGACY_TIMEZONE to Asia/Manila or UTC for development planning.',
+      2,
+    );
+  return { ...config, developmentUploadRoot: resolve(uploadRoot), timezone };
+}

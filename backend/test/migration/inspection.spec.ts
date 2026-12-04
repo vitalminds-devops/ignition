@@ -1,6 +1,10 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readConfig, REPOSITORY_ROOT } from '../../scripts/migration/config.js';
+import {
+  readConfig,
+  readDevelopmentPlanConfig,
+  REPOSITORY_ROOT,
+} from '../../scripts/migration/config.js';
 import { summarizeInventory } from '../../scripts/migration/inventory.js';
 import type { Snapshot } from '../../scripts/migration/inventory.js';
 import { hasReadOnlyGrants } from '../../scripts/migration/legacy.js';
@@ -14,6 +18,49 @@ const ENV = {
 };
 
 describe('migration configuration', () => {
+  it('requires an explicit local development target and absolute storage path', () => {
+    const url = 'postgresql://reader:synthetic@127.0.0.1/vms_dev?schema=public';
+    const settings = {
+      ...ENV,
+      MIGRATION_TARGET_DATABASE_URL: url,
+      MIGRATION_DEVELOPMENT_UPLOAD_ROOT: join(REPOSITORY_ROOT, 'uploads'),
+      LEGACY_TIMEZONE: 'Asia/Manila',
+    };
+    expect(readDevelopmentPlanConfig(settings)).toMatchObject({
+      target: { database: 'vms_dev', schema: 'public' },
+      developmentUploadRoot: settings.MIGRATION_DEVELOPMENT_UPLOAD_ROOT,
+    });
+    for (const overrides of [
+      {
+        MIGRATION_TARGET_DATABASE_URL: url.replace(
+          'vms_dev',
+          'vms_migration_rehearsal',
+        ),
+      },
+      {
+        MIGRATION_TARGET_DATABASE_URL: url.replace('vms_dev', 'vms_production'),
+      },
+      {
+        MIGRATION_TARGET_DATABASE_URL: url.replace(
+          'schema=public',
+          'schema=alternate',
+        ),
+      },
+      {
+        MIGRATION_TARGET_DATABASE_URL: url.replace(
+          '127.0.0.1',
+          'db.example.test',
+        ),
+      },
+      { MIGRATION_ALLOW_WRITE: 'true' },
+      { MIGRATION_DEVELOPMENT_UPLOAD_ROOT: 'uploads' },
+      { MIGRATION_DEVELOPMENT_UPLOAD_ROOT: undefined },
+      { LEGACY_TIMEZONE: undefined },
+    ])
+      expect(() =>
+        readDevelopmentPlanConfig({ ...settings, ...overrides }),
+      ).toThrow();
+  });
   it('resolves the default workspace from the repository and uses the explicit target', () => {
     expect(readConfig(ENV)).toMatchObject({
       legacy: { host: '127.0.0.1', port: 3307, database: 'legacy_snapshot' },
