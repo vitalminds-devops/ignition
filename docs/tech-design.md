@@ -54,6 +54,7 @@ flowchart LR
 | Forms, server-state cache, UI permissions | React Hook Form + Zod, TanStack Query, `@casl/react` | Next.js pack | – |
 | Icons | `lucide-react` | Approved list | – |
 | Reordering job order material lines (§4.10) | `@dnd-kit/core` + `@dnd-kit/sortable` | New pick, approved by the dev 2026-11-30 | [ADR-0007](adr/0007-dnd-kit-sortable-lists.md) |
+| Compliance PDF preview (F3) | `pdfjs-dist` | Approved by the dev 2026-12-05 | [ADR-0008](adr/0008-pdfjs-compliance-preview.md) |
 
 ## 4. Backend modules
 One Nest module per capability under `backend/src/modules/`. A module owns its tables. Other modules call its exported service instead of querying them.

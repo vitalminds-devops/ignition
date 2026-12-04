@@ -60,7 +60,9 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-11.1 | US-11 | the change is saved, the old document is kept in the history, and the audit trail records the change | TC-11.1 | API |
 | AC-11.2 | US-11 | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited | TC-11.2 | API |
 | AC-12.1 | US-12 | it lists every active Company vehicle with registration and insurance status and days left, sorted by most… | TC-12.1 | Unit, API |
-| AC-12.2 | US-12 | it's served only to signed-in users allowed to see the vehicle | TC-12.2 | API |
+| AC-12.2 | US-12 | preview and download both enforce the owning record's access rules | TC-12.2 | API |
+| AC-12.3 | US-12 | a PDF, JPG, or PNG previews in the Compliance dialog without starting a download | TC-12.3 | E2E |
+| AC-12.4 | US-12 | the separate Download action saves the original using its original filename | TC-12.4 | E2E |
 | AC-13.1 | US-13 | a reminder count shows in the header and links to the "Expiring" page | TC-13.1 | FE unit, API |
 | AC-13.2 | US-13 | every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links… | TC-13.2 | Unit, API (job run against Mailpit) |
 | AC-13.3 | US-13 | no email is sent | TC-13.3 | Unit, API (job run against Mailpit) |
@@ -216,7 +218,9 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-11.1 | AC-11.1 | API | a period | the change is saved, the old document is kept in the history, and the audit trail records the change |
 | TC-11.2 | AC-11.2 | API | a period entered by mistake | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited |
 | TC-12.1 | AC-12.1 | Unit, API | the compliance page | it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type (unit: BR-08 compliance status calculator) |
-| TC-12.2 | AC-12.2 | API | a period's document | it's served only to signed-in users allowed to see the vehicle |
+| TC-12.2 | AC-12.2 | API | a period's document is requested through the original-file or image preview route | both routes enforce authentication and owning-record access |
+| TC-12.3 | AC-12.3 | E2E | View document is chosen on a registration or insurance period, including a voided period | the PDF, JPG, or PNG displays in the dialog without initiating a download |
+| TC-12.4 | AC-12.4 | E2E | Download is chosen independently of View document | the original file downloads with its original filename |
 
 #### F4. Expiry reminders
 | Test case | Covers | Level | Preconditions | Expected |
