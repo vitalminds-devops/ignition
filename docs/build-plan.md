@@ -1,6 +1,6 @@
 # Build plan: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.6 · Updated 2026-11-30 · Based on PRD v0.1, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
+> Status: Approved · Version 0.7 · Updated 2026-12-05 · Based on PRD v0.2, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -221,6 +221,7 @@
 | T-1.9 | Reminders API, mail module, and daily digest | backend | T-1.7, T-0.10 | US-13 | #24 |
 | T-1.10 | Expiring page, reminder bell, and settings run status | frontend | T-1.9, T-1.8 | US-13 | #25 |
 | T-1.11 | Design system and Users redesign | frontend | T-1.2, T-0.13 | UI flows §3 `/admin/users*`, §4.2, §6, `DESIGN.md` | #87 |
+| T-1.12 | Preview and download compliance documents | frontend, backend | T-0.11, T-1.8 | AC-12.2 to AC-12.4, ADR-0004 | |
 
 #### T-1.1: Users API
 - **What:** `/users` list, create, get, update; deactivate and activate; reset password. Covers unique username (lowercased), the last-Admin guard, and the approval flag rules (BR-04). Session revocation on deactivation and reset. Audited. Driver linking (AC-03.3) comes in T-4.1.
@@ -324,6 +325,14 @@
   - [x] `DESIGN.md` documents Forms, Dialogs, Data tables, Detail pages, Badges, and Buttons for later pages.
 - **Verification:** PR #89 merged with CI green (backend, frontend, Playwright, Docker smoke).
 - **Refs:** US-03, UI flows §3 `/admin/users*`, §4.2, §6, test plan TC-UI-01 to TC-UI-04, `DESIGN.md`. Added at sprint planning 2026-11-30 from planning issue #87.
+
+#### T-1.12: Preview and download compliance documents
+- **What:** Add a document preview and a separate download action to registration and insurance periods in the vehicle's Compliance tab. Serve both through the private file API with its existing owning-record access checks.
+- **Acceptance criteria:**
+  - [ ] **View document** previews PDF, JPG, and PNG attachments inside VMS without starting a download. Cover registration and insurance, including documents on voided periods.
+  - [ ] **Download** saves the original file under its original filename independently of the preview.
+  - [ ] Unauthenticated users and users who cannot read the owning record cannot preview or download the file. Verify both actions with TC-12.2 and retain the protected-file and voided-period coverage in TC-FILE-02 and TC-BR-10.
+- **Refs:** AC-12.2 to AC-12.4, UI flows §3 `/vehicles/{id}` and §4.6, ADR-0004, `docs/nodexmon/manual-test-scenarios.md` (compliance document step). Added by CR 2026-12-05 as a follow-up to T-1.8 (#23).
 
 ### M2. Drivers and fuel
 | ID | Task | Area | Depends on | Refs | Issue |
@@ -718,3 +727,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.4 | 2026-11-30 | Sprint planning: add T-0.15 (#88, Prisma reads `.env.local`) and T-1.11 (#87, design system and Users redesign), both done; frontend tasks follow `DESIGN.md`. |
 | 0.6 | 2026-11-30 | T-2.2, T-2.6, T-3.4, and T-4.7 build their office create and edit forms as Dialogs (UI flows 0.4, `DESIGN.md` Dialogs); the `/new` and `/edit` routes redirect. |
 | 0.5 | 2026-11-30 | Sprint planning: M1's exit covers the criteria M1's tasks own; the parts of US-03, US-06, US-07, and US-13 scheduled in later tasks count there. |
+| 0.7 | 2026-12-05 | Add M1 task T-1.12 for in-system compliance document previews and separate downloads under PRD v0.2. |
