@@ -1,7 +1,4 @@
-import { access, stat } from 'node:fs/promises';
-import { constants } from 'node:fs';
 import { Controller, Get, Inject, VERSION_NEUTRAL } from '@nestjs/common';
-import type { ConfigType } from '@nestjs/config';
 import {
   ApiOkResponse,
   ApiServiceUnavailableResponse,
@@ -13,8 +10,9 @@ import {
   HealthIndicatorService,
   PrismaHealthIndicator,
 } from '@nestjs/terminus';
-import { appConfig } from '#src/config/app-config.js';
 import { Public, RawResponse } from '#src/common/route-metadata.js';
+import { FILE_STORAGE } from '#src/files/file-storage.js';
+import type { FileStorage } from '#src/files/file-storage.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 
 interface Healthy {
@@ -37,8 +35,7 @@ export class HealthController {
     private readonly indicators: HealthIndicatorService,
     private readonly databaseHealth: PrismaHealthIndicator,
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
-    @Inject(appConfig.KEY)
-    private readonly config: ConfigType<typeof appConfig>,
+    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
   ) {}
 
   @Get('live')
@@ -64,9 +61,7 @@ export class HealthController {
       async () => {
         const check = this.indicators.check('uploads');
         try {
-          if (!(await stat(this.config.uploadsDir)).isDirectory())
-            return check.down();
-          await access(this.config.uploadsDir, constants.W_OK);
+          await this.storage.check();
           return check.up();
         } catch {
           return check.down();

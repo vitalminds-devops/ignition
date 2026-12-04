@@ -2,6 +2,7 @@ import { registerAs } from '@nestjs/config';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { postgresUrlSchema } from './postgres-url.js';
+import { s3Config, s3EnvSchema } from './s3-config.js';
 
 // Copied env templates leave optional values empty; treat `KEY=` as unset.
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -33,10 +34,6 @@ const envSchema = z.object({
           'Expected an origin without a trailing slash',
         ),
     ),
-  UPLOADS_DIR: z
-    .string()
-    .min(1)
-    .refine(isAbsolute, 'Expected an absolute path'),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
@@ -53,22 +50,37 @@ const envSchema = z.object({
   MAIL_FROM: optional(z.string().min(3)),
   MAIL_REDIRECT_TO: optional(z.email()),
 });
-const checkedEnvSchema = envSchema.superRefine((env, ctx) => {
-  if (env.MAIL_TRANSPORT !== 'smtp') return;
-  for (const name of ['SMTP_HOST', 'MAIL_FROM'] as const) {
-    if (!env[name])
-      ctx.addIssue({
-        code: 'custom',
-        path: [name],
-        message: 'Required for SMTP',
-      });
-  }
-});
+const storageEnvSchema = z.discriminatedUnion('FILE_STORAGE_DRIVER', [
+  z.object({
+    FILE_STORAGE_DRIVER: z.literal('filesystem'),
+    UPLOADS_DIR: z
+      .string()
+      .min(1)
+      .refine(isAbsolute, 'Expected an absolute path'),
+  }),
+  s3EnvSchema.extend({ FILE_STORAGE_DRIVER: z.literal('s3') }),
+]);
+const checkedEnvSchema = envSchema
+  .and(storageEnvSchema)
+  .superRefine((env, ctx) => {
+    if (env.MAIL_TRANSPORT !== 'smtp') return;
+    for (const name of ['SMTP_HOST', 'MAIL_FROM'] as const) {
+      if (!env[name])
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: 'Required for SMTP',
+        });
+    }
+  });
 
 export function validateEnv(
   input: Record<string, unknown>,
 ): z.infer<typeof checkedEnvSchema> {
-  const result = checkedEnvSchema.safeParse(input);
+  const result = checkedEnvSchema.safeParse({
+    ...input,
+    FILE_STORAGE_DRIVER: input.FILE_STORAGE_DRIVER ?? 'filesystem',
+  });
   if (!result.success) {
     const fields = result.error.issues.map(({ path }) => path.join('.'));
     throw new Error(`Invalid environment settings: ${fields.join(', ')}`);
@@ -87,7 +99,9 @@ export const appConfig = registerAs('app', () => {
     trustProxyHops: env.TRUST_PROXY_HOPS,
     mode: env.NODE_ENV,
     origin: env.APP_ORIGIN,
-    uploadsDir: env.UPLOADS_DIR,
+    ...(env.FILE_STORAGE_DRIVER === 's3'
+      ? { storageDriver: 's3' as const, s3: s3Config(env) }
+      : { storageDriver: 'filesystem' as const, uploadsDir: env.UPLOADS_DIR }),
     logLevel: env.NODE_ENV === 'production' ? 'info' : env.LOG_LEVEL,
     mail: {
       transport: env.MAIL_TRANSPORT,

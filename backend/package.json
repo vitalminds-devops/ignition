@@ -24,6 +24,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:dev": "tsx prisma/seed-dev.ts",
     "migration": "tsx scripts/migration/cli.ts",
+    "uploads:copy-to-s3": "tsx scripts/copy-uploads-to-s3.ts",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -33,6 +34,7 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
     "@casl/ability": "7.1.3",
     "@casl/prisma": "2.2.0",
     "@nestjs/common": "12.6.0",

@@ -83,6 +83,37 @@ describe('mail settings', () => {
   });
 });
 
+describe('S3 storage settings', () => {
+  const settings = {
+    DATABASE_URL: 'postgresql://vms_app@localhost/vms_test',
+    APP_ORIGIN: 'http://localhost:3000',
+    FILE_STORAGE_DRIVER: 's3',
+    S3_ENDPOINT: 'http://localhost:9000',
+    S3_BUCKET: 'vms-test-uploads',
+    S3_ACCESS_KEY_ID: 'test-access-key',
+    S3_SECRET_ACCESS_KEY: 'test-secret-key',
+  };
+
+  it('allows S3 storage without a local uploads directory', () => {
+    expect(validateEnv(settings)).toMatchObject({
+      FILE_STORAGE_DRIVER: 's3',
+      S3_REGION: 'us-east-1',
+    });
+  });
+
+  it('reports a missing credential by setting name', () => {
+    expect(() =>
+      validateEnv({ ...settings, S3_SECRET_ACCESS_KEY: '' }),
+    ).toThrow('Invalid environment settings: S3_SECRET_ACCESS_KEY');
+  });
+
+  it('reports an invalid S3 endpoint by setting name', () => {
+    expect(() => validateEnv({ ...settings, S3_ENDPOINT: 'invalid' })).toThrow(
+      'Invalid environment settings: S3_ENDPOINT',
+    );
+  });
+});
+
 it('treats empty optional mail settings as unset', () => {
   const env = validateEnv({
     DATABASE_URL: 'postgresql://vms_app@localhost/vms_test',

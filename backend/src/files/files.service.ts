@@ -6,17 +6,16 @@ import {
   NotFoundException,
   StreamableFile,
 } from '@nestjs/common';
-import type { ConfigType } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, resolve, sep } from 'node:path';
+import { basename } from 'node:path';
 import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { ApiException } from '#src/common/api-error.js';
-import { appConfig } from '#src/config/app-config.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { FileCategory, Prisma } from '#src/generated/prisma/client.js';
 import { inspectUpload } from './file-content.js';
 import { FileOwnerRegistry } from './file-owner.registry.js';
+import { FILE_STORAGE } from './file-storage.js';
+import type { FileStorage } from './file-storage.js';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const fileFields = {
@@ -32,8 +31,7 @@ const fileFields = {
 export class FilesService {
   constructor(
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
-    @Inject(appConfig.KEY)
-    private readonly config: ConfigType<typeof appConfig>,
+    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
     private readonly owners: FileOwnerRegistry,
   ) {}
 
@@ -60,13 +58,12 @@ export class FilesService {
     const stored: string[] = [];
 
     try {
-      await mkdir(dirname(this.pathFor(storageKey)), {
-        recursive: true,
-        mode: 0o700,
-      });
-      await this.write(storageKey, file.buffer, stored);
-      if (thumbnailKey && thumbnail)
-        await this.write(thumbnailKey, thumbnail, stored);
+      await this.storage.write(storageKey, file.buffer, mimeType);
+      stored.push(storageKey);
+      if (thumbnailKey && thumbnail) {
+        await this.storage.write(thumbnailKey, thumbnail, 'image/jpeg');
+        stored.push(thumbnailKey);
+      }
       const row = await this.prisma.file.create({
         data: {
           category,
@@ -82,7 +79,7 @@ export class FilesService {
       const { thumbnailKey: savedThumbnail, ...reference } = row;
       return { ...reference, hasThumbnail: savedThumbnail !== null };
     } catch (error) {
-      await Promise.allSettled(stored.map((key) => this.remove(key)));
+      await Promise.allSettled(stored.map((key) => this.storage.remove(key)));
       throw error;
     }
   }
@@ -109,14 +106,9 @@ export class FilesService {
       throw new NotFoundException();
     const key = thumbnail ? file.thumbnailKey : file.storageKey;
     if (!key) throw new NotFoundException();
-    const handle = await open(this.pathFor(key), 'r').catch(
-      (error: unknown) => {
-        if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT')
-          throw new NotFoundException();
-        throw error;
-      },
-    );
-    return new StreamableFile(handle.createReadStream(), {
+    const stream = await this.storage.open(key);
+    if (!stream) throw new NotFoundException();
+    return new StreamableFile(stream, {
       type: thumbnail
         ? 'image/jpeg'
         : inlineImage
@@ -159,8 +151,8 @@ export class FilesService {
     const file = await this.lockFile(tx, id);
     if (!file) return;
     await tx.file.delete({ where: { id }, select: { id: true } });
-    if (file.thumbnailKey) await this.remove(file.thumbnailKey);
-    await this.remove(file.storageKey);
+    if (file.thumbnailKey) await this.storage.remove(file.thumbnailKey);
+    await this.storage.remove(file.storageKey);
   }
 
   async removeOrphans(now: Date): Promise<void> {
@@ -182,8 +174,8 @@ export class FilesService {
             (await this.owners.get(file.category)?.isReferenced(id, tx))
           )
             return;
-          if (file.thumbnailKey) await this.remove(file.thumbnailKey);
-          await this.remove(file.storageKey);
+          if (file.thumbnailKey) await this.storage.remove(file.thumbnailKey);
+          await this.storage.remove(file.storageKey);
           await tx.file.delete({ where: { id }, select: { id: true } });
         });
       }
@@ -206,31 +198,6 @@ export class FilesService {
         thumbnailKey: true,
       },
     });
-  }
-
-  private pathFor(key: string): string {
-    const root = resolve(this.config.uploadsDir);
-    const path = resolve(root, key);
-    if (
-      !path.startsWith(root.endsWith(sep) ? root : root + sep) ||
-      path === root
-    )
-      throw new Error('Invalid file storage key.');
-    return path;
-  }
-
-  private async write(key: string, data: Buffer, stored: string[]) {
-    const handle = await open(this.pathFor(key), 'wx', 0o600);
-    stored.push(key);
-    try {
-      await writeFile(handle, data);
-    } finally {
-      await handle.close();
-    }
-  }
-
-  private remove(key: string) {
-    return rm(this.pathFor(key), { force: true });
   }
 }
 
