@@ -54,7 +54,7 @@ The proposed development tracking setup reuses `vms_migration.runs` and `vms_mig
 Use the isolated MariaDB reader and a separate private workspace containing the same approved resolutions and uploads. The planner requires a loopback PostgreSQL connection and an explicit target URL. Configure an approved development read connection that satisfies those checks. If development is remote and unavailable through the current planner's connection rules, establish and approve the access design first. Keep real credentials in local secret configuration.
 
 - [x] Confirmed the local development target is `vms_dev` and the application uses the repository's default `uploads/` directory. Prepared a separate ignored `migration-workspace/development-plan/` workspace from the verified timestamp rehearsal's uploads and resolutions, with a local launcher.
-- [ ] Have the development database operator provision or identify a dedicated SELECT-only PostgreSQL login. The current planner queries `public.vehicles`, `public.drivers`, `public.job_orders`, and `public.document_counters`. The login needs CONNECT to `vms_dev` and USAGE on `public`. Save that login locally in the prepared workspace before generating the actual plan.
+- [x] Configured the dedicated development reader and successfully connected to local `vms_dev`. The planner reads `public.vehicles`, `public.drivers`, `public.job_orders`, and `public.document_counters`.
 
 On the Windows workstation with the prepared launcher, run these from the repository root. Enter the dedicated reader's credentials at the prompt. Windows protects the saved password for the current Windows account.
 
@@ -71,7 +71,7 @@ pnpm.cmd run migration inspect
 pnpm.cmd run migration development-plan --as-of 2026-12-03
 ```
 
-- [ ] Confirm `LEGACY_DATABASE_HOST`, `LEGACY_DATABASE_PORT`, `LEGACY_DATABASE_NAME`, `LEGACY_DATABASE_USER`, and `LEGACY_DATABASE_PASSWORD` select the isolated snapshot with SELECT-only grants. Set `MIGRATION_WORKSPACE` and `LEGACY_UPLOAD_ROOT` for the private copy. Set `MIGRATION_TARGET_DATABASE_URL` for the development reader, `MIGRATION_DEVELOPMENT_UPLOAD_ROOT` to the absolute path of the application's upload directory, and `LEGACY_TIMEZONE=Asia/Manila` for the reviewed snapshot. The planner writes `reports/development-plan.json` inside the private workspace.
+- [x] Generated the first read-only development plan from the isolated snapshot and saved it as `migration-workspace/development-plan/reports/development-plan.json`. The planner verified the target schema and all 205 attachment references. It found nine existing job order numbers that need identity review. Those matches block 35 material lines and three receipts until the parent orders are reconciled.
 - [ ] Review target identity, schema constraints, application grants, counts, candidate matches, resolutions, attachments, and all fingerprints in the private report. A populated database may report `BLOCKED` while identity review is pending. The fixed as-of date reproduces the accepted comparison and must be recorded with the plan.
 - [ ] Have the owner approve changes to scope or identity mappings and the exact development fingerprint. Keep the earlier rehearsal plan in its own workspace.
 
