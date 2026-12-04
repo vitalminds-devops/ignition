@@ -23,6 +23,7 @@ type Payload = ReturnType<typeof mapRehearsal>;
 type Document = Payload['documents'][number];
 type Plan = ReturnType<typeof buildMigrationPlan>;
 type Tx = Prisma.TransactionClient;
+export const REHEARSAL_TABLE_LOCK = Prisma.sql`LOCK TABLE vehicles, document_counters, job_orders, job_order_materials, files, drivers, compliance_periods, job_order_receipts, mechanics, users, lookup_values IN SHARE ROW EXCLUSIVE MODE`;
 const database = 'vms_migration_rehearsal';
 const lock = 619210804;
 const timeout = 120_000;
@@ -913,7 +914,11 @@ export async function rehearse(input: {
             });
         let effectBaseline: bigint | undefined;
         if (!committed) {
-          await tx.$executeRaw`LOCK TABLE vehicles, drivers, compliance_periods, job_orders, job_order_materials, job_order_receipts, files, mechanics, users, lookup_values, document_counters IN SHARE ROW EXCLUSIVE MODE`;
+          // Follow the application write order for overlapping transactions:
+          // vehicle -> counter -> job order; job order -> file -> receipt;
+          // vehicle -> file -> compliance period. This avoids waiting on a
+          // table the application can only reach after a table we already hold.
+          await tx.$executeRaw(REHEARSAL_TABLE_LOCK);
           effectBaseline = await readEffectCount(tx, development);
           if (!development) await prepareTracking(tx);
         }

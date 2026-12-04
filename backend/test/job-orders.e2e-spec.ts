@@ -1,5 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
+import { Client } from 'pg';
 import { expect, it } from 'vitest';
+import { REHEARSAL_TABLE_LOCK } from '../scripts/migration/rehearsal.js';
 import { createChecklist } from './factories/checklist.factory.js';
 import { createDriver } from './factories/driver.factory.js';
 import { createLookupValue } from './factories/lookup-value.factory.js';
@@ -101,6 +103,75 @@ it('creates twenty concurrent consecutive draft orders and restarts numbering ea
   );
   const nextYear = await create('2051-01-01');
   expect(dataOf(nextYear.body)).toMatchObject({ number: 'JO-2051-0001' });
+});
+
+it('lets a job-order create finish after the rehearsal lock and preserves the counter floor', async () => {
+  const [vehicle, session] = await Promise.all([
+    createCompanyVehicle(prisma),
+    sessionFor(),
+  ]);
+  const year = randomInt(2100, 2600);
+  await prisma.documentCounter.create({
+    data: { type: 'JOB_ORDER', year, lastValue: 10 },
+  });
+
+  const runtimeUrl = new URL(process.env.DATABASE_URL ?? '');
+  const schema = runtimeUrl.searchParams.get('schema');
+  if (!schema || !/^suite_[a-f0-9]{32}$/.test(schema))
+    throw new Error('Expected the isolated E2E database schema.');
+  const ownerUrl = process.env.TEST_MIGRATION_DATABASE_URL;
+  if (!ownerUrl) throw new Error('The migration test database URL is missing.');
+  const owner = new Client({ connectionString: ownerUrl });
+  await owner.connect();
+
+  let transactionOpen = false;
+  try {
+    await owner.query(`SET search_path TO "${schema}", pg_catalog`);
+    await owner.query('BEGIN');
+    transactionOpen = true;
+    await owner.query(REHEARSAL_TABLE_LOCK.sql);
+    const lockResult = await owner.query<{ held: boolean }>(
+      "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation = to_regclass($1) AND mode = 'ShareRowExclusiveLock' AND granted) AS held",
+      [`${schema}.document_counters`],
+    );
+    expect(lockResult.rows[0]?.held).toBe(true);
+
+    const pendingCreate = Promise.resolve(
+      http()
+        .post(orders)
+        .set(session)
+        .send({
+          serviceType: 'REPAIR',
+          vehicleId: vehicle.id,
+          dateRequested: `${String(year)}-01-01`,
+          complaint: 'Counter lock regression',
+        })
+        .expect(201),
+    );
+    let waitingForCounter = false;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const result = await owner.query<{ waiting: boolean }>(
+        'SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation = to_regclass($1) AND NOT granted) AS waiting',
+        [`${schema}.document_counters`],
+      );
+      if (result.rows[0]?.waiting) {
+        waitingForCounter = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    await owner.query('COMMIT');
+    transactionOpen = false;
+    const response = await pendingCreate;
+    expect(waitingForCounter).toBe(true);
+    expect(dataOf(response.body)).toMatchObject({
+      number: `JO-${String(year)}-0011`,
+    });
+  } finally {
+    if (transactionOpen) await owner.query('ROLLBACK');
+    await owner.end();
+  }
 });
 
 it('validates the four routes and enforces office authorization', async () => {
