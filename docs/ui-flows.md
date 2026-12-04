@@ -203,7 +203,7 @@ app/
 - Roles: office roles read; Admin and Fleet Officer create and edit
 - New driver on `/drivers` and Edit on `/drivers/{id}` open Dialogs (§4.7); each row's ⋯ menu has Edit and View details. `/drivers/new` redirects to `/drivers` and `/drivers/{id}/edit` to the driver.
 - Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
-- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images (front and back, through `GET /files/{id}`).
+- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images. **View front** and **View back** open an in-app dialog for the PDF, JPG, or PNG. **Download front** and **Download back** save each original.
 - The History tab shows masked audit entries for the driver (AC-40.3).
 - Actions:
   - Edit: Dialog, §4.7.
@@ -256,7 +256,7 @@ app/
   - A return-note Alert when present.
   - Details card, with "From trip checklist" linking to `/checklists/{id}` when the job order came from one.
   - Materials table with subtotal, other cost, and total.
-  - Receipts grid.
+  - Receipts grid. **View receipt** opens a PDF or image dialog. **Download** saves the original file.
   - Timeline from events.
   - History tab.
 - Actions come only from `allowedActions` (never decided in the browser):

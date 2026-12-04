@@ -21,8 +21,12 @@ const PdfPreview = dynamic(() => import('./pdf-preview'), {
 
 export function DocumentActions({
   document,
+  viewLabel = 'View document',
+  downloadLabel = 'Download',
 }: {
   document: { id: string; originalName: string; mimeType: string };
+  viewLabel?: string;
+  downloadLabel?: string;
 }) {
   const [failedImageId, setFailedImageId] = useState<string>();
   const url = fileUrl(document.id);
@@ -37,7 +41,7 @@ export function DocumentActions({
         <DialogTrigger asChild>
           <Button variant="outline" size="sm">
             <FileText aria-hidden />
-            View document
+            {viewLabel}
           </Button>
         </DialogTrigger>
         <DialogContent size="lg" aria-describedby={undefined}>
@@ -69,7 +73,7 @@ export function DocumentActions({
       <Button variant="outline" size="sm" asChild>
         <a href={url} download={document.originalName}>
           <Download aria-hidden />
-          Download
+          {downloadLabel}
         </a>
       </Button>
     </>
