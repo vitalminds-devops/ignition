@@ -73,7 +73,11 @@ export function RecordMovementButton({
         if (!pending) changeOpen(value);
       }}
     >
-      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+      {(trigger || controlledOpen === undefined) && (
+        <DialogTrigger asChild>
+          {trigger ?? <Button>Record movement</Button>}
+        </DialogTrigger>
+      )}
       <DialogContent
         size="lg"
         onCloseAutoFocus={(event) => {

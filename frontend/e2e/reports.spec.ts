@@ -153,14 +153,22 @@ test('J8 checks every available workbook across all office roles', async ({
     await expect(
       page.getByRole('heading', { name: 'Audit log' }),
     ).toBeVisible();
+    const filtered = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        response.ok() &&
+        url.pathname.endsWith('/audit-logs') &&
+        url.searchParams.get('action') === 'report.exported'
+      );
+    });
     await page.getByLabel('Action', { exact: true }).fill('report.exported');
-    await page.getByRole('button', { name: 'Apply filters' }).click();
+    await filtered;
     const results = page.getByRole('table', { name: 'Audit entries' });
     const exported = results
       .getByRole('row')
       .filter({ hasText: 'report.exported' })
       .first();
-    await exported.getByRole('button', { name: 'Show details' }).click();
+    await exported.getByRole('button', { name: 'View details' }).click();
     await expect(
       results.getByText('vehicle-summary', { exact: true }),
     ).toBeVisible();

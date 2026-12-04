@@ -151,7 +151,9 @@ it('shows the original odometer photo when it has no thumbnail (BR-28)', async (
   const button = await screen.findByRole('button', {
     name: 'View the odometer in photo',
   });
-  expect(within(button).getByRole('presentation')).toHaveAttribute(
+  expect(
+    within(button).getByRole('img', { name: 'Odometer in photo' }),
+  ).toHaveAttribute(
     'src',
     expect.stringMatching(/\/files\/photo-in\/preview$/),
   );
