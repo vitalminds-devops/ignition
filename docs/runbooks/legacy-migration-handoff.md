@@ -53,6 +53,16 @@ The proposed development tracking setup reuses `vms_migration.runs` and `vms_mig
 
 Use the isolated MariaDB reader and a separate private workspace containing the same approved resolutions and uploads. The planner requires a loopback PostgreSQL connection and an explicit target URL. Configure an approved development read connection that satisfies those checks. If development is remote and unavailable through the current planner's connection rules, establish and approve the access design first. Keep real credentials in local secret configuration.
 
+- [x] Confirmed the local development target is `vms_dev` and the application uses the repository's default `uploads/` directory. Prepared a separate ignored `migration-workspace/development-plan/` workspace from the verified timestamp rehearsal's uploads and resolutions, with a local launcher.
+- [ ] Have the development database operator provision or identify a dedicated SELECT-only PostgreSQL login. The current planner queries `public.vehicles`, `public.drivers`, `public.job_orders`, and `public.document_counters`. The login needs CONNECT to `vms_dev` and USAGE on `public`. Save that login locally in the prepared workspace before generating the actual plan.
+
+On the Windows workstation with the prepared launcher, run these from the repository root. Enter the dedicated reader's credentials at the prompt. Windows protects the saved password for the current Windows account.
+
+```powershell
+Get-Credential | Export-Clixml -LiteralPath 'migration-workspace/development-plan/reader.clixml'
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File migration-workspace/development-plan/plan-local.ps1
+```
+
 From `backend/` after setting the connection variables:
 
 ```powershell
