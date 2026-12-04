@@ -9,6 +9,7 @@ import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
 import type { JobOrder } from './api';
 import { JobOrderActions } from './job-order-actions';
+import { JobOrderReceipts } from './job-order-receipts';
 
 setupRadixDom();
 
@@ -87,9 +88,10 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   request.mockReset();
+  vi.unstubAllEnvs();
 });
 
-function show(record: JobOrder): void {
+function show(record: JobOrder, Actions = JobOrderActions): void {
   vi.mocked(getBrowserApi).mockReturnValue({
     list: vi.fn(),
     request,
@@ -99,10 +101,40 @@ function show(record: JobOrder): void {
   vi.spyOn(client, 'invalidateQueries');
   render(
     <QueryClientProvider client={client}>
-      <JobOrderActions order={record} csrfToken="csrf" />
+      <Actions order={record} csrfToken="csrf" />
     </QueryClientProvider>,
   );
 }
+
+it('previews a receipt in the job order and exposes a separate original download', async () => {
+  vi.stubEnv('NEXT_PUBLIC_API_URL', '/api/v1');
+  request.mockResolvedValueOnce([
+    {
+      id: 'receipt',
+      file: {
+        id: 'receipt-image',
+        originalName: 'receipt.png',
+        mimeType: 'image/png',
+        sizeBytes: 100,
+        hasThumbnail: false,
+      },
+      uploadedBy: { id: 'uploader', name: 'Fleet Officer' },
+      createdAt: '2026-11-20T01:00:00.000Z',
+    },
+  ]);
+  show(order('COMPLETED', []), JobOrderReceipts);
+
+  expect(await screen.findByRole('link', { name: 'Download' })).toHaveAttribute(
+    'href',
+    '/api/v1/files/receipt-image',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'View receipt' }));
+  const preview = within(screen.getByRole('dialog', { name: 'receipt.png' }));
+  expect(preview.getByRole('img', { name: 'receipt.png' })).toHaveAttribute(
+    'src',
+    '/api/v1/files/receipt-image/preview',
+  );
+});
 
 it('shows only the actions the server allows', () => {
   show(order('FOR_APPROVAL', ['approve', 'return']));

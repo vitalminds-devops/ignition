@@ -60,7 +60,9 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-11.1 | US-11 | the change is saved, the old document is kept in the history, and the audit trail records the change | TC-11.1 | API |
 | AC-11.2 | US-11 | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited | TC-11.2 | API |
 | AC-12.1 | US-12 | it lists every active Company vehicle with registration and insurance status and days left, sorted by most… | TC-12.1 | Unit, API |
-| AC-12.2 | US-12 | it's served only to signed-in users allowed to see the vehicle | TC-12.2 | API |
+| AC-12.2 | US-12 | preview and download both enforce the owning record's access rules | TC-12.2 | API |
+| AC-12.3 | US-12 | a PDF, JPG, or PNG previews in the Compliance dialog without starting a download | TC-12.3 | E2E |
+| AC-12.4 | US-12 | the separate Download action saves the original using its original filename | TC-12.4 | E2E |
 | AC-13.1 | US-13 | a reminder count shows in the header and links to the "Expiring" page | TC-13.1 | FE unit, API |
 | AC-13.2 | US-13 | every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links… | TC-13.2 | Unit, API (job run against Mailpit) |
 | AC-13.3 | US-13 | no email is sent | TC-13.3 | Unit, API (job run against Mailpit) |
@@ -95,14 +97,14 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-21.6 | US-21 | the approval stays | TC-21.6 | Unit, API |
 | AC-21.7 | US-21 | it becomes Cancelled and is locked | TC-21.7 | API |
 | AC-22.1 | US-22 | all of them are attached, or none are if any file fails | TC-22.1 | API, E2E |
-| AC-22.2 | US-22 | it downloads. Users not allowed get "not found" | TC-22.2 | API |
+| AC-22.2 | US-22 | authorized users can preview and download receipts separately | TC-22.2 | API, Component, E2E |
 | AC-22.3 | US-22 | it's removed and the removal is audited. Receipts on Completed job orders can't be removed | TC-22.3 | API |
 | AC-23.1 | US-23 | they get an A4 page with the job order details, materials, totals, approval status, approver, and… | TC-23.1 | API |
 | AC-24.1 | US-24 | matching job orders show with their total cost | TC-24.1 | FE unit, API |
 | AC-25.1 | US-25 | the driver is created as Active | TC-25.1 | API |
 | AC-25.2 | US-25 | the save is refused | TC-25.2 | API |
 | AC-25.3 | US-25 | the save is refused | TC-25.3 | API |
-| AC-25.4 | US-25 | they're served only to Admins and Fleet Officers | TC-25.4 | Unit, API |
+| AC-25.4 | US-25 | Admins and Fleet Officers can preview and download each side separately | TC-25.4 | Unit, API, Component, E2E |
 | AC-25.5 | US-25 | their current assignment ends automatically, recorded as ended by the officer with reason "Driver… | TC-25.5 | API |
 | AC-26.1 | US-26 | the assignment starts now and records who made it | TC-26.1 | API, E2E |
 | AC-26.2 | US-26 | the old assignment ends and the new one starts in one step | TC-26.2 | API, E2E |
@@ -216,7 +218,9 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-11.1 | AC-11.1 | API | a period | the change is saved, the old document is kept in the history, and the audit trail records the change |
 | TC-11.2 | AC-11.2 | API | a period entered by mistake | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited |
 | TC-12.1 | AC-12.1 | Unit, API | the compliance page | it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type (unit: BR-08 compliance status calculator) |
-| TC-12.2 | AC-12.2 | API | a period's document | it's served only to signed-in users allowed to see the vehicle |
+| TC-12.2 | AC-12.2 | API | a period's document is requested through the original-file or image preview route | both routes enforce authentication and owning-record access |
+| TC-12.3 | AC-12.3 | E2E | View document is chosen on a registration or insurance period, including a voided period | the PDF, JPG, or PNG displays in the dialog without initiating a download |
+| TC-12.4 | AC-12.4 | E2E | Download is chosen independently of View document | the original file downloads with its original filename |
 
 #### F4. Expiry reminders
 | Test case | Covers | Level | Preconditions | Expected |
@@ -263,7 +267,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-21.6 | AC-21.6 | Unit, API | changes to only the mechanic, diagnosis, remarks, or dates on an approved job order | the approval stays (unit: Approval-reset field list) |
 | TC-21.7 | AC-21.7 | API | any job order before Completed | it becomes Cancelled and is locked |
 | TC-22.1 | AC-22.1 | API, E2E | a job order that isn't Cancelled | all of them are attached, or none are if any file fails |
-| TC-22.2 | AC-22.2 | API | an attached receipt | it downloads. Users not allowed get "not found" |
+| TC-22.2 | AC-22.2 | API, Component, E2E | an attached receipt | View receipt opens the in-app preview, Download saves the original, and both requests enforce access to the receipt |
 | TC-22.3 | AC-22.3 | API | a job order that isn't Completed | it's removed and the removal is audited. Receipts on Completed job orders can't be removed |
 | TC-23.1 | AC-23.1 | API | any job order | they get an A4 page with the job order details, materials, totals, approval status, approver, and signature lines for requested by, approved by, and completed by |
 | TC-24.1 | AC-24.1 | FE unit, API | the job order list | matching job orders show with their total cost |
@@ -274,7 +278,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-25.1 | AC-25.1 | API | the driver form | the driver is created as Active |
 | TC-25.2 | AC-25.2 | API | a license number already used by another driver (ignoring case and spaces) | the save is refused |
 | TC-25.3 | AC-25.3 | API | a license expiry date on or before the issue date | the save is refused |
-| TC-25.4 | AC-25.4 | Unit, API | license images | they're served only to Admins and Fleet Officers (unit: AbilityFactory field rules (Driver)) |
+| TC-25.4 | AC-25.4 | Unit, API, Component, E2E | license images | Admins and Fleet Officers can preview and download each side separately, and both requests enforce the existing license access rules |
 | TC-25.5 | AC-25.5 | API | a driver | their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in |
 | TC-26.1 | AC-26.1 | API, E2E | an active driver with no vehicle and a Company vehicle with no driver that isn't Disposed | the assignment starts now and records who made it |
 | TC-26.2 | AC-26.2 | API, E2E | a driver with a current vehicle | the old assignment ends and the new one starts in one step |

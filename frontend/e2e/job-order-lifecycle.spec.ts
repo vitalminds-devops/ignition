@@ -2,11 +2,11 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { photo } from './driver-fixtures';
 
 // The workflow seeds the role accounts with admin.test's password; fleet.test can approve.
 const password = process.env.SEED_ADMIN_PASSWORD ?? '';
 const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
-const PDF = Buffer.from('%PDF-1.4\n% J3 receipt\n%%EOF\n');
 
 function manilaToday(): string {
   return new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
@@ -180,15 +180,25 @@ test('J3 runs a job order from request to completion with stock, receipt, and PD
     expect(after.status).not.toBe('UNDER_REPAIR');
   });
 
-  await test.step('attach a receipt and print the PDF', async () => {
-    await page.getByLabel('Receipt files').setInputFiles({
-      name: 'j3-receipt.pdf',
-      mimeType: 'application/pdf',
-      buffer: PDF,
-    });
-    await expect(
-      page.getByRole('link', { name: 'j3-receipt.pdf' }),
-    ).toBeVisible();
+  await test.step('preview and download a receipt, then verify the print PDF', async () => {
+    await page
+      .getByLabel('Receipt files')
+      .setInputFiles(photo('j3-receipt.png'));
+    await page.getByRole('button', { name: 'View receipt' }).click();
+    // The upload field converts photos to JPEG before storing the attachment.
+    const preview = page.getByRole('dialog', { name: 'j3-receipt.jpg' });
+    const image = preview.getByRole('img', { name: 'j3-receipt.jpg' });
+    await expect
+      .poll(() =>
+        image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await preview.getByRole('button', { name: 'Close' }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download', exact: true }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('j3-receipt.jpg');
     const pdf = await page.request.get(`${API}${orderUrl}/pdf`);
     expect(pdf.status()).toBe(200);
     expect(pdf.headers()['content-type']).toContain('application/pdf');

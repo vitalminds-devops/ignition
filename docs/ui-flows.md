@@ -175,7 +175,7 @@ app/
   | Tab | Data | Notes |
   |---|---|---|
   | Overview | `GET /vehicles/{id}/summary?from&to` | Fuel liters, spend, distance, km/L; maintenance cost (AC-06.2, AC-06.3). A bar chart shows liters per month in the range, for roles that read fuel |
-  | Compliance | `GET /vehicles/{id}/compliance-periods` | Two sections, Registration and Insurance, each with a timeline of periods (Upcoming, Active, Expiring, Expired, Voided); add, edit, void, view document (§4.6) |
+  | Compliance | `GET /vehicles/{id}/compliance-periods` | Registration and Insurance timelines list Upcoming, Active, Expiring, Expired, and Voided periods. Each period offers **View document** and **Download**. Add, edit, and void actions follow §4.6. |
   | Job orders | `GET /job-orders?vehicleId=` | Number, type, status, total for orders requested in the range; the range total (non-cancelled) comes from `GET /vehicles/{id}/summary` |
   | Fuel | `GET /fuel-entries?vehicleId=` | With totals from `meta.totals` |
   | Trips | `GET /checklists?vehicleId=` | Flagged and overdue badges |
@@ -203,7 +203,7 @@ app/
 - Roles: office roles read; Admin and Fleet Officer create and edit
 - New driver on `/drivers` and Edit on `/drivers/{id}` open Dialogs (§4.7); each row's ⋯ menu has Edit and View details. `/drivers/new` redirects to `/drivers` and `/drivers/{id}/edit` to the driver.
 - Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
-- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images (front and back, through `GET /files/{id}`).
+- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images. **View front** and **View back** open an in-app dialog for the PDF, JPG, or PNG. **Download front** and **Download back** save each original.
 - The History tab shows masked audit entries for the driver (AC-40.3).
 - Actions:
   - Edit: Dialog, §4.7.
@@ -256,7 +256,7 @@ app/
   - A return-note Alert when present.
   - Details card, with "From trip checklist" linking to `/checklists/{id}` when the job order came from one.
   - Materials table with subtotal, other cost, and total.
-  - Receipts grid.
+  - Receipts grid. **View receipt** opens a PDF or image dialog. **Download** saves the original file.
   - Timeline from events.
   - History tab.
 - Actions come only from `allowedActions` (never decided in the browser):
@@ -471,6 +471,8 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 | Reason | Textarea | required, ≤ 500 | "The period stays in history as Voided" |
 
 ### 4.6 Registration or insurance period (Dialog)
+
+On the Compliance timeline, **View document** opens a dialog named for the file. It displays a JPG or PNG image or a paginated PDF. **Download** saves the original separately. Both actions use the private file API, including for voided periods. If the preview fails, the dialog reports the error and the download action remains available on the timeline.
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Type | Hidden or Select | required | from the section opened |

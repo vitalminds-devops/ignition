@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { CarFront, FileText } from 'lucide-react';
+import { CarFront } from 'lucide-react';
 import Link from 'next/link';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
 import { HistoryList } from '@/components/history-list';
@@ -25,7 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AssignDialog } from '@/features/assignments/assign-dialog';
 import { AssignmentHistory } from '@/features/assignments/assignment-history';
-import { fileUrl } from '@/features/compliance/api';
+import { DocumentActions } from '@/features/compliance/document-actions';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
 import {
@@ -250,7 +250,7 @@ export function DriverView({
   );
 }
 
-/** Only Admins and Fleet Officers get these fields; the API checks each download too (AC-25.4). */
+/** The API checks access to license images for both preview and download (AC-25.4). */
 function LicenseImages({
   front,
   back,
@@ -259,21 +259,22 @@ function LicenseImages({
   back?: FileRef | null;
 }) {
   const images = [
-    ['View front', front],
-    ['View back', back],
+    ['front', front],
+    ['back', back],
   ] as const;
   if (!front && !back) return null;
   return (
     <div className="flex flex-wrap gap-2">
       {images.map(
-        ([label, file]) =>
+        ([side, file]) =>
           file && (
-            <Button key={label} variant="outline" size="sm" asChild>
-              <a href={fileUrl(file.id)} target="_blank" rel="noreferrer">
-                <FileText aria-hidden />
-                {label}
-              </a>
-            </Button>
+            <div key={side} className="flex flex-wrap gap-2">
+              <DocumentActions
+                document={file}
+                viewLabel={`View ${side}`}
+                downloadLabel={`Download ${side}`}
+              />
+            </div>
           ),
       )}
     </div>
