@@ -18,7 +18,7 @@ afterAll(async () => {
 });
 
 describe('database foundation', () => {
-  it('seeds settings, 40 reference values and the first Admin once without replacing their password', async () => {
+  it('seeds settings, reference values and the first Admin once without replacing their password', async () => {
     const username = 'test-admin';
     const originalPassword = 'First-seed-fixture-135!';
     await runSeed(username, originalPassword);
@@ -35,11 +35,14 @@ describe('database foundation', () => {
     const references = await prisma.lookupValue.findMany({
       where: { name: { not: { startsWith: 'Test ' } } },
     });
-    expect(references).toHaveLength(40);
+    expect(references).toHaveLength(43);
     expect(references).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ type: 'SITE_AREA', name: 'Lalud' }),
         expect.objectContaining({ type: 'SITE_AREA', name: 'Parang' }),
+        expect.objectContaining({ type: 'FUEL_STATION', name: 'Shell' }),
+        expect.objectContaining({ type: 'FUEL_STATION', name: 'Caltex' }),
+        expect.objectContaining({ type: 'FUEL_STATION', name: 'Seaoil' }),
       ]),
     );
   }, 30_000);
