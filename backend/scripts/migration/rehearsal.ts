@@ -11,6 +11,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { hash } from 'argon2';
 import { Prisma } from '#src/generated/prisma/client.js';
+import { z } from 'zod';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
 import { InspectionError, readConfig } from './config.js';
 import type { MigrationConfig } from './config.js';
@@ -25,6 +26,28 @@ type Tx = Prisma.TransactionClient;
 const database = 'vms_migration_rehearsal';
 const lock = 619210804;
 const timeout = 120_000;
+const matchedSnapshotSchema = z.object({
+  sourceTable: z.enum(['vehicles', 'drivers', 'job_orders']),
+  legacyId: z.string(),
+  targetId: z.uuid(),
+  identityValue: z.string().min(1),
+  targetSnapshotFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+});
+const matchedSnapshotsSchema = z.array(matchedSnapshotSchema);
+type MatchedSnapshot = z.infer<typeof matchedSnapshotSchema>;
+
+export function readCommittedMatches(
+  summary: Record<string, unknown>,
+): MatchedSnapshot[] {
+  if (!Object.hasOwn(summary, 'matchedSnapshots')) return [];
+  const result = matchedSnapshotsSchema.safeParse(summary.matchedSnapshots);
+  if (!result.success)
+    throw new InspectionError(
+      'The committed run has invalid matched-record verification data.',
+      4,
+    );
+  return result.data;
+}
 
 export function readRehearsalTarget(
   env: NodeJS.ProcessEnv,
@@ -398,6 +421,38 @@ async function assertMatchesUnchanged(
   );
 }
 
+async function assertCommittedMatchMappings(
+  tx: Tx,
+  approved: string,
+  matches: MatchedSnapshot[],
+) {
+  if (!matches.length) return;
+  const keys = matches.map(
+    ({ sourceTable, legacyId }) => `${sourceTable}:${legacyId}`,
+  );
+  const rows = await tx.$queryRaw<
+    { source_key: string; target_id: string; disposition: string }[]
+  >`
+    SELECT source_key, target_id::text AS target_id, disposition
+    FROM vms_migration.id_map
+    WHERE plan_fingerprint = ${approved} AND source_key IN (${Prisma.join(keys)})`;
+  for (const match of matches) {
+    const key = `${match.sourceTable}:${match.legacyId}`;
+    if (
+      !rows.some(
+        (row) =>
+          row.source_key === key &&
+          row.target_id === match.targetId &&
+          row.disposition === 'MATCHED',
+      )
+    )
+      throw new InspectionError(
+        'A committed natural-key mapping changed after import.',
+        4,
+      );
+  }
+}
+
 async function readEffectCount(tx: Tx, development: boolean): Promise<bigint> {
   const [effects] = development
     ? await tx.$queryRaw<{ count: bigint }[]>`
@@ -740,20 +795,38 @@ export async function rehearse(input: {
       attribution: 'rehearsed-inactive-actors',
     }),
   });
-  const matched =
+  let matched: MatchedSnapshot[] =
     plan.target.status === 'CHECKED'
-      ? plan.target.matches.filter((match) =>
-          plan.dispositions.some(
-            (entry) =>
-              entry.sourceTable === match.sourceTable &&
-              entry.legacyId === match.legacyId &&
-              entry.disposition === 'MATCH_CANDIDATE',
-          ),
-        )
+      ? plan.target.matches
+          .filter(
+            (match) =>
+              match.kind === 'NATURAL_KEY' &&
+              plan.dispositions.some(
+                (entry) =>
+                  entry.sourceTable === match.sourceTable &&
+                  entry.legacyId === match.legacyId &&
+                  entry.disposition === 'MATCH_CANDIDATE',
+              ),
+          )
+          .map((match) => {
+            if (!match.identityValue || !match.targetSnapshotFingerprint)
+              throw new InspectionError(
+                'A natural-key match is missing its reviewed snapshot.',
+                1,
+              );
+            return {
+              sourceTable: match.sourceTable,
+              legacyId: match.legacyId,
+              targetId: match.targetId,
+              identityValue: match.identityValue,
+              targetSnapshotFingerprint: match.targetSnapshotFingerprint,
+            };
+          })
       : [];
-  const payload = mapRehearsal({
+  const disabledPasswordHash = await hash(randomBytes(32));
+  let payload = mapRehearsal({
     ...input.mapping,
-    disabledPasswordHash: await hash(randomBytes(32)),
+    disabledPasswordHash,
     targetMatches: matched,
   });
   const candidates = plan.dispositions.filter(({ disposition }) =>
@@ -814,6 +887,14 @@ export async function rehearse(input: {
             'The committed rehearsal input has changed.',
             4,
           );
+        if (committed) {
+          matched = readCommittedMatches(committed.summary);
+          payload = mapRehearsal({
+            ...input.mapping,
+            disabledPasswordHash,
+            targetMatches: matched,
+          });
+        }
         if (mode === 'verify' && !committed)
           throw new InspectionError(
             'The requested migration has no committed run.',
@@ -855,6 +936,7 @@ export async function rehearse(input: {
               'Committed migration mappings are incomplete.',
               4,
             );
+          await assertCommittedMatchMappings(tx, approved, matched);
           const target =
             input.developmentUploads ??
             join(await realpath(config.workspace), 'rehearsal-uploads');
@@ -923,6 +1005,7 @@ export async function rehearse(input: {
           files: payload.documents.length,
           mappings: ids.length,
           financial,
+          matchedSnapshots: matched,
         };
         await tx.$executeRaw`
         INSERT INTO vms_migration.runs (plan_fingerprint, input_digest, summary)

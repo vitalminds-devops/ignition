@@ -7,6 +7,7 @@ import {
   sourceTimestamps,
 } from '../../scripts/migration/rehearsal-mapping.js';
 import {
+  readCommittedMatches,
   readDevelopmentWriter,
   readRehearsalTarget,
 } from '../../scripts/migration/rehearsal.js';
@@ -84,6 +85,23 @@ describe('disposable rehearsal', () => {
     );
     expect(resolveBusinessId('drivers', '42', approved)).toBe(
       destinationId('drivers:42'),
+    );
+  });
+
+  it('loads committed match snapshots for retries and accepts older empty summaries', () => {
+    const match = {
+      sourceTable: 'vehicles',
+      legacyId: '42',
+      targetId: '6c5b2d7f-4ae5-4e9d-8c25-8edb04f420d0',
+      identityValue: 'ABC123',
+      targetSnapshotFingerprint: 'a'.repeat(64),
+    };
+    expect(readCommittedMatches({ matchedSnapshots: [match] })).toEqual([
+      match,
+    ]);
+    expect(readCommittedMatches({})).toEqual([]);
+    expect(() => readCommittedMatches({ matchedSnapshots: [{}] })).toThrow(
+      'invalid matched-record verification data',
     );
   });
 
