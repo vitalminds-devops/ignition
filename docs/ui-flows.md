@@ -175,7 +175,7 @@ app/
   | Tab | Data | Notes |
   |---|---|---|
   | Overview | `GET /vehicles/{id}/summary?from&to` | Fuel liters, spend, distance, km/L; maintenance cost (AC-06.2, AC-06.3). A bar chart shows liters per month in the range, for roles that read fuel |
-  | Compliance | `GET /vehicles/{id}/compliance-periods` | Two sections, Registration and Insurance, each with a timeline of periods (Upcoming, Active, Expiring, Expired, Voided); add, edit, void, view document (§4.6) |
+  | Compliance | `GET /vehicles/{id}/compliance-periods` | Registration and Insurance timelines list Upcoming, Active, Expiring, Expired, and Voided periods. Each period offers **View document** and **Download**. Add, edit, and void actions follow §4.6. |
   | Job orders | `GET /job-orders?vehicleId=` | Number, type, status, total for orders requested in the range; the range total (non-cancelled) comes from `GET /vehicles/{id}/summary` |
   | Fuel | `GET /fuel-entries?vehicleId=` | With totals from `meta.totals` |
   | Trips | `GET /checklists?vehicleId=` | Flagged and overdue badges |
@@ -471,6 +471,8 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 | Reason | Textarea | required, ≤ 500 | "The period stays in history as Voided" |
 
 ### 4.6 Registration or insurance period (Dialog)
+
+On the Compliance timeline, **View document** opens a dialog named for the file. It displays a JPG or PNG image or a paginated PDF. **Download** saves the original separately. Both actions use the private file API, including for voided periods. If the preview fails, the dialog reports the error and the download action remains available on the timeline.
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Type | Hidden or Select | required | from the section opened |
