@@ -35,15 +35,64 @@ Private evidence is under the ignored `migration-workspace/` directory. Preserve
 **Owner** Backend migration engineer and database operator.
 
 - [x] Add a dedicated read-only development planner. It requires a loopback `vms_dev` target with schema `public`, the absolute path to an existing separate development upload directory, and the legacy timezone. Its fingerprint includes the destination and supplemental source inputs.
-- [ ] Add guarded development execution after the tracking and historical actor decisions below. Keep the existing rehearsal guard. Bind execution authorization to the exact approved plan fingerprint and test rejection of stale plans and missing authorization.
-- [ ] Agree on the additive tracking schema and least-privilege grants. The rehearsal creates tracking tables in `vms_migration` locally. Shared destinations need approved deployment and writer grants. Use a separate read-only role for planning.
-- [ ] Resolve historical actors against the actual development users. Confirm requester versus creator and submitter semantics. Approve any inactive historical identity or importer fallback explicitly. Preserve existing accounts and roles. The rehearsal used a local inactive importer for required links where the historical role was unverified.
+- [x] Added `development-load` for an empty local development fleet and exact retries. It uses a separate writer, the exact approved plan fingerprint, the reviewed upload path, and an explicit attribution approval flag. Its empty-destination check covers every imported business table, including mechanics. The original rehearsal command retains its target guard.
+- [x] Ran the development dry run against the restored reader and the reviewed post-reset fingerprint. It mapped 385 records and 205 attachments without applying the import. The private report is `migration-workspace/development-plan/reports/development-load-dry-run.json`.
+- [x] Agreed and provisioned the additive tracking schema and least-privilege grants on local `vms_dev`. The database operator installed `vms_migration.runs`, `vms_migration.id_map`, and the non-superuser `vms_dev_migration_writer`; the dedicated planning reader remains read-only. Shared destinations still need separate approval and grants.
+- [x] Approved the rehearsed actor attribution for fingerprint `3cb1448c048cd37d4f42703059d0435d2f5274e54a92482d56cdd1d2ad6f5144`: create inactive historical actors and use the inactive importer for required relationships without a verified actor. Existing accounts and roles were preserved.
 - [ ] Support existing destination records. Confirm natural-key matches before reusing UUIDs, preserve destination values, report differences, and block child imports where merging them would break relationships or financial totals. The current rehearsal loader supports a fresh fleet or exact committed replay.
 - [ ] Verify affected application writes and counter allocation under concurrent load. Choose targeted locking or an approved brief pause of affected writes based on the outcome. Preserve the counter maximum across existing and imported sequences.
 - [ ] Confirm destination storage permissions, same-filesystem staging and hard-link support, and file size and checksum checks. Test partial publication, stale manifests, database rollback, interruption before and after commit, and concurrent execution. Document how operators distinguish an uncommitted run from a committed one.
 - [ ] Review the seven disputed periods with fleet staff. The accepted batch excludes them. To include any later, obtain the matching registration document or insurer evidence showing the vehicle and dates, verify the reference, and issue a revised plan. The current migration scope keeps the 25 personal vehicles, assignments, and other deferred modules outside this batch.
 
-The proposed development tracking setup reuses `vms_migration.runs` and `vms_migration.id_map`. The database operator would install them before execution. The planning reader needs SELECT on the application tables it inspects and no write permissions there. The loader's dedicated writer needs the minimum grants required for the approved inserts, lookup reuse, counter reconciliation, and tracking records. Keep schema creation and ownership with the database operator. The selected lock strategy determines any additional privileges and must be tested on a disposable database before approving the grants.
+The local development tracking setup reuses `vms_migration.runs` and `vms_migration.id_map`. The database operator installed them before execution. The planning reader has SELECT access only; the dedicated writer has the minimum grants required for approved inserts, lookup reuse, counter reconciliation, and tracking records. The target identity, tables, and representative writer privileges were checked before loading. Shared destinations still require separate deployment and grant review.
+
+### Local writer setup for operator review
+
+The command uses the separate PostgreSQL login `vms_dev_migration_writer`. The operator provisioned the tracking tables and grants on local `vms_dev` before execution. Use PostgreSQL 17 or later for the table `MAINTAIN` privilege used by the import lock. The [PostgreSQL lock documentation](https://www.postgresql.org/docs/current/sql-lock.html) describes which privileges allow the selected lock mode.
+
+```sql
+CREATE SCHEMA IF NOT EXISTS vms_migration;
+CREATE TABLE IF NOT EXISTS vms_migration.runs (
+  plan_fingerprint text PRIMARY KEY,
+  input_digest text NOT NULL,
+  committed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  summary jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vms_migration.id_map (
+  source_system text NOT NULL DEFAULT 'vms-legacy-mariadb',
+  source_key text NOT NULL,
+  target_model text,
+  target_id uuid,
+  plan_fingerprint text NOT NULL REFERENCES vms_migration.runs(plan_fingerprint),
+  disposition text NOT NULL CHECK (disposition IN ('CREATED', 'MATCHED', 'DEFERRED_BY_SCOPE')),
+  PRIMARY KEY (source_system, source_key),
+  CHECK ((target_id IS NULL) = (disposition = 'DEFERRED_BY_SCOPE'))
+);
+
+GRANT CONNECT ON DATABASE vms_dev TO vms_dev_migration_writer;
+GRANT USAGE ON SCHEMA public, vms_migration TO vms_dev_migration_writer;
+GRANT SELECT, INSERT, MAINTAIN ON TABLE
+  public.vehicles, public.drivers, public.compliance_periods, public.job_orders,
+  public.job_order_materials, public.job_order_receipts, public.files,
+  public.mechanics, public.lookup_values, public.document_counters
+TO vms_dev_migration_writer;
+GRANT INSERT, MAINTAIN ON public.users TO vms_dev_migration_writer;
+GRANT SELECT (id, username, first_name, middle_name, last_name, role, is_active, can_approve_job_orders)
+ON public.users TO vms_dev_migration_writer;
+GRANT UPDATE (last_value, updated_at) ON public.document_counters TO vms_dev_migration_writer;
+GRANT SELECT ON public.job_order_events, public.stock_movements TO vms_dev_migration_writer;
+GRANT SELECT, INSERT ON vms_migration.runs, vms_migration.id_map TO vms_dev_migration_writer;
+```
+
+Use the same source, reader, timezone, workspace, and upload settings as the approved development plan. Set `MIGRATION_DEVELOPMENT_DATABASE_URL` through local secret configuration and `MIGRATION_ALLOW_WRITE=true` for the guarded command. The attribution flag approves the rehearsed policy for this batch. It creates inactive historical actors and uses the inactive importer for required relationships without verified historical actors. Confirm that policy before supplying the flag.
+
+```powershell
+pnpm.cmd run migration development-load --dry-run --approve-plan FINGERPRINT --as-of 2026-12-03
+pnpm.cmd run migration development-load --execute --approve-plan FINGERPRINT --as-of 2026-12-03 --approve-rehearsed-attribution
+pnpm.cmd run migration development-load --verify --approve-plan FINGERPRINT --as-of 2026-12-03 --approve-rehearsed-attribution
+```
+
+Dry run uses the planning reader with `MIGRATION_ALLOW_WRITE=false`. It validates the plan and maps the source rows without publishing files or changing PostgreSQL. Execute only after backups and authorization. Keep the same approved fingerprint for verification and retry. The current writer requires an empty development fleet for the first run and preserves existing active lookup values. Merging into existing business records remains a separate open item.
 
 **Done when** A disposable test with existing data proves approved matches and retries preserve destination records, and operators have a tested recovery procedure and target-specific runbook.
 
@@ -73,7 +122,7 @@ pnpm.cmd run migration development-plan --as-of 2026-12-03
 
 - [x] Generated the first read-only development plan from the isolated snapshot and saved it as `migration-workspace/development-plan/reports/development-plan.json`. The planner verified the target schema and all 205 attachment references. It found nine existing job order numbers that need identity review. Those matches block 35 material lines and three receipts until the parent orders are reconciled.
 - [x] Regenerated the development plan after the operator reset the local database and restored the reader grants. The planner checked `vms_dev/public` as of December 3, 2026 and found zero existing vehicles, zero target matches, zero blockers, 385 create candidates, 41 deferrals, and 205 verified attachments. The proposed 2026 job order counter floor is 66. Review fingerprint `3cb1448c048cd37d4f42703059d0435d2f5274e54a92482d56cdd1d2ad6f5144` in the private development report.
-- [ ] Have the owner approve changes to scope or identity mappings and the exact development fingerprint. Keep the earlier rehearsal plan in its own workspace.
+- [x] The owner approved fingerprint `3cb1448c048cd37d4f42703059d0435d2f5274e54a92482d56cdd1d2ad6f5144` and the documented attribution policy. The earlier rehearsal plan remains in its own workspace.
 
 **Done when** The development plan reflects the confirmed target, with all existing-record decisions documented and zero unresolved execution blockers.
 
@@ -81,11 +130,11 @@ pnpm.cmd run migration development-plan --as-of 2026-12-03
 
 **Owner** Database operator executes. Engineering reconciles. The VMS owner checks the UI.
 
-- [ ] Back up the development database and upload storage. Record backup IDs and test their restore in an isolated target. Confirm the destination schema includes the approved nullable driver issue date migration and tracking schema.
+- [x] The database operator confirmed fresh database and upload backups and a successful isolated restore before execution. The destination schema includes the nullable driver issue date and the tracking tables. Keep backup identifiers and restore evidence in the operator's private records.
 - [ ] Record the approved fingerprint, import cutoff, deploy version, operator, application-write controls, and recovery contacts. Use the development command once implemented and approved.
-- [ ] Verify loaded and matched IDs, row counts, foreign keys, file sizes and SHA-256, exact financial totals, per-year counter floors, status calculation, and the deferral ledger. Check for unintended audit events, workflow events, inventory movements, and notifications. Compare against the destination-specific plan where existing development data changes absolute totals.
+- [x] Verified the development load and replay. Fingerprint `3cb1448c048cd37d4f42703059d0435d2f5274e54a92482d56cdd1d2ad6f5144` reports **385 business records**, **205 files**, **41 deferrals**, **658 mappings**, and totals of **PHP 280,358.00** materials, **PHP 12,340.00** other costs, and **PHP 292,698.00** overall. Verification returned `VERIFIED_UNCHANGED`; replaying execute returned the same status without inserting duplicates. Reports are in the private `migration-workspace/development-plan/reports/` directory.
 - [ ] Review the UI with the owner. Spot-check vehicle ownership, license images and dates, compliance document links, job order status, materials, and receipts.
-- [ ] Replay the identical approved plan to verify stable IDs and zero duplicates. Save reconciliation and UI sign-off in the private workspace.
+- [ ] Save the owner's UI sign-off in the private workspace.
 
 ## 6. Prepare and execute production after separate approval
 

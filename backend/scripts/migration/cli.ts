@@ -360,7 +360,8 @@ async function preparePlan(
   const { auditFiles } = await import('./audit-files.js');
   const { checkReviewedChecksums } = await import('./reviewed-inputs.js');
   const env =
-    mode === 'rehearsal'
+    mode === 'rehearsal' ||
+    (mode === 'development' && process.env.MIGRATION_ALLOW_WRITE === 'true')
       ? { ...process.env, MIGRATION_ALLOW_WRITE: 'false' }
       : process.env;
   const development =
@@ -429,7 +430,7 @@ async function preparePlan(
     config.workspace,
     config.uploadRoot,
     planning.references,
-    mode === 'rehearsal',
+    mode !== 'plan',
   ).catch((error: unknown) => {
     if (isNotFound(error)) return null;
     throw error;
@@ -494,12 +495,13 @@ async function preparePlan(
     supplements,
     checkedFiles,
     inputResolutions,
-    rawSource: mode === 'rehearsal' ? planning.rawSource : undefined,
+    rawSource: mode !== 'plan' ? planning.rawSource : undefined,
     developmentDestination,
   };
 }
 
 async function createDevelopmentPlan(asOf: string): Promise<void> {
+  readDevelopmentPlanConfig(process.env);
   const { reports, plan, developmentDestination } = await preparePlan(
     asOf,
     'development',
@@ -528,8 +530,12 @@ async function createPlan(asOf: string): Promise<void> {
   if (plan.blockers.length) process.exitCode = 1;
 }
 
-async function runRehearsal(args: string[]): Promise<void> {
+async function runRehearsal(
+  args: string[],
+  development = false,
+): Promise<void> {
   const [modeFlag, approvalFlag, approved, dateFlag, asOf] = args;
+  const command = development ? 'development-load' : 'rehearsal';
   const mode =
     modeFlag === '--execute'
       ? 'execute'
@@ -540,14 +546,17 @@ async function runRehearsal(args: string[]): Promise<void> {
           : null;
   if (
     !mode ||
-    args.length !== 5 ||
+    args.length !== (development && mode !== 'dry-run' ? 6 : 5) ||
+    (development &&
+      mode !== 'dry-run' &&
+      args[5] !== '--approve-rehearsed-attribution') ||
     approvalFlag !== '--approve-plan' ||
     !/^[a-f0-9]{64}$/.test(approved) ||
     dateFlag !== '--as-of' ||
     !z.iso.date().safeParse(asOf).success
   )
     throw new InspectionError(
-      'Use rehearsal --dry-run|--execute|--verify --approve-plan FINGERPRINT --as-of YYYY-MM-DD.',
+      `Use ${command} --dry-run|--execute|--verify --approve-plan FINGERPRINT --as-of YYYY-MM-DD. Development execute and verify require --approve-rehearsed-attribution.`,
       2,
     );
   const timezone = process.env.LEGACY_TIMEZONE;
@@ -564,12 +573,17 @@ async function runRehearsal(args: string[]): Promise<void> {
       2,
     );
   }
-  const { readRehearsalTarget, rehearse } = await import('./rehearsal.js');
+  const { readDevelopmentWriter, readRehearsalTarget, rehearse } =
+    await import('./rehearsal.js');
   const reader = readConfig({
     ...process.env,
     MIGRATION_ALLOW_WRITE: 'false',
   }).target;
-  const target = readRehearsalTarget(process.env, reader);
+  const target = development
+    ? mode === 'dry-run'
+      ? readDevelopmentPlanConfig(process.env).target
+      : readDevelopmentWriter(process.env, reader)
+    : readRehearsalTarget(process.env, reader);
   const {
     config,
     plan,
@@ -579,7 +593,10 @@ async function runRehearsal(args: string[]): Promise<void> {
     checkedFiles,
     inputResolutions,
     rawSource,
-  } = await preparePlan(asOf, 'rehearsal');
+    developmentDestination,
+  } = await preparePlan(asOf, development ? 'development' : 'rehearsal');
+  if (development && !developmentDestination)
+    throw new InspectionError('Development upload settings are missing.', 2);
   if (
     !supplements ||
     !checkedFiles ||
@@ -595,6 +612,7 @@ async function runRehearsal(args: string[]): Promise<void> {
     plan,
     approved,
     mode,
+    developmentUploads: developmentDestination?.uploadRoot,
     mapping: {
       rows,
       timezone,
@@ -607,19 +625,19 @@ async function runRehearsal(args: string[]): Promise<void> {
   if (mode !== 'dry-run') {
     await writeReport(
       reports,
-      `rehearsal-source-${approved}.json`,
+      `${command}-source-${approved}.json`,
       `${JSON.stringify({ planFingerprint: approved, rawSource, supplementalFields: supplements }, null, 2)}\n`,
     );
   }
   const report =
     mode === 'execute' && result.status === 'COMMITTED'
-      ? 'rehearsal-reconciliation.json'
+      ? `${command}-reconciliation.json`
       : mode === 'dry-run'
-        ? 'rehearsal-dry-run.json'
-        : 'rehearsal-verification.json';
+        ? `${command}-dry-run.json`
+        : `${command}-verification.json`;
   await writeReport(reports, report, `${JSON.stringify(result, null, 2)}\n`);
   console.log(
-    `Rehearsal ${result.status}. Results saved under the private migration workspace.`,
+    `${command} ${result.status}. Results saved under the private migration workspace.`,
   );
 }
 
@@ -764,13 +782,14 @@ async function run(args: string[]): Promise<void> {
   const [command, option, date] = args;
   if (!command || (args.length === 1 && ['--help', '-h'].includes(command))) {
     console.log(
-      'Usage: pnpm run migration inspect | audit | resolve | audit-files | plan | development-plan | rehearsal. Audit, resolve and both plan commands accept --as-of YYYY-MM-DD.',
+      'Usage: pnpm run migration inspect | audit | resolve | audit-files | plan | development-plan | rehearsal | development-load. Audit, resolve and both plan commands accept --as-of YYYY-MM-DD.',
     );
     return;
   }
   if (command === 'inspect' && args.length === 1) return inspect();
   if (command === 'audit-files' && args.length === 1) return auditSourceFiles();
   if (command === 'rehearsal') return runRehearsal(args.slice(1));
+  if (command === 'development-load') return runRehearsal(args.slice(1), true);
   const datedCommands = {
     audit,
     resolve: resolveFindings,

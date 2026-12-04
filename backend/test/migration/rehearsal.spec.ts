@@ -5,7 +5,11 @@ import {
   sourceTimestamp,
   sourceTimestamps,
 } from '../../scripts/migration/rehearsal-mapping.js';
-import { readRehearsalTarget } from '../../scripts/migration/rehearsal.js';
+import {
+  hasBusinessRecords,
+  readDevelopmentWriter,
+  readRehearsalTarget,
+} from '../../scripts/migration/rehearsal.js';
 import { fromDay, toDay } from '../../src/compliance/compliance-view.js';
 
 describe('disposable rehearsal', () => {
@@ -71,6 +75,52 @@ describe('disposable rehearsal', () => {
         ].map(destinationId),
       ).size,
     ).toBe(4);
+  });
+
+  it('allows only a dedicated writer for the same local development database', () => {
+    const dev = {
+      ...reader,
+      database: 'vms_dev',
+      url: reader.url.replace('/vms_migration_rehearsal?', '/vms_dev?'),
+    };
+    const writerUrl = dev.url.replace('/reader:', '/vms_dev_migration_writer:');
+    const env = { ...settings, MIGRATION_DEVELOPMENT_DATABASE_URL: writerUrl };
+    expect(readDevelopmentWriter(env, dev)).toMatchObject({
+      database: 'vms_dev',
+      schema: 'public',
+    });
+    expect(() => readDevelopmentWriter(env, reader)).toThrow();
+    expect(() =>
+      readDevelopmentWriter({ ...env, MIGRATION_ALLOW_WRITE: 'false' }, dev),
+    ).toThrow();
+    for (const url of [
+      dev.url,
+      writerUrl.replace('55432', '5432'),
+      writerUrl.replace('public', 'alternate'),
+      writerUrl.replace('vms_dev?', 'vms_production?'),
+    ])
+      expect(() =>
+        readDevelopmentWriter(
+          { ...env, MIGRATION_DEVELOPMENT_DATABASE_URL: url },
+          dev,
+        ),
+      ).toThrow();
+  });
+
+  it('rejects a destination containing an imported mechanic record', () => {
+    const empty = {
+      vehicles: 0n,
+      drivers: 0n,
+      compliancePeriods: 0n,
+      jobOrders: 0n,
+      materials: 0n,
+      receipts: 0n,
+      files: 0n,
+      mechanics: 0n,
+    };
+
+    expect(hasBusinessRecords(empty)).toBe(false);
+    expect(hasBusinessRecords({ ...empty, mechanics: 1n })).toBe(true);
   });
 
   it('converts Manila DATETIME separately from UTC-session TIMESTAMP and rejects invalid values', () => {

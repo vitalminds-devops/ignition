@@ -26,6 +26,19 @@ const database = 'vms_migration_rehearsal';
 const lock = 619210804;
 const timeout = 120_000;
 
+export function hasBusinessRecords(counts: {
+  vehicles: bigint;
+  drivers: bigint;
+  compliancePeriods: bigint;
+  jobOrders: bigint;
+  materials: bigint;
+  receipts: bigint;
+  files: bigint;
+  mechanics: bigint;
+}): boolean {
+  return Object.values(counts).some((count) => count > 0n);
+}
+
 export function readRehearsalTarget(
   env: NodeJS.ProcessEnv,
   target: MigrationConfig['target'],
@@ -50,6 +63,39 @@ export function readRehearsalTarget(
   )
     throw new InspectionError(
       'Use separate reader and writer roles on the same disposable rehearsal database.',
+      2,
+    );
+  return writer;
+}
+
+export function readDevelopmentWriter(
+  env: NodeJS.ProcessEnv,
+  reader: MigrationConfig['target'],
+) {
+  if (env.MIGRATION_ALLOW_WRITE !== 'true')
+    throw new InspectionError(
+      'Development loading requires MIGRATION_ALLOW_WRITE=true.',
+      2,
+    );
+  const writer = readConfig({
+    ...env,
+    MIGRATION_ALLOW_WRITE: 'false',
+    MIGRATION_TARGET_DATABASE_URL: env.MIGRATION_DEVELOPMENT_DATABASE_URL,
+  }).target;
+  const writerUrl = new URL(writer.url);
+  const readerUrl = new URL(reader.url);
+  if (
+    writer.database !== 'vms_dev' ||
+    reader.database !== 'vms_dev' ||
+    writer.schema !== 'public' ||
+    reader.schema !== 'public' ||
+    writerUrl.host !== readerUrl.host ||
+    decodeURIComponent(writerUrl.username) ===
+      decodeURIComponent(readerUrl.username) ||
+    decodeURIComponent(writerUrl.username) !== 'vms_dev_migration_writer'
+  )
+    throw new InspectionError(
+      'Use the dedicated vms_dev_migration_writer and a separate reader on the same local vms_dev/public target.',
       2,
     );
   return writer;
@@ -121,12 +167,17 @@ async function prepareFiles(input: {
   fingerprint: string;
   digest: string;
   documents: Document[];
+  developmentUploads?: string;
 }) {
   const { fingerprint, digest, documents } = input;
   const workspace = await realpath(input.workspace);
   const source = await realpath(resolve(workspace, input.uploadPath));
-  const target = join(workspace, 'rehearsal-uploads');
-  const stage = join(workspace, `rehearsal-${fingerprint}`);
+  const target =
+    input.developmentUploads ?? join(workspace, 'rehearsal-uploads');
+  const stage = join(
+    workspace,
+    `${input.developmentUploads ? 'development' : 'rehearsal'}-${fingerprint}`,
+  );
   if (
     inside(source, target) ||
     inside(target, source) ||
@@ -139,8 +190,24 @@ async function prepareFiles(input: {
       'Rehearsal files must use a directory separate from the source uploads.',
       2,
     );
-  await privateDirectory(target);
+  if (input.developmentUploads) {
+    if (
+      relative(target, await realpath(target)) ||
+      !(await lstat(target)).isDirectory()
+    )
+      throw new InspectionError(
+        'The approved development upload directory changed.',
+        2,
+      );
+  } else {
+    await privateDirectory(target);
+  }
   await privateDirectory(stage);
+  if ((await stat(target)).dev !== (await stat(stage)).dev)
+    throw new InspectionError(
+      'Staging and destination uploads must share a filesystem.',
+      2,
+    );
   const journal = join(stage, 'file-manifest.json');
   const expected = JSON.stringify(
     {
@@ -173,7 +240,19 @@ async function prepareFiles(input: {
   }
   const categories = [...new Set(documents.map(({ data }) => data.category))];
   for (const category of categories) {
-    await privateDirectory(join(target, category));
+    const destination = join(target, category);
+    if (input.developmentUploads && (await exists(destination))) {
+      if (
+        relative(destination, await realpath(destination)) ||
+        !(await lstat(destination)).isDirectory()
+      )
+        throw new InspectionError(
+          'A development upload category redirects or is not a directory.',
+          2,
+        );
+    } else {
+      await privateDirectory(destination);
+    }
     await privateDirectory(join(stage, category));
   }
   for (const file of documents) {
@@ -233,14 +312,19 @@ async function publishFiles(
   }
 }
 
-async function lockRehearsal(tx: Tx) {
+async function lockDestination(tx: Tx, expected: 'vms_dev' | typeof database) {
   const [state] = await tx.$queryRaw<
-    { name: string; schema: string; locked: boolean }[]
+    { name: string; schema: string; role: string; locked: boolean }[]
   >`
-    SELECT current_database() AS name, current_schema() AS schema, pg_try_advisory_xact_lock(${lock}::bigint) AS locked
+    SELECT current_database() AS name, current_schema() AS schema, current_user AS role,
+      pg_try_advisory_xact_lock(${lock}::bigint) AS locked
   `;
-  if (state.name !== database || state.schema !== 'public')
-    throw new InspectionError('Unexpected rehearsal database identity.', 2);
+  if (
+    state.name !== expected ||
+    state.schema !== 'public' ||
+    (expected === 'vms_dev' && state.role !== 'vms_dev_migration_writer')
+  )
+    throw new InspectionError('Unexpected migration database identity.', 2);
   if (!state.locked)
     throw new InspectionError('Another rehearsal has the database lock.', 4);
 }
@@ -389,6 +473,7 @@ async function reconcile(
   tx: Tx,
   payload: Payload,
   mapping: Awaited<ReturnType<typeof resolveLookups>>,
+  isDevelopment: boolean,
 ) {
   const [
     vehicles,
@@ -469,9 +554,12 @@ async function reconcile(
       .reduce((sum, row) => sum.plus(row.totalCost), new Prisma.Decimal(0))
       .toFixed(2),
   };
-  const [effects] = await tx.$queryRaw<{ count: bigint }[]>`
-    SELECT (SELECT count(*) FROM job_order_events) + (SELECT count(*) FROM stock_movements) +
-      (SELECT count(*) FROM sessions) + (SELECT count(*) FROM audit_logs) AS count`;
+  const [effects] = isDevelopment
+    ? await tx.$queryRaw<{ count: bigint }[]>`
+        SELECT (SELECT count(*) FROM job_order_events) + (SELECT count(*) FROM stock_movements) AS count`
+    : await tx.$queryRaw<{ count: bigint }[]>`
+        SELECT (SELECT count(*) FROM job_order_events) + (SELECT count(*) FROM stock_movements) +
+          (SELECT count(*) FROM sessions) + (SELECT count(*) FROM audit_logs) AS count`;
   if (effects.count !== 0n)
     throw new InspectionError(
       'Unexpected workflow, stock, session, or application audit records in the dedicated rehearsal database.',
@@ -505,13 +593,19 @@ export async function rehearse(input: {
   approved: string;
   mode: 'execute' | 'verify' | 'dry-run';
   mapping: Omit<Parameters<typeof mapRehearsal>[0], 'disabledPasswordHash'>;
+  developmentUploads?: string;
 }) {
   const { plan, approved, mode, config } = input;
+  const development = input.developmentUploads !== undefined;
   const digest = fingerprintPlanValue({
     ...plan.fingerprints,
     target: null,
     details: input.mapping.details,
     timezone: input.mapping.timezone,
+    ...(development && {
+      developmentUploads: input.developmentUploads,
+      attribution: 'rehearsed-inactive-actors',
+    }),
   });
   const payload = mapRehearsal({
     ...input.mapping,
@@ -525,13 +619,39 @@ export async function rehearse(input: {
     candidates.every(({ sourceTable, legacyId }) =>
       payload.businessIds.has(`${sourceTable}:${legacyId}`),
     );
+  const approvedEmptyPlan =
+    !plan.blockers.length &&
+    mappedCandidates &&
+    plan.planFingerprint === approved &&
+    plan.target.status === 'CHECKED' &&
+    plan.target.vehicleCount === 0;
+  const dryRun = {
+    status: 'DRY_RUN',
+    planFingerprint: approved,
+    business: payload.businessIds.size,
+    files: payload.documents.length,
+  };
+  if (development && mode === 'dry-run') {
+    if (!approvedEmptyPlan)
+      throw new InspectionError(
+        'The approved development plan is stale, blocked, or does not target an empty fleet.',
+        1,
+      );
+    return dryRun;
+  }
   const client = createPrismaClient(input.target.url);
   try {
     return await client.$transaction(
       async (tx) => {
-        await lockRehearsal(tx);
+        if (mode === 'dry-run') await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        await lockDestination(tx, development ? 'vms_dev' : database);
         const [tracking] = await tx.$queryRaw<{ exists: boolean }[]>`
         SELECT to_regclass('vms_migration.runs') IS NOT NULL AS "exists"`;
+        if (development && !tracking.exists && mode !== 'dry-run')
+          throw new InspectionError(
+            'The database operator must provision development migration tracking before execution.',
+            2,
+          );
         const committed = tracking.exists
           ? (
               await tx.$queryRaw<
@@ -540,16 +660,9 @@ export async function rehearse(input: {
             SELECT input_digest, summary FROM vms_migration.runs WHERE plan_fingerprint = ${approved}`
             ).at(0)
           : undefined;
-        if (
-          !committed &&
-          (plan.blockers.length ||
-            !mappedCandidates ||
-            plan.planFingerprint !== approved ||
-            plan.target.status !== 'CHECKED' ||
-            plan.target.vehicleCount !== 0)
-        )
+        if (!committed && !approvedEmptyPlan)
           throw new InspectionError(
-            'The approved plan is stale, blocked, or does not target an empty rehearsal fleet.',
+            'The approved plan is stale, blocked, or does not target an empty fleet.',
             1,
           );
         if (committed && committed.input_digest !== digest)
@@ -559,16 +672,10 @@ export async function rehearse(input: {
           );
         if (mode === 'verify' && !committed)
           throw new InspectionError(
-            'The requested rehearsal has no committed run.',
+            'The requested migration has no committed run.',
             4,
           );
-        if (mode === 'dry-run')
-          return {
-            status: 'DRY_RUN',
-            planFingerprint: approved,
-            business: payload.businessIds.size,
-            files: payload.documents.length,
-          };
+        if (mode === 'dry-run') return dryRun;
         const locations = committed
           ? null
           : await prepareFiles({
@@ -577,23 +684,40 @@ export async function rehearse(input: {
               fingerprint: approved,
               digest,
               documents: payload.documents,
+              developmentUploads: input.developmentUploads,
             });
         if (!committed) {
           await tx.$executeRaw`LOCK TABLE vehicles, drivers, compliance_periods, job_orders, job_order_materials, job_order_receipts, files, mechanics, users, lookup_values, document_counters IN SHARE ROW EXCLUSIVE MODE`;
-          const [counts] = await tx.$queryRaw<{ count: bigint }[]>`
-          SELECT (SELECT count(*) FROM vehicles) + (SELECT count(*) FROM drivers) +
-            (SELECT count(*) FROM job_orders) + (SELECT count(*) FROM compliance_periods) +
-            (SELECT count(*) FROM files) AS count`;
-          if (counts.count !== 0n)
+          const [counts] = await tx.$queryRaw<
+            {
+              vehicles: bigint;
+              drivers: bigint;
+              compliancePeriods: bigint;
+              jobOrders: bigint;
+              materials: bigint;
+              receipts: bigint;
+              files: bigint;
+              mechanics: bigint;
+            }[]
+          >`
+          SELECT (SELECT count(*) FROM vehicles) AS vehicles,
+            (SELECT count(*) FROM drivers) AS drivers,
+            (SELECT count(*) FROM compliance_periods) AS "compliancePeriods",
+            (SELECT count(*) FROM job_orders) AS "jobOrders",
+            (SELECT count(*) FROM job_order_materials) AS materials,
+            (SELECT count(*) FROM job_order_receipts) AS receipts,
+            (SELECT count(*) FROM files) AS files,
+            (SELECT count(*) FROM mechanics) AS mechanics`;
+          if (hasBusinessRecords(counts))
             throw new InspectionError(
-              'The rehearsal destination already has business records.',
+              'The destination already has business records.',
               1,
             );
-          await prepareTracking(tx);
+          if (!development) await prepareTracking(tx);
         }
         const mappings = await resolveLookups(tx, payload, !committed);
         if (!committed) await insertRecords(tx, payload, mappings, plan);
-        const financial = await reconcile(tx, payload, mappings);
+        const financial = await reconcile(tx, payload, mappings, development);
         if (committed) {
           const [result] = await tx.$queryRaw<{ count: bigint }[]>`
           SELECT count(*) FROM vms_migration.id_map WHERE plan_fingerprint = ${approved}`;
@@ -602,10 +726,9 @@ export async function rehearse(input: {
               'Committed migration mappings are incomplete.',
               4,
             );
-          const target = join(
-            await realpath(config.workspace),
-            'rehearsal-uploads',
-          );
+          const target =
+            input.developmentUploads ??
+            join(await realpath(config.workspace), 'rehearsal-uploads');
           for (const file of payload.documents)
             await checkedBytes(join(target, file.data.storageKey), file);
           return {
