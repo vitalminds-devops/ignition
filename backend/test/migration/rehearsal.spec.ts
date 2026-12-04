@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   destinationId,
   historicalTimestamp,
+  sourceTimestamp,
+  sourceTimestamps,
 } from '../../scripts/migration/rehearsal-mapping.js';
 import { readRehearsalTarget } from '../../scripts/migration/rehearsal.js';
+import { fromDay, toDay } from '../../src/compliance/compliance-view.js';
 
 describe('disposable rehearsal', () => {
   const reader = {
@@ -86,5 +89,57 @@ describe('disposable rehearsal', () => {
       '2026-12-01 24:00:00',
     ])
       expect(() => historicalTimestamp(value, 'UTC')).toThrow();
+  });
+
+  it('uses each source column type for vehicles, job orders, and receipts', () => {
+    const columnTypes = new Map([
+      ['vehicles.created_at', 'datetime'],
+      ['job_orders.created_at', 'datetime'],
+      ['jo_receipt.created_at', 'timestamp'],
+    ]);
+
+    expect(
+      sourceTimestamp(
+        'vehicles',
+        'created_at',
+        '2025-03-25 22:38:32',
+        columnTypes,
+        'Asia/Manila',
+      ).toISOString(),
+    ).toBe('2025-03-25T14:38:32.000Z');
+    expect(
+      sourceTimestamp(
+        'job_orders',
+        'created_at',
+        '2025-03-25 22:38:32',
+        columnTypes,
+        'Asia/Manila',
+      ).toISOString(),
+    ).toBe('2025-03-25T14:38:32.000Z');
+    expect(
+      sourceTimestamp(
+        'jo_receipt',
+        'created_at',
+        '2025-03-25 22:38:32',
+        columnTypes,
+        'Asia/Manila',
+      ).toISOString(),
+    ).toBe('2025-03-25T22:38:32.000Z');
+  });
+
+  it('uses created time when source update time is missing and preserves date-only days', () => {
+    const columnTypes = new Map([
+      ['job_orders.created_at', 'datetime'],
+      ['job_orders.updated_at', 'datetime'],
+    ]);
+    const mapped = sourceTimestamps(
+      'job_orders',
+      { createdAt: '2025-03-25 22:38:32', updatedAt: null },
+      columnTypes,
+      'Asia/Manila',
+    );
+
+    expect(mapped.updatedAt.toISOString()).toBe(mapped.createdAt.toISOString());
+    expect(toDay(fromDay('2025-03-25'))).toBe('2025-03-25');
   });
 });

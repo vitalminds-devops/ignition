@@ -1,8 +1,8 @@
 # VMS legacy migration handoff
 
-> Status: Draft · Version 0.1 · Updated 2026-12-03 · Owner: VMS engineering
+> Status: Draft · Version 0.1 · Updated 2026-12-04 · Owner: VMS engineering
 
-The owner accepted the local UI rehearsal. The next engineering task is to resolve the eight-hour vehicle creation timestamp discrepancy and verify the fix on a new disposable database. Development and production imports are pending. The checked-in execution command only accepts the disposable rehearsal database.
+The owner accepted the local UI rehearsal. A fresh disposable rehearsal verified the timestamp fix against all 38 workbook vehicles, and repeat verification passed. The next engineering task is to prepare the development-capable loader. Development and production imports are pending. The execution command accepts only the disposable rehearsal database.
 
 The [migration implementation specification](../superpowers/specs/2026-12-02-legacy-migration-foundation.md) documents the existing CLI and data rules. This handoff covers the work and decisions still needed.
 
@@ -23,10 +23,10 @@ Private evidence is under the ignored `migration-workspace/` directory. Preserve
 
 **Owner** Backend migration engineer, with fleet staff confirming legacy display expectations.
 
-- [ ] Use the archived source and Excel comparison to trace a sample vehicle through the raw MariaDB value, source column type, mapper output, Prisma write, stored PostgreSQL instant, API response, and UI display. All 38 workbook creation timestamps agree with the archived source. All 38 rehearsal creation times formatted in Asia/Manila came out eight hours earlier. The root cause is still unverified.
-- [ ] Test MariaDB `DATETIME` and `TIMESTAMP` separately. Check the source session timezone, host timezone independence, and the PostgreSQL column and conversion path. Keep date-only fields on the same calendar day. Cover missing update timestamps and receipt and job order timestamps in the regression tests.
-- [ ] Correct the conversion or persistence layer after confirming where the shift occurs. Run backend type checking, lint, migration tests, and the existing integration tests that cover the affected behavior.
-- [ ] Generate a fresh plan and load it into a new disposable database with independent uploads. Confirm the matched vehicle timestamps against Excel, sample timestamps in the other imported modules, and repeat verification. Reconcile the baseline counts, files, totals, and deferrals. Keep the accepted rehearsal available for comparison.
+- [x] Traced the timestamp from the legacy `DATETIME` through the mapper and PostgreSQL. For the sample, the source and original workbook both show `2025-03-25 22:38:32`. The mapper produces `2025-03-25T14:38:32.000Z`, and PostgreSQL formats it as `22:38:32` in Asia/Manila. A direct comparison of the original workbook with the fresh database found **38 matches and zero discrepancies**. The vehicle list has no creation-time field. The comparison used database values formatted in Manila time.
+- [x] Tested MariaDB `DATETIME` and `TIMESTAMP` separately. `DATETIME` is stable across MariaDB session timezones; `TIMESTAMP` changes with the session timezone. The source host timezone is Asia/Singapore and the migration reader session uses UTC. Checked the PostgreSQL `timestamptz` write path and date-only day preservation. Regression tests cover missing update timestamps and receipt and job order timestamps.
+- [x] Confirmed that Prisma `createMany` shifted timestamps when the PostgreSQL session used a non-UTC timezone. Prisma read-back masked the shift. Backend PostgreSQL connections now set `timezone=UTC` and preserve the configured schema search path. Type checking, lint, 253 backend unit tests, and 25 driver API integration tests passed.
+- [x] Generated plan `748957fc50493c0ed3fca29ed58e4bae2c393e3ed73527ffac66c496f8dfd8f7` and loaded it into a fresh disposable PostgreSQL cluster with independent uploads. Repeat verification returned `VERIFIED_UNCHANGED` for 385 business records, 205 files, 41 deferrals, and PHP 292,698.00 in total job order costs. Sample job order `TIMESTAMP` and receipt `DATETIME` instants match their tested conversions. Results are in the private `migration-workspace/rehearsal-timestamp-utc/reports/` directory. The earlier approved UI rehearsal remains available for comparison.
 
 **Done when** Stored instants and displayed dates agree with the verified source semantics, and the fresh rehearsal has no unexplained differences.
 

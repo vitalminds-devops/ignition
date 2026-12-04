@@ -125,6 +125,47 @@ export function historicalTimestamp(value: string, zone: string): Date {
   return new Date(value.replace(' ', 'T') + (zone === 'UTC' ? 'Z' : '+08:00'));
 }
 
+export function sourceTimestamp(
+  table: string,
+  column: string,
+  value: string,
+  columnTypes: ReadonlyMap<string, string>,
+  timezone: string,
+): Date {
+  const kind = required(
+    columnTypes.get(`${table}.${column}`),
+    `${table}.${column}`,
+  );
+  return historicalTimestamp(value, kind === 'timestamp' ? 'UTC' : timezone);
+}
+
+export function sourceTimestamps(
+  table: string,
+  row: { createdAt: string | null; updatedAt: string | null },
+  columnTypes: ReadonlyMap<string, string>,
+  timezone: string,
+) {
+  const createdAt = sourceTimestamp(
+    table,
+    'created_at',
+    required(row.createdAt, `${table}.created_at`),
+    columnTypes,
+    timezone,
+  );
+  return {
+    createdAt,
+    updatedAt: row.updatedAt
+      ? sourceTimestamp(
+          table,
+          'updated_at',
+          row.updatedAt,
+          columnTypes,
+          timezone,
+        )
+      : createdAt,
+  };
+}
+
 function required<T>(value: T | null | undefined, key: string): T {
   if (value == null || value === '')
     throw new InspectionError(`Missing load value for ${key}.`, 1);
@@ -177,29 +218,8 @@ export function mapRehearsal(input: {
       row.kind,
     ]),
   );
-  function timestamp(table: string, column: string, value: string) {
-    const kind = required(
-      columnTypes.get(`${table}.${column}`),
-      `${table}.${column}`,
-    );
-    return historicalTimestamp(value, kind === 'timestamp' ? 'UTC' : timezone);
-  }
-  function timestamps(
-    table: string,
-    row: { createdAt: string | null; updatedAt: string | null },
-  ) {
-    const createdAt = timestamp(
-      table,
-      'created_at',
-      required(row.createdAt, `${table}.created_at`),
-    );
-    return {
-      createdAt,
-      updatedAt: row.updatedAt
-        ? timestamp(table, 'updated_at', row.updatedAt)
-        : createdAt,
-    };
-  }
+  const timestamp = (table: string, column: string, value: string) =>
+    sourceTimestamp(table, column, value, columnTypes, timezone);
   const lookups = new Map<string, Prisma.LookupValueCreateManyInput>();
   function lookup(
     type: Prisma.LookupValueCreateManyInput['type'],
@@ -249,7 +269,7 @@ export function mapRehearsal(input: {
       lastName: row.lastName,
       contactNumber: row.contact,
       address: row.address,
-      ...timestamps('mechanics', row),
+      ...sourceTimestamps('mechanics', row, columnTypes, timezone),
     }),
   );
   const businessIds = new Map<string, string>();
@@ -327,7 +347,7 @@ export function mapRehearsal(input: {
       `driver back:${row.id}`,
     ),
     isActive: row.status === 'active',
-    ...timestamps('drivers', row),
+    ...sourceTimestamps('drivers', row, columnTypes, timezone),
   }));
   const statuses = {
     'Completed / Approved': 'COMPLETED',
@@ -381,7 +401,7 @@ export function mapRehearsal(input: {
         ? timestamp('job_orders', 'approved_at', row.approvedAt)
         : null,
       completedById: ref('users', row.completedBy),
-      ...timestamps('job_orders', row),
+      ...sourceTimestamps('job_orders', row, columnTypes, timezone),
     };
   });
   const vehicles: Prisma.VehicleCreateManyInput[] = rows.vehicles.map((row) => {
@@ -428,7 +448,7 @@ export function mapRehearsal(input: {
         review && review.status !== 'AVAILABLE' ? review.status : null,
       manualStatusReason: review?.reason ?? null,
       manualStatusSetAt: null,
-      ...timestamps('vehicles', row),
+      ...sourceTimestamps('vehicles', row, columnTypes, timezone),
     };
   });
   const references = acceptedReferences.parse(input.resolutions).resolutions;
@@ -463,7 +483,7 @@ export function mapRehearsal(input: {
           fileIds.get(`${row.table}:${row.id}:${row.table}`),
           `compliance file:${row.id}`,
         ),
-        ...timestamps(row.table, row),
+        ...sourceTimestamps(row.table, row, columnTypes, timezone),
       };
     });
   const materials: Prisma.JobOrderMaterialCreateManyInput[] =
@@ -477,7 +497,12 @@ export function mapRehearsal(input: {
       unitPrice: row.unitPrice,
       lineTotal: row.total,
       remarks: row.remarks,
-      ...timestamps('job_order_materials', row),
+      ...sourceTimestamps(
+        'job_order_materials',
+        row,
+        columnTypes,
+        timezone,
+      ),
     }));
   const receipts: Prisma.JobOrderReceiptCreateManyInput[] = rows.receipts.map(
     (row) => {
