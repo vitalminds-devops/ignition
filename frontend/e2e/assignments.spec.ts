@@ -117,6 +117,24 @@ test('J7 assigns, transfers, and releases a driver; vehicle status follows', asy
     .data;
   const { driverId, first, second } = await seed(page.request, csrfToken);
 
+  await test.step('preview and download the driver license from the driver page', async () => {
+    await page.goto('/drivers/' + driverId);
+    await page.getByRole('button', { name: 'View front' }).click();
+    const preview = page.getByRole('dialog', { name: 'license.png' });
+    const image = preview.getByRole('img', { name: 'license.png' });
+    await expect
+      .poll(() =>
+        image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await preview.getByRole('button', { name: 'Close' }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download front' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('license.png');
+  });
+
   await test.step('assign the driver to the first vehicle from the driver page', async () => {
     await page.goto('/drivers/' + driverId);
     await page.getByRole('button', { name: 'Assign vehicle' }).click();

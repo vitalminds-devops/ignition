@@ -97,14 +97,14 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-21.6 | US-21 | the approval stays | TC-21.6 | Unit, API |
 | AC-21.7 | US-21 | it becomes Cancelled and is locked | TC-21.7 | API |
 | AC-22.1 | US-22 | all of them are attached, or none are if any file fails | TC-22.1 | API, E2E |
-| AC-22.2 | US-22 | it downloads. Users not allowed get "not found" | TC-22.2 | API |
+| AC-22.2 | US-22 | authorized users can preview and download receipts separately | TC-22.2 | API, Component, E2E |
 | AC-22.3 | US-22 | it's removed and the removal is audited. Receipts on Completed job orders can't be removed | TC-22.3 | API |
 | AC-23.1 | US-23 | they get an A4 page with the job order details, materials, totals, approval status, approver, and… | TC-23.1 | API |
 | AC-24.1 | US-24 | matching job orders show with their total cost | TC-24.1 | FE unit, API |
 | AC-25.1 | US-25 | the driver is created as Active | TC-25.1 | API |
 | AC-25.2 | US-25 | the save is refused | TC-25.2 | API |
 | AC-25.3 | US-25 | the save is refused | TC-25.3 | API |
-| AC-25.4 | US-25 | they're served only to Admins and Fleet Officers | TC-25.4 | Unit, API |
+| AC-25.4 | US-25 | Admins and Fleet Officers can preview and download each side separately | TC-25.4 | Unit, API, Component, E2E |
 | AC-25.5 | US-25 | their current assignment ends automatically, recorded as ended by the officer with reason "Driver… | TC-25.5 | API |
 | AC-26.1 | US-26 | the assignment starts now and records who made it | TC-26.1 | API, E2E |
 | AC-26.2 | US-26 | the old assignment ends and the new one starts in one step | TC-26.2 | API, E2E |
@@ -267,7 +267,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-21.6 | AC-21.6 | Unit, API | changes to only the mechanic, diagnosis, remarks, or dates on an approved job order | the approval stays (unit: Approval-reset field list) |
 | TC-21.7 | AC-21.7 | API | any job order before Completed | it becomes Cancelled and is locked |
 | TC-22.1 | AC-22.1 | API, E2E | a job order that isn't Cancelled | all of them are attached, or none are if any file fails |
-| TC-22.2 | AC-22.2 | API | an attached receipt | it downloads. Users not allowed get "not found" |
+| TC-22.2 | AC-22.2 | API, Component, E2E | an attached receipt | View receipt opens the in-app preview, Download saves the original, and both requests enforce access to the receipt |
 | TC-22.3 | AC-22.3 | API | a job order that isn't Completed | it's removed and the removal is audited. Receipts on Completed job orders can't be removed |
 | TC-23.1 | AC-23.1 | API | any job order | they get an A4 page with the job order details, materials, totals, approval status, approver, and signature lines for requested by, approved by, and completed by |
 | TC-24.1 | AC-24.1 | FE unit, API | the job order list | matching job orders show with their total cost |
@@ -278,7 +278,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-25.1 | AC-25.1 | API | the driver form | the driver is created as Active |
 | TC-25.2 | AC-25.2 | API | a license number already used by another driver (ignoring case and spaces) | the save is refused |
 | TC-25.3 | AC-25.3 | API | a license expiry date on or before the issue date | the save is refused |
-| TC-25.4 | AC-25.4 | Unit, API | license images | they're served only to Admins and Fleet Officers (unit: AbilityFactory field rules (Driver)) |
+| TC-25.4 | AC-25.4 | Unit, API, Component, E2E | license images | Admins and Fleet Officers can preview and download each side separately, and both requests enforce the existing license access rules |
 | TC-25.5 | AC-25.5 | API | a driver | their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in |
 | TC-26.1 | AC-26.1 | API, E2E | an active driver with no vehicle and a Company vehicle with no driver that isn't Disposed | the assignment starts now and records who made it |
 | TC-26.2 | AC-26.2 | API, E2E | a driver with a current vehicle | the old assignment ends and the new one starts in one step |

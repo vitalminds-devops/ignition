@@ -150,7 +150,7 @@ Vendors: Calapan Auto Supply, Mindoro Parts Center, Roxas Tire and Battery, Old 
 | Step | Account | Do | Expect |
 |---|---|---|---|
 | 1 | `fleet.test` | `/drivers` | 6 active drivers; Gerry Santos under the inactive filter |
-| 2 | `fleet.test` | Open Benjie Ramos | License shows Expiring; license images visible |
+| 2 | `fleet.test` | Open Benjie Ramos, then preview and download each license side | License shows Expiring. **View front** and **View back** open a dialog for each side. **Download front** and **Download back** save the corresponding original. |
 | 3 | `maint.test` | Open Benjie Ramos | License number masked; birthdate, contact number, and images hidden |
 | 4 | `viewer.test` | Same | Masked like the Maintenance Officer |
 | 5 | `fleet.test` | New driver with contact `09171234567`, license number `n01-26-000001` | License number conflict (Andres has it); contact saved as `+639171234567` |
@@ -259,7 +259,7 @@ Vendors: Calapan Auto Supply, Mindoro Parts Center, Roxas Tire and Battery, Old 
 | 1 | `maint.test` | JO-2026-0006 (Approved) → attach 3 receipts at once | All three appear in the grid |
 | 2 | `maint.test` | Attach 11 files | Refused (1–10, all or nothing) |
 | 3 | `maint.test` | Remove one receipt | Removed |
-| 4 | `maint.test` | JO-2026-0002 (Completed) | Seeded receipt opens; no Remove |
+| 4 | `maint.test` | Open the seeded receipt on JO-2026-0002 (Completed) | **View receipt** shows the attachment in a dialog and **Download** saves the original. The completed receipt has no Remove action. |
 | 5 | `maint.test` | JO-2026-0002 → Print | One A4 PDF: details, materials, totals ₱1,350.00, approval, signature lines |
 | 6 | `fleet.approver.test` | Open JO-2026-0009's receipts and PDF | Readable (approvers can read what they approve) |
 

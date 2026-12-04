@@ -70,22 +70,35 @@ it('shows a Maintenance Officer the masked license and no personal fields or ima
   expect(screen.queryByText('N01-23-456789')).not.toBeInTheDocument();
   for (const label of ['Birthdate', 'Contact number', 'License images'])
     expect(screen.queryByText(label)).not.toBeInTheDocument();
-  expect(screen.queryByRole('link', { name: /View front/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'View front' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Download front' })).toBeNull();
   expect(
     screen.queryByRole('button', { name: 'Edit driver' }),
   ).not.toBeInTheDocument();
 });
 
-it('shows a Fleet Officer every field and links to both license images', () => {
+it('previews each license image for a Fleet Officer and offers separate downloads', async () => {
   show(fullDriver, officer);
   expect(screen.getByText('N01-23-456789')).toBeInTheDocument();
   expect(screen.getByText('20 May 1990')).toBeInTheDocument();
   expect(screen.getByText('+639171234567')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'View front' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Download front' })).toHaveAttribute(
     'href',
     'https://vms.example.test/api/v1/files/file-front',
   );
-  expect(screen.getByRole('link', { name: 'View back' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Download back' })).toHaveAttribute(
+    'href',
+    'https://vms.example.test/api/v1/files/file-back',
+  );
+  for (const side of ['front', 'back'] as const) {
+    await userEvent.click(screen.getByRole('button', { name: `View ${side}` }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByRole('img')).toHaveAttribute(
+      'src',
+      `https://vms.example.test/api/v1/files/file-${side}/preview`,
+    );
+    await userEvent.click(dialog.getByRole('button', { name: 'Close' }));
+  }
   expect(screen.getByText('Valid to 10 Jan 2034')).toBeInTheDocument();
 });
 
