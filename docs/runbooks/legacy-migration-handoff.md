@@ -133,8 +133,8 @@ pnpm.cmd run migration development-plan --as-of 2026-12-03
 - [x] The database operator confirmed fresh database and upload backups and a successful isolated restore before execution. The destination schema includes the nullable driver issue date and the tracking tables. Keep backup identifiers and restore evidence in the operator's private records.
 - [ ] Record the approved fingerprint, import cutoff, deploy version, operator, application-write controls, and recovery contacts. Use the development command once implemented and approved.
 - [x] Verified the development load and replay. Fingerprint `3cb1448c048cd37d4f42703059d0435d2f5274e54a92482d56cdd1d2ad6f5144` reports **385 business records**, **205 files**, **41 deferrals**, **658 mappings**, and totals of **PHP 280,358.00** materials, **PHP 12,340.00** other costs, and **PHP 292,698.00** overall. Verification returned `VERIFIED_UNCHANGED`; replaying execute returned the same status without inserting duplicates. Reports are in the private `migration-workspace/development-plan/reports/` directory.
-- [ ] Review the UI with the owner. Spot-check vehicle ownership, license images and dates, compliance document links, job order status, materials, and receipts.
-- [ ] Save the owner's UI sign-off in the private workspace.
+- [x] The VMS owner approved the development UI sign-off on 2026-12-04, covering vehicle ownership, license images and dates, compliance document links, job order status, materials, and receipts.
+- [x] Saved the UI sign-off in the private `migration-workspace/development-plan/reports/ui-signoff.json` report.
 
 ## 6. Prepare and execute production after separate approval
 
