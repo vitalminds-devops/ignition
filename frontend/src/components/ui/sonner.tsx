@@ -29,7 +29,9 @@ const Toaster = ({ className, toastOptions, ...props }: ToasterProps) => {
       toastOptions={{
         ...toastOptions,
         classNames: {
-          toast: 'gap-3! px-5! shadow-overlay!',
+          // Keep toast text at full contrast while the toast slides in or out.
+          toast:
+            'gap-3! px-5! shadow-overlay! transition-[transform,height,box-shadow]! [&>*]:transition-none!',
           // Sonner pins the close button to the top-left corner; keep it inline on the right.
           closeButton:
             'static! order-last ml-auto! size-6! shrink-0 transform-none! rounded-md! border-0! bg-transparent! text-muted-foreground hover:bg-muted! hover:text-foreground [&_svg]:size-3.5',
