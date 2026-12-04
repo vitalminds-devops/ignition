@@ -13,7 +13,7 @@ const manifestSchema = z.object({
         key: z
           .string()
           .regex(
-            /^[A-Z_]+\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}(?:\.jpg)?$/,
+            /^(?:[A-Z_]+|COMPLIANCE_DOCUMENT\/(?:INSURANCE|REGISTRATION))\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}(?:\.jpg)?$/,
           ),
         checksum: z
           .string()

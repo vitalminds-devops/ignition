@@ -13,7 +13,7 @@ Use a private MinIO bucket through `@aws-sdk/client-s3`, with path-style address
 
 ## Cutover
 
-1. The operator provisions a separate private bucket for each environment. Grant `s3:ListBucket` on that bucket and `s3:GetObject`, `s3:PutObject`, and `s3:DeleteObject` on its objects. Use the S3 API endpoint and keep credentials in server secret configuration.
+1. The operator gives each environment a private bucket or its own `S3_PREFIX` in a private bucket. Grant `s3:ListBucket` for that environment's prefix (or bucket root) and `s3:GetObject`, `s3:PutObject`, and `s3:DeleteObject` for its objects. Use the S3 API endpoint and keep credentials in server secret configuration.
 2. Pause writes to attachments. Prepare a manifest of every live `storage_key` and `thumbnail_key` with its SHA-256 checksum. The approved legacy manifest covers the 205 imported attachments. Include any additional live keys before switching an environment that already has other uploads.
 3. From `backend/`, run `pnpm run uploads:copy-to-s3 -- <source-directory> <file-manifest.json>` with `S3_*` variables configured. The command checks source bytes, verifies existing objects, and uploads missing objects using the original keys. Existing objects with different bytes stop the copy. Verified objects can be reused on retry.
 4. Set `FILE_STORAGE_DRIVER=s3` for the API and verify readiness. Open an existing driver license, compliance document, and receipt. Test a new upload and check that a caller without access still gets 404. Re-enable normal writes after these checks.

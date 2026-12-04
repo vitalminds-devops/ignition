@@ -300,6 +300,7 @@ Env vars (names only):
 | `FILE_STORAGE_DRIVER` | api | `filesystem` by default or `s3` for MinIO |
 | `UPLOADS_DIR` | api | Absolute upload path when using the filesystem |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION` | api, file copy command | MinIO S3 API origin, private bucket, and signing region (defaults to `us-east-1`) |
+| `S3_PREFIX` | api, file copy command | Optional path inside the bucket, such as `uploads-staging` |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api, file copy command | Scoped MinIO credentials from server secret configuration |
 | `MAIL_TRANSPORT` | api | `smtp` (only implementation today); selects the `MailSender` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | api | SMTP connection |

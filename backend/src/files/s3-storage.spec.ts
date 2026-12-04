@@ -22,11 +22,12 @@ describe('MinIO file storage', () => {
     }>
   >();
   let storage: S3Storage;
+  let client: S3Client;
 
   beforeEach(() => {
     handle.mockReset();
     handle.mockResolvedValue({ response: { statusCode: 200, headers: {} } });
-    const client = new S3Client({
+    client = new S3Client({
       endpoint: 'http://localhost:9000',
       forcePathStyle: true,
       region: 'us-east-1',
@@ -97,6 +98,48 @@ describe('MinIO file storage', () => {
     expect(handle.mock.calls[0][0]).toMatchObject({
       method: 'DELETE',
       path: objectPath,
+    });
+  });
+
+  it('keeps reads, writes, and deletes inside the environment prefix', async () => {
+    const scoped = new S3Storage(client, bucket, 'uploads-staging');
+    const complianceKey =
+      'COMPLIANCE_DOCUMENT/REGISTRATION/3fbd97cc-1281-4422-a325-e4f78465284a';
+    const path = bucketPath + 'uploads-staging/' + complianceKey;
+    handle.mockResolvedValueOnce({
+      response: { statusCode: 200, headers: {}, body: Readable.from([bytes]) },
+    });
+
+    await scoped.open(complianceKey);
+    await scoped.write(complianceKey, bytes, 'image/jpeg');
+    await scoped.remove(complianceKey);
+
+    expect(handle.mock.calls.map(([request]) => request)).toMatchObject([
+      { method: 'GET', path },
+      { method: 'PUT', path },
+      { method: 'DELETE', path },
+    ]);
+  });
+
+  it('checks readiness with a list request scoped to the prefix', async () => {
+    const scoped = new S3Storage(client, bucket, 'uploads-staging');
+    handle.mockResolvedValue({
+      response: {
+        statusCode: 200,
+        headers: { 'content-type': 'application/xml' },
+        body: Readable.from([
+          Buffer.from(
+            '<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>',
+          ),
+        ]),
+      },
+    });
+
+    await scoped.check();
+    expect(handle.mock.calls[0][0]).toMatchObject({
+      method: 'GET',
+      path: bucketPath,
+      query: { 'list-type': '2', 'max-keys': '1', prefix: 'uploads-staging/' },
     });
   });
 });

@@ -112,6 +112,14 @@ describe('S3 storage settings', () => {
       'Invalid environment settings: S3_ENDPOINT',
     );
   });
+
+  it('accepts a staging prefix with a trailing slash', () => {
+    expect(
+      validateEnv({ ...settings, S3_PREFIX: 'uploads-staging/' }),
+    ).toMatchObject({
+      S3_PREFIX: 'uploads-staging',
+    });
+  });
 });
 
 it('treats empty optional mail settings as unset', () => {
