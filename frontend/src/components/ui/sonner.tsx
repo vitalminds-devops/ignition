@@ -16,7 +16,7 @@ const Toaster = ({ className, toastOptions, ...props }: ToasterProps) => {
     <Sonner
       theme="light"
       className={cn(
-        'toaster group [--border-radius:calc(var(--radius)*1.6)] [--normal-bg:var(--popover)] [--normal-border:var(--border)] [--normal-text:var(--popover-foreground)]',
+        'toaster group [--border-radius:calc(var(--radius)*1.6)] [--normal-bg:var(--card)] [--normal-border:var(--border)] [--normal-text:var(--foreground)]',
         className,
       )}
       icons={{

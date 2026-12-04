@@ -39,7 +39,5 @@ it('warns when the last run failed (AC-13.4)', () => {
 
 it('says when no reminder email has run yet', () => {
   render(<ReminderRunStatus run={null} />);
-  expect(
-    screen.getByText('No reminder email has run yet.'),
-  ).toBeInTheDocument();
+  expect(screen.getByText('No reminder run yet')).toBeInTheDocument();
 });
