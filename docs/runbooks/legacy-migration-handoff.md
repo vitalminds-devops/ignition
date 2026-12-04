@@ -72,7 +72,7 @@ pnpm.cmd run migration development-plan --as-of 2026-12-03
 ```
 
 - [x] Generated the first read-only development plan from the isolated snapshot and saved it as `migration-workspace/development-plan/reports/development-plan.json`. The planner verified the target schema and all 205 attachment references. It found nine existing job order numbers that need identity review. Those matches block 35 material lines and three receipts until the parent orders are reconciled.
-- [ ] Review target identity, schema constraints, application grants, counts, candidate matches, resolutions, attachments, and all fingerprints in the private report. A populated database may report `BLOCKED` while identity review is pending. The fixed as-of date reproduces the accepted comparison and must be recorded with the plan.
+- [x] Regenerated the development plan after the operator reset the local database and restored the reader grants. The planner checked `vms_dev/public` as of December 3, 2026 and found zero existing vehicles, zero target matches, zero blockers, 385 create candidates, 41 deferrals, and 205 verified attachments. The proposed 2026 job order counter floor is 66. Review fingerprint `3cb1448c048cd37d4f42703059d0435d2f5274e54a92482d56cdd1d2ad6f5144` in the private development report.
 - [ ] Have the owner approve changes to scope or identity mappings and the exact development fingerprint. Keep the earlier rehearsal plan in its own workspace.
 
 **Done when** The development plan reflects the confirmed target, with all existing-record decisions documented and zero unresolved execution blockers.
