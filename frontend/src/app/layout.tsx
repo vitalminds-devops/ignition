@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'VMS',
-  description: 'Vehicle Management System',
+  title: 'Ignition',
+  description: 'Ignition Vehicle Management System',
 };
 
 export default function RootLayout({

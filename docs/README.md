@@ -65,3 +65,4 @@ Client requests made after planning, one row each, logged by `/change-request`. 
 | 2026-11-27 | Use Windows and local PostgreSQL for development, with manual health checks | Accepted | M0 | T-0.14 (#15) |
 | 2026-11-27 | Waive branch protection for the private repository | Accepted | M0 | T-0.1 (#2), T-0.6 (#7) |
 | 2026-12-05 | Compliance document preview and download. Client wording relayed by the dev: “Client wants the view document to be viewable in the system with a spearate download button.” | Accepted | AC-12.2 to AC-12.4 | T-1.12 (M1) |
+| 2026-12-05 | Replace the VMS placeholder logo with the Ignition brand assets. | Already covered | Brand (PRD §10) | — |

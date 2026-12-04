@@ -215,13 +215,13 @@ function OfficeShell({
               <SidebarMenuButton
                 size="lg"
                 asChild
-                tooltip="VMS dashboard"
+                tooltip="Ignition dashboard"
                 className="group-data-[collapsible=icon]:mx-auto"
               >
                 <Link href="/dashboard">
                   <AppLogoMark />
                   <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:sr-only">
-                    <span className="font-semibold">VMS</span>
+                    <span className="font-semibold">Ignition</span>
                     <span className="truncate text-xs text-muted-foreground">
                       Vehicle Management System
                     </span>
@@ -292,7 +292,7 @@ function DriverShell({
         <div className="mx-auto flex h-14 max-w-lg items-center justify-between px-4">
           <Button variant="ghost" asChild className="h-11 px-2 text-base">
             <Link href="/m">
-              <AppLogoMark className="size-7" /> VMS
+              <AppLogoMark className="size-7" /> Ignition
             </Link>
           </Button>
           <AccountMenu session={session} />
