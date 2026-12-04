@@ -77,30 +77,46 @@ describe('migration plan', () => {
   });
 
   it('keeps a natural-key match provisional and blocks its children', () => {
+    const target = {
+      status: 'CHECKED' as const,
+      fingerprint: 'target',
+      vehicleCount: 1,
+      missingTables: [],
+      missingConstraints: [],
+      unreadableTables: [],
+      counters: [],
+      matches: [
+        {
+          sourceTable: 'vehicles' as const,
+          legacyId: '1',
+          targetId: 'fixture-target',
+          kind: 'NATURAL_KEY' as const,
+          differences: ['brand'],
+        },
+      ],
+    };
     const result = buildMigrationPlan({
       ...input,
-      target: {
-        status: 'CHECKED',
-        fingerprint: 'target',
-        vehicleCount: 1,
-        missingTables: [],
-        missingConstraints: [],
-        unreadableTables: [],
-        counters: [],
-        matches: [
-          {
-            sourceTable: 'vehicles',
-            legacyId: '1',
-            targetId: 'fixture-target',
-            kind: 'NATURAL_KEY',
-          },
-        ],
-      },
+      target,
     });
     expect(result.dispositions[1]?.disposition).toBe('MATCH_CANDIDATE');
+    if (result.target.status !== 'CHECKED')
+      throw new Error('Expected a checked target fixture.');
+    expect(result.target.matches[0]?.differences).toEqual(['brand']);
+    const changedReview = buildMigrationPlan({
+      ...input,
+      target: {
+        ...target,
+        matches: target.matches.map((match) => ({
+          ...match,
+          differences: ['model'],
+        })),
+      },
+    });
+    expect(changedReview.planFingerprint).not.toBe(result.planFingerprint);
     expect(result.dispositions[2]).toMatchObject({
       disposition: 'BLOCKED',
-      reasons: ['PARENT_REQUIRES_REVIEW'],
+      reasons: ['MATCHED_PARENT_CHILD_MERGE_REQUIRES_REVIEW'],
     });
   });
 });

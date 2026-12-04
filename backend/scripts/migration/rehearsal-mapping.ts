@@ -94,6 +94,15 @@ export function destinationId(key: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+export function resolveBusinessId(
+  table: string,
+  legacyId: string,
+  matchedIds: ReadonlyMap<string, string> = new Map(),
+): string {
+  const key = `${table}:${legacyId}`;
+  return matchedIds.get(key) ?? destinationId(key);
+}
+
 export function historicalTimestamp(value: string, zone: string): Date {
   const match =
     /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/.exec(
@@ -210,6 +219,7 @@ export function mapRehearsal(input: {
   resolutions: unknown;
   timezone: string;
   disabledPasswordHash: string;
+  targetMatches?: { sourceTable: string; legacyId: string; targetId: string }[];
 }) {
   const { rows, details, files, decisions, timezone } = input;
   const columnTypes = new Map(
@@ -273,9 +283,15 @@ export function mapRehearsal(input: {
     }),
   );
   const businessIds = new Map<string, string>();
+  const matchedIds = new Map(
+    (input.targetMatches ?? []).map((match) => [
+      `${match.sourceTable}:${match.legacyId}`,
+      match.targetId,
+    ]),
+  );
   function businessId(table: string, id: string) {
     const key = `${table}:${id}`;
-    const target = destinationId(key);
+    const target = resolveBusinessId(table, id, matchedIds);
     businessIds.set(key, target);
     return target;
   }
@@ -379,8 +395,9 @@ export function mapRehearsal(input: {
           statuses[pair as keyof typeof statuses],
           `job order status:${row.id}`,
         ),
-      vehicleId: destinationId(`vehicles:${row.vehicleId}`),
-      driverId: ref('drivers', row.driverId),
+      vehicleId: businessId('vehicles', row.vehicleId),
+      driverId:
+        row.driverId === null ? null : businessId('drivers', row.driverId),
       mechanicId: ref('mechanics', row.mechanicId),
       dateRequested: fromDay(row.requestedAt.slice(0, 10)),
       dateStarted: row.startedAt ? fromDay(row.startedAt.slice(0, 10)) : null,
@@ -468,7 +485,7 @@ export function mapRehearsal(input: {
       );
       return {
         id: businessId(row.table, row.id),
-        vehicleId: destinationId(`vehicles:${row.vehicleId}`),
+        vehicleId: businessId('vehicles', row.vehicleId),
         type: row.table === 'insurance' ? 'INSURANCE' : 'REGISTRATION',
         status: 'ACTIVE',
         startDate: fromDay(row.start),
@@ -489,7 +506,7 @@ export function mapRehearsal(input: {
   const materials: Prisma.JobOrderMaterialCreateManyInput[] =
     rows.materials.map((row) => ({
       id: businessId('job_order_materials', row.id),
-      jobOrderId: destinationId(`job_orders:${row.orderId}`),
+      jobOrderId: businessId('job_orders', row.orderId),
       lineNo: Number(row.line),
       description: row.description,
       quantity: row.quantity,
@@ -497,12 +514,7 @@ export function mapRehearsal(input: {
       unitPrice: row.unitPrice,
       lineTotal: row.total,
       remarks: row.remarks,
-      ...sourceTimestamps(
-        'job_order_materials',
-        row,
-        columnTypes,
-        timezone,
-      ),
+      ...sourceTimestamps('job_order_materials', row, columnTypes, timezone),
     }));
   const receipts: Prisma.JobOrderReceiptCreateManyInput[] = rows.receipts.map(
     (row) => {
@@ -513,7 +525,7 @@ export function mapRehearsal(input: {
       );
       return {
         id: businessId('jo_receipt', row.id),
-        jobOrderId: destinationId(`job_orders:${row.orderId}`),
+        jobOrderId: businessId('job_orders', row.orderId),
         fileId: required(
           fileIds.get(`jo_receipt:${row.id}:receipt`),
           `receipt file:${row.id}`,

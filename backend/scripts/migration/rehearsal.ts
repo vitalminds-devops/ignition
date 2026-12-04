@@ -26,19 +26,6 @@ const database = 'vms_migration_rehearsal';
 const lock = 619210804;
 const timeout = 120_000;
 
-export function hasBusinessRecords(counts: {
-  vehicles: bigint;
-  drivers: bigint;
-  compliancePeriods: bigint;
-  jobOrders: bigint;
-  materials: bigint;
-  receipts: bigint;
-  files: bigint;
-  mechanics: bigint;
-}): boolean {
-  return Object.values(counts).some((count) => count > 0n);
-}
-
 export function readRehearsalTarget(
   env: NodeJS.ProcessEnv,
   target: MigrationConfig['target'],
@@ -329,6 +316,98 @@ async function lockDestination(tx: Tx, expected: 'vms_dev' | typeof database) {
     throw new InspectionError('Another rehearsal has the database lock.', 4);
 }
 
+async function assertMatchesUnchanged(
+  tx: Tx,
+  matches: {
+    sourceTable: string;
+    targetId: string;
+    targetSnapshotFingerprint?: string;
+    identityValue?: string;
+  }[],
+) {
+  await Promise.all(
+    matches.map(async (match) => {
+      const target =
+        match.sourceTable === 'vehicles'
+          ? await tx.vehicle.findUnique({
+              where: { id: match.targetId },
+              select: {
+                id: true,
+                plateKey: true,
+                ownership: true,
+                brand: true,
+                model: true,
+                hasTopLoad: true,
+                updatedAt: true,
+              },
+            })
+          : match.sourceTable === 'drivers'
+            ? await tx.driver.findUnique({
+                where: { id: match.targetId },
+                select: {
+                  id: true,
+                  licenseKey: true,
+                  firstName: true,
+                  middleName: true,
+                  lastName: true,
+                  contactNumber: true,
+                  birthdate: true,
+                  licenseType: true,
+                  licenseIssuedOn: true,
+                  licenseExpiresOn: true,
+                  isActive: true,
+                  updatedAt: true,
+                },
+              })
+            : await tx.jobOrder.findUnique({
+                where: { id: match.targetId },
+                select: {
+                  id: true,
+                  number: true,
+                  numberYear: true,
+                  numberSeq: true,
+                  vehicle: { select: { plateKey: true } },
+                  driver: { select: { licenseKey: true } },
+                  materialsCost: true,
+                  otherCost: true,
+                  totalCost: true,
+                  updatedAt: true,
+                },
+              });
+      if (
+        !target ||
+        !match.targetSnapshotFingerprint ||
+        fingerprintPlanValue(target) !== match.targetSnapshotFingerprint
+      )
+        throw new InspectionError(
+          'A matched destination record changed after planning.',
+          1,
+        );
+      const currentIdentity =
+        'plateKey' in target
+          ? target.plateKey
+          : 'licenseKey' in target
+            ? target.licenseKey
+            : target.number;
+      if (!match.identityValue || currentIdentity !== match.identityValue)
+        throw new InspectionError(
+          'A matched destination identity changed after planning.',
+          1,
+        );
+    }),
+  );
+}
+
+async function readEffectCount(tx: Tx, development: boolean): Promise<bigint> {
+  const [effects] = development
+    ? await tx.$queryRaw<{ count: bigint }[]>`
+        SELECT (SELECT count(*) FROM job_order_events) + (SELECT count(*) FROM stock_movements) AS count`
+    : await tx.$queryRaw<{ count: bigint }[]>`
+        SELECT (SELECT count(*) FROM job_order_events) + (SELECT count(*) FROM stock_movements) +
+          (SELECT count(*) FROM sessions) + (SELECT count(*) FROM audit_logs) AS count`;
+  return effects.count;
+}
+
 async function prepareTracking(tx: Tx) {
   await tx.$executeRaw`CREATE SCHEMA IF NOT EXISTS vms_migration`;
   await tx.$executeRaw`CREATE TABLE IF NOT EXISTS vms_migration.runs (
@@ -397,25 +476,59 @@ async function insertRecords(
   mappings: Awaited<ReturnType<typeof resolveLookups>>,
   plan: Plan,
 ) {
+  if (plan.target.status !== 'CHECKED')
+    throw new InspectionError('The rehearsal counters were not checked.', 1);
+  await Promise.all(
+    plan.target.counters.map(async (counter) => {
+      const [current, highest] = await Promise.all([
+        tx.documentCounter.findUnique({
+          where: { type_year: { type: 'JOB_ORDER', year: counter.year } },
+        }),
+        tx.jobOrder.aggregate({
+          where: { numberYear: counter.year },
+          _max: { numberSeq: true },
+        }),
+      ]);
+      if (
+        (current?.lastValue ?? 0) !== counter.current ||
+        (highest._max.numberSeq ?? 0) !== counter.highestExisting
+      )
+        throw new InspectionError(
+          'A job order counter or sequence maximum changed after planning.',
+          1,
+        );
+    }),
+  );
+  const createKeys = new Set(
+    plan.dispositions
+      .filter(({ disposition }) => disposition === 'CREATE_CANDIDATE')
+      .map(({ sourceTable, legacyId }) => `${sourceTable}:${legacyId}`),
+  );
+  const createTargetIds = new Set(
+    [...payload.businessIds].flatMap(([key, targetId]) =>
+      createKeys.has(key) ? [targetId] : [],
+    ),
+  );
+  const createIds = <T extends { id?: string }>(rows: T[]): T[] =>
+    rows.filter((row) => Boolean(row.id && createTargetIds.has(row.id)));
   await tx.user.createMany({ data: payload.users });
   await tx.mechanic.createMany({ data: payload.mechanics });
   await tx.file.createMany({ data: payload.documents.map(({ data }) => data) });
-  await tx.driver.createMany({ data: mappings.drivers });
-  await tx.vehicle.createMany({ data: mappings.vehicles });
-  await tx.compliancePeriod.createMany({ data: payload.compliance });
-  await tx.jobOrder.createMany({ data: payload.orders });
-  await tx.jobOrderMaterial.createMany({ data: payload.materials });
-  await tx.jobOrderReceipt.createMany({ data: payload.receipts });
-  if (plan.target.status !== 'CHECKED')
-    throw new InspectionError('The rehearsal counters were not checked.', 1);
+  await tx.driver.createMany({ data: createIds(mappings.drivers) });
+  await tx.vehicle.createMany({ data: createIds(mappings.vehicles) });
+  await tx.compliancePeriod.createMany({
+    data: createIds(payload.compliance),
+  });
+  await tx.jobOrder.createMany({ data: createIds(payload.orders) });
+  await tx.jobOrderMaterial.createMany({
+    data: createIds(payload.materials),
+  });
+  await tx.jobOrderReceipt.createMany({ data: createIds(payload.receipts) });
   for (const counter of plan.target.counters) {
     const current = await tx.documentCounter.findUnique({
       where: { type_year: { type: 'JOB_ORDER', year: counter.year } },
     });
-    if (
-      (current?.lastValue ?? 0) !== counter.current ||
-      counter.highestExisting !== 0
-    )
+    if ((current?.lastValue ?? 0) !== counter.current)
       throw new InspectionError(
         'A job order counter changed after planning.',
         1,
@@ -437,6 +550,7 @@ function checkRows(
   expected: object[],
   actual: { id: string }[],
   allowAdditional = false,
+  preserveIds = new Set<string>(),
 ) {
   if (!allowAdditional && actual.length !== expected.length)
     throw new InspectionError(
@@ -453,6 +567,7 @@ function checkRows(
         `Reconciliation found a missing ${model} row.`,
         4,
       );
+    if (preserveIds.has(String(id))) continue;
     for (const [key, value] of values) {
       const observed = stored[key];
       if (key === 'passwordHash' || value === undefined) continue;
@@ -473,7 +588,9 @@ async function reconcile(
   tx: Tx,
   payload: Payload,
   mapping: Awaited<ReturnType<typeof resolveLookups>>,
-  isDevelopment: boolean,
+  matched: { sourceTable: string; legacyId: string; targetId: string }[],
+  development: boolean,
+  effectBaseline?: bigint,
 ) {
   const [
     vehicles,
@@ -507,16 +624,30 @@ async function reconcile(
       },
     }),
   ]);
-  checkRows('vehicle', mapping.vehicles, vehicles);
-  checkRows('driver', mapping.drivers, drivers);
-  checkRows('compliance period', payload.compliance, compliance);
-  checkRows('job order', payload.orders, orders);
-  checkRows('material', payload.materials, materials);
-  checkRows('receipt', payload.receipts, receipts);
+  const matchedIds = (sourceTable: string) =>
+    new Set(
+      matched
+        .filter((match) => match.sourceTable === sourceTable)
+        .map(({ targetId }) => targetId),
+    );
+  const matchedOrderIds = matchedIds('job_orders');
+  checkRows(
+    'vehicle',
+    mapping.vehicles,
+    vehicles,
+    true,
+    matchedIds('vehicles'),
+  );
+  checkRows('driver', mapping.drivers, drivers, true, matchedIds('drivers'));
+  checkRows('compliance period', payload.compliance, compliance, true);
+  checkRows('job order', payload.orders, orders, true, matchedOrderIds);
+  checkRows('material', payload.materials, materials, true);
+  checkRows('receipt', payload.receipts, receipts, true);
   checkRows(
     'file',
     payload.documents.map(({ data }) => data),
     files,
+    true,
   );
   checkRows('mechanic', payload.mechanics, mechanics, true);
   checkRows(
@@ -525,7 +656,12 @@ async function reconcile(
     users,
     true,
   );
-  const orderIds = new Set(payload.orders.map(({ id }) => id));
+  const orderIds = new Set(
+    payload.orders
+      .filter((order) => !order.id || !matchedOrderIds.has(order.id))
+      .map(({ id }) => id)
+      .filter((id): id is string => Boolean(id)),
+  );
   const terms = orders.filter(({ id }) => orderIds.has(id));
   for (const order of terms) {
     const materialCost = materials
@@ -554,15 +690,12 @@ async function reconcile(
       .reduce((sum, row) => sum.plus(row.totalCost), new Prisma.Decimal(0))
       .toFixed(2),
   };
-  const [effects] = isDevelopment
-    ? await tx.$queryRaw<{ count: bigint }[]>`
-        SELECT (SELECT count(*) FROM job_order_events) + (SELECT count(*) FROM stock_movements) AS count`
-    : await tx.$queryRaw<{ count: bigint }[]>`
-        SELECT (SELECT count(*) FROM job_order_events) + (SELECT count(*) FROM stock_movements) +
-          (SELECT count(*) FROM sessions) + (SELECT count(*) FROM audit_logs) AS count`;
-  if (effects.count !== 0n)
+  if (
+    effectBaseline !== undefined &&
+    (await readEffectCount(tx, development)) !== effectBaseline
+  )
     throw new InspectionError(
-      'Unexpected workflow, stock, session, or application audit records in the dedicated rehearsal database.',
+      'The import created unexpected workflow, stock, session, or audit records.',
       4,
     );
   for (const year of [...new Set(terms.map(({ numberYear }) => numberYear))]) {
@@ -607,24 +740,35 @@ export async function rehearse(input: {
       attribution: 'rehearsed-inactive-actors',
     }),
   });
+  const matched =
+    plan.target.status === 'CHECKED'
+      ? plan.target.matches.filter((match) =>
+          plan.dispositions.some(
+            (entry) =>
+              entry.sourceTable === match.sourceTable &&
+              entry.legacyId === match.legacyId &&
+              entry.disposition === 'MATCH_CANDIDATE',
+          ),
+        )
+      : [];
   const payload = mapRehearsal({
     ...input.mapping,
     disabledPasswordHash: await hash(randomBytes(32)),
+    targetMatches: matched,
   });
-  const candidates = plan.dispositions.filter(
-    ({ disposition }) => disposition === 'CREATE_CANDIDATE',
+  const candidates = plan.dispositions.filter(({ disposition }) =>
+    ['CREATE_CANDIDATE', 'MATCH_CANDIDATE'].includes(disposition),
   );
   const mappedCandidates =
     candidates.length === payload.businessIds.size &&
     candidates.every(({ sourceTable, legacyId }) =>
       payload.businessIds.has(`${sourceTable}:${legacyId}`),
     );
-  const approvedEmptyPlan =
+  const approvedPlan =
     !plan.blockers.length &&
     mappedCandidates &&
     plan.planFingerprint === approved &&
-    plan.target.status === 'CHECKED' &&
-    plan.target.vehicleCount === 0;
+    plan.target.status === 'CHECKED';
   const dryRun = {
     status: 'DRY_RUN',
     planFingerprint: approved,
@@ -632,9 +776,9 @@ export async function rehearse(input: {
     files: payload.documents.length,
   };
   if (development && mode === 'dry-run') {
-    if (!approvedEmptyPlan)
+    if (!approvedPlan)
       throw new InspectionError(
-        'The approved development plan is stale, blocked, or does not target an empty fleet.',
+        'The approved development plan is stale or blocked.',
         1,
       );
     return dryRun;
@@ -660,9 +804,9 @@ export async function rehearse(input: {
             SELECT input_digest, summary FROM vms_migration.runs WHERE plan_fingerprint = ${approved}`
             ).at(0)
           : undefined;
-        if (!committed && !approvedEmptyPlan)
+        if (!committed && !approvedPlan)
           throw new InspectionError(
-            'The approved plan is stale, blocked, or does not target an empty fleet.',
+            'The approved plan is stale or blocked.',
             1,
           );
         if (committed && committed.input_digest !== digest)
@@ -686,38 +830,23 @@ export async function rehearse(input: {
               documents: payload.documents,
               developmentUploads: input.developmentUploads,
             });
+        let effectBaseline: bigint | undefined;
         if (!committed) {
           await tx.$executeRaw`LOCK TABLE vehicles, drivers, compliance_periods, job_orders, job_order_materials, job_order_receipts, files, mechanics, users, lookup_values, document_counters IN SHARE ROW EXCLUSIVE MODE`;
-          const [counts] = await tx.$queryRaw<
-            {
-              vehicles: bigint;
-              drivers: bigint;
-              compliancePeriods: bigint;
-              jobOrders: bigint;
-              materials: bigint;
-              receipts: bigint;
-              files: bigint;
-              mechanics: bigint;
-            }[]
-          >`
-          SELECT (SELECT count(*) FROM vehicles) AS vehicles,
-            (SELECT count(*) FROM drivers) AS drivers,
-            (SELECT count(*) FROM compliance_periods) AS "compliancePeriods",
-            (SELECT count(*) FROM job_orders) AS "jobOrders",
-            (SELECT count(*) FROM job_order_materials) AS materials,
-            (SELECT count(*) FROM job_order_receipts) AS receipts,
-            (SELECT count(*) FROM files) AS files,
-            (SELECT count(*) FROM mechanics) AS mechanics`;
-          if (hasBusinessRecords(counts))
-            throw new InspectionError(
-              'The destination already has business records.',
-              1,
-            );
+          effectBaseline = await readEffectCount(tx, development);
           if (!development) await prepareTracking(tx);
         }
+        await assertMatchesUnchanged(tx, matched);
         const mappings = await resolveLookups(tx, payload, !committed);
         if (!committed) await insertRecords(tx, payload, mappings, plan);
-        const financial = await reconcile(tx, payload, mappings, development);
+        const financial = await reconcile(
+          tx,
+          payload,
+          mappings,
+          matched,
+          development,
+          effectBaseline,
+        );
         if (committed) {
           const [result] = await tx.$queryRaw<{ count: bigint }[]>`
           SELECT count(*) FROM vms_migration.id_map WHERE plan_fingerprint = ${approved}`;
@@ -745,7 +874,11 @@ export async function rehearse(input: {
             key,
             model: key.split(':')[0],
             target,
-            disposition: 'CREATED',
+            disposition: matched.some(
+              (match) => key === `${match.sourceTable}:${match.legacyId}`,
+            )
+              ? 'MATCHED'
+              : 'CREATED',
           })),
           ...payload.documents.map(({ key, data }) => ({
             key,

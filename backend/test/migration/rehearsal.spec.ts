@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   destinationId,
   historicalTimestamp,
+  resolveBusinessId,
   sourceTimestamp,
   sourceTimestamps,
 } from '../../scripts/migration/rehearsal-mapping.js';
 import {
-  hasBusinessRecords,
   readDevelopmentWriter,
   readRehearsalTarget,
 } from '../../scripts/migration/rehearsal.js';
@@ -77,6 +77,16 @@ describe('disposable rehearsal', () => {
     ).toBe(4);
   });
 
+  it('reuses only explicitly approved natural-key target IDs', () => {
+    const approved = new Map([['vehicles:42', 'target-vehicle-id']]);
+    expect(resolveBusinessId('vehicles', '42', approved)).toBe(
+      'target-vehicle-id',
+    );
+    expect(resolveBusinessId('drivers', '42', approved)).toBe(
+      destinationId('drivers:42'),
+    );
+  });
+
   it('allows only a dedicated writer for the same local development database', () => {
     const dev = {
       ...reader,
@@ -105,22 +115,6 @@ describe('disposable rehearsal', () => {
           dev,
         ),
       ).toThrow();
-  });
-
-  it('rejects a destination containing an imported mechanic record', () => {
-    const empty = {
-      vehicles: 0n,
-      drivers: 0n,
-      compliancePeriods: 0n,
-      jobOrders: 0n,
-      materials: 0n,
-      receipts: 0n,
-      files: 0n,
-      mechanics: 0n,
-    };
-
-    expect(hasBusinessRecords(empty)).toBe(false);
-    expect(hasBusinessRecords({ ...empty, mechanics: 1n })).toBe(true);
   });
 
   it('converts Manila DATETIME separately from UTC-session TIMESTAMP and rejects invalid values', () => {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { toLicenseKey } from '#src/drivers/driver-rules.js';
+import { toE164Mobile, toLicenseKey } from '#src/drivers/driver-rules.js';
 import { toPlateKey } from '#src/vehicles/vehicle-status.js';
 import type { auditFiles } from './audit-files.js';
 import type { auditSource } from './audit.js';
@@ -31,6 +31,10 @@ interface Match {
   legacyId: string;
   targetId: string;
   kind: 'NATURAL_KEY' | 'SEQUENCE_COLLISION';
+  identityValue?: string;
+  targetSnapshotFingerprint?: string;
+  differences?: string[];
+  blockingReasons?: string[];
 }
 interface Counter {
   year: number;
@@ -84,6 +88,7 @@ export function getIdentityKeys(rows: AuditRows): IdentityKey[] {
 export async function readPlanTarget(
   config: MigrationConfig['target'],
   keys: IdentityKey[],
+  rows: AuditRows,
   sourceFloors: Record<string, number>,
   requireReadOnlyRole = false,
 ): Promise<Target> {
@@ -137,12 +142,33 @@ export async function readPlanTarget(
     const [vehicles, drivers, orders, counters, yearMax] = await Promise.all([
       tx.vehicle.findMany({
         where: { plateKey: { in: identities('vehicles') } },
-        select: { id: true, plateKey: true, updatedAt: true },
+        select: {
+          id: true,
+          plateKey: true,
+          ownership: true,
+          brand: true,
+          model: true,
+          hasTopLoad: true,
+          updatedAt: true,
+        },
         orderBy: { id: 'asc' },
       }),
       tx.driver.findMany({
         where: { licenseKey: { in: identities('drivers') } },
-        select: { id: true, licenseKey: true, updatedAt: true },
+        select: {
+          id: true,
+          licenseKey: true,
+          firstName: true,
+          middleName: true,
+          lastName: true,
+          contactNumber: true,
+          birthdate: true,
+          licenseType: true,
+          licenseIssuedOn: true,
+          licenseExpiresOn: true,
+          isActive: true,
+          updatedAt: true,
+        },
         orderBy: { id: 'asc' },
       }),
       tx.jobOrder.findMany({
@@ -161,6 +187,11 @@ export async function readPlanTarget(
           number: true,
           numberYear: true,
           numberSeq: true,
+          vehicle: { select: { plateKey: true } },
+          driver: { select: { licenseKey: true } },
+          materialsCost: true,
+          otherCost: true,
+          totalCost: true,
           updatedAt: true,
         },
         orderBy: { id: 'asc' },
@@ -183,15 +214,117 @@ export async function readPlanTarget(
       job_orders: new Map(orders.map(({ id, number }) => [number, id])),
     };
     const matches: Match[] = [];
+    const differences = (sourceTable: IdentityTable, legacyId: string) => {
+      if (sourceTable === 'vehicles') {
+        const source = rows.vehicles.find((row) => row.id === legacyId);
+        const target = vehicles.find(
+          (row) =>
+            row.id === byKey.vehicles.get(toPlateKey(source?.plate ?? '')),
+        );
+        if (!source || !target) return [];
+        return [
+          ...(source.brand !== target.brand ? ['brand'] : []),
+          ...(source.model !== target.model ? ['model'] : []),
+          ...(Boolean(source.topLoad) !== target.hasTopLoad
+            ? ['hasTopLoad']
+            : []),
+        ];
+      }
+      if (sourceTable === 'drivers') {
+        const source = rows.drivers.find((row) => row.id === legacyId);
+        const target = drivers.find(
+          (row) =>
+            row.id === byKey.drivers.get(toLicenseKey(source?.license ?? '')),
+        );
+        if (!source || !target) return [];
+        const sourceBirthdate = source.birthdate.slice(0, 10);
+        const targetBirthdate = target.birthdate.toISOString().slice(0, 10);
+        return [
+          ...(source.firstName !== target.firstName ? ['firstName'] : []),
+          ...(source.middleName !== target.middleName ? ['middleName'] : []),
+          ...(source.lastName !== target.lastName ? ['lastName'] : []),
+          ...((toE164Mobile(source.contact) ?? source.contact) !==
+          target.contactNumber
+            ? ['contactNumber']
+            : []),
+          ...(sourceBirthdate !== targetBirthdate ? ['birthdate'] : []),
+          ...((source.licenseType === 'Professional'
+            ? 'PROFESSIONAL'
+            : 'NON_PROFESSIONAL') !== target.licenseType
+            ? ['licenseType']
+            : []),
+          ...((source.issued?.slice(0, 10) ?? '') !==
+          (target.licenseIssuedOn?.toISOString().slice(0, 10) ?? '')
+            ? ['licenseIssuedOn']
+            : []),
+          ...((source.expires?.slice(0, 10) ?? '') !==
+          target.licenseExpiresOn.toISOString().slice(0, 10)
+            ? ['licenseExpiresOn']
+            : []),
+          ...((source.status === 'active') !== target.isActive
+            ? ['isActive']
+            : []),
+        ];
+      }
+      const source = rows.orders.find((row) => row.id === legacyId);
+      const target = orders.find(
+        (row) => row.id === byKey.job_orders.get(source?.number ?? ''),
+      );
+      if (!source || !target) return [];
+      return [
+        ...(target.vehicle.plateKey !==
+        toPlateKey(
+          rows.vehicles.find(({ id }) => id === source.vehicleId)?.plate ?? '',
+        )
+          ? ['vehicleId']
+          : []),
+        ...((target.driver?.licenseKey ?? null) !==
+        (source.driverId
+          ? toLicenseKey(
+              rows.drivers.find(({ id }) => id === source.driverId)?.license ??
+                '',
+            )
+          : null)
+          ? ['driverId']
+          : []),
+        ...(!target.materialsCost.equals(source.materialsCost)
+          ? ['materialsCost']
+          : []),
+        ...(!target.otherCost.equals(source.otherCost) ? ['otherCost'] : []),
+        ...(!target.totalCost.equals(source.totalCost) ? ['totalCost'] : []),
+      ];
+    };
     for (const key of keys) {
       const { table: sourceTable, id: legacyId } = key;
       const direct = byKey[sourceTable].get(key.value);
+      const snapshot =
+        sourceTable === 'vehicles'
+          ? vehicles.find(({ id }) => id === direct)
+          : sourceTable === 'drivers'
+            ? drivers.find(({ id }) => id === direct)
+            : orders.find(({ id }) => id === direct);
+      const fieldDifferences = differences(sourceTable, legacyId);
       if (direct)
         matches.push({
           sourceTable,
           legacyId,
           targetId: direct,
           kind: 'NATURAL_KEY',
+          identityValue: key.value,
+          targetSnapshotFingerprint: snapshot
+            ? fingerprintPlanValue(snapshot)
+            : undefined,
+          differences: fieldDifferences,
+          blockingReasons:
+            sourceTable === 'vehicles' &&
+            vehicles.find(({ id }) => id === direct)?.ownership !== 'COMPANY'
+              ? ['TARGET_VEHICLE_OWNERSHIP_MISMATCH']
+              : sourceTable === 'job_orders' &&
+                  fieldDifferences.some((field) =>
+                    ['vehicleId', 'driverId'].includes(field),
+                  )
+                ? ['TARGET_JOB_ORDER_RELATIONSHIP_MISMATCH']
+                : [],
         });
       const sequence = key.sequence;
       if (!sequence) continue;
@@ -330,8 +463,28 @@ function getDispositions(input: PlanInput, anomalies: Anomaly[]): PlanEntry[] {
             )
           : undefined;
       if (target.status !== 'CHECKED') reasons.push('TARGET_NOT_VERIFIED');
-      if (parent && parent.disposition !== 'CREATE_CANDIDATE')
+      reasons.push(...(match?.blockingReasons ?? []));
+      if (
+        parent?.disposition === 'MATCH_CANDIDATE' &&
+        [
+          'insurance',
+          'registration',
+          'job_orders',
+          'job_order_materials',
+          'jo_receipt',
+        ].includes(sourceTable)
+      )
+        reasons.push('MATCHED_PARENT_CHILD_MERGE_REQUIRES_REVIEW');
+      else if (parent && parent.disposition === 'BLOCKED')
         reasons.push('PARENT_REQUIRES_REVIEW');
+      if (
+        match?.sourceTable === 'drivers' &&
+        input.files?.entries.some(
+          (file) =>
+            file.sourceTable === 'drivers' && file.legacyId === legacyId,
+        )
+      )
+        reasons.push('MATCHED_DRIVER_ATTACHMENTS_REQUIRE_REVIEW');
       if (
         match?.kind === 'SEQUENCE_COLLISION' ||
         (target.status === 'CHECKED' &&
@@ -379,8 +532,6 @@ export function buildMigrationPlan(input: PlanInput) {
     dispositions.some(({ disposition }) => disposition === 'BLOCKED')
   )
     blockers.push('RECORDS_BLOCKED');
-  if (dispositions.some(({ disposition }) => disposition === 'MATCH_CANDIDATE'))
-    blockers.push('TARGET_MATCHES_REQUIRE_IDENTITY_REVIEW');
   const plan = {
     version: 1,
     status: blockers.length ? 'BLOCKED' : 'REVIEW_REQUIRED',

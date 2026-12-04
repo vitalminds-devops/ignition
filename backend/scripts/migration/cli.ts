@@ -439,6 +439,7 @@ async function preparePlan(
     ? await readPlanTarget(
         targetConfig,
         getIdentityKeys(rows),
+        rows,
         details.jobOrders.highestSequenceByYear,
         mode === 'development',
       )
