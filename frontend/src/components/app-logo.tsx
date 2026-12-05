@@ -10,7 +10,7 @@ export function AppLogoMark({ className }: { className?: string }) {
       aria-hidden
       width={32}
       height={32}
-      className={cn('size-8 shrink-0 object-contain', className)}
+      className={cn('size-8 shrink-0 object-contain dark:invert', className)}
     />
   );
 }

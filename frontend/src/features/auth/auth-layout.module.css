@@ -1,5 +1,4 @@
 .page {
-  color-scheme: light;
   --background: light-dark(#fff, #09090b);
   --card: var(--background);
   --foreground: light-dark(#14191b, #fafafa);
@@ -13,57 +12,28 @@
   --danger: light-dark(#b42318, #fda4a4);
   --danger-line: light-dark(#f3c3bd, #844448);
   --danger-tint: light-dark(#fdeeec, #301c20);
-  --option-background: light-dark(var(--background), var(--foreground));
-  --option-foreground: light-dark(var(--foreground), var(--background));
   --compact-background: light-dark(#f7f7f8, var(--background));
   --compact-input: light-dark(#fcfcfc, #151517);
 }
 
-.page[data-appearance='dark'] {
-  color-scheme: dark;
+.systemAppearance {
+  color-scheme: light;
 }
 
-/* Match the initial palette even before React syncs the native radio state. */
-.page[data-appearance='light'] input[value='light'] + .option,
-.page[data-appearance='dark'] input[value='dark'] + .option,
-.page:not([data-appearance]) input[value='system'] + .option {
-  border-color: var(--border);
-  background-color: var(--option-background);
-  color: var(--option-foreground);
-}
-
-@media (forced-colors: active) {
-  .page {
-    --option-background: Highlight;
-    --option-foreground: HighlightText;
-  }
-
-  .option {
-    forced-color-adjust: none;
-    color: CanvasText;
-    outline-color: Highlight;
-  }
+:global(.dark) .page:not(.systemAppearance) {
+  --mark-invert: 1;
 }
 
 @media (prefers-color-scheme: dark) {
-  .page:not([data-appearance='light']) {
+  .systemAppearance {
     color-scheme: dark;
+    --mark-invert: 1;
   }
 }
 
 .mark {
   /* The official SVG is black with transparent padding around the flame. */
   filter: invert(var(--mark-invert, 0));
-}
-
-.page[data-appearance='dark'] .mark {
-  --mark-invert: 1;
-}
-
-@media (prefers-color-scheme: dark) {
-  .page:not([data-appearance='light']) .mark {
-    --mark-invert: 1;
-  }
 }
 
 .grid {

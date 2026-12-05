@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ProfileForm } from '@/features/auth/account-forms';
+import { AppearanceSettings } from '@/features/auth/account-theme';
 import { requireSession } from '@/features/auth/server-session';
 
 export default async function ProfilePage() {
@@ -12,6 +13,11 @@ export default async function ProfilePage() {
       <Card className="shadow-none">
         <CardContent>
           <ProfileForm session={session} />
+        </CardContent>
+      </Card>
+      <Card className="shadow-none">
+        <CardContent>
+          <AppearanceSettings userId={session.user.id} />
         </CardContent>
       </Card>
       <Button asChild variant="outline">

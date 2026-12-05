@@ -1,34 +1,21 @@
 import { expect, test } from '@playwright/test';
 import { checkAccessibility } from './accessibility';
 
-test('login appearance follows the system and remembers an explicit choice', async ({
+test('login follows the device theme and appearance settings require sign-in', async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/login');
   const main = page.getByRole('main');
-  const system = page.getByRole('radio', { name: 'System' });
-  const light = page.getByRole('radio', { name: 'Light' });
-  const dark = page.getByRole('radio', { name: 'Dark' });
-
-  await expect(system).toBeChecked();
+  await expect(page.getByRole('group', { name: 'Appearance' })).toHaveCount(0);
   await expect(main).toHaveCSS('color-scheme', 'dark');
-  await system.press('ArrowLeft');
-  await expect(dark).toBeChecked();
-  await dark.press('ArrowLeft');
-  await expect(light).toBeChecked();
-  await expect(main).toHaveCSS('color-scheme', 'light');
-  await page.reload();
-  await expect(light).toBeChecked();
-  await expect(main).toHaveCSS('color-scheme', 'light');
   await checkAccessibility(page);
-
   await page.emulateMedia({ colorScheme: 'light' });
-  await dark.check();
-  await expect(main).toHaveCSS('color-scheme', 'dark');
-  await checkAccessibility(page);
-  await system.check();
   await expect(main).toHaveCSS('color-scheme', 'light');
+  await checkAccessibility(page);
+  await page.goto('/profile');
+  await expect(page).toHaveURL(/\/login\?next=%2Fprofile$/);
+  await expect(page.getByRole('group', { name: 'Appearance' })).toHaveCount(0);
 });
 
 test('login fits narrow and wide viewports and exposes the password toggle', async ({

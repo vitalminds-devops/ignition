@@ -83,7 +83,7 @@ function InspectionItemField({
             className={cn(
               'min-h-12 px-2',
               result === 'FOR_REPAIR' &&
-                'data-[state=on]:border-warning data-[state=on]:bg-warning data-[state=on]:text-white',
+                'data-[state=on]:border-warning data-[state=on]:bg-warning data-[state=on]:text-warning-foreground',
             )}
           >
             {resultLabels[result]}

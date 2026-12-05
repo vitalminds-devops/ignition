@@ -1,12 +1,12 @@
 import { AppLogoMark } from '@/components/app-logo';
 import { cn } from '@/lib/utils';
-import styles from './login.module.css';
+import styles from './auth-layout.module.css';
 
 const tagline = 'Control every move.';
 const description =
   'A unified platform for fleet operations, vehicles, and people.';
 
-function LoginBrand() {
+function AuthBrand() {
   return (
     <div className="flex items-center gap-3.5">
       <Flame className="w-8 lg:w-9" />
@@ -22,7 +22,7 @@ function LoginBrand() {
   );
 }
 
-export function LoginCompactBrand() {
+export function AuthCompactBrand() {
   return (
     <div className="mb-7 text-center md:mb-8 lg:hidden">
       <div className="flex items-center justify-center gap-3.5">
@@ -50,7 +50,7 @@ export function LoginCompactBrand() {
   );
 }
 
-export function LoginCompactArtwork() {
+export function AuthCompactArtwork() {
   return (
     <div
       aria-hidden
@@ -113,7 +113,7 @@ function Flame({ className }: { className: string }) {
   );
 }
 
-export function LoginBrandPanel() {
+export function AuthBrandPanel() {
   return (
     <aside
       aria-label="About Ignition"
@@ -176,7 +176,7 @@ export function LoginBrandPanel() {
           </g>
         </svg>
       </div>
-      <LoginBrand />
+      <AuthBrand />
       <div className="mt-[clamp(2.25rem,7svh,5rem)]">
         <span aria-hidden className="block h-0.5 w-12 bg-foreground/55" />
         <p className="mt-8 text-[clamp(2.25rem,3.2vw,3rem)] leading-[1.09] font-semibold tracking-[-0.045em] text-balance">
