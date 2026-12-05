@@ -37,13 +37,13 @@ A rebuild of the company's fleet management system in Oriental Mindoro, on a new
 ## Documents
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
-| PRD | [prd.md](prd.md) | Approved | 0.2 | 2026-12-05 |
+| PRD | [prd.md](prd.md) | Approved | 0.3 | 2026-12-05 |
 | Tech design | [tech-design.md](tech-design.md) | Approved | 0.4 | 2026-11-27 |
 | Data model | [data-model.md](data-model.md) | Approved | 0.1 | 2026-11-26 |
 | API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.1 | 2026-11-26 |
 | UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.4 | 2026-11-30 |
 | Test plan | [test-plan.md](test-plan.md) | Approved | 0.2 | 2026-11-27 |
-| Build plan | [build-plan.md](build-plan.md) | Approved | 0.7 | 2026-12-05 |
+| Build plan | [build-plan.md](build-plan.md) | Approved | 0.8 | 2026-12-05 |
 
 Statuses: Not started → Draft → Approved. Changing an Approved doc bumps its version and sets it back to Draft until it's approved again.
 
@@ -66,3 +66,4 @@ Client requests made after planning, one row each, logged by `/change-request`. 
 | 2026-11-27 | Waive branch protection for the private repository | Accepted | M0 | T-0.1 (#2), T-0.6 (#7) |
 | 2026-12-05 | Compliance document preview and download. Client wording relayed by the dev: “Client wants the view document to be viewable in the system with a spearate download button.” | Accepted | AC-12.2 to AC-12.4 | T-1.12 (M1) |
 | 2026-12-05 | Replace the VMS placeholder logo with the Ignition brand assets. | Already covered | Brand (PRD §10) | — |
+| 2026-12-05 | Reports page enhancement. Request from the dev: “lets improve our reports page by adding previews and more.” Approved scope: a sample of real rows per worksheet, worksheet tabs, and quick date ranges. | Accepted | AC-39.5 to AC-39.7 | T-5.8, T-5.9 (M5) |

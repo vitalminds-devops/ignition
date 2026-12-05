@@ -1,6 +1,6 @@
 # PRD: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.2 · Updated 2026-12-05 · Owner: nodexmon
+> Status: Approved · Version 0.3 · Updated 2026-12-05 · Owner: nodexmon
 
 ## 1. Overview
 VMS replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -39,7 +39,7 @@ VMS replaces the company's legacy fleet system in Oriental Mindoro. The fleet of
 - **F10. Spare parts and stock:** parts inventory with a stock movement ledger, issued to vehicles and job orders.
 - **F11. Master data:** vendors, mechanics, and lookups (departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations).
 - **F12. Dashboard:** fleet readiness, compliance, maintenance, fuel, and activity at a glance.
-- **F13. Reports:** Excel exports per module, plus a full vehicle summary.
+- **F13. Reports:** In-page previews and Excel exports per module, plus a full vehicle summary. (Changed by CR 2026-12-05.)
 - **F14. Audit trail:** a structured record of who changed what and when.
 
 ### Later
@@ -400,11 +400,14 @@ Business rules
 - **AC-38.6** Given a user with the approval permission, then "Awaiting my approval" appears at the top.
 
 ### F13. Reports
-**US-39** As a Fleet Officer, Admin, or Viewer, I want to export reports to Excel so that I can share and analyze the data.
+**US-39** As an office user with report access, I want to preview reports and export them to Excel so that I can verify the results before sharing or analyzing the data. (Changed by CR 2026-12-05.)
 - **AC-39.1** Given the reports page, when the user picks a report, an optional date range, and an optional vehicle, then an `.xlsx` file downloads with the filters applied and printed at the top.
 - **AC-39.2** The reports are: Vehicles master list (with latest registration, insurance, and current driver); Compliance status; Drivers master list (no license images, license numbers masked except for Admins and Fleet Officers); Driver assignments; Fuel usage (with price per liter and km per liter per vehicle); Job orders list (with approval status, approver, and receipt count); Job orders with materials; Spare parts inventory and stock ledger; Daily checklists; Car washes; and Vehicle summary (all of the above for one vehicle).
 - **AC-39.3** Given a report with more than 10,000 rows, when it's requested, then it still completes, or the user is asked to narrow the date range.
 - **AC-39.4** Given a Maintenance Officer, then they can export Job orders, Spare parts, Daily checklists, and Car washes only.
+- **AC-39.5** Given a user with access to a report, when they preview it with valid filters, then the page shows the applied filters, the workbook's columns, and a labeled sample of matching rows for each worksheet. Users can switch between worksheets when the workbook has more than one. Excel download remains available for the full filtered report.
+- **AC-39.6** Given a user previewing a report, then the same report permissions and field masking apply as for Excel export. When the preview returns no matching rows or fails to load, the page shows the relevant state and keeps the selected filters.
+- **AC-39.7** Given a report with a date filter, when the user chooses This month or Last month, then the corresponding Asia/Manila date range is shown and applied to the preview and export. Users can also enter a custom range or clear the dates.
 
 ### F14. Audit trail
 **US-40** As an Admin, I want a structured audit trail so that every change can be traced.
@@ -494,3 +497,4 @@ Business rules
 |---|---|---|
 | 0.1 | 2026-11-24 | First draft |
 | 0.2 | 2026-12-05 | Add in-system compliance document viewing and a separate download button. The dev approved the [client request](README.md#change-requests) on 2026-12-05. |
+| 0.3 | 2026-12-05 | Add worksheet previews and quick date ranges to Reports. The dev approved the [change request](README.md#change-requests) in the Reports discussion on 2026-12-05. |
