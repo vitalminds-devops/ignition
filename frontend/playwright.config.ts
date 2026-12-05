@@ -92,6 +92,8 @@ export default defineConfig({
     {
       name: 'desktop-firefox',
       use: { ...devices['Desktop Firefox'] },
+      // Long desktop journeys run multiple axe scans on CI. Keep the locator budgets.
+      timeout: 60_000,
       testIgnore: desktopIgnore,
       dependencies: phoneDependencies,
     },
@@ -107,6 +109,7 @@ export default defineConfig({
     {
       name: 'desktop-webkit',
       use: { ...devices['Desktop Safari'] },
+      timeout: 60_000,
       testIgnore: desktopIgnore,
       dependencies: phoneDependencies,
     },
