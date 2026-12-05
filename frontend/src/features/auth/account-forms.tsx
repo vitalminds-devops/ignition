@@ -79,6 +79,7 @@ function Field({
   optional,
   hint,
   placeholder,
+  loginStyle,
 }: {
   label: string;
   registration: UseFormRegisterReturn;
@@ -89,6 +90,7 @@ function Field({
   optional?: boolean;
   hint?: string;
   placeholder?: string;
+  loginStyle?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
   const id = registration.name;
@@ -105,6 +107,11 @@ function Field({
       placeholder={placeholder}
       aria-invalid={!!error}
       aria-describedby={describedBy(id, { hint, error })}
+      className={
+        loginStyle && !password
+          ? 'rounded-md border-input bg-background sm:h-11 focus-visible:ring-ring/35 motion-reduce:transition-none'
+          : undefined
+      }
     />
   );
   return (
@@ -114,14 +121,24 @@ function Field({
       optional={optional}
       hint={hint}
       error={error}
+      className={loginStyle ? 'gap-2 [&>label]:text-sm' : undefined}
     >
       {password ? (
-        <InputGroup>
+        <InputGroup
+          className={
+            loginStyle
+              ? 'rounded-md border-input bg-background sm:h-11 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/35 motion-reduce:transition-none'
+              : undefined
+          }
+        >
           {control}
           <InputGroupAddon align="inline-end">
             <InputGroupButton
               size="icon-sm"
               onClick={() => setVisible(!visible)}
+              className={
+                loginStyle ? 'motion-reduce:transition-none' : undefined
+              }
               aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
             >
               {visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
@@ -164,25 +181,29 @@ export function LoginForm({ next }: { next?: string }) {
       noValidate
       onSubmit={form.handleSubmit((input) => login.mutate(input))}
     >
-      <fieldset disabled={login.isPending} className="space-y-4">
+      <fieldset disabled={login.isPending} className="min-w-0 space-y-5">
         <FormError message={errors.root?.message} />
         <Field
           label="Username"
           registration={form.register('username')}
           autoComplete="username"
+          placeholder="Enter your username"
           maxLength={50}
           error={errors.username?.message}
+          loginStyle
         />
         <Field
           label="Password"
           registration={form.register('password')}
           autoComplete="current-password"
+          placeholder="Enter your password"
           maxLength={64}
           error={errors.password?.message}
           password
+          loginStyle
         />
         <Button
-          className="h-11 w-full"
+          className="mt-2 h-11 w-full rounded-md motion-reduce:transition-none"
           type="submit"
           isPending={login.isPending}
         >
