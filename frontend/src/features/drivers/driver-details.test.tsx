@@ -91,7 +91,15 @@ it('previews each license image for a Fleet Officer and offers separate download
     'https://vms.example.test/api/v1/files/file-back',
   );
   for (const side of ['front', 'back'] as const) {
-    await userEvent.click(screen.getByRole('button', { name: `View ${side}` }));
+    const attachment = within(
+      screen.getByRole('listitem', { name: `License ${side}` }),
+    );
+    expect(
+      attachment.getByRole('link', { name: `Download ${side}` }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      attachment.getByRole('button', { name: `View ${side}` }),
+    );
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByRole('img')).toHaveAttribute(
       'src',
@@ -100,6 +108,14 @@ it('previews each license image for a Fleet Officer and offers separate download
     await userEvent.click(dialog.getByRole('button', { name: 'Close' }));
   }
   expect(screen.getByText('Valid to 10 Jan 2034')).toBeInTheDocument();
+});
+
+it('shows an empty license images section when neither side has been uploaded', () => {
+  show({ ...fullDriver, licenseFront: null, licenseBack: null }, officer);
+
+  const images = within(screen.getByRole('region', { name: 'License images' }));
+  expect(images.getByText('No license images uploaded.')).toBeInTheDocument();
+  expect(images.queryByRole('button')).not.toBeInTheDocument();
 });
 
 it('deactivates after a warning that the assignment ends (AC-25.5)', async () => {

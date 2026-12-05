@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { CarFront } from 'lucide-react';
+import { CarFront, IdCard } from 'lucide-react';
 import Link from 'next/link';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
 import { HistoryList } from '@/components/history-list';
@@ -21,8 +21,17 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { UserAvatar } from '@/components/user-avatar';
 import { AssignDialog } from '@/features/assignments/assign-dialog';
 import { AssignmentHistory } from '@/features/assignments/assignment-history';
 import { DocumentActions } from '@/features/compliance/document-actions';
@@ -133,14 +142,23 @@ export function DriverView({
           </AlertDescription>
         </Alert>
       )}
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {driverName(driver)}
-          </h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <DriverStatusText isActive={driver.isActive} />
-            <LicenseStatusBadge driver={driver} />
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-4">
+          <UserAvatar
+            firstName={driver.firstName}
+            lastName={driver.lastName}
+            size="lg"
+            className="size-12 text-base"
+          />
+          <div className="grid min-w-0 gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
+              {driverName(driver)}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-muted-foreground">
+              <DriverStatusText isActive={driver.isActive} />
+              <span aria-hidden>·</span>
+              <LicenseStatusBadge driver={driver} />
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -176,9 +194,9 @@ export function DriverView({
             <TabsTrigger value="history">History</TabsTrigger>
           )}
         </TabsList>
-        <TabsContent value="details">
-          <DetailCard>
-            <DetailSection title="Person">
+        <TabsContent value="details" className="@container/driver-details">
+          <DetailCard className="grid @2xl/driver-details:grid-cols-2 @2xl/driver-details:divide-y-0">
+            <DetailSection title="Person" layout="grid">
               <DetailRow label="Full name">{fullName}</DetailRow>
               {'birthdate' in driver && (
                 <DetailRow label="Birthdate">
@@ -187,7 +205,11 @@ export function DriverView({
               )}
               {'contactNumber' in driver && (
                 <DetailRow label="Contact number">
-                  <span className="font-mono">{driver.contactNumber}</span>
+                  {driver.contactNumber && (
+                    <span className="font-mono text-[13px]">
+                      {driver.contactNumber}
+                    </span>
+                  )}
                 </DetailRow>
               )}
               <DetailRow label="Partner">{driver.partner?.name}</DetailRow>
@@ -202,9 +224,15 @@ export function DriverView({
                 )}
               </DetailRow>
             </DetailSection>
-            <DetailSection title="License">
+            <DetailSection
+              title="License"
+              layout="grid"
+              className="@2xl/driver-details:border-s"
+            >
               <DetailRow label="License number">
-                <span className="font-mono">{driver.licenseNumber}</span>
+                <span className="font-mono text-[13px]">
+                  {driver.licenseNumber}
+                </span>
               </DetailRow>
               <DetailRow label="Type">
                 {licenseTypeLabels[driver.licenseType]}
@@ -215,15 +243,19 @@ export function DriverView({
               <DetailRow label="Expires on">
                 {formatManilaDate(driver.licenseExpiresOn)}
               </DetailRow>
-              {'licenseFront' in driver && (
-                <DetailRow label="License images">
-                  <LicenseImages
-                    front={driver.licenseFront}
-                    back={driver.licenseBack}
-                  />
-                </DetailRow>
-              )}
             </DetailSection>
+            {('licenseFront' in driver || 'licenseBack' in driver) && (
+              <section
+                aria-label="License images"
+                className="px-5 py-5 sm:p-6 @2xl/driver-details:col-span-full @2xl/driver-details:border-t"
+              >
+                <h2 className="mb-4 text-base font-semibold">License images</h2>
+                <LicenseImages
+                  front={driver.licenseFront}
+                  back={driver.licenseBack}
+                />
+              </section>
+            )}
           </DetailCard>
         </TabsContent>
         {permissions.canReadAssignments && (
@@ -262,21 +294,38 @@ function LicenseImages({
     ['front', front],
     ['back', back],
   ] as const;
-  if (!front && !back) return null;
+  if (!front && !back) {
+    return <p className="text-muted-foreground">No license images uploaded.</p>;
+  }
   return (
-    <div className="flex flex-wrap gap-2">
+    <ItemGroup aria-label="License images" className="gap-2">
       {images.map(
         ([side, file]) =>
           file && (
-            <div key={side} className="flex flex-wrap gap-2">
-              <DocumentActions
-                document={file}
-                viewLabel={`View ${side}`}
-                downloadLabel={`Download ${side}`}
-              />
-            </div>
+            <Item
+              key={side}
+              role="listitem"
+              aria-label={`License ${side}`}
+              size="sm"
+              variant="muted"
+              className="min-w-0"
+            >
+              <ItemMedia variant="icon">
+                <IdCard aria-hidden />
+              </ItemMedia>
+              <ItemContent className="min-w-14">
+                <ItemTitle>{side === 'front' ? 'Front' : 'Back'}</ItemTitle>
+              </ItemContent>
+              <ItemActions className="max-w-full flex-wrap">
+                <DocumentActions
+                  document={file}
+                  viewLabel={`View ${side}`}
+                  downloadLabel={`Download ${side}`}
+                />
+              </ItemActions>
+            </Item>
           ),
       )}
-    </div>
+    </ItemGroup>
   );
 }
