@@ -4,6 +4,9 @@ const config: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   agentRules: false,
+  experimental: {
+    turbopackFileSystemCacheForDev: false,
+  },
   async headers() {
     return [
       {
