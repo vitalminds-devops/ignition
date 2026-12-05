@@ -3779,6 +3779,76 @@ paths:
           "$ref": "#/components/responses/NotFound"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
+  "/reports/{reportType}/preview":
+    get:
+      operationId: "previewReport"
+      summary: "Preview report worksheets"
+      tags: ["Reports"]
+      description: "Returns the first 20 matching rows per worksheet in workbook order, using the same fields, filters, and masking as the Excel export. Does not create an export audit entry."
+      x-permission: "export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)"
+      parameters:
+        - name: "reportType"
+          in: "path"
+          required: true
+          schema:
+            "$ref": "#/components/schemas/ReportType"
+        - "$ref": "#/components/parameters/From"
+        - "$ref": "#/components/parameters/To"
+        - name: "vehicleId"
+          in: "query"
+          description: "Required for vehicle-summary"
+          schema:
+            "$ref": "#/components/schemas/Uuid"
+      responses:
+        "200":
+          description: "Worksheet preview"
+          headers:
+            Cache-Control:
+              schema:
+                const: "no-store"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [filters, sheets]
+                    properties:
+                      filters:
+                        type: object
+                        required: [from, to, vehicleId, plateNumber]
+                        properties:
+                          from: { type: [string, "null"], format: date }
+                          to: { type: [string, "null"], format: date }
+                          vehicleId: { type: [string, "null"], format: uuid }
+                          plateNumber: { type: [string, "null"] }
+                      sheets:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, headers, rows, hasMore]
+                          properties:
+                            name: { type: string }
+                            headers:
+                              type: array
+                              items: { type: string }
+                            rows:
+                              type: array
+                              maxItems: 20
+                              items:
+                                type: array
+                                items: { type: [string, number, boolean, "null"] }
+                            hasMore: { type: boolean }
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
   "/audit-logs":
     get:
       operationId: "listAuditLogs"

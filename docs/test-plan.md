@@ -154,6 +154,8 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-39.2 | US-39 | The reports are: Vehicles master list (with latest registration, insurance, and current driver);… | TC-39.2 | API |
 | AC-39.3 | US-39 | it still completes, or the user is asked to narrow the date range | TC-39.3 | API |
 | AC-39.4 | US-39 | they can export Job orders, Spare parts, Daily checklists, and Car washes only | TC-39.4 | Unit, API |
+| AC-39.5 | US-39 | Report preview matches the workbook and samples each worksheet | TC-RPT-02 | API |
+| AC-39.6 | US-39 | Preview applies the same permissions and field masking as Excel | TC-RPT-03 | API |
 | AC-40.1 | US-40 | an audit entry records the user, time, action, record type and id, and changed fields with before and… | TC-40.1 | API |
 | AC-40.2 | US-40 | matching entries show, newest first | TC-40.2 | API |
 | AC-40.3 | US-40 | it shows that record's audit entries in plain words | TC-40.3 | API |
@@ -398,6 +400,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-JOB-01 | ADR-0006 | Unit, API | Reminder digest runs once per day even when triggered twice in parallel; FAILED runs retry on the next tick; the run log shows status and attempts |
 | TC-JOB-02 | Tech design §8 | API, DB | The 02:00 Manila job repairs a drifted `derivedStatus`, logs `vehicle.status_drift`, and records before and after values in the audit trail |
 | TC-RPT-01 | AC-39.2 | API | Every report type returns a valid .xlsx (opened with exceljs in the test) with the expected sheets and headers; personal fields masked for Viewer and Maintenance Officer |
+| TC-RPT-02 | AC-39.5 | API | Check preview and workbook worksheet order, headers, ordered matching rows, applied filters, the 20-row cap, and empty results. |
+| TC-RPT-03 | AC-39.6 | API | Verify report permissions, personal-field masking, required vehicle and invalid filters, no caching, and unchanged export audit counts. |
 | TC-PDF-01 | AC-23.1 | API | The job order PDF is a valid one-page A4 PDF containing the number, materials, totals, approval status, and signature labels. Long orders stay on one page and show an overflow note and full totals |
 | TC-UI-01 | AC-03.1, AC-03.2 | FE unit, E2E | Add user Dialog: a valid create shows the temporary password once with a copy button and adds the row; CONFLICT shows "Username already taken" on the field; a failed save keeps the entered values |
 | TC-UI-02 | AC-03.4, AC-03.6 | FE unit | Row Actions menu: Edit, Reset password, Deactivate or Activate, and View details open the right Dialog or page; focus returns to the menu button when the Dialog closes |
@@ -441,6 +445,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | `GET /files/{id}` | owning record readable | same | same | same, never license images | own checklist and car wash files only | 401 |
 | `GET /dashboard` | 200, all sections | 200, no job order or parts sections | 200, no fuel section | 200, all sections | 403 | 401 |
 | `GET /reports/{type}` | 200 all | 200 all | 200 for the 6 maintenance types, 403 others | 200 all | 403 | 401 |
+| `GET /reports/{type}/preview` | 200 all | 200 all | 200 for the 6 maintenance types, 403 others | 200 all | 403 | 401 |
 | Pages: `/m/*` | redirect to /dashboard | same | same | same | 200 | redirect to /login |
 | Pages: office routes | per the rows above | per rows | per rows | per rows | redirect to /m | redirect to /login |
 
