@@ -21,18 +21,40 @@ export function DetailCard({
 /** A titled group of label and value rows inside a DetailCard. */
 export function DetailSection({
   title,
+  layout = 'rows',
+  className,
   children,
 }: {
   title: string;
+  layout?: 'rows' | 'grid';
+  className?: string;
   children: ReactNode;
 }) {
   const id = useId();
+  const grid = layout === 'grid';
   return (
-    <section aria-labelledby={id} className="py-2">
-      <h2 id={id} className="px-5 pt-3 pb-1 text-sm font-semibold sm:px-6">
+    <section
+      aria-labelledby={id}
+      className={cn(grid ? '@container p-5 sm:p-6' : 'py-2', className)}
+    >
+      <h2
+        id={id}
+        className={cn(
+          'font-semibold',
+          grid ? 'mb-4 text-base' : 'px-5 pt-3 pb-1 text-sm sm:px-6',
+        )}
+      >
         {title}
       </h2>
-      <dl>{children}</dl>
+      <dl
+        className={
+          grid
+            ? 'grid gap-x-6 gap-y-4 @2xs:grid-cols-2 [&>div]:block [&>div]:p-0 [&_dd]:mt-1'
+            : undefined
+        }
+      >
+        {children}
+      </dl>
     </section>
   );
 }
