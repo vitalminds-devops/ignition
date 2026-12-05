@@ -1,4 +1,4 @@
-# Build plan: VMS (Vehicle Management System)
+# Build plan: Ignition (Vehicle Management System)
 
 > Status: Approved · Version 0.8 · Updated 2026-12-05 · Based on PRD v0.3, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
 
@@ -111,7 +111,7 @@
   - `pnpm audit --prod`.
   - A weekly full-browser Playwright workflow.
 - **Acceptance criteria:**
-  - [x] `VMS CI` reports the required jobs. The developer checks CI before merging.
+  - [x] `Ignition CI` reports the required jobs. The developer checks CI before merging.
   - The developer waived GitHub enforcement of required checks and the merge-blocking demonstration alongside branch protection.
 - **Refs:** test plan §1, §8. Editing CI workflows needs the dev's OK.
 
@@ -195,7 +195,7 @@
 - **Acceptance criteria:**
   - [x] The local web health, API liveness, and API readiness endpoints return HTTP 200.
   - [x] The seeded Admin signs in, changes the temporary password, and reaches the empty dashboard. The developer confirmed the full flow.
-- **Verification:** [Development CI](https://github.com/vitalminds-devops/myfi-vms/actions/runs/45942255054) passed on commit `4c6c5d6`, including both J1 journeys with axe. All three Windows health endpoints returned HTTP 200 with `"status":"ok"`.
+- **Verification:** [Development CI](https://github.com/vitalminds-devops/ignition/actions/runs/45942255054) passed on commit `4c6c5d6`, including both J1 journeys with axe. All three Windows health endpoints returned HTTP 200 with `"status":"ok"`.
 - **Refs:** tech design §10, §11, Docker standards. Claude writes the runbook; the dev deploys.
 
 #### T-0.15: Let the Prisma CLI read `.env.local`
@@ -329,7 +329,7 @@
 #### T-1.12: Preview and download compliance documents
 - **What:** Add a document preview and a separate download action to registration and insurance periods in the vehicle's Compliance tab. Serve both through the private file API with its existing owning-record access checks.
 - **Acceptance criteria:**
-  - [ ] **View document** previews PDF, JPG, and PNG attachments inside VMS without starting a download. Cover registration and insurance, including documents on voided periods.
+  - [ ] **View document** previews PDF, JPG, and PNG attachments inside Ignition without starting a download. Cover registration and insurance, including documents on voided periods.
   - [ ] **Download** saves the original file under its original filename independently of the preview.
   - [ ] Unauthenticated users and users who cannot read the owning record cannot preview or download the file. Verify both actions with TC-12.2 and retain the protected-file and voided-period coverage in TC-FILE-02 and TC-BR-10.
 - **Refs:** AC-12.2 to AC-12.4, UI flows §3 `/vehicles/{id}` and §4.6, ADR-0004, `docs/nodexmon/manual-test-scenarios.md` (compliance document step). Added by CR 2026-12-05 as a follow-up to T-1.8 (#23).

@@ -17,7 +17,7 @@ function escape(value: string): string {
 }
 
 function digestSubject(total: number): string {
-  return `VMS: ${String(total)} ${total === 1 ? 'item needs' : 'items need'} renewal`;
+  return `Ignition: ${String(total)} ${total === 1 ? 'item needs' : 'items need'} renewal`;
 }
 
 function digestMjml({ total, groups }: Digest): string {

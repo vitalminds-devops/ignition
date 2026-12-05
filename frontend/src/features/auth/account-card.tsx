@@ -33,7 +33,7 @@ export async function AccountCard({
       >
         <div className="grid w-full max-w-100 gap-7 rounded-xl bg-card p-6 shadow-surface sm:p-8">
           <p className="flex items-center gap-2.5 text-base font-semibold">
-            <AppLogoMark className="size-9 [&_svg]:size-5" /> VMS
+            <AppLogoMark className="size-9 [&_svg]:size-5" /> Ignition
           </p>
           <header className="grid gap-1.5">
             <h1 className="text-2xl font-semibold tracking-tight text-balance">

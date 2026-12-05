@@ -1,9 +1,9 @@
-# PRD: VMS (Vehicle Management System)
+# PRD: Ignition (Vehicle Management System)
 
 > Status: Approved · Version 0.3 · Updated 2026-12-05 · Owner: nodexmon
 
 ## 1. Overview
-VMS replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
+Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
 
 ## 2. Goals and success metrics
 | Goal | Metric | Target |
@@ -150,8 +150,8 @@ Each Company vehicle has a history of registration periods and a history of insu
 **US-12** As any office role, I want to see compliance at a glance so that I know which vehicles need action.
 - **AC-12.1** Given the compliance page, then it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type.
 - **AC-12.2** Given a period's document, when a user requests a preview or download, then the document is served only to signed-in office users allowed to see the vehicle. (Changed by CR 2026-12-05.)
-- **AC-12.3** Given an authorized office user viewing a registration or insurance period in the vehicle's Compliance tab, when they select **View document**, then the PDF, JPG, or PNG opens in a preview within VMS without triggering a download.
-- **AC-12.4** Given an authorized office user viewing a registration or insurance period in the Compliance tab, when they select the separate **Download** button, then VMS downloads the original document using its original filename.
+- **AC-12.3** Given an authorized office user viewing a registration or insurance period in the vehicle's Compliance tab, when they select **View document**, then the PDF, JPG, or PNG opens in a preview within Ignition without triggering a download.
+- **AC-12.4** Given an authorized office user viewing a registration or insurance period in the Compliance tab, when they select the separate **Download** button, then Ignition downloads the original document using its original filename.
 
 Business rules
 - **BR-08** The status of each type, per vehicle and day, in Asia/Manila dates:
@@ -438,7 +438,7 @@ Business rules
 | System | Purpose | Owner or contact | Notes |
 |---|---|---|---|
 | Email provider | Daily expiry reminder digest (F4) | Dev | Provider and sender address are chosen in the tech design. |
-| Legacy VMS | Behavioral reference only | Fleet office | No data migration and no integration. Stays available read-only after go-live until the dev retires it. |
+| Legacy fleet system | Behavioral reference only | Fleet office | No data migration and no integration. Stays available read-only after go-live until the dev retires it. |
 
 ## 8. Assumptions
 - The dev approves the planning docs and signs off UAT.

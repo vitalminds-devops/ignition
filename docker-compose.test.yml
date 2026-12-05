@@ -1,19 +1,19 @@
-name: vms-test
+name: ignition-test
 services:
   postgres:
     image: postgres:17
     restart: unless-stopped
     environment:
-      POSTGRES_USER: vms_owner
-      POSTGRES_DB: vms_test
+      POSTGRES_USER: ignition_owner
+      POSTGRES_DB: ignition_test
       POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:?Set TEST_POSTGRES_PASSWORD}
       POSTGRES_APP_PASSWORD: ${TEST_POSTGRES_APP_PASSWORD:?Set TEST_POSTGRES_APP_PASSWORD}
     ports: ['127.0.0.1:55432:5432']
     volumes:
       - test-postgres:/var/lib/postgresql/data
-      - ./deploy/postgres/init-app-role.sql:/docker-entrypoint-initdb.d/10-vms-app.sql:ro
+      - ./deploy/postgres/init-app-role.sql:/docker-entrypoint-initdb.d/10-ignition-app.sql:ro
     healthcheck:
-      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'vms_owner', '-d', 'vms_test']
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'ignition_owner', '-d', 'ignition_test']
       interval: 5s
       timeout: 3s
       retries: 10

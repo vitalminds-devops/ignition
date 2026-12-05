@@ -17,7 +17,7 @@ web
 Roles and permissions: `docs/prd.md` §3 and `CLAUDE.md`.
 
 ## Product Purpose
-VMS replaces the company's legacy fleet system in Oriental Mindoro. The vehicle is the core record: its profile brings together compliance, driver, fuel, job orders, trips, car washes, and parts. Success means no registration or insurance lapses unnoticed, job orders move through approval without paper, and a new driver files a checklist in under 3 minutes without training (NFR-11).
+Ignition replaces the company's legacy fleet system in Oriental Mindoro. The vehicle is the core record: its profile brings together compliance, driver, fuel, job orders, trips, car washes, and parts. Success means no registration or insurance lapses unnoticed, job orders move through approval without paper, and a new driver files a checklist in under 3 minutes without training (NFR-11).
 
 ## Positioning
 Vehicle status follows from what happens (assignments, open job orders, compliance) instead of being set by hand, and compliance is computed from dated LTO registration and insurance periods with their OR/CR documents. The interface is built around the plate and the paperwork the fleet office already uses.
@@ -33,7 +33,7 @@ Scope, stories, and business rules: `docs/prd.md`. Pages and flows: `docs/ui-flo
 Terms to use as written: LTO registration, OR/CR, insurance, compliance period, job order (JO-YYYY-NNNN), assignment, checklist, trip, car wash, site area, stock movement.
 
 ## Brand Commitments
-- Wordmark "VMS" next to a truck icon on a black tile (`DESIGN.md`, Logo). No other logo artwork exists.
+- Use the Ignition mark and wordmark documented in `DESIGN.md`.
 - No client brand colors were given.
 
 ## Evidence on Hand

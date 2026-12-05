@@ -203,7 +203,7 @@ export function JobOrderActions({
       toast.error(
         error instanceof ApiError
           ? error.message
-          : 'Unable to reach VMS. Please try again.',
+          : 'Unable to reach Ignition. Please try again.',
       );
     } finally {
       setPending(null);
@@ -285,7 +285,7 @@ export function JobOrderRowActions({
       toast.error(
         error instanceof ApiError
           ? error.message
-          : 'Unable to reach VMS. Please try again.',
+          : 'Unable to reach Ignition. Please try again.',
       );
     } finally {
       setPending(null);
@@ -429,7 +429,7 @@ export function TransitionDialog({
       setIsPending(false);
       if (!(failure instanceof ApiError))
         return setProblem({
-          message: 'Unable to reach VMS. Please try again.',
+          message: 'Unable to reach Ignition. Please try again.',
           lines: [],
         });
       // INSUFFICIENT_STOCK lists every short part; receive stock, then retry.

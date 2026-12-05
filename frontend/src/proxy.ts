@@ -10,7 +10,7 @@ export function proxy(request: NextRequest) {
     );
 
   const headers = new Headers(request.headers);
-  headers.set('x-vms-path', pathname + search);
+  headers.set('x-ignition-path', pathname + search);
   return NextResponse.next({ request: { headers } });
 }
 

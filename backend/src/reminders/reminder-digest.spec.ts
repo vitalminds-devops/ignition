@@ -4,7 +4,7 @@ import { buildDigest } from './reminder-digest.js';
 import type { ReminderItem } from './reminder-digest.js';
 import { isInSendWindow, ReminderDigestJob } from './reminder-digest.job.js';
 
-const ORIGIN = 'https://vms.example.test';
+const ORIGIN = 'https://ignition.example.test';
 
 function item(overrides: Partial<ReminderItem>): ReminderItem {
   return {
@@ -120,7 +120,7 @@ describe('buildDigest (TC-13.2)', () => {
     const rendered = await new MailTemplates().renderDigest(
       buildDigest([item({})], ORIGIN),
     );
-    expect(rendered.subject).toBe('VMS: 1 item needs renewal');
+    expect(rendered.subject).toBe('Ignition: 1 item needs renewal');
     expect(rendered.text).toBe(
       '1 item needs renewal\n\nRegistration\n- NBC 1234 Mitsubishi L300: Expires in 10 days (10 Dec 2026) ' +
         ORIGIN +

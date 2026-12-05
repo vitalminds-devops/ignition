@@ -1,5 +1,5 @@
 {
-  "name": "myfi-vms",
+  "name": "ignition",
   "private": true,
   "packageManager": "pnpm@12.18.0",
   "engines": {

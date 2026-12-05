@@ -1,6 +1,6 @@
-# VMS (Vehicle Management System)
+# Ignition (Vehicle Management System)
 
-VMS rebuilds the company's fleet system in Oriental Mindoro. The fleet office keeps registration and insurance current and records fuel; the motorpool runs repairs and maintenance through approved job orders; drivers file trip checklists and car washes from their phones. The vehicle is the core record: its profile brings together compliance, driver, fuel, job orders, trips, washes, and parts.
+Ignition rebuilds the company's fleet system in Oriental Mindoro. The fleet office keeps registration and insurance current and records fuel; the motorpool runs repairs and maintenance through approved job orders; drivers file trip checklists and car washes from their phones. The vehicle is the core record: its profile brings together compliance, driver, fuel, job orders, trips, washes, and parts.
 
 Team standards are in `.claude/rules/`: the core rules plus this project's stack packs. Project docs are in `docs/` (index: `docs/README.md`). Before working on a task, read its entry in `docs/build-plan.md` and the docs it references.
 
@@ -35,7 +35,7 @@ Team standards are in `.claude/rules/`: the core rules plus this project's stack
 - Keep these in sync with the package.json scripts once the apps exist.
 
 ## Project specifics
-- **Auth:** username and password (argon2id); server-side sessions in the HttpOnly `vms_session` cookie, stored in PostgreSQL and reloaded every request; CSRF token from `GET /auth/me` in `X-CSRF-Token`; office sessions 12 h idle / 7 days max, Drivers 7 days. See ADR-0002.
+- **Auth:** username and password (argon2id); server-side sessions in the HttpOnly `ignition_session` cookie, stored in PostgreSQL and reloaded every request; CSRF token from `GET /auth/me` in `X-CSRF-Token`; office sessions 12 h idle / 7 days max, Drivers 7 days. See ADR-0002.
 - **Permissions:** CASL rules in code, `backend/src/authz/role-permissions.ts` (ADR-0003). Roles:
   - Admin: users, lookups, settings, audit log, everything.
   - Fleet Officer: vehicles, registration and insurance, drivers, assignments, fuel, reports.
@@ -48,7 +48,7 @@ Team standards are in `.claude/rules/`: the core rules plus this project's stack
 - **Warnings and retries:** soft rules return 422 `CONFIRMATION_REQUIRED`, resent with `confirmWarnings`. Fuel, checklist, car wash, and stock creates accept `Idempotency-Key`.
 - **Integrations:** email only: nodemailer over SMTP behind the `MailSender` interface in `backend/src/modules/mail/` (ADR-0005); Brevo on staging and production, Mailpit locally. Daily expiry digest via `@nestjs/schedule` with the `job_runs` log (ADR-0006).
 - **Money and dates:** PHP only, `Decimal(18,2)`, sent as `{ amount, currency }`. "Today" means the Asia/Manila date; store UTC.
-- **Environments:** `development` → `dev.vms.{company-domain}` · `staging` → `staging.vms.{company-domain}` · `main` → `vms.{company-domain}` (domain to fill in at deployment).
+- **Environments:** `development` → `dev.ignition.{company-domain}` · `staging` → `staging.ignition.{company-domain}` · `main` → `ignition.{company-domain}` (domain to fill in at deployment).
 - **Env vars (names only):** `NODE_ENV`, `PORT`, `DATABASE_URL`, `APP_ORIGIN`, `SESSION_COOKIE_NAME`, `SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS`, `UPLOADS_DIR`, `MAIL_TRANSPORT`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE`, `MAIL_FROM`, `MAIL_REDIRECT_TO`, `TZ_DISPLAY`, `LOG_LEVEL`, `API_INTERNAL_URL`, `NEXT_PUBLIC_API_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DOMAIN`.
 
 ## Domain glossary

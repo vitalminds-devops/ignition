@@ -402,7 +402,7 @@ describe.runIf(process.env.MAILPIT_URL)('digest through SMTP', () => {
       host: process.env.MAILPIT_SMTP_HOST ?? '127.0.0.1',
       port: Number(process.env.MAILPIT_SMTP_PORT ?? 1025),
       secure: false,
-      from: 'VMS <reminders@example.test>',
+      from: 'Ignition <reminders@example.test>',
     });
     const day = new Date('2026-11-27T04:00:00.000Z');
     await start({ now: day, mail: sender });
@@ -418,7 +418,7 @@ describe.runIf(process.env.MAILPIT_URL)('digest through SMTP', () => {
     };
     expect(found.messages).toHaveLength(1);
     expect(found.messages[0].Subject).toMatch(
-      /^VMS: \d+ items? needs? renewal$/,
+      /^Ignition: \d+ items? needs? renewal$/,
     );
     const body = await fetch(
       `${mailpit}/api/v1/message/${found.messages[0].ID}`,

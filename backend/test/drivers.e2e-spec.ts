@@ -50,7 +50,7 @@ interface DriverBody {
 
 beforeAll(async () => {
   passwordHash = await hash(password, { type: argon2id });
-  uploads = await mkdtemp(join(tmpdir(), 'vms-driver-tests-'));
+  uploads = await mkdtemp(join(tmpdir(), 'ignition-driver-tests-'));
   image = await sharp({
     create: { width: 320, height: 200, channels: 3, background: '#dddddd' },
   })

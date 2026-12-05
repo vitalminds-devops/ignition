@@ -8,7 +8,7 @@ export function showFormError<T extends FieldValues>(
   setError: UseFormSetError<T>,
 ): void {
   if (!(error instanceof ApiError)) {
-    toast.error('Unable to reach VMS. Please try again.');
+    toast.error('Unable to reach Ignition. Please try again.');
     return;
   }
   let unassigned = error.details.length === 0;

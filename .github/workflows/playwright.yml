@@ -33,13 +33,13 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: vms_owner
-          POSTGRES_DB: vms_test
-          POSTGRES_PASSWORD: vms-ci-${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_USER: ignition_owner
+          POSTGRES_DB: ignition_test
+          POSTGRES_PASSWORD: ignition-ci-${{ github.run_id }}-${{ github.run_attempt }}
         ports:
           - '127.0.0.1:55432:5432'
         options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U vms_owner -d vms_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -U ignition_owner -d ignition_test"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
@@ -58,7 +58,7 @@ jobs:
         if: ${{ inputs.reuse-ci-builds }}
         continue-on-error: true
         with:
-          name: vms-builds
+          name: ignition-builds
           path: ${{ runner.temp }}
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         if: ${{ steps.ci-builds.outcome != 'success' }}
@@ -71,7 +71,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Extract the CI builds
         if: ${{ steps.ci-builds.outcome == 'success' }}
-        run: tar --zstd -xf "$RUNNER_TEMP/vms-builds.tar.zst"
+        run: tar --zstd -xf "$RUNNER_TEMP/ignition-builds.tar.zst"
       - name: Build apps when the CI artifact is unavailable
         if: ${{ steps.ci-builds.outcome != 'success' }}
         run: pnpm run build
@@ -84,21 +84,21 @@ jobs:
           POSTGRES_APP_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$POSTGRES_APP_PASSWORD"
           docker exec -i --env POSTGRES_APP_PASSWORD "$POSTGRES_CONTAINER" \
-            psql --username vms_owner --dbname vms_test --set ON_ERROR_STOP=1 \
+            psql --username ignition_owner --dbname ignition_test --set ON_ERROR_STOP=1 \
             < deploy/postgres/init-app-role.sql
           for migration in backend/prisma/migrations/*/migration.sql; do
             docker exec -i "$POSTGRES_CONTAINER" \
-              psql --username vms_owner --dbname vms_test --set ON_ERROR_STOP=1 --single-transaction --file - \
+              psql --username ignition_owner --dbname ignition_test --set ON_ERROR_STOP=1 --single-transaction --file - \
               < "$migration"
           done
-          export DATABASE_URL="postgresql://vms_app:$POSTGRES_APP_PASSWORD@127.0.0.1:55432/vms_test"
+          export DATABASE_URL="postgresql://ignition_app:$POSTGRES_APP_PASSWORD@127.0.0.1:55432/ignition_test"
           export SEED_ADMIN_USERNAME=admin.test
           export SEED_ADMIN_PASSWORD
           SEED_ADMIN_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$SEED_ADMIN_PASSWORD"
           pnpm --dir backend run db:seed
           docker exec -i "$POSTGRES_CONTAINER" \
-            psql --username vms_owner --dbname vms_test --set ON_ERROR_STOP=1 <<'SQL'
+            psql --username ignition_owner --dbname ignition_test --set ON_ERROR_STOP=1 <<'SQL'
           -- driver.test links to a real driver record (users.driver_id references drivers).
           WITH driver AS (
             INSERT INTO drivers (
@@ -170,7 +170,7 @@ jobs:
       - name: Run Playwright against the built apps
         shell: bash
         run: |
-          export UPLOADS_DIR="$RUNNER_TEMP/vms-uploads"
+          export UPLOADS_DIR="$RUNNER_TEMP/ignition-uploads"
           mkdir -p "$UPLOADS_DIR"
           standalone=frontend/.next/standalone/frontend
           cp -R frontend/.next/static "$standalone/.next/static"
@@ -178,21 +178,21 @@ jobs:
             cp -R frontend/public "$standalone/public"
           fi
 
-          NODE_ENV=production node backend/dist/main.js > "$RUNNER_TEMP/vms-api.log" 2>&1 &
+          NODE_ENV=production node backend/dist/main.js > "$RUNNER_TEMP/ignition-api.log" 2>&1 &
           api_pid=$!
-          HOSTNAME=127.0.0.1 PORT=3000 node "$standalone/server.js" > "$RUNNER_TEMP/vms-web.log" 2>&1 &
+          HOSTNAME=127.0.0.1 PORT=3000 node "$standalone/server.js" > "$RUNNER_TEMP/ignition-web.log" 2>&1 &
           web_pid=$!
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
             -addext subjectAltName=IP:127.0.0.1 \
-            -keyout "$RUNNER_TEMP/vms-test.key" -out "$RUNNER_TEMP/vms-test.crt"
-          node frontend/e2e/https-proxy.mjs "$RUNNER_TEMP/vms-test.key" "$RUNNER_TEMP/vms-test.crt" \
-            > "$RUNNER_TEMP/vms-browser-proxy.log" 2>&1 &
+            -keyout "$RUNNER_TEMP/ignition-test.key" -out "$RUNNER_TEMP/ignition-test.crt"
+          node frontend/e2e/https-proxy.mjs "$RUNNER_TEMP/ignition-test.key" "$RUNNER_TEMP/ignition-test.crt" \
+            > "$RUNNER_TEMP/ignition-browser-proxy.log" 2>&1 &
           proxy_pid=$!
           cleanup() {
             status=$?
             kill "$api_pid" "$web_pid" "$proxy_pid" 2>/dev/null || true
             if [[ "$status" != 0 ]]; then
-              tail -n 60 "$RUNNER_TEMP/vms-api.log" "$RUNNER_TEMP/vms-web.log" "$RUNNER_TEMP/vms-browser-proxy.log"
+              tail -n 60 "$RUNNER_TEMP/ignition-api.log" "$RUNNER_TEMP/ignition-web.log" "$RUNNER_TEMP/ignition-browser-proxy.log"
             fi
           }
           trap cleanup EXIT
@@ -200,5 +200,5 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 \
             http://127.0.0.1:3001/api/health/ready > /dev/null
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 \
-            --cacert "$RUNNER_TEMP/vms-test.crt" "$PLAYWRIGHT_BASE_URL/healthz" > /dev/null
+            --cacert "$RUNNER_TEMP/ignition-test.crt" "$PLAYWRIGHT_BASE_URL/healthz" > /dev/null
           pnpm --dir frontend exec playwright test --workers=2

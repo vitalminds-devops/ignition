@@ -1,10 +1,10 @@
-# Run and deploy VMS
+# Run and deploy Ignition
 
 > Status: Draft · Version 0.1 · Updated 2026-11-27 · Owner: DevOps
 
 ## Windows development
 
-Use a commit on `development` with a successful `VMS CI` run. Install Node.js 24 and pnpm, start local PostgreSQL, and use pgAdmin to manage `vms_dev` and the separate `vms_test` database. Follow the [backend setup](../../backend/README.md) to configure connection strings and the Git-ignored uploads folder, apply the existing migration, seed the first Admin, and start the API. Use the [frontend setup](../../frontend/README.md) to start the web app.
+Use a commit on `development` with a successful `Ignition CI` run. Install Node.js 24 and pnpm, start local PostgreSQL, and use pgAdmin to manage `ignition_dev` and the separate `ignition_test` database. Follow the [backend setup](../../backend/README.md) to configure connection strings and the Git-ignored uploads folder, apply the existing migration, seed the first Admin, and start the API. Use the [frontend setup](../../frontend/README.md) to start the web app.
 
 From PowerShell, check that all three endpoints return HTTP 200 and JSON containing `"status":"ok"`.
 
@@ -21,11 +21,11 @@ foreach ($url in $urls) {
 }
 ```
 
-Open `http://localhost:3000` in Chrome or Edge. Sign in as the seeded Admin, change the temporary password, and confirm the empty Dashboard opens. Record the local smoke results in [#15](https://github.com/vitalminds-devops/myfi-vms/issues/15). Manual checks cover the Windows workflow in place of Uptime Kuma.
+Open `http://localhost:3000` in Chrome or Edge. Sign in as the seeded Admin, change the temporary password, and confirm the empty Dashboard opens. Record the local smoke results in [#15](https://github.com/vitalminds-devops/ignition/issues/15). Manual checks cover the Windows workflow in place of Uptime Kuma.
 
 ## Docker deployment for staging and production
 
-The deploy operator runs the server commands from the VMS checkout. Use a tested commit for `staging` and the approved release for `main`. Use the same tested app images when promoting staging to production.
+The deploy operator runs the server commands from the Ignition checkout. Use a tested commit for `staging` and the approved release for `main`. Use the same tested app images when promoting staging to production.
 
 ### 1. Provision the host
 
@@ -34,12 +34,14 @@ The deploy operator runs the server commands from the VMS checkout. Use a tested
 3. Check whether another service binds 80 or 443. If an existing proxy owns them, resolve the ingress arrangement with the server owner before starting the stack.
 4. Create the checkout and its private root `.env` using [the deployment template](../../deploy/.env.example). Restrict file permissions to the deploy operator. Set a unique Compose project name for each environment.
 
+For an existing deployment, keep its current `COMPOSE_PROJECT_NAME`, `POSTGRES_USER`, `POSTGRES_DB`, and connection strings. If the deployment used the former default project name, set `COMPOSE_PROJECT_NAME=vms` explicitly before deploying Ignition. This keeps Compose attached to the existing database and uploads volumes. Keep any existing `SESSION_COOKIE_NAME` override to preserve active sign-ins.
+
 | Settings | Server values |
 |---|---|
 | `DOMAIN`, `APP_ORIGIN` | The environment's DNS name and full HTTPS origin, without a trailing slash |
-| `POSTGRES_USER`, `POSTGRES_DB` | `vms_owner` and the environment's database name |
+| `POSTGRES_USER`, `POSTGRES_DB` | `ignition_owner` and the environment's database name |
 | `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD` | Two generated passwords |
-| `DATABASE_URL`, `MIGRATION_DATABASE_URL` | The internal `postgres:5432` database URLs for `vms_app` and `vms_owner`, respectively. Percent-encode any reserved URL characters in the passwords. |
+| `DATABASE_URL`, `MIGRATION_DATABASE_URL` | The internal `postgres:5432` database URLs for `ignition_app` and `ignition_owner`, respectively. Percent-encode any reserved URL characters in the passwords. |
 | `NODE_ENV`, `TRUST_PROXY_HOPS` | `production` and `1` for the private API behind Caddy |
 | `NEXT_PUBLIC_API_URL`, `API_INTERNAL_URL` | `/api/v1` and `http://api:3001/api/v1` |
 | `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` | First Admin and a generated temporary password of 10–64 characters that excludes the username |
@@ -53,11 +55,11 @@ For an update, record the running image tag, current source SHA, and whether the
 
 ```bash
 umask 077
-backup_dir="$HOME/vms-backups"
+backup_dir="$HOME/ignition-backups"
 backup_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$backup_dir"
-db_dump="$backup_dir/vms-$backup_stamp.dump"
-uploads_archive="$backup_dir/vms-$backup_stamp-uploads.tar"
+db_dump="$backup_dir/ignition-$backup_stamp.dump"
+uploads_archive="$backup_dir/ignition-$backup_stamp-uploads.tar"
 
 docker compose exec -T postgres sh -ec \
   'pg_dump --format=custom --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' \
@@ -105,7 +107,7 @@ Record the deployed SHA, image tag, and migration result. Keep `IMAGE_TAG` set t
 Set `site_origin` to the deployment's HTTPS origin. Run these checks from a machine outside the VPS and confirm each response is HTTP 200 with an `ok` status.
 
 ```bash
-site_origin=https://staging.vms.example.com
+site_origin=https://staging.ignition.example.com
 (
   set -e
   for path in /healthz /api/health/live /api/health/ready; do

@@ -42,7 +42,7 @@ const readOnly: DriverPagePermissions = {
 };
 
 beforeEach(() => {
-  vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://vms.example.test/api/v1');
+  vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://ignition.example.test/api/v1');
 });
 
 afterEach(() => {
@@ -84,11 +84,11 @@ it('previews each license image for a Fleet Officer and offers separate download
   expect(screen.getByText('+639171234567')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Download front' })).toHaveAttribute(
     'href',
-    'https://vms.example.test/api/v1/files/file-front',
+    'https://ignition.example.test/api/v1/files/file-front',
   );
   expect(screen.getByRole('link', { name: 'Download back' })).toHaveAttribute(
     'href',
-    'https://vms.example.test/api/v1/files/file-back',
+    'https://ignition.example.test/api/v1/files/file-back',
   );
   for (const side of ['front', 'back'] as const) {
     const attachment = within(
@@ -103,7 +103,7 @@ it('previews each license image for a Fleet Officer and offers separate download
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByRole('img')).toHaveAttribute(
       'src',
-      `https://vms.example.test/api/v1/files/file-${side}/preview`,
+      `https://ignition.example.test/api/v1/files/file-${side}/preview`,
     );
     await userEvent.click(dialog.getByRole('button', { name: 'Close' }));
   }

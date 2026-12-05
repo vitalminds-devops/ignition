@@ -69,7 +69,7 @@ const PLACEHOLDER_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
 );
-const PLACEHOLDER_PDF = buildPdf('VMS placeholder document (dev seed)');
+const PLACEHOLDER_PDF = buildPdf('Ignition placeholder document (dev seed)');
 
 function buildPdf(text: string): Buffer {
   const content = `BT /F1 18 Tf 72 720 Td (${text}) Tj ET`;

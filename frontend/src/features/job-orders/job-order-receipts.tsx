@@ -60,7 +60,7 @@ export interface Receipt {
 function errorMessage(error: unknown): string {
   return error instanceof ApiError
     ? error.message
-    : 'Unable to reach VMS. Please try again.';
+    : 'Unable to reach Ignition. Please try again.';
 }
 
 /** US-22: receipts on a job order; upload 1–10 at once, all or nothing. */

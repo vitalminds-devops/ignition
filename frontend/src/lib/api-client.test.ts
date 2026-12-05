@@ -12,7 +12,7 @@ import {
 } from 'vitest';
 import { ApiError, getBrowserApi } from './api-client';
 
-const apiBase = 'https://vms.test/api/v1';
+const apiBase = 'https://ignition.test/api/v1';
 const server = setupServer();
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));

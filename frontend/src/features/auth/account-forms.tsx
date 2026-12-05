@@ -65,7 +65,7 @@ function showError<T extends FieldValues>(
     setError('root', { message: authMessages[error.code] ?? error.message });
     return;
   }
-  setError('root', { message: 'Unable to reach VMS. Please try again.' });
+  setError('root', { message: 'Unable to reach Ignition. Please try again.' });
 }
 
 /** A sign-in or account field on the shared form layer (DESIGN.md, Forms). */

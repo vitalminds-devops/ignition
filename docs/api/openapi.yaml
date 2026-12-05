@@ -1,11 +1,11 @@
-# VMS API contract (OpenAPI 3.1). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md
+# Ignition API contract (OpenAPI 3.1). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md
 openapi: "3.1.0"
 info:
-  title: "VMS API"
+  title: "Ignition API"
   version: "1.0.0"
   license:
     name: "Proprietary"
-  description: "REST API for VMS (Vehicle Management System). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md."
+  description: "REST API for Ignition (Vehicle Management System). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md."
 servers:
   - url: "/api/v1"
     description: "Relative to each environment's host"
@@ -61,7 +61,7 @@ paths:
       summary: "Sign in"
       tags:
         - "Auth"
-      description: "**Permission:** public. **Stories:** US-01.\n\nSets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Checks Origin. Unknown username and wrong password return INVALID_CREDENTIALS. An inactive account with a correct password returns ACCOUNT_INACTIVE. A Driver whose linked driver record is inactive counts as inactive (AC-25.5). Limits are 5 attempts per 15 minutes per username and 20 per IP."
+      description: "**Permission:** public. **Stories:** US-01.\n\nSets the `ignition_session` cookie (HttpOnly, Secure, SameSite=Lax). Checks Origin. Unknown username and wrong password return INVALID_CREDENTIALS. An inactive account with a correct password returns ACCOUNT_INACTIVE. A Driver whose linked driver record is inactive counts as inactive (AC-25.5). Limits are 5 attempts per 15 minutes per username and 20 per IP."
       x-permission: "public"
       security: []
       requestBody:
@@ -3947,7 +3947,7 @@ components:
     cookieAuth:
       type: "apiKey"
       in: "cookie"
-      name: "vms_session"
+      name: "ignition_session"
       description: "Opaque session token set by POST /auth/login (ADR-0002). State-changing requests also need X-CSRF-Token."
   parameters:
     Page:

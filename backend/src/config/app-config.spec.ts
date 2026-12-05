@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { validateEnv } from './app-config.js';
 
 describe('startup environment', () => {
-  const databaseUrl = 'postgresql://vms_app@localhost/vms_test';
+  const databaseUrl = 'postgresql://ignition_app@localhost/ignition_test';
 
   it('reports only the setting name for a malformed origin', () => {
     expect(() =>
@@ -61,7 +61,7 @@ describe('startup environment', () => {
 
 describe('mail settings', () => {
   const base = {
-    DATABASE_URL: 'postgresql://vms_app@localhost/vms_test',
+    DATABASE_URL: 'postgresql://ignition_app@localhost/ignition_test',
     APP_ORIGIN: 'http://localhost:3000',
     UPLOADS_DIR: tmpdir(),
   };
@@ -85,12 +85,12 @@ describe('mail settings', () => {
 
 it('treats empty optional mail settings as unset', () => {
   const env = validateEnv({
-    DATABASE_URL: 'postgresql://vms_app@localhost/vms_test',
+    DATABASE_URL: 'postgresql://ignition_app@localhost/ignition_test',
     APP_ORIGIN: 'http://localhost:3000',
     UPLOADS_DIR: tmpdir(),
     MAIL_TRANSPORT: 'smtp',
     SMTP_HOST: '127.0.0.1',
-    MAIL_FROM: 'VMS <reminders@example.test>',
+    MAIL_FROM: 'Ignition <reminders@example.test>',
     SMTP_USER: '',
     SMTP_PASSWORD: '',
     MAIL_REDIRECT_TO: '',

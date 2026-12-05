@@ -19,9 +19,9 @@ describe('frontend API environment', () => {
   });
 
   it('rejects credentials and invalid paths', () => {
-    vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://sample:example@vms.test/api/v1');
+    vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://sample:example@ignition.test/api/v1');
     expect(() => getPublicEnv()).toThrow();
-    vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://vms.test/other');
+    vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://ignition.test/other');
     expect(() => getPublicEnv()).toThrow();
   });
 });

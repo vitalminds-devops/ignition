@@ -133,7 +133,7 @@ export class ReportsService {
 
     // Finish encoding before sending headers so workbook and audit failures
     // can still return the standard API error response.
-    const directory = await mkdtemp(join(tmpdir(), 'vms-report-'));
+    const directory = await mkdtemp(join(tmpdir(), 'ignition-report-'));
     const fileName = type + '.xlsx';
     const path = join(directory, fileName);
     const cleanup = async () => {
