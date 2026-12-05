@@ -109,7 +109,7 @@ function Field({
       aria-describedby={describedBy(id, { hint, error })}
       className={
         loginStyle && !password
-          ? 'rounded-md border-input bg-background sm:h-11 focus-visible:ring-ring/35 motion-reduce:transition-none'
+          ? 'rounded-md border-input bg-background sm:h-11 focus-visible:ring-ring/35 motion-reduce:transition-none max-lg:bg-(--compact-input)'
           : undefined
       }
     />
@@ -127,7 +127,7 @@ function Field({
         <InputGroup
           className={
             loginStyle
-              ? 'rounded-md border-input bg-background sm:h-11 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/35 motion-reduce:transition-none'
+              ? 'rounded-md border-input bg-background sm:h-11 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/35 motion-reduce:transition-none max-lg:bg-(--compact-input)'
               : undefined
           }
         >

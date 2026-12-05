@@ -35,10 +35,16 @@ test('login fits narrow and wide viewports and exposes the password toggle', asy
   page,
 }) => {
   await page.goto('/login');
-  const headline = page.getByText('Control every move.', { exact: true });
-  for (const width of [320, 768, 1023, 1024, 1440]) {
+  const desktopBrand = page.getByRole('complementary', {
+    name: 'About Ignition',
+  });
+  const compactHeadline = page
+    .getByRole('main')
+    .getByText('Control every move.', { exact: true });
+  for (const width of [320, 390, 767, 768, 1023, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    await expect(headline).toBeVisible({ visible: width >= 1024 });
+    await expect(desktopBrand).toBeVisible({ visible: width >= 1024 });
+    await expect(compactHeadline).toBeVisible({ visible: width < 768 });
     expect(
       await page.locator('html').evaluate((html) => html.scrollWidth),
     ).toBe(width);

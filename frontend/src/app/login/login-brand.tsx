@@ -2,9 +2,13 @@ import { AppLogoMark } from '@/components/app-logo';
 import { cn } from '@/lib/utils';
 import styles from './login.module.css';
 
-export function LoginBrand({ className }: { className?: string }) {
+const tagline = 'Control every move.';
+const description =
+  'A unified platform for fleet operations, vehicles, and people.';
+
+function LoginBrand() {
   return (
-    <div className={cn('flex items-center gap-3.5', className)}>
+    <div className="flex items-center gap-3.5">
       <Flame className="w-8 lg:w-9" />
       <div>
         <p className="text-2xl leading-tight font-semibold tracking-tight lg:text-[2rem]">
@@ -14,6 +18,78 @@ export function LoginBrand({ className }: { className?: string }) {
           Vehicle Management System
         </p>
       </div>
+    </div>
+  );
+}
+
+export function LoginCompactBrand() {
+  return (
+    <div className="mb-7 text-center md:mb-8 lg:hidden">
+      <div className="flex items-center justify-center gap-3.5">
+        <Flame className="w-7 md:w-8" />
+        <p className="text-[1.75rem] leading-tight font-semibold tracking-tight md:text-[2rem]">
+          Ignition
+        </p>
+      </div>
+      <p className="mt-1.5 text-sm text-muted-foreground md:text-base">
+        Vehicle Management System
+      </p>
+      <span
+        aria-hidden
+        className="mx-auto mt-6 block h-0.5 w-10 bg-foreground/60 md:mt-8 md:w-12"
+      />
+      <div className="mt-5 md:hidden">
+        <p className="text-[clamp(1.6rem,7.5vw,2rem)] leading-tight font-semibold tracking-tight">
+          {tagline}
+        </p>
+        <p className="mx-auto mt-2 max-w-[32ch] text-sm leading-snug text-balance text-muted-foreground">
+          {description}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function LoginCompactArtwork() {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 -z-10 overflow-hidden select-none lg:hidden"
+    >
+      <div className={cn('absolute inset-0', styles.compactGrid)} />
+      <Flame className="absolute -right-[10%] -bottom-16 w-[min(42vw,14rem)] opacity-[0.09] md:right-[3%] md:bottom-0 md:w-[min(30vw,14rem)]" />
+      <svg
+        className={cn('absolute inset-0 size-full', styles.routes)}
+        viewBox="0 0 600 920"
+        preserveAspectRatio="none"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        focusable="false"
+      >
+        <path
+          opacity=".28"
+          d="M-12 235 72 151q14-14 14-35v-4q0-22 18-39L184-8
+             M555 353 608 300
+             M55 966 177 842q16-16 34-16h19q24 0 43-19l40-40"
+        />
+        <path
+          opacity=".15"
+          d="M-8 158 21 129q10-10 24-10h10q26 0 45-19l41-40q17-17 45-17h14q24 0 40-16l35-35
+             M529 390 607 312
+             M-5 962 94 863"
+        />
+        <path
+          opacity=".22"
+          strokeDasharray="5 8"
+          d="M60 920q52-68 126-70t134 73"
+        />
+        <g className="fill-background" strokeOpacity=".46" strokeWidth="1.5">
+          <circle cx="112" cy="65" r="5" />
+          <circle cx="555" cy="353" r="5" />
+          <circle cx="273" cy="807" r="5" />
+        </g>
+      </svg>
     </div>
   );
 }
@@ -104,10 +180,10 @@ export function LoginBrandPanel() {
       <div className="mt-[clamp(2.25rem,7svh,5rem)]">
         <span aria-hidden className="block h-0.5 w-12 bg-foreground/55" />
         <p className="mt-8 text-[clamp(2.25rem,3.2vw,3rem)] leading-[1.09] font-semibold tracking-[-0.045em] text-balance">
-          Control every move.
+          {tagline}
         </p>
         <p className="mt-4 max-w-[33ch] text-base leading-relaxed text-pretty text-muted-foreground">
-          A unified platform for fleet operations, vehicles, and people.
+          {description}
         </p>
       </div>
     </aside>

@@ -54,7 +54,7 @@ export function LoginAppearance() {
   return (
     <fieldset
       ref={selector}
-      className="flex w-fit items-center gap-0.5 rounded-xl bg-fill p-1"
+      className="flex w-fit items-center gap-0.5 rounded-xl bg-fill p-1 max-lg:rounded-full max-lg:border max-lg:border-border max-lg:bg-background"
     >
       <legend className="sr-only">Appearance</legend>
       {options.map(({ value, label, Icon }) => (
@@ -82,12 +82,12 @@ export function LoginAppearance() {
           />
           <span
             className={cn(
-              'flex h-9 items-center justify-center gap-2 rounded-lg border border-transparent px-3 text-xs font-medium text-muted-foreground transition-colors peer-hover:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring motion-reduce:transition-none',
+              'flex h-9 items-center justify-center gap-2 rounded-lg border border-transparent px-3 text-xs font-medium text-muted-foreground transition-colors peer-hover:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring motion-reduce:transition-none max-lg:h-10 max-lg:w-11 max-lg:rounded-full max-lg:px-0',
               styles.option,
             )}
           >
-            <Icon className="size-4" aria-hidden />
-            {label}
+            <Icon className="size-4 max-lg:size-[1.125rem]" aria-hidden />
+            <span className="max-lg:sr-only">{label}</span>
           </span>
         </label>
       ))}
