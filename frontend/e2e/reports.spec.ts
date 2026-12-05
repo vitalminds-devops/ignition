@@ -203,6 +203,75 @@ test('J8 checks every available workbook across all office roles', async ({
   }
 });
 
+test('J8 previews worksheets and downloads the selected date range', async ({
+  page,
+}) => {
+  await page.goto('/reports');
+  await page.getByRole('button', { name: 'Report type', exact: true }).click();
+  await page
+    .getByRole('option', { name: 'Vehicle summary', exact: true })
+    .click();
+
+  const preview = page.getByRole('button', { name: 'Preview report' });
+  await expect(preview).toBeDisabled();
+  const vehiclePicker = page.getByRole('button', {
+    name: 'Vehicle',
+    exact: true,
+  });
+  await vehiclePicker.click();
+  const vehicleOptions = page
+    .getByRole('dialog')
+    .filter({
+      has: page.getByRole('combobox', { name: 'Vehicle', exact: true }),
+    });
+  await vehicleOptions.getByRole('option').first().click();
+  const plateNumber = await vehiclePicker.innerText();
+  await preview.click();
+
+  const vehicles = page.getByRole('tab', { name: 'Vehicles', exact: true });
+  await expect(vehicles).toHaveAttribute('aria-selected', 'true');
+  await expect(
+    page.getByRole('cell', { name: plateNumber, exact: true }),
+  ).toBeVisible();
+  await vehicles.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(
+    page.getByRole('tab', { name: 'Compliance', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByRole('button', { name: 'Last month', exact: true }).click();
+  await expect(
+    page.getByText('Filters changed. Preview the report again.'),
+  ).toBeVisible();
+  const refreshed = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith(
+        '/reports/vehicle-summary/preview',
+      ) && response.ok(),
+  );
+  await preview.click();
+  const filters = new URL((await refreshed).url()).searchParams;
+  expect(filters.get('from')).toMatch(/^\d{4}-\d{2}-01$/);
+  expect(filters.get('to')).toMatch(/^\d{4}-\d{2}-(28|29|30|31)$/);
+  await expect(vehicles).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download .xlsx' }).click(),
+  ]);
+  const { Workbook: ExcelWorkbook } = requireBackend('exceljs') as {
+    Workbook: new () => Workbook;
+  };
+  const book = new ExcelWorkbook();
+  const path = await download.path();
+  if (!path) throw new Error('The downloaded workbook has no local path.');
+  await book.xlsx.readFile(path);
+  const sheet = book.worksheets.find(({ name }) => name === 'Vehicles');
+  expect(sheet?.getCell('B2').value).toBe(filters.get('from'));
+  expect(sheet?.getCell('B3').value).toBe(filters.get('to'));
+  expect(sheet?.getCell('B4').value).toBe(plateNumber);
+});
+
 test('J8 Driver cannot open reports or download a workbook', async ({
   page,
   baseURL,

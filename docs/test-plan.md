@@ -154,8 +154,9 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-39.2 | US-39 | The reports are: Vehicles master list (with latest registration, insurance, and current driver);… | TC-39.2 | API |
 | AC-39.3 | US-39 | it still completes, or the user is asked to narrow the date range | TC-39.3 | API |
 | AC-39.4 | US-39 | they can export Job orders, Spare parts, Daily checklists, and Car washes only | TC-39.4 | Unit, API |
-| AC-39.5 | US-39 | Report preview matches the workbook and samples each worksheet | TC-RPT-02 | API |
+| AC-39.5 | US-39 | Report preview matches the workbook and samples each worksheet | TC-RPT-02, J8 | API, E2E |
 | AC-39.6 | US-39 | Preview applies the same permissions and field masking as Excel | TC-RPT-03 | API |
+| AC-39.7 | US-39 | Date presets and custom dates apply to the preview and export | J8 | E2E |
 | AC-40.1 | US-40 | an audit entry records the user, time, action, record type and id, and changed fields with before and… | TC-40.1 | API |
 | AC-40.2 | US-40 | matching entries show, newest first | TC-40.2 | API |
 | AC-40.3 | US-40 | it shows that record's audit entries in plain words | TC-40.3 | API |
@@ -467,7 +468,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | J5 | Registration renewal: follow the dashboard's Expiring soon count, find the vehicle on the Compliance board, add the next period, and confirm the Compliant badge | US-09, US-10, US-12, US-38 | `e2e/compliance-renewal.spec.ts` | desktop Chromium |
 | J6 | Driver car wash with a photo | US-31 | `e2e/driver-car-wash.spec.ts` | Pixel 7, iPhone 14 |
 | J7 | Assign, transfer, and release a driver; vehicle status follows | US-26 | `e2e/assignments.spec.ts` | desktop Chromium |
-| J8 | Download each report type the role may use; file is a valid .xlsx | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
+| J8 | Preview a vehicle summary, switch worksheets by keyboard, refresh after changing dates, and verify its workbook. Download each report type the role may use and verify the files. | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
 | J9 | Admin creates a Driver login linked to a driver record; the driver signs in, changes password, lands on /m | US-03 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
 
 Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6, J7 run `@axe-core/playwright` on each step (NFR-10). Photos come from fixture files with `setInputFiles`.

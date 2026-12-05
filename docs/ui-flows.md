@@ -322,10 +322,10 @@ app/
 
 ### `/reports`: Reports
 - Roles: Admin, Fleet Officer, Viewer (all types); Maintenance Officer (job orders, job orders with materials, spare parts, stock ledger, checklists, car washes)
-- Data: report types filtered by the CASL rules
-- Action: pick a type, date range, and vehicle (required for the vehicle summary) → Download, which calls `GET /reports/{type}` as a file download. The button shows a spinner while the file streams.
-- Errors: REPORT_TOO_LARGE → "Too many rows. Narrow the date range."
-- Components: Card, RadioGroup or Select, Popover + Calendar, Combobox, Button
+- Data: report types filtered by the CASL rules. Dates use the Asia/Manila calendar. Users can pick This month or Last month, enter dates manually, or clear the range.
+- Actions: choose a report and optional filters. A vehicle is required for the vehicle summary. **Preview report** calls `GET /reports/{type}/preview` and shows the applied filters, sample size, and worksheet tabs for workbooks with several sheets. `Download .xlsx` uses the same filters to export the full workbook.
+- States: preview shows loading, empty, or error feedback. Changing filters prompts the user to refresh the preview. A failed request keeps the selected filters. REPORT_TOO_LARGE prompts the user to narrow the range.
+- Components: Combobox, DatePicker, Button, Tabs, Table
 - Stories: US-39
 
 ### `/admin/users`, `/admin/users/new`, `/admin/users/{id}`
@@ -754,11 +754,15 @@ flowchart TD
   s -- 201 --> ok([Ledger row added; current stock and low-stock flag updated])
 ```
 
-### Flow 11: Export a report (US-39)
+### Flow 11: Preview and export a report (US-39)
 ```mermaid
 flowchart TD
   a([/reports]) --> b[Pick type: list filtered by role]
   b --> c[Date range; vehicle for the vehicle summary]
+  c --> p[Preview report]
+  p --> s[Review sample and switch worksheets]
+  s --> d
+  s --> c
   c --> d[Download: GET /reports/type]
   d -- 422 REPORT_TOO_LARGE --> e[Narrow the range] --> c
   d -- 200 --> f([.xlsx saved; export audited])
