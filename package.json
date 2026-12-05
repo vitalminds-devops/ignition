@@ -1,0 +1,16 @@
+{
+  "name": "myfi-vms",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": "^24.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/turbo.mjs dev",
+    "build": "node --import ./scripts/web-env.mjs scripts/turbo.mjs build",
+    "check": "node scripts/turbo.mjs typecheck lint test"
+  },
+  "devDependencies": {
+    "turbo": "2.11.13"
+  }
+}

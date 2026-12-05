@@ -2,6 +2,10 @@ name: Playwright browsers
 
 on:
   workflow_call:
+    inputs:
+      reuse-ci-builds:
+        type: boolean
+        default: false
   schedule:
     - cron: '23 17 * * 0'
   workflow_dispatch:
@@ -44,22 +48,33 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: backend/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: pnpm
-          cache-dependency-path: |
-            backend/pnpm-lock.yaml
-            frontend/pnpm-lock.yaml
-      - name: Install and build both apps
-        shell: bash
-        run: |
-          pnpm --dir backend install --frozen-lockfile
-          pnpm --dir frontend install --frozen-lockfile
-          pnpm --dir backend run build
-          pnpm --dir frontend run build
+          cache-dependency-path: pnpm-lock.yaml
+      - id: ci-builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: ${{ inputs.reuse-ci-builds }}
+        continue-on-error: true
+        with:
+          name: vms-builds
+          path: ${{ runner.temp }}
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: ${{ steps.ci-builds.outcome != 'success' }}
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ runner.arch }}-browser-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ runner.arch }}-build-
+            turbo-${{ runner.os }}-${{ runner.arch }}-browser-
+      - run: pnpm install --frozen-lockfile
+      - name: Extract the CI builds
+        if: ${{ steps.ci-builds.outcome == 'success' }}
+        run: tar --zstd -xf "$RUNNER_TEMP/vms-builds.tar.zst"
+      - name: Build apps when the CI artifact is unavailable
+        if: ${{ steps.ci-builds.outcome != 'success' }}
+        run: pnpm run build
       - name: Initialize the browser test database
         shell: bash
         env:
@@ -157,14 +172,15 @@ jobs:
         run: |
           export UPLOADS_DIR="$RUNNER_TEMP/vms-uploads"
           mkdir -p "$UPLOADS_DIR"
-          cp -R frontend/.next/static frontend/.next/standalone/.next/static
+          standalone=frontend/.next/standalone/frontend
+          cp -R frontend/.next/static "$standalone/.next/static"
           if [[ -d frontend/public ]]; then
-            cp -R frontend/public frontend/.next/standalone/public
+            cp -R frontend/public "$standalone/public"
           fi
 
           NODE_ENV=production node backend/dist/main.js > "$RUNNER_TEMP/vms-api.log" 2>&1 &
           api_pid=$!
-          HOSTNAME=127.0.0.1 PORT=3000 node frontend/.next/standalone/server.js > "$RUNNER_TEMP/vms-web.log" 2>&1 &
+          HOSTNAME=127.0.0.1 PORT=3000 node "$standalone/server.js" > "$RUNNER_TEMP/vms-web.log" 2>&1 &
           web_pid=$!
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
             -addext subjectAltName=IP:127.0.0.1 \

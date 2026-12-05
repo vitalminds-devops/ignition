@@ -4,7 +4,8 @@
  * `pnpm run db:seed:dev`. Refuses to run twice or in production.
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import '../../scripts/api-env.mjs';
+import { loadRootEnv } from '../../scripts/root-env.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { argon2id, hash } from 'argon2';
@@ -34,8 +35,7 @@ import { deriveStatus, toPlateKey } from '../src/vehicles/vehicle-status.js';
 
 type Tx = Prisma.TransactionClient;
 
-for (const file of ['.env.local', '.env'])
-  if (existsSync(file)) process.loadEnvFile(file);
+loadRootEnv(['SEED_TEST_PASSWORD']);
 
 const envResult = z
   .object({

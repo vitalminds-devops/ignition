@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { loadRootEnv } from '../../scripts/root-env.mjs';
 import { hash, argon2id } from 'argon2';
 import { z } from 'zod';
 import { getNewPasswordSchema, usernameSchema } from '../src/auth/password.js';
@@ -6,9 +6,7 @@ import { createPrismaClient } from '../src/prisma/prisma-client.js';
 import type { LookupType } from '../src/generated/prisma/enums.js';
 import { postgresUrlSchema } from '../src/config/postgres-url.js';
 
-// Same order as prisma.config.ts: real env vars win, then .env.local, then .env.
-for (const file of ['.env.local', '.env'])
-  if (existsSync(file)) process.loadEnvFile(file);
+loadRootEnv(['DATABASE_URL', 'SEED_ADMIN_USERNAME', 'SEED_ADMIN_PASSWORD']);
 
 const referenceLists: Partial<Record<LookupType, string[]>> = {
   DEPARTMENT: [
