@@ -573,8 +573,8 @@
 | T-5.5 | Reports page | frontend | T-5.4 | US-39 | #53 |
 | T-5.6 | Audit log API and page | fullstack | T-0.9, T-1.2 | US-40 | #54 |
 | T-5.7 | Nightly vehicle status consistency check | backend | T-3.6, T-2.3 | tech design §8 | #55 |
-| T-5.8 | Report preview API | backend | T-5.4 | AC-39.5, AC-39.6 | |
-| T-5.9 | Reports page previews and quick dates | frontend | T-5.5, T-5.8 | AC-39.5 to AC-39.7 | |
+| T-5.8 | Report preview API | backend | T-5.4 | AC-39.5, AC-39.6 | #159 |
+| T-5.9 | Reports page previews and quick dates | frontend | T-5.5, T-5.8 | AC-39.5 to AC-39.7 | #160 |
 
 #### T-5.1: Dashboard API
 - **What:** `GET /dashboard` with grouped SQL: fleet by status, compliance counts and the next 10 expiries, job order counts (including awaiting my approval), flagged and overdue checklists, fuel for the range (vehicles vs containers, average price per liter, fleet km/L, top 10), low-stock parts, and recent activity. Sections the user can't read come back null.
