@@ -1,6 +1,6 @@
 # Build plan: VMS (Vehicle Management System)
 
-> Status: Approved · Version 0.7 · Updated 2026-12-05 · Based on PRD v0.2, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
+> Status: Approved · Version 0.8 · Updated 2026-12-05 · Based on PRD v0.3, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -23,7 +23,7 @@
 | M2 | Drivers and fuel | Drivers with licenses, assignments, fuel usage with km/L | TBD | US-14 to US-16, US-25, US-26 accepted; J4 and J7 pass |
 | M3 | Maintenance | Vendors, mechanics, spare parts with ledger, job orders with full lifecycle, receipts, PDF | TBD | US-17 to US-24, US-33 to US-36 accepted; J3 passes |
 | M4 | Drivers' phone flows | Driver logins, trip checklists, car washes, flagged checklist to job order | TBD | US-27 to US-32 and AC-03.3 accepted; J2, J6, J9 pass on phone profiles |
-| M5 | Insight | Dashboard, Excel reports, audit log, nightly consistency check | TBD | US-38 to US-40 accepted; J8 passes |
+| M5 | Insight | Dashboard, report previews and Excel exports, audit log, nightly consistency check | TBD | US-38 to US-40 accepted; J8 passes |
 | M6 | Hardening and release | NFRs verified, UAT signed off, production live | TBD | Test plan §6 targets met; UAT signed off by the dev; production smoke tests pass; go-live checklist done |
 
 ## 3. Tasks
@@ -573,6 +573,8 @@
 | T-5.5 | Reports page | frontend | T-5.4 | US-39 | #53 |
 | T-5.6 | Audit log API and page | fullstack | T-0.9, T-1.2 | US-40 | #54 |
 | T-5.7 | Nightly vehicle status consistency check | backend | T-3.6, T-2.3 | tech design §8 | #55 |
+| T-5.8 | Report preview API | backend | T-5.4 | AC-39.5, AC-39.6 | |
+| T-5.9 | Reports page previews and quick dates | frontend | T-5.5, T-5.8 | AC-39.5 to AC-39.7 | |
 
 #### T-5.1: Dashboard API
 - **What:** `GET /dashboard` with grouped SQL: fleet by status, compliance counts and the next 10 expiries, job order counts (including awaiting my approval), flagged and overdue checklists, fuel for the range (vehicles vs containers, average price per liter, fleet km/L, top 10), low-stock parts, and recent activity. Sections the user can't read come back null.
@@ -615,6 +617,23 @@
 - **Acceptance criteria:**
   - [ ] TC-JOB-02 passes.
 - **Refs:** tech design §4, §8
+
+#### T-5.8: Report preview API
+- **What:** Add a JSON preview route to the existing Reports module. Reuse workbook worksheet definitions, filter validation, row ordering, and access rules. Return a bounded row sample and enough metadata to indicate when a worksheet has more rows.
+- **Acceptance criteria:**
+  - [ ] Single- and multi-worksheet previews return the expected names, columns, and bounded samples for the selected filters. Empty results are represented correctly.
+  - [ ] Verify per-report authorization, driver license masking, and the required vehicle for a vehicle summary. Existing workbook downloads and export audit entries continue to pass their regression tests.
+- **Refs:** AC-39.5, AC-39.6, TC-39.1 to TC-39.4, TC-RPT-01.
+- **Docs impact:** API spec, OpenAPI, and test plan via `sync-docs`.
+
+#### T-5.9: Reports page previews and quick dates
+- **What:** Add an in-page table preview with worksheet tabs for multi-sheet reports. Keep the applied filters and sample indicator visible alongside the preview and retain the Excel download. Add This month and Last month presets using Asia/Manila calendar dates, plus custom and clear-date controls.
+- **Acceptance criteria:**
+  - [ ] Office users can preview a report, switch worksheets, and download the full workbook with the same filters. Changing filters makes it clear when a preview needs refreshing.
+  - [ ] Quick ranges, custom dates, and clearing dates agree with preview and export filters. The page covers loading, empty, error, and missing required vehicle states and keeps inputs on failure.
+  - [ ] Verify the preview flow with keyboard navigation and extend J8 to cover preview and download together.
+- **Refs:** AC-39.5 to AC-39.7, UI flows `/reports`, flow 11, J8.
+- **Docs impact:** UI flows and test plan via `sync-docs`.
 
 ### M6. Hardening and release
 | ID | Task | Area | Depends on | Refs | Issue |
@@ -728,3 +747,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.6 | 2026-11-30 | T-2.2, T-2.6, T-3.4, and T-4.7 build their office create and edit forms as Dialogs (UI flows 0.4, `DESIGN.md` Dialogs); the `/new` and `/edit` routes redirect. |
 | 0.5 | 2026-11-30 | Sprint planning: M1's exit covers the criteria M1's tasks own; the parts of US-03, US-06, US-07, and US-13 scheduled in later tasks count there. |
 | 0.7 | 2026-12-05 | Add M1 task T-1.12 for in-system compliance document previews and separate downloads under PRD v0.2. |
+| 0.8 | 2026-12-05 | Add M5 tasks T-5.8 and T-5.9 for report previews and quick date ranges under PRD v0.3. |
