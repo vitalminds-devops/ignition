@@ -71,7 +71,7 @@ export function DocumentActions({
         </DialogContent>
       </Dialog>
       <Button variant="outline" size="sm" asChild>
-        <a href={url} download={document.originalName}>
+        <a href={url}>
           <Download aria-hidden />
           {downloadLabel}
         </a>

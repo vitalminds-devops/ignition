@@ -1,23 +1,10 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { checkAccessibility } from './accessibility';
 
 const admin = process.env.SEED_ADMIN_USERNAME!;
 const temporary = process.env.SEED_ADMIN_PASSWORD!;
-
-async function checkAccessibility(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(
-    violations.map(({ id, impact, nodes }) => ({
-      id,
-      impact,
-      targets: nodes.map(({ target }) => target),
-    })),
-  ).toEqual([]);
-}
 
 async function signIn(page: Page, username: string, password: string) {
   await page.getByLabel('Username', { exact: true }).fill(username);

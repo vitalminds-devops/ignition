@@ -260,7 +260,7 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | NFR | How we meet it |
 |---|---|
 | NFR-01 Performance | Indexes on every foreign key and list filter; paginated lists (20 by default, at most 100); Prisma `select` of needed fields only; dashboard aggregates in grouped SQL; reports streamed with the exceljs writer. Checked with a seeded dataset of 300 vehicles and 5 years of data before go-live. |
-| NFR-02 Mobile performance | Driver pages are small client components; photos resized on the phone to at most 1600 px JPEG (~300 KB) before upload; no charts on driver pages; static assets cached by Caddy. |
+| NFR-02 Mobile performance | Driver pages are small client components. Odometer and car-wash photos are resized on the phone to JPEG at most 1600 px on the longest side and 400,000 bytes before upload. Driver pages omit charts, and Caddy caches static assets. |
 | NFR-03 Privacy | Uploads on a private volume, served only through `GET /files/{id}` after a CASL check on the owning record; field rules hide license numbers, birthdates, and contact numbers from roles that don't need them; pino `redact` on cookies, headers, and personal fields; masked values in audit diffs and exports. |
 | NFR-04 Security | Global auth guard plus `PoliciesGuard` (routes without a declared permission fail closed); CSRF token; sign-in rate limit; `helmet`; body size limit of 1 MB for JSON and 12 MB for multipart; HTTPS with HSTS at Caddy. |
 | NFR-05 Availability | Docker `restart: unless-stopped` with health checks; Uptime Kuma checks `/api/health/ready` and the web URL every minute with alerts to the team channel; deploys outside business hours. |

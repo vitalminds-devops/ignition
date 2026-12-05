@@ -11,16 +11,20 @@ permissions:
 
 jobs:
   built-apps:
-    name: Test built apps
+    name: Test built apps (${{ matrix.suite }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.workflow == 'Playwright browsers')) && '["chromium", "firefox", "webkit", "performance"]' || '["standard"]') }}
     env:
       APP_ORIGIN: https://127.0.0.1:3443
       API_INTERNAL_URL: http://127.0.0.1:3001/api/v1
       NEXT_PUBLIC_API_URL: /api/v1
       PLAYWRIGHT_BASE_URL: https://127.0.0.1:3443
       TRUST_PROXY_HOPS: '1'
-      PLAYWRIGHT_FULL: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.workflow == 'Playwright browsers')) && '1' || '0' }}
+      PLAYWRIGHT_SUITE: ${{ matrix.suite }}
     services:
       postgres:
         image: postgres:17
@@ -142,8 +146,11 @@ jobs:
         working-directory: frontend
         shell: bash
         run: |
-          browsers=(chromium webkit)
-          if [[ "$PLAYWRIGHT_FULL" = 1 ]]; then browsers+=(firefox); fi
+          case "$PLAYWRIGHT_SUITE" in
+            standard) browsers=(chromium webkit) ;;
+            performance) browsers=(chromium) ;;
+            *) browsers=("$PLAYWRIGHT_SUITE") ;;
+          esac
           pnpm exec playwright install --with-deps "${browsers[@]}"
       - name: Run Playwright against the built apps
         shell: bash

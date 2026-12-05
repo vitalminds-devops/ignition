@@ -408,7 +408,7 @@ Rules for every form:
 - **Confirm warnings:** a 422 `CONFIRMATION_REQUIRED` opens *app* ConfirmWarningsDialog, listing each warning's message. "Confirm and save" resends the same body with `confirmWarnings` set to the listed codes, and "Go back" returns to the form.
 - **Uploads (*app* FileUploadField / CameraField):**
   - Picking a file or taking a photo uploads it at once with `POST /files` and the right `category`, with a progress bar. The field stores the returned id, and the form sends the id.
-  - Images are resized in the browser first: longest side 1600 px, JPEG.
+  - Images are resized in the browser first to JPEG with a longest side of at most 1600 px. Odometer and car-wash photos also have a 400,000-byte upload budget.
   - CameraField uses `<input type="file" accept="image/*" capture="environment">`.
   - The field is a drop zone (shadcn Attachment): a file dropped on it uploads just like a picked one, and goes through the same type and size checks. Job order receipts take up to 10 dropped files at once. The hint line below states the allowed types and size.
 - **Placeholders:** text inputs show a sample value in the expected shape (plate "ABC 1234", contact "09171234567", amounts "0.00"); free-text fields show a short example. Passwords, dates, and selects have none.

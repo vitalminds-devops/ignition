@@ -1,7 +1,7 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { checkAccessibility } from './accessibility';
 import { photo } from './driver-fixtures';
 
 // The workflow seeds the role accounts with admin.test's password; fleet.test can approve.
@@ -32,13 +32,6 @@ async function dataOf<T>(response: {
 }): Promise<T> {
   expect(response.status()).toBeLessThan(300);
   return ((await response.json()) as { data: T }).data;
-}
-
-async function checkAccessibility(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(violations.map(({ id, impact }) => ({ id, impact }))).toEqual([]);
 }
 
 /**
@@ -118,8 +111,10 @@ test('J3 runs a job order from request to completion with stock, receipt, and PD
     await page
       .getByRole('option', { name: `${part.code} · ${part.name}` })
       .click();
+    await expect(page.getByRole('listbox')).toBeHidden();
     await expect(line.getByLabel('Unit price (PHP)')).toHaveValue('450.00');
     await line.getByLabel('Quantity').fill('2');
+    await expect(line.getByLabel('Line 1 total')).toHaveText('₱900.00');
     await page.getByRole('button', { name: 'Create job order' }).click();
     await expect(page).toHaveURL(/\/job-orders\/[0-9a-f-]{36}$/);
     orderUrl = new URL(page.url()).pathname;

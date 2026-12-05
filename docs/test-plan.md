@@ -471,7 +471,9 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | J8 | Preview a vehicle summary, switch worksheets by keyboard, refresh after changing dates, and verify its workbook. Download each report type the role may use and verify the files. | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
 | J9 | Admin creates a Driver login linked to a driver record; the driver signs in, changes password, lands on /m | US-03 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
 
-Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6, J7 run `@axe-core/playwright` on each step (NFR-10). Photos come from fixture files with `setInputFiles`.
+Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6, J7 run `@axe-core/playwright` on each step (NFR-10). The journeys attach photo fixtures with `setInputFiles`.
+
+The project column describes the standard run. The full run executes J1–J9 against separate seeded stacks for Chromium, Firefox, and WebKit. Office journeys start on desktop. Driver journeys J2 and J6 use Pixel 7 (Chromium), a phone-sized Firefox viewport, and iPhone 14 (WebKit). J9 opens the driver login in a phone-sized context on the same browser engine as its office steps.
 
 The vendor and mechanic directory workflow (US-36) is covered by `e2e/maintenance-directory.spec.ts` on desktop Chromium. It exercises creation, search, editing, deactivation, and reactivation.
 
@@ -486,7 +488,7 @@ J1 also checks that the office sidebar keeps its links accessible in icon mode, 
 | NFR | Method | Target | When |
 |---|---|---|---|
 | NFR-01 Performance | k6 on staging seeded with 300 vehicles, 100 users, and 5 years of fuel, job orders, checklists; 50 virtual users over a mixed scenario (lists, profiles, dashboard, creates) for 10 minutes, plus a one-year report export per type | p95 < 500 ms for API calls; each report < 10 s | Once before go-live; before releases touching heavy queries |
-| NFR-02 Mobile performance | Playwright on the Pixel 7 profile with network throttled to Fast 3G and 4× CPU slowdown; measure time to interactive on `/m/trips/new`; check uploaded photo size | Checklist form usable < 3 s; uploaded photo ≤ 1600 px and about ≤ 400 KB | Each release |
+| NFR-02 Mobile performance | Built-app J2 on the Pixel 7 performance project. Apply Fast 3G (150 ms latency, 1.6 Mbps down, 750 Kbps up) and 4× CPU slowdown after sign-in. Time navigation to `/m/trips/new` through the first successful Origin selection. Check upload bytes and decode the saved JPEG. | Form interaction < 3 s; uploaded photo ≤ 1600 px on its longest side and ≤ 400,000 bytes | Weekly and each release |
 | NFR-03 Privacy | API tests TC-FILE-02, TC-LOG-01, field-rule rows in §4; manual check that no upload path is reachable through Caddy | All pass; no file served without the API | CI; at each release on staging |
 | NFR-04 Security | API tests TC-SESS-01, TC-CSRF-01, rate limit (TC-01.5), 401/403 matrix; `pnpm audit --prod` in CI; header check (helmet, HSTS) on staging with `curl -I` | No high or critical findings; headers present | CI; each release |
 | NFR-05 Availability | Uptime Kuma monitors on the web URL and `/api/health/ready` with alerts | Alert reaches the team within 2 minutes of an outage; 99.5% monthly in business hours | Set up before go-live; reviewed monthly |
@@ -514,7 +516,7 @@ J1 also checks that the office sidebar keeps its links accessible in icon mode, 
 | Staging (UAT) | `staging` | Release candidate deployed with migrations; staging seeded; full Playwright run on three browsers green; load test done (first release) | UAT script passed by the dev and one user per role (fleet office, motorpool, one or two drivers on their own phones); no open blocker or major defect; the dev signs off |
 | Production | `main` | UAT signed off; backup taken before migrations | Smoke tests pass: health endpoints, Admin sign-in, dashboard loads, one read per module, driver sign-in on a phone; Uptime Kuma green |
 
-Review `VMS CI` on PRs to `development`, `staging`, and `main` before merging. The developer waived GitHub branch protection for this private repository. The workflow reports backend, frontend, built-app Playwright, and Docker smoke results. The standard browser run uses desktop Chromium, Pixel 7, and iPhone 14. The weekly run on `development` adds desktop Firefox and WebKit.
+Review `VMS CI` on PRs to `development`, `staging`, and `main` before merging. The developer waived GitHub branch protection for this private repository. The workflow reports backend, frontend, built-app Playwright, and Docker smoke results. The standard browser run uses desktop Chromium, Pixel 7, and iPhone 14. The weekly run on `development` and the manual `Playwright browsers` run use isolated jobs for Chromium, Firefox, WebKit, and the Pixel 7 performance check.
 
 **UAT script** (run on staging, each step recorded pass or fail with notes):
 1. Admin: create users for each role, including a Driver linked to a driver record and one approver per role; set the reminder window.

@@ -8,7 +8,7 @@ Run `pnpm.cmd run dev` in PowerShell and open `http://localhost:3000`. Use `loca
 
 - Typecheck with `pnpm exec tsc --noEmit` and lint with `pnpm run lint`.
 - Run unit and component tests with `pnpm exec vitest run`.
-- Install browser binaries with `pnpm exec playwright install chromium firefox webkit`. Run `pnpm exec playwright test` for the standard device set. Set `PLAYWRIGHT_FULL=1` to include desktop Firefox and WebKit. Set `PLAYWRIGHT_BASE_URL` to target an already running build.
+- Install browser binaries with `pnpm exec playwright install chromium firefox webkit`. Run `pnpm exec playwright test` for the standard device set. Set `PLAYWRIGHT_SUITE` to `chromium`, `firefox`, or `webkit` for that engine's full suite, with a fresh seeded stack for each run. Set it to `performance` for the throttled Pixel 7 trip. Use `PLAYWRIGHT_BASE_URL` to target an already running build. The performance suite requires the build URL and seed credentials.
 - Build the standalone output with `pnpm run build`.
 
 See the [UI flows](../docs/ui-flows.md) and [API contract](../docs/api/api-spec.md).
