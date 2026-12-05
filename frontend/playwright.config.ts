@@ -1,6 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const allBrowsers = process.env.PLAYWRIGHT_FULL === '1';
 const externalUrl = process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalUrl ?? 'http://localhost:3000';
 const testAuth =
@@ -24,9 +23,30 @@ const phoneJourneys = ['**/driver-trip.spec.ts', '**/driver-car-wash.spec.ts'];
 const phoneIgnore = testAuth ? seededTests : [...seededTests, ...phoneJourneys];
 // The phone journeys seed their data through one shared Admin session.
 const phoneDependencies = testAuth ? ['admin-session'] : [];
+const desktopIgnore = testAuth
+  ? phoneJourneys
+  : [...seededTests, ...phoneJourneys];
+
+const projectNames = {
+  standard: ['desktop-chromium', 'pixel-7', 'iphone-14'],
+  chromium: ['desktop-chromium', 'pixel-7'],
+  firefox: ['desktop-firefox', 'phone-firefox'],
+  webkit: ['desktop-webkit', 'iphone-14'],
+  performance: ['pixel-7-performance'],
+};
+const suite = process.env.PLAYWRIGHT_SUITE ?? 'standard';
+if (!Object.hasOwn(projectNames, suite)) {
+  throw new Error(`Unknown Playwright suite: ${suite}`);
+}
+const selectedProjects = projectNames[suite as keyof typeof projectNames];
 
 if (process.env.CI && (!externalUrl || !testAuth)) {
   throw new Error('CI requires the HTTPS base URL and J1 seed credentials.');
+}
+if (suite === 'performance' && (!externalUrl || !testAuth)) {
+  throw new Error(
+    'The performance suite requires a built app URL and seed credentials.',
+  );
 }
 
 export default defineConfig({
@@ -51,13 +71,10 @@ export default defineConfig({
         },
       },
   projects: [
-    ...(testAuth
-      ? [{ name: 'admin-session', testMatch: /admin-session\.setup\.ts/ }]
-      : []),
     {
       name: 'desktop-chromium',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: testAuth ? phoneJourneys : [...seededTests, ...phoneJourneys],
+      testIgnore: desktopIgnore,
       dependencies: phoneDependencies,
     },
     {
@@ -72,19 +89,39 @@ export default defineConfig({
       testIgnore: phoneIgnore,
       dependencies: phoneDependencies,
     },
-    ...(allBrowsers
-      ? [
-          {
-            name: 'desktop-firefox',
-            use: { ...devices['Desktop Firefox'] },
-            testIgnore: [...seededTests, ...phoneJourneys],
-          },
-          {
-            name: 'desktop-webkit',
-            use: { ...devices['Desktop Safari'] },
-            testIgnore: [...seededTests, ...phoneJourneys],
-          },
-        ]
-      : []),
-  ],
+    {
+      name: 'desktop-firefox',
+      use: { ...devices['Desktop Firefox'] },
+      // Long desktop journeys run multiple axe scans on CI. Keep the locator budgets.
+      timeout: 60_000,
+      testIgnore: desktopIgnore,
+      dependencies: phoneDependencies,
+    },
+    {
+      name: 'phone-firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        viewport: devices['Pixel 7'].viewport,
+      },
+      testIgnore: phoneIgnore,
+      dependencies: phoneDependencies,
+    },
+    {
+      name: 'desktop-webkit',
+      use: { ...devices['Desktop Safari'] },
+      timeout: 60_000,
+      testIgnore: desktopIgnore,
+      dependencies: phoneDependencies,
+    },
+    {
+      name: 'pixel-7-performance',
+      use: { ...devices['Pixel 7'] },
+      testMatch: '**/driver-trip.spec.ts',
+      dependencies: phoneDependencies,
+    },
+    { name: 'admin-session', testMatch: /admin-session\.setup\.ts/ },
+  ].filter(
+    ({ name }) =>
+      selectedProjects.includes(name) || (testAuth && name === 'admin-session'),
+  ),
 });

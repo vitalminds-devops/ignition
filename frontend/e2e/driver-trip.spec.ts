@@ -1,17 +1,50 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import {
-  checkAccessibility,
-  photo,
-  seedDriver,
-  signInAsDriver,
-} from './driver-fixtures';
+import { checkAccessibility } from './accessibility';
+import { API, photo, seedDriver, signInAsDriver } from './driver-fixtures';
+
+const MAX_PHOTO_BYTES = 400_000;
+
+async function largeOdometerPhoto(page: Page) {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2560;
+    canvas.height = 1920;
+    const context = canvas.getContext('2d')!;
+    const image = context.createImageData(canvas.width, canvas.height);
+    let seed = 56;
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const tone = 35 + (seed >>> 25) / 2 + (45 * x) / canvas.width;
+        const index = (y * canvas.width + x) * 4;
+        image.data.set([tone, tone + 8, tone + 12, 255], index);
+      }
+    }
+    context.putImageData(image, 0, 0);
+    context.fillStyle = '#1e2429';
+    context.fillRect(520, 725, 1520, 470);
+    context.fillStyle = '#f0efdb';
+    context.font = '240px monospace';
+    context.fillText('001200.5', 685, 1040);
+    return canvas.toDataURL('image/jpeg', 0.96).split(',')[1];
+  });
+  const buffer = Buffer.from(base64, 'base64');
+  expect(buffer.byteLength).toBeGreaterThan(MAX_PHOTO_BYTES);
+  return { name: 'odometer-large.jpg', mimeType: 'image/jpeg', buffer };
+}
 
 async function choose(page: Page, label: RegExp) {
-  await page.getByRole('button', { name: label }).click();
-  await page.getByRole('option').first().click();
+  const picker = page.getByRole('button', { name: label });
+  await picker.click();
+  const option = page.getByRole('option').first();
+  const selected = await option.innerText();
+  await option.click();
+  await expect(picker).toContainText(selected);
+  const selectedAt = performance.now();
   // axe would measure the list mid-fade, at a contrast it never rests at.
   await expect(page.getByRole('listbox')).toBeHidden();
+  return selectedAt;
 }
 
 async function attachPhoto(page: Page, name: string) {
@@ -26,22 +59,51 @@ function next(page: Page) {
 test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
   page,
   baseURL,
-}) => {
+}, testInfo) => {
   // The longest journey: sign-in, password change, six steps, two uploads, and axe on each.
   test.slow();
+  const measurePerformance = testInfo.project.name === 'pixel-7-performance';
   const driver = await seedDriver(baseURL, 'J2');
   await signInAsDriver(page, driver);
+  let uploadedPhoto:
+    { id: string; sizeBytes: number; mimeType: string } | undefined;
 
   await test.step('Home offers Start trip for the assigned vehicle', async () => {
     await expect(page.getByText(driver.plateNumber).first()).toBeVisible();
     await checkAccessibility(page);
-    await page.getByRole('link', { name: 'Start trip' }).click();
+    const startTrip = page.getByRole('link', { name: 'Start trip' });
+    if (measurePerformance) {
+      await expect(startTrip).toHaveAttribute('href', '/m/trips/new');
+      const cdp = await page.context().newCDPSession(page);
+      // Lighthouse's Fast 3G profile (now labeled Slow 4G). CDP uses bytes/s.
+      await cdp.send('Network.emulateNetworkConditionsByRule', {
+        offline: false,
+        matchedNetworkConditions: [
+          {
+            urlPattern: '',
+            latency: 150,
+            downloadThroughput: 1_600_000 / 8,
+            uploadThroughput: 750_000 / 8,
+          },
+        ],
+      });
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      const start = performance.now();
+      await page.goto('/m/trips/new', { waitUntil: 'commit' });
+      const elapsed = (await choose(page, /^Origin/)) - start;
+      console.log(`Pixel 7 checklist interaction: ${Math.round(elapsed)} ms`);
+      expect(elapsed, 'time to select an Origin after navigation').toBeLessThan(
+        3000,
+      );
+    } else {
+      await startTrip.click();
+    }
     await expect(page).toHaveURL(/\/m\/trips\/new$/);
   });
 
   await test.step('vehicle, time, and route', async () => {
     await expect(page.getByText(driver.plateNumber)).toBeVisible();
-    await choose(page, /^Origin/);
+    if (!measurePerformance) await choose(page, /^Origin/);
     await choose(page, /^Destination/);
     await checkAccessibility(page);
     await next(page);
@@ -49,7 +111,25 @@ test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
 
   await test.step('odometer in with a photo', async () => {
     await page.getByLabel(/^Odometer in/).fill('1200.5');
-    await attachPhoto(page, 'odometer-in.png');
+    if (measurePerformance) {
+      const input = await largeOdometerPhoto(page);
+      const uploadUrl = new URL(`${API}/files`, page.url()).href;
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (candidate) =>
+            candidate.request().method() === 'POST' &&
+            candidate.url() === uploadUrl,
+        ),
+        page.getByLabel('Photo of the odometer').setInputFiles(input),
+      ]);
+      expect(response.status()).toBe(201);
+      ({ data: uploadedPhoto } = await response.json());
+      expect(uploadedPhoto?.mimeType).toBe('image/jpeg');
+      expect(uploadedPhoto?.sizeBytes).toBeLessThanOrEqual(MAX_PHOTO_BYTES);
+      await expect(page.getByText('Uploaded')).toBeVisible();
+    } else {
+      await attachPhoto(page, 'odometer-in.png');
+    }
     await checkAccessibility(page);
     await next(page);
   });
@@ -89,6 +169,28 @@ test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
     await expect(page).toHaveURL(/\/m$/);
     await expect(page.getByRole('link', { name: /End trip/ })).toBeVisible();
   });
+
+  if (uploadedPhoto) {
+    const savedPhoto = await page.request.get(
+      `${API}/files/${uploadedPhoto.id}`,
+    );
+    expect(savedPhoto.status()).toBe(200);
+    const original = await savedPhoto.body();
+    expect(original.byteLength).toBe(uploadedPhoto.sizeBytes);
+    const dimensions = await page.evaluate(async (base64) => {
+      const bytes = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+      const bitmap = await createImageBitmap(
+        new Blob([bytes], { type: 'image/jpeg' }),
+      );
+      const result = [bitmap.width, bitmap.height];
+      bitmap.close();
+      return result;
+    }, original.toString('base64'));
+    console.log(
+      `Pixel 7 uploaded JPEG: ${dimensions.join('×')} px, ${original.byteLength} bytes`,
+    );
+    expect(Math.max(...dimensions)).toBeLessThanOrEqual(1600);
+  }
 
   await test.step('end the trip and see the distance', async () => {
     await page.getByRole('link', { name: /End trip/ }).click();

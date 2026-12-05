@@ -1,10 +1,6 @@
 import { expect, test } from '@playwright/test';
-import {
-  checkAccessibility,
-  photo,
-  seedDriver,
-  signInAsDriver,
-} from './driver-fixtures';
+import { checkAccessibility } from './accessibility';
+import { photo, seedDriver, signInAsDriver } from './driver-fixtures';
 
 test('J6 Driver records a car wash with a photo and sees it under Wash', async ({
   page,

@@ -1,7 +1,7 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { checkAccessibility } from './accessibility';
 
 const fleet = process.env.SEED_FLEET_USERNAME ?? 'fleet.test';
 // The workflow seeds fleet.test with the same password as admin.test.
@@ -13,13 +13,6 @@ const DAY_MS = 86_400_000;
 function manilaDay(offsetDays: number): string {
   const manila = new Date(Date.now() + 8 * 3_600_000 + offsetDays * DAY_MS);
   return manila.toISOString().slice(0, 10);
-}
-
-async function checkAccessibility(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(violations.map(({ id, impact }) => ({ id, impact }))).toEqual([]);
 }
 
 /** A Company vehicle with one fill-up at 1,000 km yesterday, created as the Fleet Officer. */

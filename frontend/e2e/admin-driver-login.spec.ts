@@ -1,7 +1,7 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { devices, expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { checkAccessibility } from './accessibility';
 
 // The workflow seeds users.admin.test with admin.test's password; J1 changes only admin.test's.
 const admin = process.env.SEED_USERS_ADMIN_USERNAME ?? 'users.admin.test';
@@ -13,13 +13,6 @@ const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
 );
-
-async function checkAccessibility(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(violations.map(({ id, impact }) => ({ id, impact }))).toEqual([]);
-}
 
 async function signIn(page: Page, username: string, secret: string) {
   await page.goto('/login');
@@ -105,8 +98,13 @@ test('J9 Admin creates a Driver login; the driver signs in on a phone and lands 
     await created.getByRole('button', { name: 'Done' }).click();
   });
 
+  const phoneProfile = {
+    chromium: devices['Pixel 7'],
+    firefox: { viewport: devices['Pixel 7'].viewport },
+    webkit: devices['iPhone 14'],
+  }[browser.browserType().name()];
   const phone = await browser.newContext({
-    ...devices['Pixel 7'],
+    ...phoneProfile,
     baseURL,
     ignoreHTTPSErrors: baseURL === 'https://127.0.0.1:3443',
   });

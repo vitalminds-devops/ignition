@@ -1,7 +1,7 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { checkAccessibility } from './accessibility';
 
 // The workflow seeds the role accounts with the same password as admin.test.
 const password = process.env.SEED_ADMIN_PASSWORD ?? '';
@@ -19,13 +19,6 @@ async function login(
   expect(response.status()).toBe(200);
   const { data } = (await response.json()) as { data: { csrfToken: string } };
   return data.csrfToken;
-}
-
-async function checkAccessibility(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(violations.map(({ id, impact }) => ({ id, impact }))).toEqual([]);
 }
 
 test('creates a job order with materials, edits it, and finds it in the list', async ({
