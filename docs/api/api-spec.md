@@ -115,6 +115,7 @@
 | POST | `/stock-movements` | Record stock received, issued, returned, or adjusted | `create StockMovement` | US-34 |
 | GET | `/dashboard` | Dashboard widgets | `read Dashboard` | US-38 |
 | GET | `/reports/{reportType}` | Export a report as .xlsx | `export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)` | US-39 |
+| GET | `/reports/{reportType}/preview` | Preview a sample of each report worksheet | Same as Excel export | US-39 |
 | GET | `/audit-logs` | Audit log | `read AuditLog` | US-40 |
 | GET | `/health/live` | Liveness | `public` | NFR-05 |
 | GET | `/health/ready` | Readiness (database and uploads volume) | `public` | NFR-05 |
@@ -5003,6 +5004,15 @@ Excel exports (F13).
 - Response 200: file stream (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`)
 - Errors: 400, 401, 403, 404, 422
 - Stories: US-39
+
+#### `GET /reports/{reportType}/preview`
+
+- Permission and query: same as `GET /reports/{reportType}`, including field masking and the vehicle requirement for a vehicle summary.
+- Response 200: `{ "data": { "filters": { "from": null, "to": null, "vehicleId": null, "plateNumber": null }, "sheets": [{ "name": "Vehicles", "headers": ["Plate number"], "rows": [], "hasMore": false }] } }`. The sheet example illustrates the response shape.
+- Worksheet order, headings, and row order follow Excel. Each worksheet includes up to 20 matching rows and sets `hasMore` if more rows match. Cell values are strings, numbers, booleans, or null.
+- Cache: `Cache-Control: no-store`. Preview requests do not create export audit entries.
+- Errors: 400, 401, 403, 404.
+- Stories: US-39 (AC-39.5 and AC-39.6).
 
 ### Audit
 Audit trail (F14).

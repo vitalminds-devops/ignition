@@ -16,11 +16,16 @@ import { ApiException } from '#src/common/api-error.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import { VehicleComplianceRegistry } from '#src/vehicles/vehicle-compliance.registry.js';
 import { reportSheets } from './report-sheets.js';
-import type { ReportFilters } from './report-sheets.js';
+import type { ReportFilters, ReportSheet } from './report-sheets.js';
 
 const ROW_LIMIT = 50_000;
+const PREVIEW_LIMIT = 20;
 const XLSX =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function capCellText<T>(cell: T) {
+  return typeof cell === 'string' ? cell.slice(0, 32_767) : cell;
+}
 
 @Injectable()
 export class ReportsService {
@@ -31,11 +36,14 @@ export class ReportsService {
     private readonly logger: PinoLogger,
   ) {}
 
-  async download(
+  private async withReport<T>(
     type: ReportType,
     filters: ReportFilters,
-    actorId: string,
     showPersonal: boolean,
+    load: (
+      sheets: ReportSheet[],
+      vehicle: { plateNumber: string } | null,
+    ) => Promise<T>,
   ) {
     if (type === 'vehicle-summary' && !filters.vehicleId)
       throw new ApiException(400, 'VALIDATION_FAILED', {
@@ -43,7 +51,7 @@ export class ReportsService {
         details: [{ field: 'vehicleId', message: 'A vehicle is required.' }],
       });
 
-    const { vehicle, data, rowCount } = await this.prisma.$transaction(
+    return this.prisma.$transaction(
       async (tx) => {
         const vehicle = filters.vehicleId
           ? await tx.vehicle.findUnique({
@@ -53,13 +61,61 @@ export class ReportsService {
           : null;
         if (filters.vehicleId && !vehicle)
           throw new NotFoundException('Vehicle not found.');
-        const sheets = reportSheets(
-          tx,
-          this.compliance,
-          type,
-          filters,
-          showPersonal,
+        return load(
+          reportSheets(tx, this.compliance, type, filters, showPersonal),
+          vehicle,
         );
+      },
+      { isolationLevel: 'RepeatableRead', timeout: 30_000 },
+    );
+  }
+
+  preview(type: ReportType, filters: ReportFilters, showPersonal: boolean) {
+    return this.withReport(
+      type,
+      filters,
+      showPersonal,
+      async (sheets, vehicle) => {
+        const sample = [];
+        for (const { name, headers, load } of sheets) {
+          const rows = await load(PREVIEW_LIMIT + 1);
+          sample.push({
+            name,
+            headers,
+            rows: rows
+              .slice(0, PREVIEW_LIMIT)
+              .map((row) =>
+                row.map((cell) =>
+                  cell === '' ? null : (capCellText(cell) ?? null),
+                ),
+              ),
+            hasMore: rows.length > PREVIEW_LIMIT,
+          });
+        }
+        return {
+          filters: {
+            from: filters.from ?? null,
+            to: filters.to ?? null,
+            vehicleId: filters.vehicleId ?? null,
+            plateNumber: vehicle?.plateNumber ?? null,
+          },
+          sheets: sample,
+        };
+      },
+    );
+  }
+
+  async download(
+    type: ReportType,
+    filters: ReportFilters,
+    actorId: string,
+    showPersonal: boolean,
+  ) {
+    const { vehicle, data, rowCount } = await this.withReport(
+      type,
+      filters,
+      showPersonal,
+      async (sheets, vehicle) => {
         const data = [];
         let rowCount = 0;
         for (const sheet of sheets) {
@@ -73,7 +129,6 @@ export class ReportsService {
         }
         return { vehicle, data, rowCount };
       },
-      { isolationLevel: 'RepeatableRead', timeout: 30_000 },
     );
 
     // Finish encoding before sending headers so workbook and audit failures
@@ -112,15 +167,7 @@ export class ReportsService {
         const header = sheet.addRow(headers);
         header.font = { bold: true };
         header.commit();
-        for (const row of rows) {
-          sheet
-            .addRow(
-              row.map((cell) =>
-                typeof cell === 'string' ? cell.slice(0, 32_767) : cell,
-              ),
-            )
-            .commit();
-        }
+        for (const row of rows) sheet.addRow(row.map(capCellText)).commit();
         sheet.commit();
       }
       await workbook.commit();
