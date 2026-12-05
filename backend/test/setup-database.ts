@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { Client } from 'pg';
 
+const runtimeRoles = new Set(['ignition_app', 'vms_app']);
+const testDatabases = new Set(['/ignition_test', '/vms_test']);
+
 export async function setupTestDatabase(): Promise<{
   url: string;
   cleanup: () => Promise<void>;
@@ -10,11 +13,12 @@ export async function setupTestDatabase(): Promise<{
   const owner = readTestUrl('TEST_MIGRATION_DATABASE_URL');
   if (
     runtime.host !== owner.host ||
-    runtime.username !== 'vms_app' ||
-    owner.username === 'vms_app'
+    !runtimeRoles.has(runtime.username) ||
+    runtime.pathname !== owner.pathname ||
+    runtimeRoles.has(owner.username)
   ) {
     throw new Error(
-      'Test URLs must use the same PostgreSQL instance with separate runtime and owner roles.',
+      'Test URLs must use the same test database with separate runtime and owner roles.',
     );
   }
 
@@ -65,13 +69,13 @@ function readTestUrl(
     !url ||
     !['postgres:', 'postgresql:'].includes(url.protocol) ||
     !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
-    url.pathname !== '/vms_test' ||
+    !testDatabases.has(url.pathname) ||
     url.search ||
     url.hash ||
     !url.username
   ) {
     throw new Error(
-      `Set ${name} to a loopback PostgreSQL URL for the dedicated vms_test database.`,
+      `Set ${name} to a loopback PostgreSQL URL for the dedicated ignition_test database.`,
     );
   }
   return url;

@@ -1,5 +1,5 @@
 ---
-name: VMS
+name: Ignition
 description: Soft monochrome fleet tool where the plate leads and color marks only what needs action.
 colors:
   canvas: "#F5F6F6"
@@ -143,12 +143,12 @@ components:
     height: "24px"
 ---
 
-# Design System: VMS
+# Design System: Ignition
 
 > Status: direction approved 2026-11-29 and applied to the shared tokens and `frontend/src/components/ui` (#87): `frontend/src/app/globals.css` holds the tokens, `frontend/src/components/plate-chip.tsx` the plate chip, and the Users pages are the reference screens. Page rules live in `docs/ui-flows.md` §6; this file holds the system.
 
 ## Overview
-VMS is an operating tool for a fleet office, a motorpool, and drivers in the field. It takes Vercel-grade restraint and shadcn/ui's soft Maia shape (pill buttons and badges, filled fields, gently rounded cards) and grounds them in the fleet office's own paperwork: plates, LTO registrations, OR/CR documents, odometer readings, and job order numbers.
+Ignition is an operating tool for a fleet office, a motorpool, and drivers in the field. It takes Vercel-grade restraint and shadcn/ui's soft Maia shape (pill buttons and badges, filled fields, gently rounded cards) and grounds them in the fleet office's own paperwork: plates, LTO registrations, OR/CR documents, odometer readings, and job order numbers.
 
 Two ideas carry the identity. **The plate chip** is how a vehicle appears everywhere. **Color only on exceptions** keeps a healthy fleet calm, so an expired registration is the first thing anyone sees. Everything else stays black, white, and gray, and gets out of the way of the task.
 
@@ -202,7 +202,7 @@ Flat by default. Cards and frames: a `line` hairline plus `0 1px 2px rgba(20,25,
 - The plate chip keeps 4 px corners (6 px at the large size) to look like a real plate. It is the only control-sized element that is not rounded.
 
 ## Components
-All from shadcn/ui (Maia shape, with Geist and Lucide), changed only through tokens and variants. Before building anything custom, use the shadcn component: Field for forms, Card for any bordered white container (detail cards, stat tiles, chart panels, totals), Item in an ItemGroup for bordered row lists (history, compliance periods, the job order timeline), Badge (outline) for the job order status steps, Separator for rules inside a form, Empty (through EmptyState) for empty sections, Avatar for people, Breadcrumb for record trails, Spinner for progress, ButtonGroup for joined buttons, Checkbox, Sonner for toasts (`frontend/src/components/ui/sonner.tsx`, light only: bottom right, close button inline on the right, neutral icons except a red error icon, and `toast.promise` for inline actions with no other pending state). Only `PlateChip`, `AppLogoMark`, and the `DetailCard` rows are VMS-specific.
+All from shadcn/ui (Maia shape, with Geist and Lucide), changed only through tokens and variants. Before building anything custom, use the shadcn component: Field for forms, Card for any bordered white container (detail cards, stat tiles, chart panels, totals), Item in an ItemGroup for bordered row lists (history, compliance periods, the job order timeline), Badge (outline) for the job order status steps, Separator for rules inside a form, Empty (through EmptyState) for empty sections, Avatar for people, Breadcrumb for record trails, Spinner for progress, ButtonGroup for joined buttons, Checkbox, Sonner for toasts (`frontend/src/components/ui/sonner.tsx`, light only: bottom right, close button inline on the right, neutral icons except a red error icon, and `toast.promise` for inline actions with no other pending state). Only `PlateChip`, `AppLogoMark`, and the `DetailCard` rows are Ignition-specific.
 
 ### Buttons
 Primary ink pill with white text, one per view. Secondary `fill` pill. Outline: white pill with `line-strong` border. **Every standalone text action must look clickable before it is hovered**: use outline (Clear filters, Remove file, Cancel) or secondary (Generate), never ghost. Ghost is only for icon buttons in rows and toolbars (⋯ menus, pagination arrows, the search icon in a field) and header chrome. Everything clickable shows the pointer cursor (set globally in `globals.css`, because Tailwind v4 removed it). Danger: solid `danger`. Height 36 px office, 44 to 52 px driver. Press scales to 98% in 100 ms. Saving shows a small spinner and "Saving" inside the button without changing its width. Labels name the action and its object ("Add registration period").
@@ -264,7 +264,7 @@ Sidebar items 32 px, 10 px radius; the active item is a white surface with a hai
 The plate number in Geist Mono 600, tracked 0.06em, inside a 1.5 px ink outline (2 px at the large size) with 4 px corners. Sizes: 24 px (tables, headers), 40 px (record title, driver Home). Use it only for real vehicle plates, never for the logo, tags, or counts.
 
 ### Logo
-`AppLogoMark` from `frontend/src/components/app-logo.tsx`: a white truck on a black tile with 10 px corners (32 px in the sidebar, 28 px in the driver header, 36 px on sign-in and change password), followed by "VMS" in semibold where there is room. The collapsed sidebar shows the tile alone.
+`AppLogoMark` from `frontend/src/components/app-logo.tsx` displays the Ignition mark from `frontend/public/ignite-mark.svg`. Use the Ignition wordmark beside it where space allows. The collapsed sidebar shows the mark by itself.
 
 ### Driver inspection toggle
 Three 48 px pills (Good, Bad, For repair) with a `line-strong` border and no default. Selected Good or Bad is ink; selected For repair is `warning`. Built on ToggleGroup so it announces "Brakes: Good, selected". The step shows "x of 11 answered" and a progress bar.

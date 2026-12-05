@@ -1,4 +1,4 @@
-# Test plan: VMS (Vehicle Management System)
+# Test plan: Ignition (Vehicle Management System)
 
 > Status: Approved · Version 0.2 · Updated 2026-11-27 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.1
 
@@ -516,7 +516,7 @@ J1 also checks that the office sidebar keeps its links accessible in icon mode, 
 | Staging (UAT) | `staging` | Release candidate deployed with migrations; staging seeded; full Playwright run on three browsers green; load test done (first release) | UAT script passed by the dev and one user per role (fleet office, motorpool, one or two drivers on their own phones); no open blocker or major defect; the dev signs off |
 | Production | `main` | UAT signed off; backup taken before migrations | Smoke tests pass: health endpoints, Admin sign-in, dashboard loads, one read per module, driver sign-in on a phone; Uptime Kuma green |
 
-Review `VMS CI` on PRs to `development`, `staging`, and `main` before merging. The developer waived GitHub branch protection for this private repository. The workflow reports backend, frontend, built-app Playwright, and Docker smoke results. The standard browser run uses desktop Chromium, Pixel 7, and iPhone 14. The weekly run on `development` and the manual `Playwright browsers` run use isolated jobs for Chromium, Firefox, WebKit, and the Pixel 7 performance check.
+Review `Ignition CI` on PRs to `development`, `staging`, and `main` before merging. The developer waived GitHub branch protection for this private repository. The workflow reports backend, frontend, built-app Playwright, and Docker smoke results. The standard browser run uses desktop Chromium, Pixel 7, and iPhone 14. The weekly run on `development` and the manual `Playwright browsers` run use isolated jobs for Chromium, Firefox, WebKit, and the Pixel 7 performance check.
 
 **UAT script** (run on staging, each step recorded pass or fail with notes):
 1. Admin: create users for each role, including a Driver linked to a driver record and one approver per role; set the reminder window.

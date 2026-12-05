@@ -14,16 +14,16 @@ FROM tooling AS build
 COPY scripts/root-env.mjs scripts/api-env.mjs scripts/
 COPY backend/prisma.config.ts backend/
 COPY backend/prisma backend/prisma
-RUN --mount=type=cache,id=vms-pnpm,target=/var/cache/pnpm,sharing=locked \
-    pnpm --filter vms-backend install --frozen-lockfile --store-dir /var/cache/pnpm
+RUN --mount=type=cache,id=ignition-pnpm,target=/var/cache/pnpm,sharing=locked \
+    pnpm --filter ignition-backend install --frozen-lockfile --store-dir /var/cache/pnpm
 COPY backend/tsconfig.json backend/tsconfig.build.json backend/nest-cli.json backend/
 COPY backend/src backend/src
-RUN pnpm --filter vms-backend run build
+RUN pnpm --filter ignition-backend run build
 
 FROM tooling AS production-dependencies
 # The Prisma client is compiled into dist/, and the prisma CLI is a dev dependency.
-RUN --mount=type=cache,id=vms-pnpm,target=/var/cache/pnpm,sharing=locked \
-    pnpm --filter vms-backend install --prod --frozen-lockfile --ignore-scripts --store-dir /var/cache/pnpm
+RUN --mount=type=cache,id=ignition-pnpm,target=/var/cache/pnpm,sharing=locked \
+    pnpm --filter ignition-backend install --prod --frozen-lockfile --ignore-scripts --store-dir /var/cache/pnpm
 
 FROM build AS migrate
 WORKDIR /app/backend

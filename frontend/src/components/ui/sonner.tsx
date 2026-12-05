@@ -10,7 +10,7 @@ import { Toaster as Sonner, type ToasterProps } from 'sonner';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
-// shadcn's Toaster reads the theme from next-themes; VMS is light only, so it is fixed.
+// shadcn's Toaster reads the theme from next-themes; Ignition is light only, so it is fixed.
 const Toaster = ({ className, toastOptions, ...props }: ToasterProps) => {
   return (
     <Sonner

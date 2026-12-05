@@ -39,7 +39,7 @@ let fleet: Login;
 let viewer: Login;
 
 beforeAll(async () => {
-  uploads = await mkdtemp(join(tmpdir(), 'vms-file-tests-'));
+  uploads = await mkdtemp(join(tmpdir(), 'ignition-file-tests-'));
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(appConfig.KEY)
     .useValue({ ...appConfig(), uploadsDir: uploads })

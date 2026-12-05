@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/field';
 import { cn } from '@/lib/utils';
 
-// VMS's form layer on shadcn's Field primitives (DESIGN.md, Forms). It fixes the
+// Ignition's form layer on shadcn's Field primitives (DESIGN.md, Forms). It fixes the
 // label size, "(optional)" marker, hint-or-error line, and ids for aria-describedby.
 
 /** The `aria-describedby` value for a control rendered inside `FormField`. */

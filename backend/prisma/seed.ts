@@ -109,7 +109,7 @@ try {
         passwordHash: await hash(password.data, {
           type: argon2id,
         }),
-        firstName: 'VMS',
+        firstName: 'Ignition',
         lastName: 'Administrator',
         role: 'ADMIN',
         mustChangePassword: true,

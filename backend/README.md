@@ -1,10 +1,17 @@
-# VMS backend
+# Ignition backend
 
 Use Node.js 24 and the pnpm version pinned at the repository root. Run `pnpm install --frozen-lockfile` from the root.
 
 ## Local PostgreSQL
 
-Run PostgreSQL directly on Windows and use pgAdmin to manage it. Create `vms_dev` owned by the login role `vms_owner`. Give that role permission to create Prisma's shadow database. Create a separate login `vms_app` for the API. The foundation migration grants its table permissions.
+Run PostgreSQL directly on Windows and use pgAdmin to manage it. For a fresh setup, create `ignition_dev` owned by the login role `ignition_owner`. Give that role permission to create Prisma's shadow database. Create a separate login `ignition_app` for the API. As a PostgreSQL administrator, run the following commands so the login inherits the privileges granted by the existing migrations.
+
+```sql
+CREATE ROLE vms_app NOLOGIN;
+GRANT vms_app TO ignition_app;
+```
+
+If you already have a working PostgreSQL setup, keep its connection strings in the root `.env`. Existing login roles and databases continue to work. If local PostgreSQL runs in Compose, pass the existing project name with `-p` to keep using its volume. The previous default project name was `vms-dev`.
 
 From the repository root, copy [`.env.example`](../.env.example) to `.env` once. Fill in both connection strings using the passwords and port from your PostgreSQL setup. Keep `.env` private. If you already have app-level `.env.local` files, move your values into the root file and put the old files aside before starting the apps.
 
@@ -30,7 +37,7 @@ For the first seed, set `SEED_ADMIN_USERNAME` and prompt for a temporary passwor
 ```powershell
 $env:SEED_ADMIN_USERNAME = 'admin'
 $env:SEED_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new(
-  '', (Read-Host 'Temporary VMS Admin password' -AsSecureString)
+  '', (Read-Host 'Temporary Ignition Admin password' -AsSecureString)
 ).Password
 try {
   pnpm exec prisma db seed
@@ -56,7 +63,7 @@ Run `pnpm run start:dev` from `backend/` to start the API on port 3001. From the
 
 ## HTTP and database tests
 
-On your local PostgreSQL server, use pgAdmin to create a separate database named `vms_test` owned by `vms_owner`. Both test URLs must use the same loopback host and port. In the root `.env`, set `TEST_MIGRATION_DATABASE_URL` for `vms_owner` and `TEST_DATABASE_URL` for `vms_app` using the test entries in the template.
+On your local PostgreSQL server, use pgAdmin to create a separate database named `ignition_test` owned by `ignition_owner`. Both test URLs must use the same loopback host and port. In the root `.env`, set `TEST_MIGRATION_DATABASE_URL` for `ignition_owner` and `TEST_DATABASE_URL` for `ignition_app` using the test entries in the template.
 
 ```powershell
 pnpm run db:generate

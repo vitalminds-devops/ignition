@@ -1,4 +1,4 @@
-# API specification: VMS (Vehicle Management System)
+# API specification: Ignition (Vehicle Management System)
 
 > Status: Approved · Version 0.1 · Updated 2026-11-26 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v0.1, tech design v0.2, data model v0.1
 
@@ -6,7 +6,7 @@
 - Base URL `/api/v1`. JSON with camelCase fields, UUID ids, ISO 8601 UTC timestamps, date-only values as `YYYY-MM-DD` (Asia/Manila calendar dates), money as `{ "amount": "1250.00", "currency": "PHP" }`. Other decimals (liters, odometer, stock quantities) are decimal strings, e.g. `"38.250"`.
 - One item: `{ "data": { … } }`. Lists: `{ "data": [ … ], "meta": { "page", "pageSize", "totalItems", "totalPages" } }`. Every list is paginated (`page` from 1, `pageSize` 20 by default and at most 100) and sorted only on the fields listed for it. Two small child lists (job order events and receipts) return `{ "data": [ … ] }` without paging.
 - Errors: `{ "error": { "code", "message", "details", "requestId" } }`. `message` is safe to show users.
-- **Auth:** server-side session in the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax), set by `POST /auth/login` ([ADR-0002](../adr/0002-auth-server-sessions.md)). Every POST, PATCH, PUT, and DELETE except sign-in sends `X-CSRF-Token` from `GET /auth/me`. A user with `mustChangePassword` gets 403 `PASSWORD_CHANGE_REQUIRED` on everything except `/auth/me`, `/auth/password`, and `/auth/logout`.
+- **Auth:** server-side session in the `ignition_session` cookie (HttpOnly, Secure, SameSite=Lax), set by `POST /auth/login` ([ADR-0002](../adr/0002-auth-server-sessions.md)). Every POST, PATCH, PUT, and DELETE except sign-in sends `X-CSRF-Token` from `GET /auth/me`. A user with `mustChangePassword` gets 403 `PASSWORD_CHANGE_REQUIRED` on everything except `/auth/me`, `/auth/password`, and `/auth/logout`.
 - **Permissions:** CASL ([ADR-0003](../adr/0003-permissions-in-code.md)). Each endpoint lists its action and subject. `GET /auth/me` returns the packed rules for show/hide; records that need per-record decisions (job orders, checklists) include `allowedActions`. A record the caller can't see returns 404.
 - **Field-level permissions:** on `Driver`, `birthdate`, `contactNumber`, `licenseFront`, and `licenseBack` are present only for Admin and Fleet Officer, and `licenseNumber` is masked (`••••6789`) for other roles. Reports mask the same fields.
 - **Uploads:** two steps. `POST /files` (multipart, with a `category`) returns a file id; the record's JSON request then references that id. Unreferenced uploads are deleted after 24 hours. A record only accepts files of its own category (`FILE_CATEGORY_MISMATCH`).
@@ -129,7 +129,7 @@ Sign-in, sessions, own profile (F1).
 
 #### `POST /auth/login`: Sign in
 - Permission: `public`
-- Notes: Sets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Sign-in checks `Origin` against the configured app origin. Unknown users and wrong passwords both return INVALID_CREDENTIALS. An inactive account with the correct password returns ACCOUNT_INACTIVE. A Driver whose linked driver record is inactive counts as inactive (AC-25.5). Limits are 5 attempts per 15 minutes per username and 20 per IP.
+- Notes: Sets the `ignition_session` cookie (HttpOnly, Secure, SameSite=Lax). Sign-in checks `Origin` against the configured app origin. Unknown users and wrong passwords both return INVALID_CREDENTIALS. An inactive account with the correct password returns ACCOUNT_INACTIVE. A Driver whose linked driver record is inactive counts as inactive (AC-25.5). Limits are 5 attempts per 15 minutes per username and 20 per IP.
 - Request:
 ```json
 {

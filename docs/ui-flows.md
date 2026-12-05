@@ -1,4 +1,4 @@
-# UI pages and flows: VMS (Vehicle Management System)
+# UI pages and flows: Ignition (Vehicle Management System)
 
 > Status: Approved · Version 0.4 · Updated 2026-11-30 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
 
@@ -789,7 +789,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Shape: pill buttons, badges, and filter chips; fields and selects filled with `#F1F3F3`, no border, 10 px radius; 12 px on cards and dialogs; 10 px on tables, alerts, and menus; 16 px on toasts. Cards have a hairline border and a faint 1 px shadow; menus, popovers, dialogs, and toasts carry the only real shadow.
   - Focus darkens a field's edge and adds a soft ring; buttons and toggles get a 2 px ink outline with an offset. Text selection, caret, checkbox, and scrollbar colors come from the same tokens.
   - Geist Sans via `next/font`, 14 px office base and 16 px driver base, fixed type scale 12 / 13 / 14 / 16 / 20 / 24 px. **Geist Mono** for identifiers and measurements read character by character or compared down a column: plates, JO numbers, odometer readings, liters, money in tables, and request IDs. Tabular figures everywhere.
-- **Plate chip.** The plate is VMS's signature element: the plate number in Geist Mono, semibold, slightly tracked, inside a thin ink outline with small square corners like a real plate. It is the first column of every vehicle list, the vehicle profile title, the driver Home vehicle, and plate search results. Use it only for real plates; the app logo is the truck tile with "VMS" (`AppLogoMark`). It is the one control-sized element without rounded corners.
+- **Plate chip.** The plate is Ignition's signature element: the plate number in Geist Mono, semibold, slightly tracked, inside a thin ink outline with small square corners like a real plate. It is the first column of every vehicle list, the vehicle profile title, the driver Home vehicle, and plate search results. The chip is reserved for real plates and is the one control-sized element without rounded corners. Use `AppLogoMark` for the Ignition logo.
 - **List controls.** Page header (title, one-line description, one primary action on the right), then a toolbar (search field, `DataTableFacetedFilter` buttons that show their chosen value, and Clear filters when anything is applied), then the shadcn data table with sortable column headers, then `DataTablePagination`. Filters, sort, tab, and page live in the URL.
 - **Status and feedback.**
   - Healthy records show a plain fact in secondary text ("Valid to 14 Mar 2027", Available); voided periods are struck through. Every other status uses `StatusBadge`: an outline pill with dark text and the tone's color only in its icon, so it still reads in grayscale.
@@ -848,7 +848,7 @@ Office sidebar      Search by plate                           User menu
                     Available · 24   Assigned · 18   Under repair · 4
 
                     Upcoming renewals          Maintenance and trips
-                    VMS 0142 · Registration    4 job orders in progress
+                    IGN 0142 · Registration    4 job orders in progress
                     Expired · 24 Nov 2026       2 flagged checklists
 
                     Fuel use and spend
@@ -860,8 +860,8 @@ Keep fleet counts linked to their filtered lists. Place the urgency-ordered rene
 **Vehicle Profile**
 
 ```text
-Vehicles / VMS 0142                              Edit   Actions
-VMS 0142                          Registration · Expired
+Vehicles / IGN 0142                              Edit   Actions
+IGN 0142                          Registration · Expired
 Toyota Hilux · Assigned           Insurance · Active
 Current driver                    Latest odometer · 48,231.5 km
 
@@ -876,7 +876,7 @@ Keep vehicle status, registration, and insurance individually labeled. Show the 
 ```text
 Driver Home                    Start trip
 Your assigned vehicle          Step 3 of 6 · Inspection
-VMS 0142                       Brakes
+IGN 0142                       Brakes
 Toyota Hilux                   [Good] [Bad] [For repair]
 Registration · Expired
 Insurance · Active             Lights

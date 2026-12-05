@@ -14,7 +14,7 @@
 - DESIGN.md Dialogs: on open, focus goes to the dialog itself instead of the first field, so nothing is highlighted or selected.
 - DESIGN.md Buttons: standalone text actions use outline or secondary, never ghost; clickable elements show the pointer cursor.
 - DESIGN.md Forms: buttons inside a field have no container of their own; the field keeps one rounded shape on hover.
-- DESIGN.md and UI flows §6: the app logo is the truck tile with "VMS" again (`AppLogoMark`); the plate chip is only for real plates.
+- DESIGN.md and UI flows §6: the app uses its own logo component (`AppLogoMark`). The plate chip is reserved for vehicle plates.
 - UI flows §3: `/admin/users/{id}` becomes a read-only detail page with Edit in a Dialog and Deactivate in a ⋯ menu. Test plan: added TC-UI-04. DESIGN.md: added the Detail pages pattern (DetailCard, DetailSection, DetailRow).
 - shadcn alignment: added the shadcn Field, Avatar, Breadcrumb, Spinner, Sonner, ButtonGroup, and Checkbox components; forms, auth forms, avatars, the user breadcrumb, button progress, and toasts use them. DESIGN.md adds the Data tables pattern and the "use the shadcn component first" rule.
 - UI flows §3 `/admin/users*`: toolbar with faceted Role, Status, and Approval filters; sorting by the Name and Username headers (the "Sort by" select and the "Newest first" order are removed). §6 and the components lists name the data-table pieces instead of FilterBar.

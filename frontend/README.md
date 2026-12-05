@@ -1,4 +1,4 @@
-# VMS frontend
+# Ignition frontend
 
 Use Node.js 24 and the pnpm version pinned at the repository root. Run `pnpm install --frozen-lockfile` from the root.
 

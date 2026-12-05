@@ -228,7 +228,7 @@ export class UsersService {
     id: string,
   ): Promise<UserRecord> {
     // Serialize changes before reading roles, status, or the active Admin count.
-    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('vms.users.admin-mutation'))`;
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('ignition.users.admin-mutation'))`;
     // Auth writes share the row lock so the audit snapshot starts after they commit.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${id}::uuid FOR UPDATE`;
     const record = await tx.user.findFirst({

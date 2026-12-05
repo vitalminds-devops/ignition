@@ -1,4 +1,4 @@
-name: ${COMPOSE_PROJECT_NAME:-vms}
+name: ${COMPOSE_PROJECT_NAME:-ignition}
 
 x-service: &service
   restart: unless-stopped
@@ -35,7 +35,7 @@ services:
 
   web:
     <<: *service
-    image: vms-web:${IMAGE_TAG:-local}
+    image: ignition-web:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: frontend/Dockerfile
@@ -50,16 +50,16 @@ services:
 
   api:
     <<: *service
-    image: vms-api:${IMAGE_TAG:-local}
+    image: ignition-api:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: backend/Dockerfile
       target: runtime
     environment:
       NODE_ENV: ${NODE_ENV:-production}
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the vms_app role}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the ignition_app role}
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN}
-      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-vms_session}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-ignition_session}
       SESSION_IDLE_HOURS: ${SESSION_IDLE_HOURS:-12}
       SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-7}
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
@@ -86,13 +86,13 @@ services:
     <<: *service
     image: postgres:17
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-vms_owner}
-      POSTGRES_DB: ${POSTGRES_DB:-vms}
+      POSTGRES_USER: ${POSTGRES_USER:-ignition_owner}
+      POSTGRES_DB: ${POSTGRES_DB:-ignition}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./deploy/postgres/init-app-role.sql:/docker-entrypoint-initdb.d/10-vms-app.sql:ro
+      - ./deploy/postgres/init-app-role.sql:/docker-entrypoint-initdb.d/10-ignition-app.sql:ro
     healthcheck:
       <<: *health
       test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
@@ -102,14 +102,14 @@ services:
     <<: *service
     profiles: [tools]
     restart: 'no'
-    image: vms-migrate:${IMAGE_TAG:-local}
+    image: ignition-migrate:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: backend/Dockerfile
       target: migrate
     environment:
       MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-}
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the vms_app role}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the ignition_app role}
       SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
     depends_on:

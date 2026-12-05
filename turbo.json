@@ -1,18 +1,18 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
   "cacheDir": ".turbo/cache",
-  "globalEnv": ["VMS_CACHE_PLATFORM"],
+  "globalEnv": ["IGNITION_CACHE_PLATFORM"],
   "tasks": {
     "dev": {
       "cache": false,
       "persistent": true
     },
-    "vms-frontend#dev": {
+    "ignition-frontend#dev": {
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["API_INTERNAL_URL", "NEXT_PUBLIC_*"]
     },
-    "vms-backend#dev": {
+    "ignition-backend#dev": {
       "cache": false,
       "persistent": true,
       "passThroughEnv": [
@@ -33,7 +33,7 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
-    "vms-frontend#build": {
+    "ignition-frontend#build": {
       "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -52,7 +52,7 @@
     "typecheck": {
       "outputs": []
     },
-    "vms-backend#typecheck": {
+    "ignition-backend#typecheck": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/root-env.d.mts"]
     }
   }

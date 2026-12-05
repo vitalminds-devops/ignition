@@ -16,7 +16,7 @@ export default async function LoginPage({
   if (session) redirect(signedInDestination(session.user, next));
   return (
     <AccountCard
-      title="Sign in to VMS"
+      title="Sign in to Ignition"
       intro="Use the username your administrator gave you."
       note="Forgot your password? Your administrator can reset it."
     >

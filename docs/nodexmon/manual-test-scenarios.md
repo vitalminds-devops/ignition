@@ -129,7 +129,7 @@ Vendors: Calapan Auto Supply, Mindoro Parts Center, Roxas Tire and Battery, Old 
 | 5 | `fleet.test` | `MISS 1005` → add a registration covering today | Overall becomes Compliant |
 | 6 | `fleet.test` | `VOID 1007` | Voided period shown with its reason, not counted |
 | 7 | `fleet.test` | Void the active insurance on `AVL 1012` with a reason | Insurance becomes Missing; the period stays in the list as voided |
-| 8 | `fleet.test` | Select **View document** on a period, close the preview, then select **Download** | The document previews inside VMS and downloads under its original filename only after selecting **Download** |
+| 8 | `fleet.test` | Select **View document** on a period, close the preview, then select **Download** | The document previews inside Ignition and downloads under its original filename only after selecting **Download** |
 | 9 | `fleet.test` | `CMP 1001` → History tab | Lists the changes from steps 2–7 that touched it, with who and when |
 | 10 | `viewer.test` | `/compliance` and a vehicle's Compliance tab | Read-only: no Add, Edit, or Void |
 

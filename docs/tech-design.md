@@ -1,9 +1,9 @@
-# Technical design: VMS (Vehicle Management System)
+# Technical design: Ignition (Vehicle Management System)
 
 > Status: Approved · Version 0.4 · Updated 2026-11-27 · Owner: nodexmon · Based on PRD v0.1
 
 ## 1. Summary
-VMS is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds all data. Uploaded files sit on a private Docker volume and are served only through the API, after a permission check. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
+Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds all data. Uploaded files sit on a private Docker volume and are served only through the API, after a permission check. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
 
 ## 2. Architecture
 ```mermaid
@@ -107,7 +107,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Period overlap (AC-09.3):** a PostgreSQL exclusion constraint on `(vehicle_id, type, daterange(start, end, '[)'))` for non-voided periods (a renewal may start on the previous end date), plus a service check that returns a friendly message.
 
 ## 5. Authentication and authorization
-- **Authentication:** username and password, verified with argon2id. On success, the API creates a random 32-byte session token, stores its SHA-256 hash in `sessions`, and sets the token in a cookie `vms_session`: HttpOnly, Secure, SameSite=Lax, Path=/. See [ADR-0002](adr/0002-auth-server-sessions.md).
+- **Authentication:** username and password, verified with argon2id. On success, the API creates a random 32-byte session token, stores its SHA-256 hash in `sessions`, and sets the token in a cookie `ignition_session`: HttpOnly, Secure, SameSite=Lax, Path=/. See [ADR-0002](adr/0002-auth-server-sessions.md).
 - **Every request:**
   - The auth guard hashes the cookie and loads the session with the user.
   - It refuses missing, expired, or revoked sessions and inactive users.
@@ -277,8 +277,8 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | Environment | Branch | Host or URL | Notes |
 |---|---|---|---|
 | Development | `development` | `localhost` | Native Windows apps and PostgreSQL, administered with pgAdmin. Manual smoke checks. |
-| Staging | `staging` | `staging.vms.{company-domain}` (to confirm) | UAT; real SMTP to an allowlisted test address only |
-| Production | `main` | `vms.{company-domain}` (to confirm) | Own VPS (2 vCPU, 4 GB RAM, 80 GB disk is ample), nightly off-site backups |
+| Staging | `staging` | `staging.ignition.{company-domain}` (to confirm) | UAT; real SMTP to an allowlisted test address only |
+| Production | `main` | `ignition.{company-domain}` (to confirm) | Own VPS (2 vCPU, 4 GB RAM, 80 GB disk is ample), nightly off-site backups |
 
 Staging and production use the `caddy`, `web`, `api`, and `postgres` Compose services. A one-off `migrate` container runs `prisma migrate deploy` during deploys. See the [runbook](runbooks/deploy.md) for both workflows.
 
@@ -290,10 +290,10 @@ Env vars (names only):
 | `PORT` | api | Optional listen port (default 3001) |
 | `DATABASE_URL` | api, seed | PostgreSQL connection as the restricted runtime role |
 | `MIGRATION_DATABASE_URL` | migrate | PostgreSQL connection as the schema owner |
-| `POSTGRES_APP_PASSWORD` | postgres | Bootstrap password for the `vms_app` role |
+| `POSTGRES_APP_PASSWORD` | postgres | Bootstrap password for the `ignition_app` role |
 | `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` | seed | Username and temporary password for the first Admin |
 | `APP_ORIGIN` | api | Public origin, for the sign-in Origin check and email links |
-| `SESSION_COOKIE_NAME` | api | Session cookie name (default `vms_session`) |
+| `SESSION_COOKIE_NAME` | api | Session cookie name (default `ignition_session`) |
 | `SESSION_IDLE_HOURS` | api | Office idle timeout (default 12) |
 | `SESSION_MAX_DAYS` | api | Absolute session lifetime (default 7) |
 | `TRUST_PROXY_HOPS` | api | Use 1 when the private API sits directly behind Caddy. Direct API processes default to 0 |
@@ -311,7 +311,7 @@ Env vars (names only):
 | `IMAGE_TAG` | Compose | App and migration image tag. Use the release tag or the commit SHA when deploying |
 | `COMPOSE_PROJECT_NAME` | Compose | Environment-specific project name for container and volume isolation |
 
-The PostgreSQL schema owner applies migrations. The API and seed connect as `vms_app`, which can insert and read audit rows. Local and CI API tests connect to an isolated PostgreSQL instance using `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`.
+The PostgreSQL schema owner applies migrations. The API and seed connect as `ignition_app`, which can insert and read audit rows. Local and CI API tests connect to an isolated PostgreSQL instance using `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`.
 
 Caddy is the public entry point. It terminates TLS, routes `/api` to the backend, and routes all other requests to the standalone frontend. The app and migration images run as the Node user. PostgreSQL data, uploads, and Caddy certificates use named volumes. The Compose API container mounts uploads at `/app/uploads`.
 
@@ -336,7 +336,7 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 - **Secrets:** only in server `.env` files; `.env.example` lists names.
 
 ## 13. Risks and open questions
-- [x] Domain: subdomains of the company domain (`vms.`, `staging.vms.`, `dev.vms.`); exact domain to fill in at deployment setup. (Answered 2026-11-24)
+- [x] Domain: subdomains of the company domain (`ignition.`, `staging.ignition.`, `dev.ignition.`); exact domain to fill in at deployment setup. (Answered 2026-11-24)
 - [ ] Off-site backup target: decided at deployment setup (an S3-compatible bucket or another company server). Requirement fixed now: a copy of the database and uploads leaves the server every night (NFR-06). (Dev)
 - [x] SMTP: Brevo free tier for staging and production, with SPF/DKIM on the company domain. (Answered 2026-11-24)
 - [x] `file-type` approved. `sharp`'s install script is approved when it's installed. (Answered 2026-11-24)

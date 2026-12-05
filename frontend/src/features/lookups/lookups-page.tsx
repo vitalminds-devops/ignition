@@ -170,7 +170,7 @@ function LookupList({
           error: (error: unknown) =>
             error instanceof ApiError
               ? error.message
-              : 'Unable to reach VMS. Please try again.',
+              : 'Unable to reach Ignition. Please try again.',
         })
         .unwrap();
     } catch {

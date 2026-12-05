@@ -135,7 +135,7 @@ test('J5 renews an expiring registration and the vehicle returns to Compliant', 
     await expect(dialog).toBeHidden();
   });
 
-  await test.step('preview the original registration in VMS and download it separately', async () => {
+  await test.step('preview the original registration in Ignition and download it separately', async () => {
     const registration = page.getByRole('region', { name: 'Registration' });
     const current = registration
       .getByRole('listitem')

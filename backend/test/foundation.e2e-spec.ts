@@ -88,7 +88,7 @@ describe('backend foundation', () => {
   });
 
   beforeAll(async () => {
-    uploads = await mkdtemp(join(tmpdir(), 'vms-health-'));
+    uploads = await mkdtemp(join(tmpdir(), 'ignition-health-'));
     const module = await Test.createTestingModule({
       imports: [AppModule],
       controllers: [FoundationController],

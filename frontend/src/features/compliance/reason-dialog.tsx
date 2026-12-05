@@ -72,7 +72,7 @@ export function ReasonDialog({
       setMessage(
         failure instanceof ApiError
           ? failure.message
-          : 'Unable to reach VMS. Please try again.',
+          : 'Unable to reach Ignition. Please try again.',
       );
     }
   }
