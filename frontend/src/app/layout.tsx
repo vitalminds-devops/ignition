@@ -23,7 +23,11 @@ export default function RootLayout({
   children: ReactNode;
 }): ReactNode {
   return (
-    <html lang="en" className={cn(geist.variable, geistMono.variable)}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={cn(geist.variable, geistMono.variable)}
+    >
       <body className="min-h-screen bg-sidebar font-sans text-sm text-foreground antialiased">
         <QueryProvider>{children}</QueryProvider>
         {/* Phone toasts sit above the driver tab bar. */}

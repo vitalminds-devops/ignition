@@ -79,6 +79,7 @@ function Field({
   optional,
   hint,
   placeholder,
+  authStyle,
 }: {
   label: string;
   registration: UseFormRegisterReturn;
@@ -89,6 +90,7 @@ function Field({
   optional?: boolean;
   hint?: string;
   placeholder?: string;
+  authStyle?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
   const id = registration.name;
@@ -105,6 +107,11 @@ function Field({
       placeholder={placeholder}
       aria-invalid={!!error}
       aria-describedby={describedBy(id, { hint, error })}
+      className={
+        authStyle && !password
+          ? 'rounded-md border-input bg-background sm:h-11 focus-visible:ring-ring/35 motion-reduce:transition-none max-lg:bg-(--compact-input)'
+          : undefined
+      }
     />
   );
   return (
@@ -114,14 +121,24 @@ function Field({
       optional={optional}
       hint={hint}
       error={error}
+      className={authStyle ? 'gap-2 [&>label]:text-sm' : undefined}
     >
       {password ? (
-        <InputGroup>
+        <InputGroup
+          className={
+            authStyle
+              ? 'rounded-md border-input bg-background sm:h-11 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/35 motion-reduce:transition-none max-lg:bg-(--compact-input)'
+              : undefined
+          }
+        >
           {control}
           <InputGroupAddon align="inline-end">
             <InputGroupButton
               size="icon-sm"
               onClick={() => setVisible(!visible)}
+              className={
+                authStyle ? 'motion-reduce:transition-none' : undefined
+              }
               aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
             >
               {visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
@@ -144,6 +161,9 @@ function FormError({ message }: { message?: string }) {
   ) : null;
 }
 
+const authFieldset = 'min-w-0 space-y-5';
+const authSubmit = 'mt-2 h-11 w-full rounded-md motion-reduce:transition-none';
+
 export function LoginForm({ next }: { next?: string }) {
   const form = useForm({ resolver: zodResolver(loginSchema) });
   const login = useMutation({
@@ -164,25 +184,29 @@ export function LoginForm({ next }: { next?: string }) {
       noValidate
       onSubmit={form.handleSubmit((input) => login.mutate(input))}
     >
-      <fieldset disabled={login.isPending} className="space-y-4">
+      <fieldset disabled={login.isPending} className={authFieldset}>
         <FormError message={errors.root?.message} />
         <Field
           label="Username"
           registration={form.register('username')}
           autoComplete="username"
+          placeholder="Enter your username"
           maxLength={50}
           error={errors.username?.message}
+          authStyle
         />
         <Field
           label="Password"
           registration={form.register('password')}
           autoComplete="current-password"
+          placeholder="Enter your password"
           maxLength={64}
           error={errors.password?.message}
           password
+          authStyle
         />
         <Button
-          className="h-11 w-full"
+          className={authSubmit}
           type="submit"
           isPending={login.isPending}
         >
@@ -240,7 +264,7 @@ export function PasswordForm({
       noValidate
       onSubmit={form.handleSubmit((input) => change.mutate(input))}
     >
-      <fieldset disabled={change.isPending} className="space-y-4">
+      <fieldset disabled={change.isPending} className={authFieldset}>
         <FormError message={errors.root?.message} />
         <Field
           label="Current password"
@@ -249,6 +273,7 @@ export function PasswordForm({
           maxLength={64}
           error={errors.currentPassword?.message}
           password
+          authStyle
         />
         <Field
           label="New password"
@@ -258,6 +283,7 @@ export function PasswordForm({
           maxLength={64}
           error={errors.newPassword?.message}
           password
+          authStyle
         />
         <Field
           label="Confirm new password"
@@ -266,9 +292,10 @@ export function PasswordForm({
           maxLength={64}
           error={errors.confirmPassword?.message}
           password
+          authStyle
         />
         <Button
-          className="h-11 w-full"
+          className={authSubmit}
           type="submit"
           isPending={change.isPending}
         >

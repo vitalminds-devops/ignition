@@ -10,7 +10,7 @@ import { Toaster as Sonner, type ToasterProps } from 'sonner';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
-// shadcn's Toaster reads the theme from next-themes; Ignition is light only, so it is fixed.
+// Surface and text colors come from the active Ignition palette.
 const Toaster = ({ className, toastOptions, ...props }: ToasterProps) => {
   return (
     <Sonner

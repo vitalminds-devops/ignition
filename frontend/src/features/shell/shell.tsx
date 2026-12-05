@@ -159,7 +159,7 @@ function AccountMenu({ session }: { session: Session }) {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/profile">Profile</Link>
+          <Link href="/profile">Profile settings</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href="/change-password">Change password</Link>
