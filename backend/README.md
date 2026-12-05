@@ -1,24 +1,24 @@
 # VMS backend
 
-Use Node.js 24 and the pnpm version pinned in `package.json`. Run `pnpm install --frozen-lockfile` from this directory.
+Use Node.js 24 and the pnpm version pinned at the repository root. Run `pnpm install --frozen-lockfile` from the root.
 
 ## Local PostgreSQL
 
 Run PostgreSQL directly on Windows and use pgAdmin to manage it. Create `vms_dev` owned by the login role `vms_owner`. Give that role permission to create Prisma's shadow database. Create a separate login `vms_app` for the API. The foundation migration grants its table permissions.
 
-From `backend/`, copy [`.env.example`](.env.example) to `.env.local` once. Fill in both connection strings using the passwords and port from your PostgreSQL setup. Keep `.env.local` private.
+From the repository root, copy [`.env.example`](../.env.example) to `.env` once. Fill in both connection strings using the passwords and port from your PostgreSQL setup. Keep `.env` private. If you already have app-level `.env.local` files, move your values into the root file and put the old files aside before starting the apps.
 
 ```powershell
-Copy-Item .env.example .env.local
+Copy-Item .env.example .env
 ```
 
-Create the Git-ignored `uploads` folder at the repository root. From `backend/`, run this command and set `UPLOADS_DIR` in `.env.local` to the absolute path it prints. Use forward slashes in the value.
+Create the Git-ignored `uploads` folder from the repository root and set `UPLOADS_DIR` in `.env` to the absolute path it prints. Use forward slashes in the value.
 
 ```powershell
-(New-Item -ItemType Directory -Force -Path ..\uploads).FullName.Replace('\', '/')
+(New-Item -ItemType Directory -Force -Path uploads).FullName.Replace('\', '/')
 ```
 
-After filling in `.env.local`, initialize the database from `backend/` using Node.js 24. Stop if the migration fails. `prisma.config.ts` loads `.env.local` (then `.env`) for the Prisma CLI, so plain pnpm commands work; variables already set in the shell win.
+After filling in the root `.env`, initialize the database from `backend/` using Node.js 24. Stop if the migration fails. Prisma reads `MIGRATION_DATABASE_URL` from the root file. Values already exported in your shell take precedence.
 
 ```powershell
 pnpm exec prisma migrate dev
@@ -47,7 +47,7 @@ pnpm exec prisma migrate reset --force
 
 ## Run the API
 
-Run `pnpm run start:dev` for the API on port 3001; it loads `.env.local` itself (set `PORT` to change it). Swagger opens at `/api/docs` outside production. Check `/api/health/live` and `/api/health/ready` directly. Use `http://localhost:3000` for `APP_ORIGIN` with the default web settings.
+Run `pnpm run start:dev` from `backend/` to start the API on port 3001. From the root, `pnpm dev` starts both apps. Swagger opens at `/api/docs` outside production. Check `/api/health/live` and `/api/health/ready` directly. Use `http://localhost:3000` for `APP_ORIGIN` with the default web settings.
 
 - Generate Prisma Client with `pnpm run db:generate`, then typecheck with `pnpm exec tsc --noEmit`.
 - Lint with `pnpm run lint`.
@@ -56,10 +56,10 @@ Run `pnpm run start:dev` for the API on port 3001; it loads `.env.local` itself 
 
 ## HTTP and database tests
 
-On your local PostgreSQL server, use pgAdmin to create a separate database named `vms_test` owned by `vms_owner`. Both test URLs must use the same loopback host and port. In `backend/.env.local`, set `TEST_MIGRATION_DATABASE_URL` for `vms_owner` and `TEST_DATABASE_URL` for `vms_app` using the test entries in the template.
+On your local PostgreSQL server, use pgAdmin to create a separate database named `vms_test` owned by `vms_owner`. Both test URLs must use the same loopback host and port. In the root `.env`, set `TEST_MIGRATION_DATABASE_URL` for `vms_owner` and `TEST_DATABASE_URL` for `vms_app` using the test entries in the template.
 
 ```powershell
-node --env-file=.env.local --run db:generate
+pnpm run db:generate
 pnpm run test:e2e:local
 ```
 

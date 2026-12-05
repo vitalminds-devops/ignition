@@ -1,10 +1,10 @@
 # VMS frontend
 
-Use Node.js 24 and the pnpm version pinned in `package.json`. Run `pnpm install --frozen-lockfile` in this directory.
+Use Node.js 24 and the pnpm version pinned at the repository root. Run `pnpm install --frozen-lockfile` from the root.
 
-For native Windows development, start the [API](../backend/README.md) first. From `frontend/`, copy [`.env.example`](.env.example) to `.env.local` once. Next.js loads it automatically. Both URLs point to `http://localhost:3001/api/v1`.
+Use the [backend setup](../backend/README.md) to configure the root `.env`. The web app reads `API_INTERNAL_URL` and `NEXT_PUBLIC_API_URL` from it. Both point to `http://localhost:3001/api/v1` by default. Keep `NEXT_PUBLIC_*` values safe to publish because Next.js embeds them in the browser bundle.
 
-Run `pnpm.cmd run dev` in PowerShell and open `http://localhost:3000`. Use `localhost` consistently for the web and API URLs. The web health route is `/healthz`.
+Run `pnpm.cmd run dev` in PowerShell from the repository root to start both apps. Open `http://localhost:3000`. Use `localhost` consistently for the web and API URLs. The web health route is `/healthz`. Run the package commands below from `frontend/`.
 
 - Typecheck with `pnpm exec tsc --noEmit` and lint with `pnpm run lint`.
 - Run unit and component tests with `pnpm exec vitest run`.

@@ -44,6 +44,7 @@ import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      ignoreEnvFile: true,
       validate: validateEnv,
       load: [appConfig],
     }),

@@ -28,7 +28,7 @@ Team standards are in `.claude/rules/`: the core rules plus this project's stack
 | Legacy system behavior | `docs/inputs/2026-11-24-legacy-system-reference.md` (reference only, not the spec) |
 
 ## Commands
-- Install: `pnpm install` inside each app folder (pnpm only, never npm or yarn).
+- From the repo root: `pnpm install --frozen-lockfile`, `pnpm dev`, `pnpm check`, and `pnpm build`. Both apps use the root `.env` for local development.
 - Backend (`cd backend`): dev `pnpm run start:dev` · unit `pnpm exec vitest run` · API tests `pnpm run test:e2e` · lint `pnpm run lint` · typecheck `pnpm exec tsc --noEmit` · build `pnpm run build`
 - Frontend (`cd frontend`): dev `pnpm run dev` · unit `pnpm exec vitest run` · E2E `pnpm exec playwright test` · lint `pnpm run lint` · typecheck `pnpm exec tsc --noEmit` · build `pnpm run build`
 - Local services: `docker compose -f docker-compose.dev.yml up -d` (PostgreSQL, Mailpit). API tests use `docker-compose.test.yml`.

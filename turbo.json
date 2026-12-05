@@ -1,0 +1,59 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "cacheDir": ".turbo/cache",
+  "globalEnv": ["VMS_CACHE_PLATFORM"],
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "vms-frontend#dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["API_INTERNAL_URL", "NEXT_PUBLIC_*"]
+    },
+    "vms-backend#dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "APP_ORIGIN",
+        "DATABASE_URL",
+        "LOG_LEVEL",
+        "MAIL_*",
+        "NODE_ENV",
+        "PORT",
+        "SESSION_*",
+        "SMTP_*",
+        "TRUST_PROXY_HOPS",
+        "TZ_DISPLAY",
+        "UPLOADS_DIR"
+      ]
+    },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+    },
+    "vms-frontend#build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/root-env.mjs",
+        "$TURBO_ROOT$/scripts/web-env.mjs",
+        ".env",
+        ".env.local",
+        ".env.production",
+        ".env.production.local"
+      ],
+      "env": ["API_INTERNAL_URL", "NEXT_PUBLIC_*"],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/**/.env*"]
+    },
+    "lint": {},
+    "test": {},
+    "typecheck": {
+      "outputs": []
+    },
+    "vms-backend#typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/root-env.d.mts"]
+    }
+  }
+}

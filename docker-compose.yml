@@ -37,7 +37,8 @@ services:
     <<: *service
     image: vms-web:${IMAGE_TAG:-local}
     build:
-      context: ./frontend
+      context: .
+      dockerfile: frontend/Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
     environment:
@@ -51,7 +52,8 @@ services:
     <<: *service
     image: vms-api:${IMAGE_TAG:-local}
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
       target: runtime
     environment:
       NODE_ENV: ${NODE_ENV:-production}
@@ -102,7 +104,8 @@ services:
     restart: 'no'
     image: vms-migrate:${IMAGE_TAG:-local}
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
       target: migrate
     environment:
       MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-}

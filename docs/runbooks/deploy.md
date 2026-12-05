@@ -32,7 +32,7 @@ The deploy operator runs the server commands from the VMS checkout. Use a tested
 1. Provision the Ubuntu VPS with Docker Engine and the Compose plugin. Give the deploy operator access to the private GitHub repository and the Docker daemon.
 2. Point the environment's DNS name at the VPS. Use an AAAA record only if the server is reachable over IPv6. Allow inbound TCP 80 and 443 for Caddy and UDP 443 if HTTP/3 is wanted. Keep PostgreSQL, the API, and the web process on the Compose network.
 3. Check whether another service binds 80 or 443. If an existing proxy owns them, resolve the ingress arrangement with the server owner before starting the stack.
-4. Create the checkout and its private `.env` using the root `.env.example` as the template. Restrict file permissions to the deploy operator. Set a unique Compose project name for each environment.
+4. Create the checkout and its private root `.env` using [the deployment template](../../deploy/.env.example). Restrict file permissions to the deploy operator. Set a unique Compose project name for each environment.
 
 | Settings | Server values |
 |---|---|

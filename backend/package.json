@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.18.0",
   "engines": {
     "node": "^24.0.0"
   },
@@ -16,19 +15,21 @@
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "start": "nest start",
-    "start:dev": "nest start --watch --env-file .env.local",
-    "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main.js",
+    "start": "node --import ../scripts/api-env.mjs ./node_modules/@nestjs/cli/bin/nest.js start",
+    "dev": "pnpm run start:dev",
+    "start:dev": "node --import ../scripts/api-env.mjs ./node_modules/@nestjs/cli/bin/nest.js start --watch",
+    "start:debug": "node --import ../scripts/api-env.mjs ./node_modules/@nestjs/cli/bin/nest.js start --debug --watch",
+    "start:prod": "node --import ../scripts/api-env.mjs dist/main.js",
     "db:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:dev": "tsx prisma/seed-dev.ts",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.e2e.config.ts",
-    "test:e2e:local": "node --env-file=.env.local ./node_modules/vitest/vitest.mjs run --config ./vitest.e2e.config.ts --maxWorkers=4",
+    "test:e2e:local": "pnpm run test:e2e --maxWorkers=4",
     "postinstall": "prisma generate"
   },
   "dependencies": {

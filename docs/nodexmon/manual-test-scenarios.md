@@ -6,7 +6,7 @@ Hands-on scenarios for everything built in Milestones 1 to 3, run against the de
 
 ## 1. Setup
 
-1. Put `SEED_TEST_PASSWORD` in `backend/.env.local` (it must pass BR-02).
+1. Put `SEED_TEST_PASSWORD` in the root `.env` (it must pass BR-02).
 2. In `backend/`: `pnpm exec prisma migrate reset` (wipes the dev database; Prisma 7 doesn't seed afterwards), then `pnpm run db:seed` (settings, lookups, and the first Admin from `SEED_ADMIN_USERNAME` and `SEED_ADMIN_PASSWORD`), then `pnpm run db:seed:dev`.
 3. Start the API (`pnpm run start:dev`), the web app (`cd frontend && pnpm run dev`), and Mailpit (`docker compose -f docker-compose.dev.yml up -d`, inbox at http://localhost:8025).
 4. Use one browser profile (or a private window) per account when a scenario needs two people at once.

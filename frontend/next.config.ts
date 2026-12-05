@@ -1,7 +1,12 @@
+import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
+
+const workspaceRoot = fileURLToPath(new URL('..', import.meta.url));
 
 const config: NextConfig = {
   output: 'standalone',
+  outputFileTracingRoot: workspaceRoot,
+  turbopack: { root: workspaceRoot },
   poweredByHeader: false,
   agentRules: false,
   experimental: {
