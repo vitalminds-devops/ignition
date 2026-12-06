@@ -38,10 +38,10 @@ k6 run -e BASE_URL=http://localhost:3001/api/v1 -e ORIGIN=http://localhost:3000 
 # or with Docker
 docker run --rm -i -e BASE_URL=https://staging.ignition.{domain}/api/v1 \
   -e ORIGIN=https://staging.ignition.{domain} -e LOAD_SEED_PASSWORD='…' \
-  grafana/k6:1.0.0 run - < loadtest/k6/mixed.js
+  grafana/k6:2.4.0 run - < loadtest/k6/mixed.js
 ```
 
-Optional: `-e VUS=50`, `-e DURATION=10m`, and `-e SESSION_COOKIE_NAME=ignition_session`.
+Validated with k6 2.4.0. Optional: `-e VUS=50`, `-e DURATION=10m`, and `-e SESSION_COOKIE_NAME=ignition_session`.
 
 - The scenario signs in 10 load users once in `setup()`, and the virtual users share those sessions. That stays under the login limits (20 per IP and 5 per username per 15 minutes), so wait 15 minutes between runs from the same machine.
 - Each report's time is printed as `report {type}: 200 in {ms} ms`.
