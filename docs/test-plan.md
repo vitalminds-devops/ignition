@@ -501,6 +501,14 @@ J1 also checks that the office sidebar keeps its links accessible in icon mode, 
 | NFR-12 Localization | Unit tests for date, money, and odometer formatting and for Asia/Manila "today" around midnight UTC+8 | "24 Nov 2026", "₱1,234.50"; compliance flips at Manila midnight | CI |
 | NFR-13 Scale | Covered by the NFR-01 load test at 300 vehicles and 100 users | Same targets | Before go-live |
 
+### 6.1 Load test run notes (NFR-01, NFR-13)
+- **Dataset:** `pnpm run db:seed:volume` in `backend/` generates 300 vehicles, 100 users, and 5 years of fuel entries, job orders, checklists, and car washes. Every row is tagged (`load.` usernames, `LT` plates), and `pnpm run db:wipe:volume` deletes only tagged rows, so the UAT seed stays.
+- **Scenario:** `loadtest/k6/mixed.js` (see `loadtest/README.md`). 50 virtual users for 10 minutes over lists, vehicle profiles, the dashboard, and fuel-entry creates, plus a one-year export of each report type. Thresholds: `p(95) < 500 ms` on API calls, each report `< 10 s`.
+
+| Run | Date | Environment | API p95 | Slowest report | Result | Notes |
+|---|---|---|---|---|---|---|
+| Staging, first release | – | staging | – | – | – | To be recorded by the dev after the staging run |
+
 ## 7. Test data
 - **Factories** (`backend/test/factories/`, `@faker-js/faker` with a fixed seed): user (per role, with or without the approval flag), driver (with license dates relative to a fixed "today"), lookup value per type, company and personal vehicle, compliance period (by coverage state), assignment, fuel entry (with an odometer sequence helper), job order (by status, with materials, optionally linked to parts), checklist (open, completed, flagged, overdue), car wash, spare part with a stock helper that writes ledger rows, vendor, mechanic, uploaded file (small generated PNG and PDF fixtures).
 - **Seeded test accounts** (development, CI, and staging only; passwords from the environment, never committed): `admin.test`, `users.admin.test` (a second Admin for J9, so J1 can change `admin.test`'s password in parallel), `fleet.test`, `maint.test`, `maint.approver.test`, `fleet.approver.test`, `viewer.test`, `viewer.approver.test`, `driver.assigned.test` (linked to a driver with a vehicle), `driver.pool.test` (linked to a driver without a vehicle), `inactive.test`.
