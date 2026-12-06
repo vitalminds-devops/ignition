@@ -1,0 +1,108 @@
+name: Load test
+
+# NFR-01 / NFR-13 regression check (T-6.2): the volume dataset plus the k6 mixed
+# scenario against the built API. GitHub runners differ from staging, so this
+# guards against regressions; the staging run in test plan §6.1 signs off NFR-01.
+on:
+  # Also when the load test itself changes, so a broken seed or scenario shows on the PR.
+  pull_request:
+    branches: [development]
+    paths:
+      - loadtest/**
+      - backend/prisma/seed-volume.ts
+      - backend/prisma/volume/**
+      - .github/workflows/load-test.yml
+  schedule:
+    - cron: '41 18 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load-test:
+    name: k6 mixed scenario
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      APP_ORIGIN: http://127.0.0.1:3000
+      PORT: '3001'
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ignition_owner
+          POSTGRES_DB: ignition_load
+          POSTGRES_PASSWORD: ignition-load-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - '127.0.0.1:55432:5432'
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ignition_owner -d ignition_load"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm --filter . --filter ignition-backend... install --frozen-lockfile
+      - run: pnpm --dir backend run build
+      - name: Initialize the load-test database
+        shell: bash
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          OWNER_URL: postgresql://ignition_owner:ignition-load-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55432/ignition_load
+        run: |
+          export POSTGRES_APP_PASSWORD
+          POSTGRES_APP_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_APP_PASSWORD"
+          docker exec -i --env POSTGRES_APP_PASSWORD "$POSTGRES_CONTAINER" \
+            psql --username ignition_owner --dbname ignition_load --set ON_ERROR_STOP=1 \
+            < deploy/postgres/init-app-role.sql
+          for migration in backend/prisma/migrations/*/migration.sql; do
+            docker exec -i "$POSTGRES_CONTAINER" \
+              psql --username ignition_owner --dbname ignition_load --set ON_ERROR_STOP=1 --single-transaction --file - \
+              < "$migration"
+          done
+          export DATABASE_URL="postgresql://ignition_app:$POSTGRES_APP_PASSWORD@127.0.0.1:55432/ignition_load"
+          export SEED_ADMIN_USERNAME=admin.load
+          export SEED_ADMIN_PASSWORD LOAD_SEED_PASSWORD
+          SEED_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          LOAD_SEED_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$SEED_ADMIN_PASSWORD"
+          echo "::add-mask::$LOAD_SEED_PASSWORD"
+          pnpm --dir backend run db:seed
+          LOAD_DATABASE_URL="$OWNER_URL" pnpm --dir backend run db:seed:volume -- --database ignition_load
+          {
+            echo "DATABASE_URL=$DATABASE_URL"
+            echo "LOAD_SEED_PASSWORD=$LOAD_SEED_PASSWORD"
+          } >> "$GITHUB_ENV"
+      - name: Run k6 against the built API
+        shell: bash
+        run: |
+          export UPLOADS_DIR="$RUNNER_TEMP/ignition-uploads"
+          mkdir -p "$UPLOADS_DIR" "$RUNNER_TEMP/k6"
+          NODE_ENV=production node backend/dist/main.js > "$RUNNER_TEMP/k6/api.log" 2>&1 &
+          curl --silent --fail --retry 30 --retry-connrefused --retry-delay 2 \
+            http://127.0.0.1:3001/api/health/ready > /dev/null
+          docker run --rm --network host \
+            --volume "$PWD/loadtest:/loadtest:ro" --volume "$RUNNER_TEMP/k6:/out" \
+            --env BASE_URL=http://127.0.0.1:3001/api/v1 --env ORIGIN="$APP_ORIGIN" \
+            --env LOAD_SEED_PASSWORD \
+            grafana/k6:2.4.0 run --summary-export /out/summary.json /loadtest/k6/mixed.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ always() }}
+        with:
+          name: load-test-results
+          path: ${{ runner.temp }}/k6
+          retention-days: 30

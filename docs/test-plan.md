@@ -504,6 +504,7 @@ J1 also checks that the office sidebar keeps its links accessible in icon mode, 
 ### 6.1 Load test run notes (NFR-01, NFR-13)
 - **Dataset:** `pnpm run db:seed:volume` in `backend/` generates 300 vehicles, 100 users, and 5 years of fuel entries, job orders, checklists, and car washes. Every row is tagged (`load.` usernames, `LT` plates), and `pnpm run db:wipe:volume` deletes only tagged rows, so the UAT seed stays.
 - **Scenario:** `loadtest/k6/mixed.js` (see `loadtest/README.md`). 50 virtual users for 10 minutes over lists, vehicle profiles, the dashboard, and fuel-entry creates, plus a one-year export of each report type. Thresholds: `p(95) < 500 ms` on API calls, each report `< 10 s`.
+- **CI:** the `Load test` workflow runs the same seed and scenario on a GitHub runner weekly, on demand, and on PRs that change the load test. It's a regression check; the staging run signs off NFR-01.
 
 | Run | Date | Environment | API p95 | Slowest report | Result | Notes |
 |---|---|---|---|---|---|---|

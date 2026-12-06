@@ -53,3 +53,6 @@ LOAD_DATABASE_URL='…' pnpm run db:wipe:volume -- --database {db}
 ```
 
 This deletes every tagged row in one transaction, including the fuel entries k6 created and the load users' sessions and audit entries. Job order counters keep their higher values, so later numbers skip ahead.
+
+## CI
+The `Load test` workflow (`.github/workflows/load-test.yml`) seeds a fresh PostgreSQL, starts the built API, and runs this scenario with k6 2.4.0 in Docker. It runs weekly, on demand from the Actions tab, and on PRs that change the load test. The k6 summary and the API log are saved as the `load-test-results` artifact for 30 days. GitHub runners aren't the staging server, so treat it as a regression check, not the NFR-01 sign-off.
