@@ -820,6 +820,7 @@ model Checklist {
 
   @@index([vehicleId, startedAt])
   @@index([driverId, startedAt])
+  @@index([startedAt, id])
   @@index([status, startedAt])
   @@index([hasIssues, startedAt])
   @@index([originSiteId])

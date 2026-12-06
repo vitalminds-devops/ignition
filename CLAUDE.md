@@ -13,6 +13,7 @@ Team standards are in `.claude/rules/`: the core rules plus this project's stack
 - `frontend/`: the web app. Office pages under `(office)`, driver phone pages under `/m`.
 - `docs/`: PRD, tech design, data model, API spec, UI flows, test plan, build plan, ADRs, runbooks, client inputs.
 - `deploy/` (from T-0.5): Caddyfile and server Compose files.
+- `loadtest/`: k6 load test for NFR-01 (`loadtest/README.md`); its volume seed is `backend/prisma/seed-volume.ts`.
 
 ## Where to look
 | Need | Read |
