@@ -507,6 +507,7 @@ J1 also checks that the office sidebar keeps its links accessible in icon mode, 
 
 | Run | Date | Environment | API p95 | Slowest report | Result | Notes |
 |---|---|---|---|---|---|---|
+| Local, before staging (#57) | 2026-12-06 | Windows dev machine, PostgreSQL 19, one API process | 26.6 ms (p99 44 ms) | 4.2 s (checklists) | Pass | 32,313 checks, 0 failures; API max 3.2 s while the checklist export ran. Added index `checklists (started_at, id)` first: default list 156 → 31 ms |
 | Staging, first release | – | staging | – | – | – | To be recorded by the dev after the staging run |
 
 ## 7. Test data

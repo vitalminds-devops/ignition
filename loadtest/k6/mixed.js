@@ -121,15 +121,18 @@ export function setup() {
   const sessions = POOL.map(login);
   const admin = sessions[0];
   const vehicles = [];
-  for (let page = 1; page <= 3; page++) {
-    const res = get(
-      admin,
-      `/vehicles?q=LOAD&pageSize=100&page=${page}`,
-      "/vehicles?q",
-    );
-    vehicles.push(
-      ...res.json("data").map((v) => ({ id: v.id, ownership: v.ownership })),
-    );
+  // The list shows one ownership at a time (company by default).
+  for (const ownership of ["COMPANY", "PERSONAL"]) {
+    for (let page = 1; page <= 3; page++) {
+      const res = get(
+        admin,
+        `/vehicles?q=LOAD&ownership=${ownership}&pageSize=100&page=${page}`,
+        "/vehicles?q",
+      );
+      const rows = res.json("data");
+      vehicles.push(...rows.map((v) => ({ id: v.id, ownership })));
+      if (rows.length < 100) break;
+    }
   }
   if (vehicles.length < 300)
     fail(
