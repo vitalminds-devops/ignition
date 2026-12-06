@@ -95,7 +95,8 @@ jobs:
           NODE_ENV=production node backend/dist/main.js > "$RUNNER_TEMP/k6/api.log" 2>&1 &
           curl --silent --fail --retry 30 --retry-connrefused --retry-delay 2 \
             http://127.0.0.1:3001/api/health/ready > /dev/null
-          docker run --rm --network host \
+          # Run as the runner user so k6 can write the summary into the mounted folder.
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
             --volume "$PWD/loadtest:/loadtest:ro" --volume "$RUNNER_TEMP/k6:/out" \
             --env BASE_URL=http://127.0.0.1:3001/api/v1 --env ORIGIN="$APP_ORIGIN" \
             --env LOAD_SEED_PASSWORD \
