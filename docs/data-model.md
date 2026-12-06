@@ -378,7 +378,7 @@ One per trip. Serves: US-27 to US-30, AC-38.3
 - Partial unique index (raw SQL): `(vehicleId) WHERE status = 'OPEN'` (BR-27).
 - CHECK: `status = 'COMPLETED'` exactly when odometerOut, odometerOutPhotoId, and completedAt are set.
 - Relations: all → Restrict.
-- Indexes: `(vehicleId, startedAt)`, `(driverId, startedAt)`, `(status, startedAt)` for Overdue, `(hasIssues, startedAt)`, `originSiteId`, `destinationSiteId`, `createdById`.
+- Indexes: `(vehicleId, startedAt)`, `(driverId, startedAt)`, `(startedAt, id)` for the default list order, `(status, startedAt)` for Overdue, `(hasIssues, startedAt)`, `originSiteId`, `destinationSiteId`, `createdById`.
 
 ### ChecklistTool (`checklist_tools`)
 Tools carried on a trip. Serves: AC-27.2
@@ -1258,6 +1258,7 @@ model Checklist {
 
   @@index([vehicleId, startedAt])
   @@index([driverId, startedAt])
+  @@index([startedAt, id])
   @@index([status, startedAt])
   @@index([hasIssues, startedAt])
   @@index([originSiteId])

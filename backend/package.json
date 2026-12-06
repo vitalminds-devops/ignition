@@ -23,6 +23,8 @@
     "db:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:dev": "tsx prisma/seed-dev.ts",
+    "db:seed:volume": "tsx prisma/seed-volume.ts",
+    "db:wipe:volume": "tsx prisma/seed-volume.ts --wipe",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
