@@ -38,7 +38,7 @@ export function AuthCompactBrand() {
         aria-hidden
         className="mx-auto mt-6 block h-0.5 w-10 bg-foreground/60 md:mt-8 md:w-12"
       />
-      <div className="mt-5 md:hidden">
+      <div className={cn('mt-5 md:hidden', styles.rise)}>
         <p className="text-[clamp(1.6rem,7.5vw,2rem)] leading-tight font-semibold tracking-tight">
           {tagline}
         </p>
@@ -57,9 +57,18 @@ export function AuthCompactArtwork() {
       className="pointer-events-none absolute inset-0 -z-10 overflow-hidden select-none lg:hidden"
     >
       <div className={cn('absolute inset-0', styles.compactGrid)} />
-      <Flame className="absolute -right-[10%] -bottom-16 w-[min(42vw,14rem)] opacity-[0.09] md:right-[3%] md:bottom-0 md:w-[min(30vw,14rem)]" />
+      <Flame
+        className={cn(
+          'absolute -right-[10%] -bottom-16 w-[min(42vw,14rem)] opacity-[0.09] md:right-[3%] md:bottom-0 md:w-[min(30vw,14rem)]',
+          styles.breathe,
+        )}
+      />
       <svg
-        className={cn('absolute inset-0 size-full', styles.routes)}
+        className={cn(
+          'absolute inset-0 size-full',
+          styles.routes,
+          styles.fadeIn,
+        )}
         viewBox="0 0 600 920"
         preserveAspectRatio="none"
         fill="none"
@@ -79,11 +88,36 @@ export function AuthCompactArtwork() {
              M529 390 607 312
              M-5 962 94 863"
         />
+        {/* Softer streaks than the desktop panel, so they stay behind the form. */}
         <path
+          className={styles.pulse}
+          strokeOpacity=".7"
+          strokeWidth="1.4"
+          d="M-12 235 72 151q14-14 14-35v-4q0-22 18-39L184-8
+             M55 966 177 842q16-16 34-16h19q24 0 43-19l40-40"
+        />
+        <path
+          className={cn(styles.pulse, styles.pulseLate)}
+          strokeOpacity=".45"
+          strokeWidth="1.2"
+          d="M-8 158 21 129q10-10 24-10h10q26 0 45-19l41-40q17-17 45-17h14q24 0 40-16l35-35
+             M529 390 607 312"
+        />
+        <path
+          className={styles.drift}
           opacity=".22"
           strokeDasharray="5 8"
           d="M60 920q52-68 126-70t134 73"
         />
+        <g strokeWidth="1" strokeOpacity=".5">
+          <circle className={styles.ping} cx="555" cy="353" r="5" />
+          <circle
+            className={cn(styles.ping, styles.pingLate)}
+            cx="273"
+            cy="807"
+            r="5"
+          />
+        </g>
         <g className="fill-background" strokeOpacity=".46" strokeWidth="1.5">
           <circle cx="112" cy="65" r="5" />
           <circle cx="555" cy="353" r="5" />
@@ -124,9 +158,18 @@ export function AuthBrandPanel() {
         className="pointer-events-none absolute inset-0 -z-10 select-none"
       >
         <div className={cn('absolute inset-0', styles.grid)} />
-        <Flame className="absolute bottom-[4%] left-[46%] w-[min(49%,38svh)] -translate-x-1/2 opacity-[0.11]" />
+        <Flame
+          className={cn(
+            'absolute bottom-[4%] left-[46%] w-[min(49%,38svh)] -translate-x-1/2 opacity-[0.11]',
+            styles.breathe,
+          )}
+        />
         <svg
-          className={cn('absolute inset-0 size-full', styles.routes)}
+          className={cn(
+            'absolute inset-0 size-full',
+            styles.routes,
+            styles.fadeIn,
+          )}
           viewBox="0 0 800 900"
           preserveAspectRatio="none"
           fill="none"
@@ -146,11 +189,38 @@ export function AuthBrandPanel() {
             d="M814 281 686 409q-18 17-48 17h-53q-31 0-53 20l-80 81
                M809 597 714 691q-34 33-34 64v27q0 15-16 31l-44 44q-11 11-33 11h-52"
           />
+          {/* Bright streaks that travel along the routes above, like vehicles on the move. */}
           <path
+            className={styles.pulse}
+            strokeOpacity=".9"
+            strokeWidth="1.6"
+            d="M774-8 675 91Q661 105 661 128v14q0 25-19 43l-79 77
+               M805 269 678 396q-16 16-47 16h-51q-36 0-58 22l-94 94
+               M807 578 697 686q-32 31-32 69v17q0 13-16 29l-39 39q-12 12-34 12h-57q-23 0-41 17l-37 39"
+          />
+          <path
+            className={cn(styles.pulse, styles.pulseLate)}
+            strokeOpacity=".6"
+            strokeWidth="1.4"
+            d="M814 281 686 409q-18 17-48 17h-53q-31 0-53 20l-80 81
+               M809 597 714 691q-34 33-34 64v27q0 15-16 31l-44 44q-11 11-33 11h-52
+               M-12 806 143 650"
+          />
+          <path
+            className={styles.drift}
             opacity=".3"
             strokeDasharray="7 10"
             d="M810 471q-79-13-149 38t-111 137"
           />
+          <g strokeWidth="1.2" strokeOpacity=".6">
+            <circle className={styles.ping} cx="664" cy="409" r="7.5" />
+            <circle
+              className={cn(styles.ping, styles.pingLate)}
+              cx="665"
+              cy="753"
+              r="8"
+            />
+          </g>
           <g strokeWidth="1.7">
             <circle
               cx="664"
@@ -177,7 +247,7 @@ export function AuthBrandPanel() {
         </svg>
       </div>
       <AuthBrand />
-      <div className="mt-[clamp(2.25rem,7svh,5rem)]">
+      <div className={cn('mt-[clamp(2.25rem,7svh,5rem)]', styles.rise)}>
         <span aria-hidden className="block h-0.5 w-12 bg-foreground/55" />
         <p className="mt-8 text-[clamp(2.25rem,3.2vw,3rem)] leading-[1.09] font-semibold tracking-[-0.045em] text-balance">
           {tagline}
