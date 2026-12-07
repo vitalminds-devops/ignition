@@ -11,6 +11,6 @@
     "check": "node scripts/turbo.mjs typecheck lint test"
   },
   "devDependencies": {
-    "turbo": "2.11.13"
+    "turbo": "2.11.14"
   }
 }
