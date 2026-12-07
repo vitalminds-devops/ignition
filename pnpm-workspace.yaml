@@ -2,6 +2,16 @@ packages:
   - backend
   - frontend
 
+overrides:
+  exceljs@4.4.0>uuid: 11.1.1
+  exceljs@4.4.0>unzipper: 0.12.5
+  archiver-utils@2.1.0>glob: 14.0.7
+  archiver-utils@3.0.4>glob: 14.0.7
+  mjml-cli@5.4.1>glob: 14.0.7
+  js-beautify@2.0.3>glob: 14.0.7
+  mjml-cli@5.4.1>minimatch: 11.0.10
+  editorconfig@3.0.2>minimatch: 11.0.10
+
 allowBuilds:
   '@prisma/engines': true
   '@scarf/scarf': false
