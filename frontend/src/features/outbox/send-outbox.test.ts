@@ -46,6 +46,15 @@ function entry(overrides: Partial<QueuedEntry> = {}): QueuedEntry {
     confirmWarnings: [],
     checklistId: null,
     startLocalId: null,
+    summary: {
+      vehicle: {
+        id: 'vehicle-1',
+        plateNumber: 'NBC 1234',
+        brand: 'Toyota',
+        model: 'Hilux',
+      },
+      odometerIn: null,
+    },
     status: 'WAITING',
     error: null,
     ...overrides,

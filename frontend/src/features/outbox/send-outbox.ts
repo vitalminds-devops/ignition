@@ -130,10 +130,13 @@ function stopReason(error: unknown): SendResult | null {
       error.code === 'INVALID_RESPONSE';
     return isTransient ? 'RETRY_LATER' : null;
   }
-  // fetch and XHR network failures, timeouts, and aborts.
-  if (error instanceof TypeError || error instanceof DOMException)
-    return 'RETRY_LATER';
+  if (isNetworkError(error)) return 'RETRY_LATER';
   throw error;
+}
+
+/** fetch and XHR network failures, timeouts, and aborts: no signal, not a refusal. */
+export function isNetworkError(error: unknown): boolean {
+  return error instanceof TypeError || error instanceof DOMException;
 }
 
 function toOutboxError(error: unknown): OutboxError {

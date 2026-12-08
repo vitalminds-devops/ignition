@@ -10,31 +10,30 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ComplianceStateBadge } from '@/features/compliance/compliance-badge';
+import { endTripHref, findOpenTrip } from '@/features/outbox/open-trip';
+import type { OpenTrip } from '@/features/outbox/open-trip';
+import { countByStatus, useOutboxEntries } from '@/features/outbox/use-outbox';
 import { IosInstallSteps } from '@/features/pwa/ios-install-steps';
 import { getVehicle, vehicleKeys } from '@/features/vehicles/api';
-import {
-  getNewTripContext,
-  listTrips,
-  RECENT_TRIPS,
-  tripKeys,
-  tripUrl,
-} from './api';
-import type { NewTripContext, VehicleChoice } from './api';
+import { listTrips, RECENT_TRIPS, tripKeys } from './api';
+import type { VehicleChoice } from './api';
+import { useOpenTrip, useTripContext } from './offline-context';
 import { TripCards } from './trip-list';
 
 const OVERDUE_AFTER_MS = 24 * 60 * 60 * 1000;
 
 /** `/m`: the assigned vehicle, one big trip button, and recent trips (US-27, US-28). */
 export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
-  const context = useQuery({
-    queryKey: tripKeys.context,
-    queryFn: ({ signal }) => getNewTripContext(signal),
-  });
+  const context = useTripContext();
+  const outbox = useOutboxEntries();
   const recent = useQuery({
     queryKey: tripKeys.list(RECENT_TRIPS),
     queryFn: ({ signal }) => listTrips(RECENT_TRIPS, signal),
   });
-  if (context.isPending)
+  const open = findOpenTrip(context.data?.openChecklist, outbox.entries);
+  // Keeps the open trip's odometer in on the phone, so End trip works offline.
+  useOpenTrip(open?.source === 'server' ? open.id : null);
+  if (context.isPending || outbox.isPending)
     return (
       <div className="space-y-4">
         <Skeleton className="h-44 w-full rounded-xl" />
@@ -48,8 +47,9 @@ export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold tracking-tight">Home</h1>
         <IosInstallSteps />
+        <OutboxCounts {...countByStatus(outbox.entries)} />
         <AssignedVehicle vehicle={context.data.assignedVehicle} />
-        <TripButton open={context.data.openChecklist} now={now} />
+        <TripButton open={open} now={now} />
       </div>
       <section className="space-y-3" aria-labelledby="recent-trips">
         <h2 id="recent-trips" className="text-lg font-semibold">
@@ -69,13 +69,37 @@ export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
   );
 }
 
-function TripButton({
-  open,
-  now,
+/** AC-43.4: entries on this phone, each count opening the Outbox. */
+function OutboxCounts({
+  waiting,
+  needsAttention,
 }: {
-  open: NewTripContext['openChecklist'];
-  now: Date;
+  waiting: number;
+  needsAttention: number;
 }) {
+  if (!waiting && !needsAttention) return null;
+  return (
+    <Card>
+      <CardContent className="space-y-2">
+        <p className="text-sm text-muted-foreground">Outbox on this phone</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button asChild variant="outline" className="h-12">
+            <Link href="/m/outbox">{waiting} waiting to send</Link>
+          </Button>
+          <Button
+            asChild
+            variant={needsAttention ? 'destructive' : 'outline'}
+            className="h-12"
+          >
+            <Link href="/m/outbox">{needsAttention} need attention</Link>
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function TripButton({ open, now }: { open: OpenTrip | null; now: Date }) {
   if (!open)
     return (
       <Button asChild size="lg" className="h-14 w-full text-base">
@@ -92,7 +116,7 @@ function TripButton({
         </StatusBadge>
       )}
       <Button asChild size="lg" className="h-14 w-full text-base">
-        <Link href={tripUrl(open.id) + '/end'}>
+        <Link href={endTripHref(open)}>
           End trip · {open.vehicle.plateNumber}
         </Link>
       </Button>

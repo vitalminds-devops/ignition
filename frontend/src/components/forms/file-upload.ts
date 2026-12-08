@@ -113,6 +113,8 @@ export async function uploadFile(
     csrfToken: string;
     signal: AbortSignal;
     onProgress: (loaded: number, total: number) => void;
+    /** Gets the checked, resized file before it's sent, so it can be kept offline. */
+    onPrepared?: (file: File) => void;
   },
 ): Promise<string> {
   const { category, csrfToken, signal, onProgress } = options;
@@ -142,6 +144,7 @@ export async function uploadFile(
       code: 'FILE_TOO_LARGE',
       message: `Choose a file up to ${limit} MB.`,
     });
+  options.onPrepared?.(resized);
   const body = new FormData();
   body.set('file', resized);
   body.set('category', category);

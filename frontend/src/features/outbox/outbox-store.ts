@@ -1,4 +1,5 @@
 import type { FileCategory } from '@/components/forms/file-upload';
+import type { VehicleRef } from '@/features/trips/api';
 import type { ApiErrorDetail } from '@/lib/api-client';
 
 export type OutboxKind = 'START_TRIP' | 'END_TRIP' | 'CAR_WASH';
@@ -19,6 +20,13 @@ export interface OutboxError {
   details: ApiErrorDetail[];
 }
 
+/** What the Outbox page and the offline forms show; never sent to the API. */
+export interface EntrySummary {
+  vehicle: VehicleRef;
+  /** Trips only: the start's odometer in, for the end trip checks on the phone. */
+  odometerIn: string | null;
+}
+
 export interface NewOutboxEntry {
   localId: string;
   userId: string;
@@ -32,6 +40,7 @@ export interface NewOutboxEntry {
   /** End trip: the checklist's server id, or the local id of a start trip still in the outbox. */
   checklistId: string | null;
   startLocalId: string | null;
+  summary: EntrySummary;
 }
 
 export interface QueuedEntry extends NewOutboxEntry {
@@ -52,6 +61,8 @@ export interface OutboxStore {
 const DB_NAME = 'ignition-outbox';
 const DB_VERSION = 1;
 const ENTRIES = 'entries';
+/** Fired on `window` after every outbox write, so open pages show the change. */
+export const OUTBOX_CHANGED = 'ignition:outbox-changed';
 
 let database: Promise<IDBDatabase> | null = null;
 
@@ -88,6 +99,7 @@ async function write(
   const transaction = (await openDatabase()).transaction(ENTRIES, 'readwrite');
   const request = change(transaction.objectStore(ENTRIES));
   await finish(transaction);
+  window.dispatchEvent(new Event(OUTBOX_CHANGED));
   return request?.result as IDBValidKey | undefined;
 }
 
@@ -108,6 +120,13 @@ export const outboxStore: OutboxStore = {
     });
   },
 };
+
+/** Removes entries the driver discarded, in one transaction (AC-43.1). */
+export async function discardOutboxEntries(seqs: number[]): Promise<void> {
+  await write((entries) => {
+    for (const seq of seqs) entries.delete(seq);
+  });
+}
 
 /** Queues an entry as Waiting to send, and asks the browser to keep the outbox when storage runs low. */
 export async function addOutboxEntry(

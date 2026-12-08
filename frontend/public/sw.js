@@ -57,6 +57,39 @@ async function cacheStaticUrls(urls) {
   );
 }
 
+// The offline driver forms (BR-36) and the pages around them, cached even if the
+// driver never opened them online. Keep in sync with the routes under app/(authenticated)/m.
+const OFFLINE_PAGES = [
+  '/m',
+  '/m/trips/new',
+  '/m/trips/end',
+  '/m/wash/new',
+  '/m/outbox',
+];
+const STATIC_IN_HTML = /\/_next\/static\/[^"'\s\\)]+/g;
+
+// Caches a driver page with the scripts and styles it references, so it hydrates offline.
+async function cachePageWithFiles(url) {
+  const response = await fetch(url.pathname);
+  if (!response.ok || response.redirected) return;
+  const html = await response.clone().text();
+  await Promise.all([
+    cacheDriverPage(url, response),
+    cacheStaticUrls([...new Set(html.match(STATIC_IN_HTML) ?? [])]),
+  ]);
+}
+
+async function cacheOfflinePages(current) {
+  const cache = await caches.open(PAGES_CACHE);
+  await Promise.all(
+    OFFLINE_PAGES.map(async (path) => {
+      // The current page is fetched fresh below; others only when missing.
+      if (path === current.pathname || (await cache.match(path))) return;
+      await cachePageWithFiles(new URL(path, self.location.origin));
+    }),
+  );
+}
+
 // The page sends what it loaded before this worker controlled it: its static files and itself.
 self.addEventListener('message', (event) => {
   if (event.data?.type !== 'CACHE_URLS' || !Array.isArray(event.data.urls))
@@ -65,14 +98,15 @@ self.addEventListener('message', (event) => {
     .map((href) => new URL(href, self.location.origin))
     .filter((url) => url.origin === self.location.origin && isStaticAsset(url));
   const page = new URL(String(event.data.page ?? ''), self.location.origin);
+  if (!isDriverPage(page)) {
+    event.waitUntil(cacheStaticUrls(urls).catch(() => undefined));
+    return;
+  }
   event.waitUntil(
     Promise.all([
       cacheStaticUrls(urls),
-      isDriverPage(page)
-        ? fetch(page.pathname).then((response) =>
-            cacheDriverPage(page, response),
-          )
-        : undefined,
+      fetch(page.pathname).then((response) => cacheDriverPage(page, response)),
+      cacheOfflinePages(page),
     ]).catch(() => undefined),
   );
 });

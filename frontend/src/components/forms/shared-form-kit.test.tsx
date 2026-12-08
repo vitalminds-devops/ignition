@@ -164,6 +164,65 @@ it('requests the rear camera and passes its picture through the upload field', a
   );
 });
 
+it('keeps the checked, resized photo on the phone when there is no signal', async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  const onFile = vi.fn();
+  const resized = new File(['small'], 'photo.jpg', { type: 'image/jpeg' });
+  vi.mocked(uploadFile).mockImplementationOnce(async (_file, options) => {
+    options.onPrepared?.(resized);
+    throw new TypeError('Unable to upload the file.');
+  });
+  render(
+    <CameraField
+      label="Odometer photo"
+      category="ODOMETER_PHOTO"
+      onChange={onChange}
+      onFile={onFile}
+      csrfToken="test-only"
+    />,
+  );
+
+  await user.upload(
+    screen.getByLabelText('Odometer photo'),
+    new File(['fixture'], 'photo.jpg', { type: 'image/jpeg' }),
+  );
+
+  await waitFor(() =>
+    expect(onFile).toHaveBeenCalledWith({ file: resized, fileId: null }),
+  );
+  expect(onChange).toHaveBeenCalledWith(expect.any(String));
+  expect(screen.queryByText('The upload failed. Try again.')).toBeNull();
+});
+
+it('still refuses a photo of the wrong type without signal', async () => {
+  const user = userEvent.setup();
+  const onFile = vi.fn();
+  vi.mocked(uploadFile).mockRejectedValueOnce(
+    new ApiError(422, {
+      code: 'FILE_TYPE_NOT_ALLOWED',
+      message: 'Choose a supported file type.',
+    }),
+  );
+  render(
+    <CameraField
+      label="Odometer photo"
+      category="ODOMETER_PHOTO"
+      onChange={vi.fn()}
+      onFile={onFile}
+      csrfToken="test-only"
+    />,
+  );
+
+  await user.upload(
+    screen.getByLabelText('Odometer photo'),
+    new File(['fixture'], 'photo.jpg', { type: 'image/jpeg' }),
+  );
+
+  expect(await screen.findByText('Choose a supported file type.')).toBeTruthy();
+  expect(onFile).not.toHaveBeenCalled();
+});
+
 it('lists warnings and resends the original body with its acknowledged codes and same key', async () => {
   const user = userEvent.setup();
   const onError = vi.fn();
