@@ -121,6 +121,7 @@ Vehicles are Company or Personal. Company vehicles are the fleet. Personal vehic
 **US-08** As an office user, I want to find vehicles quickly so that I can get to the one I need.
 - **AC-08.1** Given the vehicle list, when the user searches by plate, brand, or model, or filters by ownership, status, category, company, or compliance, then the list updates and stays paginated.
 - **AC-08.2** Given any Company vehicle in the list, then it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08).
+- **AC-08.3** Given any office page, when the user types part of a plate, brand, or model into the header search, then up to 10 matching vehicles are listed and choosing one opens its profile.
 
 Business rules
 - **BR-05** Plate numbers are unique across all vehicles, compared after uppercasing and removing spaces and dashes. The check runs on create and on edit.
