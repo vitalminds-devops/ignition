@@ -372,7 +372,7 @@ app/
 - Stories: US-40
 
 ### Driver: `/m`: Home
-- Data: `GET /auth/me` (assigned vehicle), `GET /checklists/new-context`, `GET /checklists?pageSize=5`
+- Data: `GET /auth/me` (assigned vehicle), `GET /checklists/new-context`, `GET /checklists?pageSize=5`; for the offline forms it also loads and keeps `GET /lookups?type=SITE_AREA&isActive=true`, `GET /car-washes/vehicle-options`, and the open trip's `GET /checklists/{id}`
 - Layout: greeting; assigned vehicle card with plate, model, and registration and insurance badges; one big primary button:
   - no open trip → **Start trip** (`/m/trips/new`);
   - an open trip → **End trip** (`/m/trips/end?id={id}`), with "Overdue" if it's more than 24 h old.
@@ -419,7 +419,7 @@ app/
 - Stories: US-27, US-28, AC-30.3
 
 ### Driver: `/m/wash`, `/m/wash/new`
-- Data: `GET /car-washes` (own) · `GET /car-washes/vehicle-options` · `POST /car-washes`
+- Data: `GET /car-washes` (own) · `GET /car-washes/vehicle-options` · `GET /checklists/new-context` (the assigned vehicle, loaded on the client so the form opens offline) · `POST /car-washes`
 - Form: §4.12, with the vehicle defaulting to the assigned one
 - Components: Card, Form, *app* CameraField
 - Stories: US-31

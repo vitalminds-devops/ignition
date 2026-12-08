@@ -377,7 +377,7 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 - **Financial data:** fuel and job order amounts stored as `Decimal(18,2)` in PHP; every change audited with before/after values.
 - **Secrets:** only in server `.env` files; `.env.example` lists names.
 - **Offline driver app (F15):**
-  - The service worker caches only the app shell and static assets, never API responses or files. The cached `/m` page shells hold only the signed-in driver's own name and role; signing out deletes them (#197). `sw.js` is served with `Cache-Control: no-cache`, and the CSP allows `worker-src 'self'`.
+  - The service worker caches only the app shell and static assets, never API responses or files. The cached `/m` page shells hold only the signed-in driver's own name and role; signing out deletes them (#197), and so does signing in, since an expired session never signs out (#200). The saved trip context in `ignition-context` is keyed by user id and deleted on sign-out. `sw.js` is served with `Cache-Control: no-cache`, and the CSP allows `worker-src 'self'`.
   - Outbox entries (checklist and car wash fields with odometer and wash photos) stay in IndexedDB on the driver's own phone until the server confirms them. Each entry carries its user id, and only that user's session sends it (BR-38).
   - Sending checks the session with `GET /auth/me` first and uses its fresh CSRF token.
 
