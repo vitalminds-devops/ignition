@@ -22,11 +22,15 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from '@/components/ui/input-group';
-import { describedBy, FormField } from '@/components/forms/form-field';
+import {
+  describedBy,
+  FormField,
+  FormSection,
+} from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { loginSchema, passwordSchema, profileSchema } from './schemas';
-import { loginPath, roleLabels, signedInDestination } from './session';
+import { loginPath, signedInDestination } from './session';
 import type { Session } from './session';
 
 const authMessages: Record<string, string> = {
@@ -352,58 +356,48 @@ export function ProfileForm({ session }: { session: Session }) {
       noValidate
       onSubmit={form.handleSubmit((input) => save.mutate(input))}
     >
-      <dl className="mb-5 grid grid-cols-2 gap-3">
-        <div>
-          <dt className="text-muted-foreground">Username</dt>
-          <dd>{user.username}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Role</dt>
-          <dd>{roleLabels[user.role]}</dd>
-        </div>
-        {user.department && (
-          <div>
-            <dt className="text-muted-foreground">Department</dt>
-            <dd>{user.department.name}</dd>
-          </div>
-        )}
-      </dl>
-      <fieldset disabled={save.isPending} className="space-y-4">
+      <fieldset disabled={save.isPending} className="min-w-0 space-y-6">
         <FormError message={errors.root?.message} />
-        <Field
-          label="First name"
-          placeholder="Juan"
-          registration={form.register('firstName')}
-          autoComplete="given-name"
-          maxLength={100}
-          error={errors.firstName?.message}
-        />
-        <Field
-          label="Middle name"
-          placeholder="Santos"
-          optional
-          registration={form.register('middleName')}
-          autoComplete="additional-name"
-          maxLength={100}
-          error={errors.middleName?.message}
-        />
-        <Field
-          label="Last name"
-          placeholder="Dela Cruz"
-          registration={form.register('lastName')}
-          autoComplete="family-name"
-          maxLength={100}
-          error={errors.lastName?.message}
-        />
-        <Field
-          label="Job title"
-          placeholder="Fleet Officer"
-          optional
-          registration={form.register('jobTitle')}
-          autoComplete="organization-title"
-          maxLength={100}
-          error={errors.jobTitle?.message}
-        />
+        <FormSection title="Person">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field
+              label="First name"
+              placeholder="Juan"
+              registration={form.register('firstName')}
+              autoComplete="given-name"
+              maxLength={100}
+              error={errors.firstName?.message}
+            />
+            <Field
+              label="Middle name"
+              placeholder="Santos"
+              optional
+              registration={form.register('middleName')}
+              autoComplete="additional-name"
+              maxLength={100}
+              error={errors.middleName?.message}
+            />
+            <Field
+              label="Last name"
+              placeholder="Dela Cruz"
+              registration={form.register('lastName')}
+              autoComplete="family-name"
+              maxLength={100}
+              error={errors.lastName?.message}
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Job title"
+              placeholder="Fleet Officer"
+              optional
+              registration={form.register('jobTitle')}
+              autoComplete="organization-title"
+              maxLength={100}
+              error={errors.jobTitle?.message}
+            />
+          </div>
+        </FormSection>
         <Button type="submit" isPending={save.isPending}>
           {save.isPending ? 'Saving profile…' : 'Save profile'}
         </Button>
