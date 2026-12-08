@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { AppModule } from '#src/app.module.js';
+import { CLOCK } from '#src/common/clock.js';
 import { configureApp } from '#src/configure-app.js';
 import type {
   Driver,
@@ -15,6 +16,7 @@ import type {
   UserRole,
   Vehicle,
 } from '#src/generated/prisma/client.js';
+import { purgeExpiredIdempotencyKeys } from '#src/idempotency/idempotency.interceptor.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
 import { createChecklist } from './factories/checklist.factory.js';
@@ -36,6 +38,8 @@ let passwordHash: string;
 let photo: Buffer;
 let site: LookupValue;
 let admin: User;
+// Set by a test to move the server's clock; null means the real time.
+let clockNow: Date | null = null;
 
 type Session = { Cookie: string; 'X-CSRF-Token': string };
 interface DriverLogin {
@@ -72,15 +76,17 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  const module = await Test.createTestingModule({
-    imports: [AppModule],
-  }).compile();
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(CLOCK)
+    .useValue(() => clockNow ?? new Date())
+    .compile();
   app = module.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
 });
 
 afterEach(async () => {
+  clockNow = null;
   await app.close();
 });
 
@@ -825,4 +831,94 @@ it('refuses a Personal vehicle (TC-BR-07a)', async () => {
     await checklistBody(officer, personal, { driverId: driver.id }),
   ).expect(422);
   expect(errorOf(response.body).code).toBe('VEHICLE_NOT_COMPANY');
+});
+
+const HOUR_MS = 60 * 60 * 1_000;
+const DAY_MS = 24 * HOUR_MS;
+const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
+
+it('keeps the capture time of an offline start and end trip (TC-42.3)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session } = await driverLogin(vehicle);
+  const startedAt = ago(3 * DAY_MS);
+  const created = await file(
+    session,
+    await checklistBody(session, vehicle, { capturedAt: startedAt }),
+  ).expect(201);
+  const checklist = dataOf(created.body) as ChecklistBody;
+  // The Overdue rule counts from the capture time (BR-39).
+  expect(checklist).toMatchObject({ startedAt, isOverdue: true });
+  const completedAt = ago(2 * DAY_MS);
+  const ended = await complete(session, checklist.id, {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+    capturedAt: completedAt,
+  }).expect(200);
+  expect(dataOf(ended.body)).toMatchObject({
+    status: 'COMPLETED',
+    startedAt,
+    completedAt,
+  });
+});
+
+it('refuses a capture time in the future, over 7 days old, or before the start (TC-42.3)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session } = await driverLogin(vehicle);
+  const future = await file(
+    session,
+    await checklistBody(session, vehicle, { capturedAt: ago(-10 * 60_000) }),
+  ).expect(422);
+  expect(errorOf(future.body)).toMatchObject({
+    code: 'CAPTURED_AT_OUT_OF_RANGE',
+    details: [{ field: 'capturedAt' }],
+  });
+  const tooOld = await file(
+    session,
+    await checklistBody(session, vehicle, { capturedAt: ago(8 * DAY_MS) }),
+  ).expect(422);
+  expect(errorOf(tooOld.body).code).toBe('CAPTURED_AT_OUT_OF_RANGE');
+  // A phone a few minutes fast is within the grace.
+  const created = await file(
+    session,
+    await checklistBody(session, vehicle, { capturedAt: ago(-3 * 60_000) }),
+  ).expect(201);
+  const checklist = dataOf(created.body) as ChecklistBody;
+  const beforeStart = await complete(session, checklist.id, {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+    capturedAt: ago(60_000),
+  }).expect(422);
+  expect(errorOf(beforeStart.body).code).toBe('CAPTURED_AT_OUT_OF_RANGE');
+});
+
+it('replays a start and an end trip resent after 25 hours, saving each once (TC-42.5)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session } = await driverLogin(vehicle);
+  const startKey = randomUUID();
+  const body = await checklistBody(session, vehicle);
+  const first = await file(session, body)
+    .set('Idempotency-Key', startKey)
+    .expect(201);
+  const checklist = dataOf(first.body) as ChecklistBody;
+  const endKey = randomUUID();
+  const endBody = {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+  };
+  const ended = await complete(session, checklist.id, endBody)
+    .set('Idempotency-Key', endKey)
+    .expect(200);
+  clockNow = new Date(Date.now() + 25 * HOUR_MS);
+  await purgeExpiredIdempotencyKeys(prisma, clockNow);
+  const startAgain = await file(session, body)
+    .set('Idempotency-Key', startKey)
+    .expect(201);
+  const endAgain = await complete(session, checklist.id, endBody)
+    .set('Idempotency-Key', endKey)
+    .expect(200);
+  expect(startAgain.body).toEqual(first.body);
+  expect(endAgain.body).toEqual(ended.body);
+  await expect(
+    prisma.checklist.count({ where: { vehicleId: vehicle.id } }),
+  ).resolves.toBe(1);
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { capturedAtSchema } from '#src/common/captured-at.js';
 import { confirmWarningsSchema } from '#src/common/confirmations.js';
 import {
   booleanQuerySchema,
@@ -60,12 +61,16 @@ export const createChecklistSchema = z.strictObject({
   // Ignored for Drivers, who always file for themselves; required for office roles.
   driverId: idSchema.optional(),
   tools: tripFields.tools.default([]),
+  // BR-39: an offline start; when sent, it is the trip start.
+  capturedAt: capturedAtSchema,
 });
 
 export const completeChecklistSchema = z.strictObject({
   odometerOut: reading,
   odometerOutPhotoId: idSchema,
   confirmWarnings: confirmWarningsSchema,
+  // BR-39: an offline end trip; when sent, it is the trip end.
+  capturedAt: capturedAtSchema,
 });
 
 /** AC-30.1: corrections; the odometer out changes only on Completed checklists. */

@@ -9,7 +9,11 @@ import { accessibleBy } from '#src/authz/casl-prisma.js';
 import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
+import { assertCapturedAt } from '#src/common/captured-at.js';
+import { CLOCK } from '#src/common/clock.js';
+import type { Clock } from '#src/common/clock.js';
 import type { Paginated } from '#src/common/schemas.js';
+import { manilaDate } from '#src/compliance/compliance-status.js';
 import { fromDay } from '#src/compliance/compliance-view.js';
 import { FilesService } from '#src/files/files.service.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
@@ -45,6 +49,7 @@ export class CarWashesService {
     private readonly audit: AuditService,
     private readonly vehicles: VehiclesService,
     private readonly files: FilesService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   /** AC-31.2, AC-32.1: Drivers see only their own. */
@@ -97,6 +102,8 @@ export class CarWashesService {
 
   /** US-31, US-32: a wash with its photo, for the Driver themselves or a named driver. */
   async create(input: CreateCarWashInput): Promise<AuditedResult<CarWashView>> {
+    const { capturedAt, ...fields } = input;
+    if (capturedAt) assertCapturedAt(capturedAt, this.clock());
     const tx = this.audit.getTransaction();
     const driverId = await this.resolveDriver(tx, input.driverId);
     ForbiddenError.from(this.ability()).throwUnlessCan(
@@ -107,9 +114,9 @@ export class CarWashesService {
     await this.attachPhoto(tx, input.photoFileId);
     const record = await tx.carWash.create({
       data: {
-        ...input,
+        ...fields,
         driverId,
-        washDate: fromDay(input.washDate),
+        washDate: fromDay(capturedAt ? manilaDate(capturedAt) : input.washDate),
         createdById: this.session().user.id,
       },
       select: carWashSelect,
