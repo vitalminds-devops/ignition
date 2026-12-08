@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { createWriteStream } from 'node:fs';
 import { mkdtemp, open, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Writable } from 'node:stream';
 import {
   Inject,
   Injectable,
@@ -20,11 +23,53 @@ import type { ReportFilters, ReportSheet } from './report-sheets.js';
 
 const ROW_LIMIT = 50_000;
 const PREVIEW_LIMIT = 20;
+const EXPORT_BATCH_SIZE = 2_500;
 const XLSX =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 function capCellText<T>(cell: T) {
   return typeof cell === 'string' ? cell.slice(0, 32_767) : cell;
+}
+
+/**
+ * Writes each sheet a batch at a time, so the event loop serves other
+ * requests between batches instead of stalling for the whole export (#171).
+ * Returns the data row count across all sheets.
+ */
+async function writeWorkbook(
+  output: Writable,
+  sheets: ReportSheet[],
+  filterRows: string[][],
+): Promise<number> {
+  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
+    stream: output,
+    useStyles: true,
+  });
+  let rowCount = 0;
+  for (const { name, headers, load } of sheets) {
+    // Reject before writing: a row past the remaining cap means too many.
+    if ((await load(1, ROW_LIMIT - rowCount)).length > 0)
+      throw new ApiException(422, 'REPORT_TOO_LARGE', {
+        message: 'Too many rows. Narrow the date range.',
+      });
+    const sheet = workbook.addWorksheet(name);
+    sheet.columns = headers.map((header) => ({
+      width: Math.max(15, Math.min(header.length + 4, 35)),
+    }));
+    for (const row of [[name], ...filterRows, []]) sheet.addRow(row).commit();
+    const header = sheet.addRow(headers);
+    header.font = { bold: true };
+    header.commit();
+    for (let skip = 0; ; skip += EXPORT_BATCH_SIZE) {
+      const rows = await load(EXPORT_BATCH_SIZE, skip);
+      rowCount += rows.length;
+      for (const row of rows) sheet.addRow(row.map(capCellText)).commit();
+      if (rows.length < EXPORT_BATCH_SIZE) break;
+    }
+    sheet.commit();
+  }
+  await workbook.commit();
+  return rowCount;
 }
 
 @Injectable()
@@ -111,32 +156,17 @@ export class ReportsService {
     actorId: string,
     showPersonal: boolean,
   ) {
-    const { vehicle, data, rowCount } = await this.withReport(
-      type,
-      filters,
-      showPersonal,
-      async (sheets, vehicle) => {
-        const data = [];
-        let rowCount = 0;
-        for (const sheet of sheets) {
-          const rows = await sheet.load(ROW_LIMIT - rowCount + 1);
-          rowCount += rows.length;
-          if (rowCount > ROW_LIMIT)
-            throw new ApiException(422, 'REPORT_TOO_LARGE', {
-              message: 'Too many rows. Narrow the date range.',
-            });
-          data.push({ name: sheet.name, headers: sheet.headers, rows });
-        }
-        return { vehicle, data, rowCount };
-      },
-    );
-
     // Finish encoding before sending headers so workbook and audit failures
     // can still return the standard API error response.
     const directory = await mkdtemp(join(tmpdir(), 'ignition-report-'));
     const fileName = type + '.xlsx';
     const path = join(directory, fileName);
+    const output = createWriteStream(path);
     const cleanup = async () => {
+      if (!output.closed) {
+        output.destroy();
+        await once(output, 'close');
+      }
       try {
         await rm(path, { force: true });
         await rmdir(directory);
@@ -148,29 +178,17 @@ export class ReportsService {
       }
     };
     try {
-      const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
-        filename: path,
-        useStyles: true,
-      });
-      for (const { name, headers, rows } of data) {
-        const sheet = workbook.addWorksheet(name);
-        sheet.columns = headers.map((header) => ({
-          width: Math.max(15, Math.min(header.length + 4, 35)),
-        }));
-        sheet.addRow([name]).commit();
-        sheet.addRow(['From', filters.from ?? 'All dates']).commit();
-        sheet.addRow(['To', filters.to ?? 'All dates']).commit();
-        sheet
-          .addRow(['Vehicle', vehicle?.plateNumber ?? 'All vehicles'])
-          .commit();
-        sheet.addRow([]).commit();
-        const header = sheet.addRow(headers);
-        header.font = { bold: true };
-        header.commit();
-        for (const row of rows) sheet.addRow(row.map(capCellText)).commit();
-        sheet.commit();
-      }
-      await workbook.commit();
+      const rowCount = await this.withReport(
+        type,
+        filters,
+        showPersonal,
+        (sheets, vehicle) =>
+          writeWorkbook(output, sheets, [
+            ['From', filters.from ?? 'All dates'],
+            ['To', filters.to ?? 'All dates'],
+            ['Vehicle', vehicle?.plateNumber ?? 'All vehicles'],
+          ]),
+      );
       const exportId = randomUUID();
       await this.audit.record(this.prisma, {
         action: 'report.exported',

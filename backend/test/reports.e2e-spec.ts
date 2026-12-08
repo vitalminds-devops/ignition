@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import ExcelJS from 'exceljs';
@@ -30,6 +31,11 @@ const reports = {
   'car-washes': ['Car washes', 'Wash date'],
   'vehicle-summary': ['Vehicles', 'Plate number'],
 } as const;
+// The longest event loop stall as a share of the export's duration, so CPU
+// contention from parallel test files stretches both sides alike. Loading all
+// rows at once stalled for over half the export; batches stay under 5% (#171).
+const MAX_STALL_SHARE = 0.1;
+const FIRST_DATA_ROW = 7;
 const maintenance = new Set([
   'job-orders',
   'job-orders-with-materials',
@@ -155,6 +161,16 @@ it('TC-RPT-03 applies export permissions, masking, and validation to previews', 
 });
 
 async function workbookOf(req: ReturnType<typeof exportReport>) {
+  return parseWorkbook(await downloadOf(req));
+}
+
+async function parseWorkbook(body: Buffer) {
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(body as unknown as Parameters<typeof book.xlsx.load>[0]);
+  return book;
+}
+
+async function downloadOf(req: ReturnType<typeof exportReport>) {
   const response = await req
     .buffer(true)
     .parse((res, callback) => {
@@ -172,9 +188,7 @@ async function workbookOf(req: ReturnType<typeof exportReport>) {
   expect(response.headers['content-disposition']).toMatch(
     /attachment;.*\.xlsx/,
   );
-  const book = new ExcelJS.Workbook();
-  await book.xlsx.load(response.body as Parameters<typeof book.xlsx.load>[0]);
-  return book;
+  return response.body as Buffer;
 }
 
 it.each<UserRole>([
@@ -481,14 +495,25 @@ it('TC-39.3 accepts 50,000 data rows and rejects 50,001 before auditing or strea
       where: { actorId: id, action: 'report.exported' },
     }),
   ).toBe(0);
-  const narrowed = await workbookOf(
+  // supertest serves the app in this process, so the histogram sees any
+  // stretch where the export blocks other requests (#171).
+  const eventLoopDelay = monitorEventLoopDelay();
+  eventLoopDelay.enable();
+  const started = performance.now();
+  const body = await downloadOf(
     exportReport('drivers', Cookie, {
       from: largeReportDay,
       to: largeReportDay,
     }),
   );
-  expect(narrowed.getWorksheet('Drivers')?.rowCount).toBe(50_006);
-}, 30_000);
+  const elapsedMs = performance.now() - started;
+  eventLoopDelay.disable();
+  expect(eventLoopDelay.max / 1e6).toBeLessThan(elapsedMs * MAX_STALL_SHARE);
+  const sheet = (await parseWorkbook(body)).getWorksheet('Drivers');
+  expect(sheet?.rowCount).toBe(50_006);
+  const licenses = new Set(sheet?.getColumn(5).values.slice(FIRST_DATA_ROW));
+  expect(licenses.size).toBe(50_000);
+}, 60_000);
 
 it('TC-39.3 applies the row cap across the order and material sheets together', async () => {
   const { Cookie, id } = await createSession(app, 'MAINTENANCE_OFFICER');
