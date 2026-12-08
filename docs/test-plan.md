@@ -53,6 +53,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-07.5 | US-07 | it isn't offered | TC-07.5 | API |
 | AC-08.1 | US-08 | the list updates and stays paginated | TC-08.1 | FE unit, API |
 | AC-08.2 | US-08 | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) | TC-08.2 | FE unit |
+| AC-08.3 | US-08 | up to 10 matching vehicles are listed and choosing one opens its profile | TC-08.3 | FE unit |
 | AC-09.1 | US-09 | the period is saved and the vehicle's compliance updates | TC-09.1 | API, E2E |
 | AC-09.2 | US-09 | the save is refused with "End date must be after the start date" | TC-09.2 | API |
 | AC-09.3 | US-09 | the save is refused with the conflicting dates shown | TC-09.3 | API |
@@ -213,6 +214,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-07.5 | AC-07.5 | API | a Disposed vehicle | it isn't offered |
 | TC-08.1 | AC-08.1 | FE unit, API | the vehicle list | the list updates and stays paginated |
 | TC-08.2 | AC-08.2 | FE unit | any Company vehicle in the list | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) |
+| TC-08.3 | AC-08.3 | FE unit | an office user with the header search open | matching vehicles are listed with plate, brand, and model; choosing one opens `/vehicles/{id}`; loading, empty, and error states show |
 
 #### F3. Registration and insurance
 | Test case | Covers | Level | Preconditions | Expected |

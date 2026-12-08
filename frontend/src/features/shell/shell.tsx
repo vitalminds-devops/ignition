@@ -2,13 +2,14 @@
 
 import { AbilityProvider, useAbility } from '@casl/react';
 import { useMutation } from '@tanstack/react-query';
-import { ChevronsUpDown, Search } from 'lucide-react';
+import { ChevronsUpDown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { AppLogoMark } from '@/components/app-logo';
+import { PlateSearch } from './plate-search';
 import { ReminderBell } from './reminder-bell';
 import { UserAvatar } from '@/components/user-avatar';
 import { Button } from '@/components/ui/button';
@@ -248,14 +249,9 @@ function OfficeShell({
             orientation="vertical"
             className="mr-1 hidden data-[orientation=vertical]:h-5 sm:block"
           />
-          <Button
-            variant="secondary"
-            disabled
-            className="hidden w-64 justify-start rounded-lg font-normal text-subtle-foreground disabled:opacity-100 sm:inline-flex"
-            aria-label="Search by plate (unavailable)"
-          >
-            <Search aria-hidden /> Search by plate
-          </Button>
+          {ability.can('read', 'Vehicle') && (
+            <PlateSearch userId={session.user.id} />
+          )}
           <div className="ml-auto flex items-center gap-1">
             {ability.can('read', 'Reminder') && (
               <ReminderBell count={session.counts.expiringItems} />
