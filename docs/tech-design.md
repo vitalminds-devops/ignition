@@ -257,7 +257,8 @@ sequenceDiagram
   end
 ```
 - The outbox is first in, first out. An end trip queued after an offline start refers to the start's `localId` and is sent after it, with the server id it got.
-- An entry stays on the phone until the server confirms it. Rule failures (BR-37) go to Needs attention and are never retried automatically.
+- An entry stays on the phone until the server confirms it. Rule failures (BR-37) go to Needs attention and are never retried automatically. A 400, 403, or 404 does too, so one bad entry never blocks the queue. A 401, or a 403 `CSRF_TOKEN_INVALID` or `PASSWORD_CHANGE_REQUIRED` (the session, not the entry), pauses sending until sign-in; network errors, timeouts, 5xx, and 409 `IDEMPOTENCY_IN_PROGRESS` stop it until the next trigger.
+- Each uploaded photo's id is saved on the entry before the record is sent, so a retry reuses it and sends the same body with the same `Idempotency-Key`.
 
 ### Daily expiry reminder (US-13)
 ```mermaid

@@ -170,8 +170,12 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-41.2 | US-41 | they see short steps to add Ignition to the home screen, and once added it opens full screen on `/m` | TC-41.2 | FE unit, manual |
 | AC-41.3 | US-41 | the driver gets a new version the next time they open the app with signal, without reinstalling | TC-41.3 | E2E, manual |
 | AC-41.4 | US-41 | the driver pages load without signal; sign-in and office pages need signal and say so | TC-41.4, J10 | E2E |
+| AC-42.2 | US-42 | they're sent in the order they were filed without the driver doing anything; Send now also sends | TC-42.2 | FE unit |
 | AC-42.3 | US-42 | it keeps the capture time from the phone; a future or over-7-day-old capture time is refused | TC-42.3 | API |
-| AC-42.5 | US-42 | it's saved only once | TC-42.5 | API |
+| AC-42.4 | US-42 | both are sent in order and become one Completed checklist | TC-42.4 | FE unit |
+| AC-42.5 | US-42 | it's saved only once | TC-42.5, TC-42.5b | API, FE unit |
+| AC-43.1 | US-43 | it moves to Needs attention with the reason; nothing is dropped without the driver's action | TC-43.1 | FE unit |
+| AC-43.3 | US-43 | sending pauses, the driver is asked to sign in, and the entries are kept | TC-43.3 | FE unit |
 
 141 acceptance criteria, 141 covered.
 
@@ -388,7 +392,12 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-41.3 | AC-41.3 | E2E, manual | an installed app, then a new deploy | the service worker is registered with the build's version; on the next online open the new worker takes over and older caches are deleted |
 | TC-41.4 | AC-41.4 | E2E | a Driver who opened `/m` online, then the network off | the driver home `/m` reloads from the cache; `/login` and office pages show the offline page saying signal is needed |
 | TC-42.3 | AC-42.3 | API | a checklist create, end trip, and car wash create sent with `capturedAt` | startedAt, completedAt, and washDate (its Manila date) come from `capturedAt`; one over 5 minutes in the future, more than 7 days old, or (end trip) before the start gets 422 CAPTURED_AT_OUT_OF_RANGE; without it, behavior is unchanged |
+| TC-42.2 | AC-42.2 | FE unit | three waiting entries of the signed-in driver | `sendOutbox()` sends them oldest first (by queue order, not capture time), each with its `capturedAt`, `confirmWarnings`, and `Idempotency-Key`, and removes each once saved; it runs on app open and on the `online` event, and calls made while a send runs join it |
+| TC-42.4 | AC-42.4 | FE unit | an offline start trip and its end trip waiting | the end trip is sent after the start, to `/checklists/{server id}/complete` with the start's server id; while the start is waiting or Needs attention, the end trip isn't sent and later entries still are |
 | TC-42.5 | AC-42.5 | API | a checklist create, end trip, or car wash create saved with an Idempotency-Key | the same request sent 25 hours later returns the stored response and creates no second record; the nightly cleanup at that time keeps the key |
+| TC-42.5b | AC-42.5 | FE unit | a waiting entry whose record request fails with a network error after its photo uploaded | the retry sends the same `Idempotency-Key` and the same photo id, with one photo upload in total |
+| TC-43.1 | AC-43.1 | FE unit | a waiting entry the server refuses with 422 (or 400, 403, 404) | the entry moves to Needs attention with the error code and details, stays in the outbox, isn't retried automatically, and the next entry is still sent |
+| TC-43.3 | AC-43.3 | FE unit | waiting entries and `GET /auth/me` (or a later request) returns 401, or 403 `CSRF_TOKEN_INVALID` | sending pauses with the sign-in status; every entry is kept as it was |
 
 ### 3.2 Business-rule and constraint test cases
 | Test case | Covers | Level | Expected |
@@ -411,6 +420,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-BR-27 | BR-27 | API, DB | Two simultaneous checklist creates for one vehicle: one 201, one 422 CHECKLIST_OPEN_EXISTS |
 | TC-BR-31 | BR-31, AC-34.6 | API, DB | `currentStock` always equals the ledger sum; 10 parallel issues never take stock below zero (CHECK and row lock) |
 | TC-BR-34 | BR-34, BR-35 | API | A lookup of the wrong type is refused (422 LOOKUP_TYPE_MISMATCH); deactivated values aren't accepted (422 INACTIVE_REFERENCE) but stay on past records |
+| TC-BR-38 | BR-38 | FE unit | Waiting entries of another user on the same phone are neither sent nor changed while a different user is signed in; they're sent after their own user signs in |
 | TC-DB-01 | Data model §5 | DB | Exclusion constraint rejects overlapping ACTIVE periods per vehicle and type; voided periods don't block |
 | TC-DB-02 | Data model §5 | DB | Vehicle ownership CHECKs reject company fields on personal vehicles and vice versa; fuel consumer CHECK rejects both or neither of vehicle and container |
 | TC-NUM-01 | AC-17.2 | API | 20 parallel job order creates get 20 distinct consecutive numbers, with no retries |
