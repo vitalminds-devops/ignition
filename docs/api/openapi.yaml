@@ -3082,7 +3082,7 @@ paths:
       summary: "File a pre-trip checklist"
       tags:
         - "Checklists"
-      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver)."
+      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
       x-permission: "create Checklist"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -3193,7 +3193,7 @@ paths:
       summary: "Record odometer out"
       tags:
         - "Checklists"
-      description: "**Permission:** update Checklist. **Stories:** US-28.\n\n422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt."
+      description: "**Permission:** update Checklist. **Stories:** US-28.\n\n422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt (capturedAt when sent). 422 CAPTURED_AT_OUT_OF_RANGE for a capturedAt in the future (over 5 minutes), more than 7 days old, or before startedAt (BR-39). Idempotency-Key: a repeat returns the first response (AC-42.5)."
       x-permission: "update Checklist"
       parameters:
         - name: "checklistId"
@@ -3202,6 +3202,7 @@ paths:
           schema:
             "$ref": "#/components/schemas/Uuid"
         - "$ref": "#/components/parameters/CsrfToken"
+        - "$ref": "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -3280,7 +3281,7 @@ paths:
       summary: "Record a car wash"
       tags:
         - "CarWashes"
-      description: "**Permission:** create CarWash. **Stories:** US-31, US-32.\n\n422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, DRIVER_INACTIVE, FILE_CATEGORY_MISMATCH. Drivers always record for themselves (a sent driverId is ignored); office roles must send driverId (400 without it). The vehicle is any Company vehicle that is not Disposed. The photo is an unused CAR_WASH_PHOTO the caller uploaded."
+      description: "**Permission:** create CarWash. **Stories:** US-31, US-32.\n\n422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, DRIVER_INACTIVE, FILE_CATEGORY_MISMATCH. Drivers always record for themselves (a sent driverId is ignored); office roles must send driverId (400 without it). The vehicle is any Company vehicle that is not Disposed. The photo is an unused CAR_WASH_PHOTO the caller uploaded. capturedAt, when sent, sets washDate to its Asia/Manila date; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
       x-permission: "create CarWash"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -3982,7 +3983,7 @@ components:
       name: "Idempotency-Key"
       in: "header"
       required: false
-      description: "Client-generated UUID. Repeating a request with the same key within 24 hours returns the first result."
+      description: "Client-generated UUID. Repeating a request with the same key within 8 days returns the first result."
       schema:
         "$ref": "#/components/schemas/Uuid"
     CsrfToken:
@@ -7106,6 +7107,9 @@ components:
           "$ref": "#/components/schemas/Uuid"
         startedAt:
           "$ref": "#/components/schemas/Timestamp"
+        capturedAt:
+          "$ref": "#/components/schemas/Timestamp"
+          description: "Capture time on the phone (offline filing). When sent, it is the trip start and replaces startedAt. Not after now plus 5 minutes, not more than 7 days old (BR-39); otherwise 422 CAPTURED_AT_OUT_OF_RANGE."
         originSiteId:
           "$ref": "#/components/schemas/Uuid"
         destinationSiteId:
@@ -7196,6 +7200,9 @@ components:
           "$ref": "#/components/schemas/Uuid"
         confirmWarnings:
           "$ref": "#/components/schemas/ConfirmWarnings"
+        capturedAt:
+          "$ref": "#/components/schemas/Timestamp"
+          description: "Capture time on the phone (offline filing). When sent, it is the trip end (completedAt); it can't be before startedAt. Not after now plus 5 minutes, not more than 7 days old (BR-39); otherwise 422 CAPTURED_AT_OUT_OF_RANGE."
     CarWash:
       type: "object"
       required:
@@ -7263,6 +7270,9 @@ components:
           maxLength: 2000
         photoFileId:
           "$ref": "#/components/schemas/Uuid"
+        capturedAt:
+          "$ref": "#/components/schemas/Timestamp"
+          description: "Capture time on the phone (offline filing). When sent, washDate is its Asia/Manila date. Not after now plus 5 minutes, not more than 7 days old (BR-39); otherwise 422 CAPTURED_AT_OUT_OF_RANGE."
     UpdateCarWashRequest:
       type: "object"
       additionalProperties: false

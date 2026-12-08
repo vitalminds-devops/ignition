@@ -449,7 +449,7 @@ Business rules
 - **BR-36** Only the driver phone forms work offline: start a checklist, end a trip, and record a car wash. Office pages, corrections, and everything else need signal.
 - **BR-37** Offline entries pass the same server rules as online ones when they're sent (BR-27, AC-27.4, AC-28.2). The phone's checks don't replace them.
 - **BR-38** Waiting entries belong to the user who filed them and are never sent under another user's session.
-- **BR-39** An offline entry's capture time is set on the phone, is not in the future, and is at most 7 days old. The Overdue rule (F8) counts from the capture time.
+- **BR-39** An offline entry's capture time is set on the phone, is not in the future (5 minutes of grace for phone clock drift), and is at most 7 days old. The Overdue rule (F8) counts from the capture time.
 
 Edge cases and errors
 - The phone's browser data is cleared before entries are sent → those entries are lost. The app asks the browser to keep its storage and prompts drivers to install it, which makes eviction unlikely.
