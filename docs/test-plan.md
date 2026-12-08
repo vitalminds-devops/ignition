@@ -492,6 +492,8 @@ The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin
 
 J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation. Its Admin steps run as four serial tests (password change, navigation, edit an account, add an account) that share the session from the password change, so each stays well inside the 30 s test timeout and the suite stays within the 20 sign-ins per IP (AC-01.5).
 
+Every Playwright run signs in from one address, so it must stay within the API's 20 sign-ins per IP and 5 per username in 15 minutes (AC-01.5). A setup project (`e2e/role-sessions.setup.ts`) signs in the seeded Admin, Fleet Officer, and Maintenance Officer once and saves their sessions. Specs reuse those with `test.use({ storageState })` and sign in through the UI only when the sign-in is what they test (J1, and the new Driver logins in J2, J6, and J9). The standard suite uses at most 12 sign-ins per run.
+
 ## 6. Non-functional tests
 | NFR | Method | Target | When |
 |---|---|---|---|

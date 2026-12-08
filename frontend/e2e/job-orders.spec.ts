@@ -1,31 +1,15 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { checkAccessibility } from './accessibility';
+import { MAINTENANCE_SESSION } from './driver-fixtures';
 
-// The workflow seeds the role accounts with the same password as admin.test.
-const password = process.env.SEED_ADMIN_PASSWORD ?? '';
 const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
-
-async function login(
-  page: Page,
-  baseURL: string | undefined,
-  username: string,
-) {
-  const response = await page.request.post(API + '/auth/login', {
-    headers: { Origin: new URL(baseURL ?? 'http://localhost:3000').origin },
-    data: { username, password },
-  });
-  expect(response.status()).toBe(200);
-  const { data } = (await response.json()) as { data: { csrfToken: string } };
-  return data.csrfToken;
-}
+// Signed in once by role-sessions.setup.ts, to stay under the API's sign-in limits.
+test.use({ storageState: MAINTENANCE_SESSION });
 
 test('creates a job order with materials, edits it, and finds it in the list', async ({
   page,
-  baseURL,
 }) => {
-  await login(page, baseURL, 'maintenance.test');
   // The workflow seeds TEST STOCK; using it keeps fleet.test under its login limit.
   const listing = await page.request.get(API + '/vehicles?pageSize=100');
   const { data } = (await listing.json()) as {

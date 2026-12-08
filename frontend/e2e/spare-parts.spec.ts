@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { MAINTENANCE_SESSION } from './driver-fixtures';
+
+// Signed in once by role-sessions.setup.ts, to stay under the API's sign-in limits.
+test.use({ storageState: MAINTENANCE_SESSION });
 
 async function choose(dialog: Locator, label: string, option: string) {
   await dialog.getByRole('combobox', { name: label }).click();
@@ -14,17 +18,11 @@ test('creates a spare part, records stock, and shows vehicle movements', async (
   page,
   baseURL,
 }) => {
-  const login = await page.request.post('/api/v1/auth/login', {
-    headers: { Origin: new URL(baseURL ?? 'http://localhost:3000').origin },
-    data: {
-      username: 'maintenance.test',
-      password: process.env.SEED_ADMIN_PASSWORD ?? '',
-    },
-  });
-  expect(login.status()).toBe(200);
+  const me = await page.request.get('/api/v1/auth/me');
+  expect(me.status()).toBe(200);
   const {
     data: { csrfToken },
-  } = (await login.json()) as { data: { csrfToken: string } };
+  } = (await me.json()) as { data: { csrfToken: string } };
   const name = 'Stock test ' + randomBytes(4).toString('hex');
   await page.goto('/spare-parts/new');
   await expect(page).toHaveURL('/spare-parts');

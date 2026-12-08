@@ -21,8 +21,8 @@ const seededTests = [
 // Driver journeys run on the phone profiles only, and also need the seed credentials.
 const phoneJourneys = ['**/driver-trip.spec.ts', '**/driver-car-wash.spec.ts'];
 const phoneIgnore = testAuth ? seededTests : [...seededTests, ...phoneJourneys];
-// The phone journeys seed their data through one shared Admin session.
-const phoneDependencies = testAuth ? ['admin-session'] : [];
+// Specs reuse the role sessions this setup project signs in once.
+const sessionDependencies = testAuth ? ['role-sessions'] : [];
 const desktopIgnore = testAuth
   ? phoneJourneys
   : [...seededTests, ...phoneJourneys];
@@ -75,19 +75,19 @@ export default defineConfig({
       name: 'desktop-chromium',
       use: { ...devices['Desktop Chrome'] },
       testIgnore: desktopIgnore,
-      dependencies: phoneDependencies,
+      dependencies: sessionDependencies,
     },
     {
       name: 'pixel-7',
       use: { ...devices['Pixel 7'] },
       testIgnore: phoneIgnore,
-      dependencies: phoneDependencies,
+      dependencies: sessionDependencies,
     },
     {
       name: 'iphone-14',
       use: { ...devices['iPhone 14'] },
       testIgnore: phoneIgnore,
-      dependencies: phoneDependencies,
+      dependencies: sessionDependencies,
     },
     {
       name: 'desktop-firefox',
@@ -95,7 +95,7 @@ export default defineConfig({
       // Long desktop journeys run multiple axe scans on CI. Keep the locator budgets.
       timeout: 60_000,
       testIgnore: desktopIgnore,
-      dependencies: phoneDependencies,
+      dependencies: sessionDependencies,
     },
     {
       name: 'phone-firefox',
@@ -104,24 +104,24 @@ export default defineConfig({
         viewport: devices['Pixel 7'].viewport,
       },
       testIgnore: phoneIgnore,
-      dependencies: phoneDependencies,
+      dependencies: sessionDependencies,
     },
     {
       name: 'desktop-webkit',
       use: { ...devices['Desktop Safari'] },
       timeout: 60_000,
       testIgnore: desktopIgnore,
-      dependencies: phoneDependencies,
+      dependencies: sessionDependencies,
     },
     {
       name: 'pixel-7-performance',
       use: { ...devices['Pixel 7'] },
       testMatch: '**/driver-trip.spec.ts',
-      dependencies: phoneDependencies,
+      dependencies: sessionDependencies,
     },
-    { name: 'admin-session', testMatch: /admin-session\.setup\.ts/ },
+    { name: 'role-sessions', testMatch: /role-sessions\.setup\.ts/ },
   ].filter(
     ({ name }) =>
-      selectedProjects.includes(name) || (testAuth && name === 'admin-session'),
+      selectedProjects.includes(name) || (testAuth && name === 'role-sessions'),
   ),
 });
