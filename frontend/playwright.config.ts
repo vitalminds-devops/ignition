@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 const externalUrl = process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalUrl ?? 'http://localhost:3000';
+const isLocalTestProxy = baseURL === 'https://127.0.0.1:3443';
 const testAuth =
   process.env.SEED_ADMIN_USERNAME && process.env.SEED_ADMIN_PASSWORD;
 const authTests = '**/auth.spec.ts';
@@ -58,7 +59,7 @@ export default defineConfig({
   fullyParallel: true,
   use: {
     baseURL,
-    ignoreHTTPSErrors: baseURL === 'https://127.0.0.1:3443',
+    ignoreHTTPSErrors: isLocalTestProxy,
     trace: 'retain-on-failure',
   },
   reporter: 'list',
@@ -83,7 +84,13 @@ export default defineConfig({
     },
     {
       name: 'pixel-7',
-      use: { ...devices['Pixel 7'] },
+      use: {
+        ...devices['Pixel 7'],
+        // ignoreHTTPSErrors doesn't cover service worker scripts; J10 registers one over the self-signed proxy.
+        launchOptions: isLocalTestProxy
+          ? { args: ['--ignore-certificate-errors'] }
+          : {},
+      },
       testIgnore: phoneIgnore,
       dependencies: sessionDependencies,
     },
