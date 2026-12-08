@@ -205,7 +205,9 @@ app/
 - Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
 - Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images. **View front** and **View back** open an in-app dialog for the PDF, JPG, or PNG. **Download front** and **Download back** save each original.
 - The History tab shows masked audit entries for the driver (AC-40.3).
+- The Person section has a **Login** row: "Has login" or "No login" (AC-25.6). Admins also get **Open user** (to `/admin/users/{id}`) when there is one.
 - Actions:
+  - Create login (Admin; active, non-anonymized driver without a login): the Add user Dialog (§4.2) with the Driver role and this driver picked. After a save, the Login row updates.
   - Edit: Dialog, §4.7.
   - Deactivate: AlertDialog warns "This also ends the current assignment" → `POST /drivers/{id}/deactivate`.
   - Activate.
@@ -334,7 +336,7 @@ app/
 - The directory shows the user count under the page title and **Add user** beside it. Its toolbar holds a search field (accessible name **Search users**, placeholder **Search name or username**) and **Role**, **Status**, and **Approval** faceted filter buttons (single choice each; the chosen value shows in the button). The row wraps on smaller screens.
 - **Clear filters** appears at the end of the filter row when a search or filter is applied. **No matching users** also offers the action. Clearing returns to page one and keeps the sort and rows per page. Sorting uses the Name and Username column headers (Ascending or Descending) and is kept in the URL; the default is last name A to Z.
 - Columns: Name (links to `/admin/users/{id}`; sortable by last name), Username (mono; sortable), Role, Department, Job order approval ("Can approve" pill or blank), Status (Active with the done check, Inactive with the neutral minus), and **Actions**. Loading shows skeleton rows at the real row height.
-- **Add user** opens a Dialog with the user form (§4.2). After a successful create, the Dialog shows the temporary password once with a copy button, then offers **Done** and **Open user**; the new row appears in the list. A failed save keeps the entered values. `/admin/users/new` redirects to `/admin/users`.
+- **Add user** opens a Dialog with the user form (§4.2). A save also refreshes the driver picker and the linked driver's record, so the driver shows "Has login" at once. After a successful create, the Dialog shows the temporary password once with a copy button, then offers **Done** and **Open user**; the new row appears in the list. A failed save keeps the entered values. `/admin/users/new` redirects to `/admin/users`.
 - Each row's **Actions** menu (DropdownMenu, labeled "Actions for {username}") offers Edit (the user form in a Dialog, sending only changed fields), Reset password, Deactivate or Activate, and View details. When a Dialog opened from the menu closes, focus returns to the menu button.
 - Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button). `/admin/users/{id}` is a read-only summary: a header with initials, the full name, the username (mono), role, and status, with Reset password, **Edit user** (the Edit Dialog), and a ⋯ menu holding Deactivate or Activate; then Person, Sign-in, and Access sections as label and value rows ("—" when empty). Sign-in shows whether the password is still temporary (warning tone); Access shows the role and job order approval with its rule. Loading shows skeleton rows in the same layout.
 - Errors: LAST_ADMIN, DRIVER_ALREADY_LINKED → Alert in the form
@@ -436,11 +438,11 @@ Rules for every form:
 | Job title | Input | ≤ 100 | |
 | Department | Combobox | DEPARTMENT lookup | |
 | Role | Select | required | |
-| Linked driver | Combobox | required when role is Driver; hidden otherwise | DRIVER_ALREADY_LINKED |
+| Driver record | Combobox | required when role is Driver; hidden otherwise | Hint "The driver this login is for." Drivers linked to another user show "Has login" and are disabled; the user's own driver stays selectable. With no free driver the hint says "No driver without a login. Add the driver under Drivers first." On a new user, picking a driver fills first, middle, and last name (still editable). DRIVER_ALREADY_LINKED |
 | Can approve job orders | Switch | disabled when role is Driver | BR-04 |
 | Temporary password | Input with show/hide inside and Generate in the label row; full width | 10–64, create only | shown once; Generate makes a readable password such as `k7mp-4xra-93tq` |
 
-The form groups fields into sections: **Person** (first, middle, last name; job title; department), **Sign-in** (username; temporary password on create, full width, with show/hide inside the field and Generate in its label row), and **Access** (role, linked driver, and the approval switch with its explanation).
+The form groups fields into sections, in this order: **Access** (role, driver record, and the approval switch with its explanation), **Person** (first, middle, last name; job title; department), and **Sign-in** (username; temporary password on create, full width, with show/hide inside the field and Generate in its label row). Access comes first because the role decides what the rest of the form needs. Opened from **Create login** on a driver, the form starts with the Driver role, that driver picked, and their name filled in.
 
 ### 4.3 Vehicle (New vehicle and Edit vehicle Dialogs)
 A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle, company fields), **Registration**, and **Insurance** (the first periods). A failed submit opens the tab with the first invalid field. Personal vehicles and edits have no tabs.
@@ -768,12 +770,15 @@ flowchart TD
   d -- 200 --> f([.xlsx saved; export audited])
 ```
 
-### Flow 12: Admin creates a Driver login (US-03, AC-03.3)
+### Flow 12: Admin creates a Driver login (US-03, AC-03.3, AC-03.7, AC-03.8, AC-25.6)
 ```mermaid
 flowchart TD
   a([/admin/users: Add user Dialog]) --> b[Role: Driver]
-  b --> c[Link driver record: required; approval switch disabled]
-  c --> d[Generate temporary password] --> s[POST /users]
+  b --> c[Pick driver record: drivers with a login disabled; approval switch disabled]
+  a2([/drivers/id: Create login]) --> c2[Add user Dialog: Driver role, driver picked]
+  c --> n[Name filled from the driver record, editable]
+  c2 --> n
+  n --> u[Username] --> d[Generate temporary password] --> s[POST /users]
   s -- 409 username taken --> e[Field error] --> b
   s -- 422 DRIVER_ALREADY_LINKED --> f[Pick another driver] --> c
   s -- 201 --> g[Show temporary password once with copy button]

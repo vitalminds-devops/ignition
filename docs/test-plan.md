@@ -34,6 +34,8 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-03.4 | US-03 | they can't sign in, and their past records still show their name | TC-03.4 | API |
 | AC-03.5 | US-03 | the change takes effect on that user's next action | TC-03.5 | Unit, API |
 | AC-03.6 | US-03 | a new temporary password is set and BR-03 applies | TC-03.6 | API |
+| AC-03.7 | US-03 | drivers linked to another user show as having a login and can't be picked; an empty list says to add the driver under Drivers first | TC-03.7 | Component |
+| AC-03.8 | US-03 | the names are filled in from the picked driver record and stay editable | TC-03.8 | Component, E2E |
 | AC-04.1 | US-04 | the vehicle is created with status Available | TC-04.1 | API |
 | AC-04.2 | US-04 | it's created and appears only under Personal vehicles | TC-04.2 | API |
 | AC-04.3 | US-04 | the save is refused with "Plate number already registered to {vehicle}" | TC-04.3 | API |
@@ -106,6 +108,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-25.3 | US-25 | the save is refused | TC-25.3 | API |
 | AC-25.4 | US-25 | Admins and Fleet Officers can preview and download each side separately | TC-25.4 | Unit, API, Component, E2E |
 | AC-25.5 | US-25 | their current assignment ends automatically, recorded as ended by the officer with reason "Driver… | TC-25.5 | API |
+| AC-25.6 | US-25 | Admins and Fleet Officers see whether the driver has a login; Admins can Create login with the driver picked | TC-25.6 | Component, E2E |
 | AC-26.1 | US-26 | the assignment starts now and records who made it | TC-26.1 | API, E2E |
 | AC-26.2 | US-26 | the old assignment ends and the new one starts in one step | TC-26.2 | API, E2E |
 | AC-26.3 | US-26 | it ends and records who ended it and when | TC-26.3 | API, E2E |
@@ -187,6 +190,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-03.4 | AC-03.4 | API | a user | they can't sign in, and their past records still show their name |
 | TC-03.5 | AC-03.5 | Unit, API | a user other than a Driver | the change takes effect on that user's next action (unit: AbilityFactory approval flag) |
 | TC-03.6 | AC-03.6 | API | the user list | a new temporary password is set and BR-03 applies |
+| TC-03.7 | AC-03.7 | Component | the user form with the Driver role | a driver linked to another user shows "Has login" and is disabled; an existing Driver user's own driver stays selectable; with no free driver the hint says to add the driver under Drivers first; after a save the driver list is refreshed |
+| TC-03.8 | AC-03.8 | Component, E2E | a new Driver user | picking the driver record fills first, middle, and last name, and the fields stay editable (E2E: J9) |
 
 #### F2. Vehicles
 | Test case | Covers | Level | Preconditions | Expected |
@@ -283,6 +288,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-25.3 | AC-25.3 | API | a license expiry date on or before the issue date | the save is refused |
 | TC-25.4 | AC-25.4 | Unit, API, Component, E2E | license images | Admins and Fleet Officers can preview and download each side separately, and both requests enforce the existing license access rules |
 | TC-25.5 | AC-25.5 | API | a driver | their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in |
+| TC-25.6 | AC-25.6 | Component, E2E | a driver record | Admins and Fleet Officers see "Has login" or "No login"; only Admins see **Open user** and, for an active driver without a login, **Create login**, which opens Add user with the Driver role and the driver picked (E2E: J9) |
 | TC-26.1 | AC-26.1 | API, E2E | an active driver with no vehicle and a Company vehicle with no driver that isn't Disposed | the assignment starts now and records who made it |
 | TC-26.2 | AC-26.2 | API, E2E | a driver with a current vehicle | the old assignment ends and the new one starts in one step |
 | TC-26.3 | AC-26.3 | API, E2E | a current assignment | it ends and records who ended it and when |
@@ -469,7 +475,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | J6 | Driver car wash with a photo | US-31 | `e2e/driver-car-wash.spec.ts` | Pixel 7, iPhone 14 |
 | J7 | Assign, transfer, and release a driver; vehicle status follows | US-26 | `e2e/assignments.spec.ts` | desktop Chromium |
 | J8 | Preview a vehicle summary, switch worksheets by keyboard, refresh after changing dates, and verify its workbook. Download each report type the role may use and verify the files. | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
-| J9 | Admin creates a Driver login linked to a driver record; the driver signs in, changes password, lands on /m | US-03 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
+| J9 | Admin opens a driver record without a login, chooses Create login, checks the prefilled name, and creates the Driver login; the driver signs in, changes password, lands on /m | US-03, AC-25.6 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
 
 Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6, J7 run `@axe-core/playwright` on each step (NFR-10). The journeys attach photo fixtures with `setInputFiles`.
 
