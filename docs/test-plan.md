@@ -354,7 +354,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 |---|---|---|---|---|
 | TC-39.1 | AC-39.1 | API, E2E | the reports page | an `.xlsx` file downloads with the filters applied and printed at the top |
 | TC-39.2 | AC-39.2 | API | – | The reports are: Vehicles master list (with latest registration, insurance, and current driver); Compliance status; Drivers master list (no license images, license numbers masked except for Admins and Fleet Officers); Driver assignments; Fuel usage (with price per liter and km per liter per vehicle); Job orders list (with approval status, approver, and receipt count); Job orders with materials; Spare parts inventory and stock ledger; Daily checklists; Car washes; and Vehicle summary (all of the above for one vehicle) |
-| TC-39.3 | AC-39.3 | API | a report with more than 10,000 rows | it still completes, or the user is asked to narrow the date range |
+| TC-39.3 | AC-39.3 | API | a report with more than 10,000 rows | it still completes, or the user is asked to narrow the date range; during a 50,000-row export the API's longest event loop stall stays under 10% of the export's duration, and every row appears exactly once (#171) |
 | TC-39.4 | AC-39.4 | Unit, API | a Maintenance Officer | they can export Job orders, Spare parts, Daily checklists, and Car washes only (unit: AbilityFactory report types) |
 
 #### F14. Audit trail
@@ -509,6 +509,8 @@ J1 also checks that the office sidebar keeps its links accessible in icon mode, 
 | Run | Date | Environment | API p95 | Slowest report | Result | Notes |
 |---|---|---|---|---|---|---|
 | Local, before staging (#57) | 2026-12-06 | Windows dev machine, PostgreSQL 19, one API process | 26.6 ms (p99 44 ms) | 4.2 s (checklists) | Pass | 32,313 checks, 0 failures; API max 3.2 s while the checklist export ran. Added index `checklists (started_at, id)` first: default list 156 → 31 ms |
+| CI, batched exports without index (#171) | 2026-12-08 | GitHub runner, [run 47969350261](https://github.com/vitalminds-devops/ignition/actions/runs/47969350261) | 73 ms | 9.5 s (checklists, 39,446 rows) | Pass | 32,012 requests, 0 failed, no 5xx in the API log (the run before the fix had 21 × 500 during the checklists export). Checklists export slowed from 5.8 s because each 2,500-row page re-sorted its rows |
+| CI, batched exports with index (#171) | 2026-12-08 | GitHub runner, [run 47972988169](https://github.com/vitalminds-devops/ignition/actions/runs/47972988169) | 55 ms | 8.2 s (checklists, 39,446 rows) | Pass | 32,516 requests, 0 failed, no 5xx or errors in the API log. Added index `checklists (started_at DESC, id)` for the export's page order; other reports under 2 s |
 | Staging, first release | – | staging | – | – | – | To be recorded by the dev after the staging run |
 
 ## 7. Test data

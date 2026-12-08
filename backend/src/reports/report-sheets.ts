@@ -18,7 +18,7 @@ type Cell = string | number | boolean | null | undefined;
 export type ReportSheet = {
   name: string;
   headers: string[];
-  load: (take: number) => Promise<Cell[][]>;
+  load: (take: number, skip?: number) => Promise<Cell[][]>;
 };
 
 const person = {
@@ -103,7 +103,7 @@ export function reportSheets(
           'Owner',
           'Owner department',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const vehicles = await db.vehicle.findMany({
             where: {
               ...plateFilter,
@@ -111,6 +111,7 @@ export function reportSheets(
             },
             orderBy: [{ plateKey: 'asc' }, { id: 'asc' }],
             take,
+            skip,
             select: {
               ...vehicleSelect,
               compliancePeriods: {
@@ -170,7 +171,7 @@ export function reportSheets(
           'Insurance status',
           'Insurance expires',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const filterExpiry = !summary && ranged;
           const where: Prisma.VehicleWhereInput = {
             ...plateFilter,
@@ -181,8 +182,11 @@ export function reportSheets(
           };
           const matchesDay = (day: string | null) =>
             day !== null && (!from || day >= from) && (!to || day <= to);
+          // Rows are filtered after loading, so skip counts output rows.
+          // shortcut: each page re-reads the skipped rows; fine for a few hundred company vehicles, switch to a returned cursor if the fleet reaches tens of thousands.
+          const wanted = skip + take;
           const rows: Cell[][] = [];
-          const batchSize = filterExpiry ? Math.min(take, 1_000) : take;
+          const batchSize = filterExpiry ? Math.min(wanted, 1_000) : wanted;
           let cursor: string | undefined;
           do {
             const vehicles = await db.vehicle.findMany({
@@ -213,12 +217,12 @@ export function reportSheets(
                 insurance.status,
                 insurance.endDate,
               ]);
-              if (rows.length === take) return rows;
+              if (rows.length === wanted) return rows.slice(skip);
             }
             cursor =
               vehicles.length === batchSize ? vehicles.at(-1)?.id : undefined;
           } while (cursor);
-          return rows;
+          return rows.slice(skip);
         },
       },
     ],
@@ -236,7 +240,7 @@ export function reportSheets(
           'License expires',
           'Active',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const drivers = await db.driver.findMany({
             where: {
               createdAt: summary ? undefined : timestamps,
@@ -261,6 +265,7 @@ export function reportSheets(
             },
             orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
             take,
+            skip,
             select: {
               ...person.select,
               partner: name,
@@ -300,11 +305,12 @@ export function reportSheets(
           'Ended by',
           'End reason',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const rows = await db.assignment.findMany({
             where: { vehicleId, startedAt: timestamps },
             orderBy: [{ startedAt: 'desc' }, { id: 'asc' }],
             take,
+            skip,
             include: {
               vehicle: plate,
               driver: person,
@@ -345,7 +351,7 @@ export function reportSheets(
           'Driver',
           'Note',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const rows = await db.fuelEntry.findMany({
             where: { vehicleId, purchaseDate: dates },
             orderBy: [
@@ -354,6 +360,7 @@ export function reportSheets(
               { id: 'asc' },
             ],
             take,
+            skip,
             select: fuelEntrySelect,
           });
           return rows.map((row) => [
@@ -384,7 +391,7 @@ export function reportSheets(
           'Liters used for efficiency',
           'Km per liter',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const rows = await db.vehicle.findMany({
             where: {
               ...plateFilter,
@@ -393,6 +400,7 @@ export function reportSheets(
             select: { id: true, plateNumber: true },
             orderBy: [{ plateKey: 'asc' }, { id: 'asc' }],
             take,
+            skip,
           });
           if (rows.length < 1) return [];
           const efficiency = new Map(
@@ -441,11 +449,12 @@ export function reportSheets(
           'Started date',
           'Completed date',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const rows = await db.jobOrder.findMany({
             where: jobWhere,
             orderBy: [{ dateRequested: 'desc' }, { id: 'asc' }],
             take,
+            skip,
             include: {
               vehicle: plate,
               driver: person,
@@ -501,7 +510,7 @@ export function reportSheets(
           'Line total (PHP)',
           'Remarks',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const rows = await db.jobOrderMaterial.findMany({
             where: { jobOrder: jobWhere },
             orderBy: [
@@ -510,6 +519,7 @@ export function reportSheets(
               { lineNo: 'asc' },
             ],
             take,
+            skip,
             include: {
               jobOrder: {
                 select: {
@@ -555,7 +565,7 @@ export function reportSheets(
           'Active',
           'Remarks',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const rows = await db.sparePart.findMany({
             where: {
               createdAt: vehicleId ? undefined : timestamps,
@@ -568,6 +578,7 @@ export function reportSheets(
             },
             orderBy: [{ code: 'asc' }, { id: 'asc' }],
             take,
+            skip,
             include: { defaultVendor: name },
           });
           return rows.map((row) => [
@@ -604,7 +615,7 @@ export function reportSheets(
           'Reason',
           'Recorded by',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const rows = await db.stockMovement.findMany({
             where: movementWhere,
             orderBy: [
@@ -613,6 +624,7 @@ export function reportSheets(
               { id: 'asc' },
             ],
             take,
+            skip,
             include: {
               sparePart: { select: { name: true, code: true } },
               vendor: name,
@@ -660,11 +672,12 @@ export function reportSheets(
           'Remarks',
           'Comments',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const rows = await db.checklist.findMany({
             where: { vehicleId, startedAt: timestamps },
             orderBy: [{ startedAt: 'desc' }, { id: 'asc' }],
             take,
+            skip,
             include: {
               vehicle: plate,
               driver: person,
@@ -702,11 +715,12 @@ export function reportSheets(
           'Notes',
           'Recorded by',
         ],
-        async load(take) {
+        async load(take, skip = 0) {
           const rows = await db.carWash.findMany({
             where: { vehicleId, washDate: dates },
             orderBy: [{ washDate: 'desc' }, { id: 'asc' }],
             take,
+            skip,
             include: { vehicle: plate, driver: person, createdBy: person },
           });
           return rows.map((row) => [
