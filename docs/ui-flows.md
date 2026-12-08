@@ -824,7 +824,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
 - **Office pages:**
   - Design for 1280 px and wider, with a Sheet for office navigation on phones. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
   - Make the plate the strongest identifier on vehicle records and keep it visible in the profile header across tabs.
-  - The global search in the header jumps to a vehicle by plate (AC-08.3). The header button, or Ctrl/⌘+K, opens a Command dialog that calls `GET /vehicles?q=&pageSize=10` as the user types (plate, brand, or model). Results show the plate chip, brand, and model; choosing one opens `/vehicles/{id}`. Shown only with `read Vehicle`; phones get an icon button.
+  - The global search in the header jumps to a vehicle by plate (AC-08.3). The header button, or Ctrl/⌘+K, opens a Command dialog that calls `GET /vehicles?q=&pageSize=10` as the user types (plate, brand, or model). Results show the plate chip, brand, and model; choosing one opens `/vehicles/{id}`. With an empty box it lists the last 5 vehicles the user opened from it (kept per user in this browser). Shown only with `read Vehicle`; phones get an icon button.
 - **Driver pages:**
   - Use one column, at least 44 px tap targets, and bottom tabs on browse screens. Reserve the bottom of forms for a sticky action bar. Keep the actions clear of the phone safe area and on-screen keyboard.
   - Inspection choices are 48 px pill toggles with a visible border (`#D3D8D9`) so they hold up outdoors; the step shows "x of 11 answered" and its progress bar as the driver answers.

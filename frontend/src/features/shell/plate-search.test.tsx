@@ -22,8 +22,10 @@ vi.mock('next/navigation', () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  localStorage.clear();
 });
 
+const USER_ID = 'user-1';
 const VEHICLE_ID = '0b9f1c52-6a4e-4d1f-9a37-2f8e7c1d5a10';
 
 function show(list: ReturnType<typeof getBrowserApi>['list']): void {
@@ -38,7 +40,7 @@ function show(list: ReturnType<typeof getBrowserApi>['list']): void {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <PlateSearch />
+      <PlateSearch userId={USER_ID} />
     </QueryClientProvider>,
   );
 }
@@ -83,6 +85,43 @@ it('keeps a plate the API matched without its dash', async () => {
   ).toBeInTheDocument();
 });
 
+it('lists a chosen vehicle under Recent next time', async () => {
+  show(found([{ id: VEHICLE_ID, plateNumber: 'NBC 1234' }]));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Search by plate' }));
+  await user.type(screen.getByRole('combobox'), 'nbc');
+  await user.click(await screen.findByRole('option', { name: /NBC 1234/ }));
+
+  await user.click(screen.getByRole('button', { name: 'Search by plate' }));
+
+  expect(screen.getByRole('group', { name: 'Recent' })).toHaveTextContent(
+    'NBC 1234',
+  );
+});
+
+it('opens a recent vehicle without searching', async () => {
+  localStorage.setItem(
+    'ignition.plate-search.recent.' + USER_ID,
+    JSON.stringify([
+      {
+        id: VEHICLE_ID,
+        plateNumber: 'NBC 1234',
+        brand: 'Isuzu',
+        model: 'D-Max',
+      },
+    ]),
+  );
+  const list = found([]);
+  show(list);
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole('button', { name: 'Search by plate' }));
+  await user.click(screen.getByRole('option', { name: /NBC 1234/ }));
+
+  expect(navigation.push).toHaveBeenCalledWith('/vehicles/' + VEHICLE_ID);
+  expect(list).not.toHaveBeenCalled();
+});
+
 it('opens with Ctrl+K', async () => {
   show(found([]));
   const user = userEvent.setup();
@@ -117,7 +156,7 @@ it('shows the request ID when the search fails', async () => {
   await user.click(screen.getByRole('button', { name: 'Search by plate' }));
   await user.type(screen.getByRole('combobox'), 'nbc');
 
-  expect(await screen.findByText(/Unable to search vehicles/)).toHaveTextContent(
-    'Request ID req-42',
-  );
+  expect(
+    await screen.findByText(/Unable to search vehicles/),
+  ).toHaveTextContent('Request ID req-42');
 });

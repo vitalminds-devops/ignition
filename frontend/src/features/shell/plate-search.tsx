@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
 import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -16,20 +17,77 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  listVehicles,
-  vehicleKeys,
-  vehicleUrl,
-} from '@/features/vehicles/api';
+import { listVehicles, vehicleKeys, vehicleUrl } from '@/features/vehicles/api';
 import { ApiError } from '@/lib/api-client';
 
 const SEARCH_DELAY_MS = 250;
 const RESULT_LIMIT = '10';
+const RECENT_LIMIT = 5;
+
+const recentSchema = z
+  .array(
+    z.object({
+      id: z.string(),
+      plateNumber: z.string(),
+      brand: z.string(),
+      model: z.string(),
+    }),
+  )
+  .max(RECENT_LIMIT);
+type RecentVehicle = z.infer<typeof recentSchema>[number];
+
+function recentKey(userId: string): string {
+  return 'ignition.plate-search.recent.' + userId;
+}
+
+function readRecent(userId: string): RecentVehicle[] {
+  try {
+    const saved = window.localStorage.getItem(recentKey(userId));
+    const parsed = recentSchema.safeParse(JSON.parse(saved ?? '[]'));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    // Storage can be disabled, and the server has no window; start empty.
+    return [];
+  }
+}
+
+function saveRecent(userId: string, recent: RecentVehicle[]): void {
+  try {
+    window.localStorage.setItem(recentKey(userId), JSON.stringify(recent));
+  } catch {
+    // Recent searches are a convenience; the search still works without them.
+  }
+}
+
+function VehicleOption({
+  vehicle,
+  keyword,
+  onSelect,
+}: {
+  vehicle: RecentVehicle;
+  keyword: string;
+  onSelect: (vehicle: RecentVehicle) => void;
+}): JSX.Element {
+  return (
+    <CommandItem
+      value={`${vehicle.plateNumber} ${vehicle.brand} ${vehicle.model} ${vehicle.id}`}
+      // The API already matched this term (plates ignoring spaces and dashes); keep cmdk's filter from hiding the row.
+      keywords={[keyword]}
+      onSelect={() => onSelect(vehicle)}
+    >
+      <PlateChip>{vehicle.plateNumber}</PlateChip>
+      <span className="truncate">
+        {vehicle.brand} {vehicle.model}
+      </span>
+    </CommandItem>
+  );
+}
 
 /** The header's "Search by plate": jumps to a vehicle profile (AC-08.3). */
-export function PlateSearch(): JSX.Element {
+export function PlateSearch({ userId }: { userId: string }): JSX.Element {
   const router = useRouter();
   const trigger = useRef<HTMLButtonElement>(null);
+  const [recent, setRecent] = useState(() => readRecent(userId));
   const [isOpen, setIsOpen] = useState(false);
   const [text, setText] = useState('');
   const [term, setTerm] = useState('');
@@ -68,13 +126,20 @@ export function PlateSearch(): JSX.Element {
     trigger.current?.focus();
   }
 
-  function openVehicle(id: string): void {
+  function openVehicle({ id, plateNumber, brand, model }: RecentVehicle): void {
+    const next = [
+      { id, plateNumber, brand, model },
+      ...recent.filter((vehicle) => vehicle.id !== id),
+    ].slice(0, RECENT_LIMIT);
+    setRecent(next);
+    saveRecent(userId, next);
     changeOpen(false);
     router.push(vehicleUrl(id));
   }
 
   function renderStatus(): JSX.Element | null {
-    if (!term) return <CommandEmpty>Type a plate, brand, or model.</CommandEmpty>;
+    if (!term)
+      return <CommandEmpty>Type a plate, brand, or model.</CommandEmpty>;
     if (results.isError) {
       const requestId =
         results.error instanceof ApiError ? results.error.requestId : undefined;
@@ -125,21 +190,27 @@ export function PlateSearch(): JSX.Element {
         />
         <CommandList>
           {renderStatus()}
+          {!term && recent.length > 0 && (
+            <CommandGroup heading="Recent">
+              {recent.map((vehicle) => (
+                <VehicleOption
+                  key={vehicle.id}
+                  vehicle={vehicle}
+                  keyword=""
+                  onSelect={openVehicle}
+                />
+              ))}
+            </CommandGroup>
+          )}
           {term && results.data && (
             <CommandGroup heading="Vehicles">
               {results.data.data.map((vehicle) => (
-                <CommandItem
+                <VehicleOption
                   key={vehicle.id}
-                  value={`${vehicle.plateNumber} ${vehicle.brand} ${vehicle.model} ${vehicle.id}`}
-                  // The API already matched this term (plates ignoring spaces and dashes); keep cmdk's filter from hiding the row.
-                  keywords={[term]}
-                  onSelect={() => openVehicle(vehicle.id)}
-                >
-                  <PlateChip>{vehicle.plateNumber}</PlateChip>
-                  <span className="truncate">
-                    {vehicle.brand} {vehicle.model}
-                  </span>
-                </CommandItem>
+                  vehicle={vehicle}
+                  keyword={term}
+                  onSelect={openVehicle}
+                />
               ))}
             </CommandGroup>
           )}

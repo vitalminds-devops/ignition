@@ -249,7 +249,9 @@ function OfficeShell({
             orientation="vertical"
             className="mr-1 hidden data-[orientation=vertical]:h-5 sm:block"
           />
-          {ability.can('read', 'Vehicle') && <PlateSearch />}
+          {ability.can('read', 'Vehicle') && (
+            <PlateSearch userId={session.user.id} />
+          )}
           <div className="ml-auto flex items-center gap-1">
             {ability.can('read', 'Reminder') && (
               <ReminderBell count={session.counts.expiringItems} />
