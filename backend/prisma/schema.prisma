@@ -821,6 +821,8 @@ model Checklist {
   @@index([vehicleId, startedAt])
   @@index([driverId, startedAt])
   @@index([startedAt, id])
+  // The report export pages in this mixed order (#171).
+  @@index([startedAt(sort: Desc), id], map: "checklists_report_order_idx")
   @@index([status, startedAt])
   @@index([hasIssues, startedAt])
   @@index([originSiteId])
