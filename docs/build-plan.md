@@ -1,6 +1,6 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.9 · Updated 2026-12-08 · Based on PRD v0.3, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
+> Status: Approved · Version 0.10 · Updated 2026-12-08 · Based on PRD v0.4, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -643,7 +643,8 @@
 | T-6.3 | Security and privacy review pass | backend | T-5.6 | NFR-03, NFR-04 | #58 |
 | T-6.4 | Backups, restore drill, and runbooks | infra | T-0.14 | NFR-06 | #59 |
 | T-6.7 | Keep the API responsive during report exports | backend | T-6.2 | NFR-01, TC-RPT-01 | #171 |
-| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4, T-6.7 | test plan §8 | #60 |
+| T-6.8 | Clearer driver login linking | frontend | T-4.1 | AC-03.7, AC-03.8, AC-25.6 | |
+| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4, T-6.7, T-6.8 | test plan §8 | #60 |
 | T-6.6 | Production go-live | infra | T-6.5 | tech design §10 | #61 |
 
 #### T-6.1: Cross-browser and mobile performance checks
@@ -683,6 +684,17 @@
   - [ ] Workbook contents for every report type are unchanged (TC-39.1 to TC-39.4 and TC-RPT-01 regression tests pass).
 - **Refs:** NFR-01, #171, T-5.3, T-5.4, test plan §6
 - **Docs impact:** test plan run notes via `sync-docs`.
+
+#### T-6.8: Clearer driver login linking
+- **What:** Admins found linking a Driver user to a driver record confusing: the picker shows every driver, a driver who already has a login fails only on save (DRIVER_ALREADY_LINKED), an empty list doesn't say why, and the name is typed twice.
+  - User form, Driver role: the driver record picker comes first in the form. Drivers linked to another user show "Has login" and are disabled (the driver list already returns `linkedUserId`). An empty list says to add the driver under Drivers first.
+  - New Driver user: picking the driver fills the first, middle, and last name, which stay editable.
+  - Driver details: show whether the driver has a login. For Admins, a driver without one gets **Create login**, which opens the Add user Dialog with the Driver role and that driver already picked.
+  - AC-03.3 and the API's DRIVER_ALREADY_LINKED check stay as they are.
+- **Acceptance criteria:**
+  - [ ] AC-03.7, AC-03.8, and AC-25.6 are covered by component tests, and J9 (`e2e/admin-driver-login.spec.ts`) is updated and passes on desktop and Pixel 7.
+  - [ ] Fleet Officers see the login status but not **Create login**.
+- **Refs:** AC-03.3, AC-03.7, AC-03.8, AC-25.6, BR-26, UI flows §4.2, flow 12. Added by CR 2026-12-08 as a follow-up to T-4.1 (#42).
 
 #### T-6.5: Staging setup and UAT
 - **What:**
@@ -758,3 +770,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.7 | 2026-12-05 | Add M1 task T-1.12 for in-system compliance document previews and separate downloads under PRD v0.2. |
 | 0.8 | 2026-12-05 | Add M5 tasks T-5.8 and T-5.9 for report previews and quick date ranges under PRD v0.3. |
 | 0.9 | 2026-12-08 | Sprint planning: add M6 task T-6.7 (#171) so report exports stop blocking the API under load; T-6.5 depends on it. |
+| 0.10 | 2026-12-08 | Add M6 task T-6.8 for clearer driver login linking under PRD v0.4; T-6.5 depends on it. |
