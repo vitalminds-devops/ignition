@@ -1,10 +1,10 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
@@ -31,7 +31,19 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { lookupKeys, listActiveLookups } from '@/features/lookups/api';
+import { EmptyState } from '@/components/page-states';
+import { useDriverUserId } from '@/features/outbox/driver-user';
+import { findOpenTrip } from '@/features/outbox/open-trip';
+import type { QueuedEntry } from '@/features/outbox/outbox-store';
+import {
+  QUEUED_MESSAGE,
+  queueEntry,
+  shouldQueue,
+  toOutboxPhoto,
+} from '@/features/outbox/queue-entry';
+import type { PickedPhoto } from '@/features/outbox/queue-entry';
+import { isNetworkError } from '@/features/outbox/send-outbox';
+import { useOutboxEntries } from '@/features/outbox/use-outbox';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
   formatManilaDateTime,
@@ -41,14 +53,20 @@ import {
 } from '@/lib/formatters';
 import {
   checklistUrl,
-  getNewTripContext,
   inspectionItems,
   resultLabels,
   tripKeys,
   tripUrl,
 } from './api';
-import type { InspectionResult, Trip, VehicleChoice } from './api';
+import type {
+  InspectionResult,
+  NewTripContext,
+  Trip,
+  VehicleChoice,
+  VehicleRef,
+} from './api';
 import { InspectionStep } from './inspection-field';
+import { useSiteAreas, useTripContext } from './offline-context';
 import { MAX_TOOLS, tripFormSchema, tripSteps } from './schemas';
 import type { TripFormValues } from './schemas';
 
@@ -107,6 +125,43 @@ function toBody(values: TripFormValues) {
   };
 }
 
+/** The new trip's odometer photo, kept so the trip can wait in the outbox. */
+interface KeptPhoto {
+  value: PickedPhoto | undefined;
+  onChange: (photo: PickedPhoto | undefined) => void;
+}
+
+type StartTripBody = Omit<ReturnType<typeof toBody>, 'odometerInPhotoId'>;
+
+/** A queued start trip back in the form, for edit and resend (AC-43.1). */
+function entryDefaults(
+  entry: QueuedEntry,
+  photoId: string,
+  assigned?: VehicleChoice | null,
+): TripFormValues {
+  // The outbox holds the body this form wrote when it queued the entry.
+  const body = entry.payload as unknown as StartTripBody;
+  return {
+    vehicleId: assigned?.id ?? body.vehicleId,
+    startedAt: toManilaDateTimeInput(new Date(body.startedAt ?? Date.now())),
+    originSiteId: body.originSiteId,
+    destinationSiteId: body.destinationSiteId,
+    odometerIn: body.odometerIn,
+    odometerInPhotoId: photoId,
+    inspection: body.inspection,
+    tools: body.tools.map((tool) => ({
+      name: tool.name,
+      quantity: String(tool.quantity),
+      condition: tool.condition,
+      notes: tool.notes ?? '',
+    })),
+    remarks: body.remarks,
+    comments: body.comments ?? '',
+    odometerOut: '',
+    odometerOutPhotoId: '',
+  };
+}
+
 /** A correction sends only what changed; the vehicle and driver stay (AC-30.1). */
 function changedBody(
   values: TripFormValues,
@@ -144,15 +199,29 @@ export function TripForm({
   onDone?: (saved: Trip) => void;
   onCancel?: () => void;
 }): JSX.Element {
-  const context = useQuery({
-    queryKey: tripKeys.context,
-    queryFn: ({ signal }) => getNewTripContext(signal),
-    enabled: !trip,
-    retry: false,
-  });
-  if (!trip && context.isPending)
+  if (!trip) return <NewTripForm csrfToken={csrfToken} />;
+  return (
+    <TripSteps
+      csrfToken={csrfToken}
+      trip={trip}
+      onDone={onDone}
+      onCancel={onCancel}
+    />
+  );
+}
+
+/**
+ * `/m/trips/new`, and `?entry={localId}` to edit a queued start (AC-43.1). The
+ * context comes from the saved copy offline (AC-42.6), and a trip that's open on
+ * the server or waiting in the outbox blocks a new one.
+ */
+function NewTripForm({ csrfToken }: { csrfToken: string }): JSX.Element {
+  const context = useTripContext();
+  const outbox = useOutboxEntries();
+  const entryId = useSearchParams().get('entry');
+  if (context.isPending || outbox.isPending)
     return <Skeleton className="h-96 w-full rounded-xl" />;
-  if (!trip && context.isError)
+  if (context.isError)
     return (
       <Alert variant="destructive">
         <AlertDescription>
@@ -160,66 +229,95 @@ export function TripForm({
         </AlertDescription>
       </Alert>
     );
-  const open = context.data?.openChecklist;
-  if (!trip && open)
+  const editing = outbox.entries.find(
+    ({ localId, kind }) => localId === entryId && kind === 'START_TRIP',
+  );
+  if (entryId && !editing)
+    return <EmptyState title="This entry is no longer in the Outbox" />;
+  const open = findOpenTrip(context.data.openChecklist, outbox.entries);
+  if (open && !editing)
     return (
       <OpenTripAlert
-        id={open.id}
+        href={open.source === 'outbox' ? '/m/outbox' : tripUrl(open.id)}
+        linkLabel={open.source === 'outbox' ? 'Open the Outbox' : undefined}
         message={`Your trip on ${open.vehicle.plateNumber} is still open. End it before starting another.`}
       />
     );
   return (
     <TripSteps
       csrfToken={csrfToken}
-      trip={trip}
       vehicles={context.data}
-      onDone={onDone}
-      onCancel={onCancel}
+      editing={editing}
     />
   );
 }
 
-function OpenTripAlert({ id, message }: { id: string; message: string }) {
+function OpenTripAlert({
+  href,
+  linkLabel = 'Open that trip',
+  message,
+}: {
+  href: string;
+  linkLabel?: string;
+  message: string;
+}) {
   return (
     <Alert>
       <TriangleAlert aria-hidden />
       <AlertTitle>{message}</AlertTitle>
       <AlertDescription>
-        <Link className="font-medium underline" href={tripUrl(id)}>
-          Open that trip
+        <Link className="font-medium underline" href={href}>
+          {linkLabel}
         </Link>
       </AlertDescription>
     </Alert>
   );
 }
 
+function vehicleRefOf(
+  id: string,
+  choices: VehicleChoice[],
+  fallback?: VehicleRef,
+): VehicleRef {
+  const choice = choices.find((vehicle) => vehicle.id === id) ?? fallback;
+  if (!choice) throw new Error('The chosen vehicle is not in the list.');
+  const { plateNumber, brand, model } = choice;
+  return { id, plateNumber, brand, model };
+}
+
 function TripSteps({
   csrfToken,
   trip,
   vehicles,
+  editing,
   onDone,
   onCancel,
 }: {
   csrfToken: string;
   trip?: Trip;
-  vehicles?: {
-    assignedVehicle: VehicleChoice | null;
-    availableVehicles: VehicleChoice[];
-  };
+  vehicles?: Pick<NewTripContext, 'assignedVehicle' | 'availableVehicles'>;
+  /** A queued start trip being edited from Needs attention. */
+  editing?: QueuedEntry;
   onDone?: (saved: Trip) => void;
   onCancel?: () => void;
 }): JSX.Element {
   const isOffice = !!onDone;
   const router = useRouter();
   const queryClient = useQueryClient();
+  const userId = useDriverUserId();
   const idempotencyKey = useIdempotencyKey();
   const heading = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
   const [failure, setFailure] = useState<'network' | string | null>(null);
   const [openTripId, setOpenTripId] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<PickedPhoto | undefined>(
+    editing?.photos[0] && { file: editing.photos[0].file, fileId: null },
+  );
   const form = useForm<TripFormValues>({
     resolver: zodResolver(tripFormSchema),
-    defaultValues: defaults(trip, vehicles?.assignedVehicle),
+    defaultValues: editing
+      ? entryDefaults(editing, crypto.randomUUID(), vehicles?.assignedVehicle)
+      : defaults(trip, vehicles?.assignedVehicle),
   });
   const vehicleId = useWatch({ control: form.control, name: 'vehicleId' });
   const choices = vehicles
@@ -234,9 +332,58 @@ function TripSteps({
     if (!isOffice) heading.current?.focus();
   }, [step, isOffice]);
 
+  /** AC-42.1: the same checks ran; the entry and its photo wait on the phone. */
+  async function queueStart(values: TripFormValues): Promise<void> {
+    if (!userId || !photo) throw new Error('Only a driver can queue a trip.');
+    // The photo id is added at send time, once the photo is uploaded.
+    const payload = Object.fromEntries(
+      Object.entries(toBody(values)).filter(
+        ([key]) => key !== 'odometerInPhotoId',
+      ),
+    );
+    await queueEntry(
+      userId,
+      {
+        kind: 'START_TRIP',
+        payload,
+        photos: [toOutboxPhoto('odometerInPhotoId', 'ODOMETER_PHOTO', photo)],
+        summary: {
+          vehicle: vehicleRefOf(
+            values.vehicleId,
+            choices,
+            editing?.summary.vehicle,
+          ),
+          odometerIn: values.odometerIn,
+        },
+        idempotencyKey,
+        confirmWarnings: [],
+        checklistId: null,
+        startLocalId: null,
+      },
+      editing,
+    );
+    toast.success(QUEUED_MESSAGE);
+    router.push(editing ? '/m/outbox' : '/m');
+  }
+
   async function save(values: TripFormValues): Promise<void> {
     setFailure(null);
     setOpenTripId(null);
+    const canQueue = !trip && !!userId && !!photo;
+    if (canQueue && (editing || (await shouldQueue(userId, [photo])))) {
+      await queueStart(values);
+      return;
+    }
+    try {
+      await saveOnline(values);
+    } catch (error) {
+      if (!canQueue || !isNetworkError(error)) throw error;
+      // Lost signal mid-save: the same Idempotency-Key and photo id go in the outbox.
+      await queueStart(values);
+    }
+  }
+
+  async function saveOnline(values: TripFormValues): Promise<void> {
     const saved = await getBrowserApi().request<Trip>(
       trip ? checklistUrl(trip.id) : '/checklists',
       trip
@@ -319,7 +466,7 @@ function TripSteps({
     <>
       {openTripId && (
         <OpenTripAlert
-          id={openTripId}
+          href={tripUrl(openTripId)}
           message="This vehicle already has an open trip. End it first."
         />
       )}
@@ -395,8 +542,9 @@ function TripSteps({
       <div className="flex-1 space-y-6">
         {!trip && (
           <Button asChild variant="ghost" size="sm" className="-ml-2">
-            <Link href="/m">
-              <ArrowLeft aria-hidden /> Cancel trip
+            <Link href={editing ? '/m/outbox' : '/m'}>
+              <ArrowLeft aria-hidden />{' '}
+              {editing ? 'Back to Outbox' : 'Cancel trip'}
             </Link>
           </Button>
         )}
@@ -410,6 +558,9 @@ function TripSteps({
           choices={choices}
           lockedVehicle={trip?.vehicle ?? vehicles?.assignedVehicle ?? null}
           lastOut={lastOut}
+          photo={
+            !trip && userId ? { value: photo, onChange: setPhoto } : undefined
+          }
         />
       </div>
       <ActionBar
@@ -589,6 +740,7 @@ function StepBody({
   choices,
   lockedVehicle,
   lastOut,
+  photo,
 }: {
   step: number;
   form: Form;
@@ -597,6 +749,7 @@ function StepBody({
   choices: VehicleChoice[];
   lockedVehicle: { plateNumber: string; brand: string; model: string } | null;
   lastOut?: string | null;
+  photo?: KeptPhoto;
 }): JSX.Element {
   if (step === 0)
     return <VehicleStep form={form} choices={choices} locked={lockedVehicle} />;
@@ -607,6 +760,7 @@ function StepBody({
         csrfToken={csrfToken}
         lastOut={lastOut}
         isEdit={!!trip}
+        photo={photo}
       />
     );
   if (step === 2) return <InspectionAnswers form={form} />;
@@ -616,11 +770,7 @@ function StepBody({
 }
 
 function useSiteOptions() {
-  const sites = useQuery({
-    queryKey: lookupKeys.list('SITE_AREA', true),
-    queryFn: ({ signal }) => listActiveLookups('SITE_AREA', signal),
-    retry: false,
-  });
+  const sites = useSiteAreas();
   return {
     isPending: sites.isPending,
     options: (sites.data ?? []).map(({ id, name }) => ({
@@ -708,11 +858,13 @@ function OdometerStep({
   csrfToken,
   lastOut,
   isEdit,
+  photo,
 }: {
   form: Form;
   csrfToken: string;
   lastOut?: string | null;
   isEdit: boolean;
+  photo?: KeptPhoto;
 }) {
   return (
     <div className="space-y-5">
@@ -746,6 +898,8 @@ function OdometerStep({
             csrfToken={csrfToken}
             value={field.value || null}
             onChange={(id) => field.onChange(id ?? '', { shouldDirty: true })}
+            onFile={photo && ((picked) => photo.onChange(picked ?? undefined))}
+            isOnPhone={!!photo?.value && !photo.value.fileId}
             error={fieldState.error?.message}
           />
         )}

@@ -37,7 +37,7 @@ export function apiContext(
 /** A driver, a Company vehicle assigned to them, and their Driver login, created as the Admin. */
 export async function seedDriver(
   baseURL: string | undefined,
-  journey: 'J2' | 'J6' | 'J10',
+  journey: 'J2' | 'J6' | 'J10' | 'J11',
 ) {
   const api = await apiContext(baseURL, ADMIN_SESSION);
   const me = await api.get(API + '/auth/me');

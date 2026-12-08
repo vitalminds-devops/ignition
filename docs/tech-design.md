@@ -259,6 +259,8 @@ sequenceDiagram
 - The outbox is first in, first out. An end trip queued after an offline start refers to the start's `localId` and is sent after it, with the server id it got.
 - An entry stays on the phone until the server confirms it. Rule failures (BR-37) go to Needs attention and are never retried automatically. A 400, 403, or 404 does too, so one bad entry never blocks the queue. A 401, or a 403 `CSRF_TOKEN_INVALID` or `PASSWORD_CHANGE_REQUIRED` (the session, not the entry), pauses sending until sign-in; network errors, timeouts, 5xx, and 409 `IDEMPOTENCY_IN_PROGRESS` stop it until the next trigger.
 - Each uploaded photo's id is saved on the entry before the record is sent, so a retry reuses it and sends the same body with the same `Idempotency-Key`.
+- The offline forms' context (new-context, site areas, car wash vehicle options, the open trip) is kept per user in a separate IndexedDB database, `ignition-context`, so the outbox database never needs a schema upgrade for it. Signing out deletes that user's copy. The service worker also pre-caches the offline form pages (`/m`, `/m/trips/new`, `/m/trips/end`, `/m/wash/new`, `/m/outbox`) and the `/_next/static` files they reference.
+- Edit and resend from Needs attention uses a new `Idempotency-Key` and uploads the photos again, because unused uploads are deleted after a day.
 
 ### Daily expiry reminder (US-13)
 ```mermaid
@@ -375,7 +377,7 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 - **Financial data:** fuel and job order amounts stored as `Decimal(18,2)` in PHP; every change audited with before/after values.
 - **Secrets:** only in server `.env` files; `.env.example` lists names.
 - **Offline driver app (F15):**
-  - The service worker caches only the app shell and static assets, never API responses or files. The cached `/m` page shells hold only the signed-in driver's own name and role; signing out deletes them (#197). `sw.js` is served with `Cache-Control: no-cache`, and the CSP allows `worker-src 'self'`.
+  - The service worker caches only the app shell and static assets, never API responses or files. The cached `/m` page shells hold only the signed-in driver's own name and role; signing out deletes them (#197), and so does signing in, since an expired session never signs out (#200). The saved trip context in `ignition-context` is keyed by user id and deleted on sign-out. `sw.js` is served with `Cache-Control: no-cache`, and the CSP allows `worker-src 'self'`.
   - Outbox entries (checklist and car wash fields with odometer and wash photos) stay in IndexedDB on the driver's own phone until the server confirms them. Each entry carries its user id, and only that user's session sends it (BR-38).
   - Sending checks the session with `GET /auth/me` first and uses its fresh CSRF token.
 

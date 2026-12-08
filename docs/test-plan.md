@@ -170,12 +170,16 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-41.2 | US-41 | they see short steps to add Ignition to the home screen, and once added it opens full screen on `/m` | TC-41.2 | FE unit, manual |
 | AC-41.3 | US-41 | the driver gets a new version the next time they open the app with signal, without reinstalling | TC-41.3 | E2E, manual |
 | AC-41.4 | US-41 | the driver pages load without signal; sign-in and office pages need signal and say so | TC-41.4, J10 | E2E |
+| AC-42.1 | US-42 | the same checks run on the phone, and the entry and its photos are kept as Waiting to send | TC-42.1, J11 | FE unit, E2E |
 | AC-42.2 | US-42 | they're sent in the order they were filed without the driver doing anything; Send now also sends | TC-42.2 | FE unit |
 | AC-42.3 | US-42 | it keeps the capture time from the phone; a future or over-7-day-old capture time is refused | TC-42.3 | API |
 | AC-42.4 | US-42 | both are sent in order and become one Completed checklist | TC-42.4 | FE unit |
 | AC-42.5 | US-42 | it's saved only once | TC-42.5, TC-42.5b | API, FE unit |
-| AC-43.1 | US-43 | it moves to Needs attention with the reason; nothing is dropped without the driver's action | TC-43.1 | FE unit |
+| AC-42.6 | US-42 | the vehicle, site areas, and last odometer out come from the last online visit; no assigned vehicle → the saved list | TC-42.6, J11 | FE unit, E2E |
+| AC-43.1 | US-43 | it moves to Needs attention with the reason; nothing is dropped without the driver's action | TC-43.1, TC-43.1b, J11 | FE unit, E2E |
+| AC-43.2 | US-43 | they're warned with the count; the entries stay and are sent only after the same user signs in | TC-43.2 | FE unit |
 | AC-43.3 | US-43 | sending pauses, the driver is asked to sign in, and the entries are kept | TC-43.3 | FE unit |
+| AC-43.4 | US-43 | the home shows how many are Waiting to send and Need attention, each opening the Outbox | TC-43.4 | FE unit |
 
 141 acceptance criteria, 141 covered.
 
@@ -392,11 +396,16 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-41.3 | AC-41.3 | E2E, manual | an installed app, then a new deploy | the service worker is registered with the build's version; on the next online open the new worker takes over and older caches are deleted |
 | TC-41.4 | AC-41.4 | E2E | a Driver who opened `/m` online, then the network off | the driver home `/m` reloads from the cache; `/login` and office pages show the offline page saying signal is needed |
 | TC-42.3 | AC-42.3 | API | a checklist create, end trip, and car wash create sent with `capturedAt` | startedAt, completedAt, and washDate (its Manila date) come from `capturedAt`; one over 5 minutes in the future, more than 7 days old, or (end trip) before the start gets 422 CAPTURED_AT_OUT_OF_RANGE; without it, behavior is unchanged |
+| TC-42.1 | AC-42.1 | FE unit | a Driver offline on new trip, end trip, and new car wash | each save runs the same Zod checks and keeps the entry, its photo files, capture time, and Idempotency-Key in the outbox as Waiting to send; an end trip over 1,000 km asks for confirmation first and queues `confirmWarnings: ['TRIP_DISTANCE_HIGH']`; odometer out below odometer in is refused on the phone; new trip is blocked while a trip is open on the server or waiting; while the driver has waiting entries, an online save also goes to the outbox |
+| TC-42.6 | AC-42.6 | FE unit | the trip context, site areas, and wash vehicles loaded once online, then offline | the forms render from the saved copy (assigned vehicle with its last odometer out, or the available list when none is assigned); with no saved copy they say signal is needed; another user's copy is never used |
 | TC-42.2 | AC-42.2 | FE unit | three waiting entries of the signed-in driver | `sendOutbox()` sends them oldest first (by queue order, not capture time), each with its `capturedAt`, `confirmWarnings`, and `Idempotency-Key`, and removes each once saved; it runs on app open and on the `online` event, and calls made while a send runs join it |
 | TC-42.4 | AC-42.4 | FE unit | an offline start trip and its end trip waiting | the end trip is sent after the start, to `/checklists/{server id}/complete` with the start's server id; while the start is waiting or Needs attention, the end trip isn't sent and later entries still are |
 | TC-42.5 | AC-42.5 | API | a checklist create, end trip, or car wash create saved with an Idempotency-Key | the same request sent 25 hours later returns the stored response and creates no second record; the nightly cleanup at that time keeps the key |
 | TC-42.5b | AC-42.5 | FE unit | a waiting entry whose record request fails with a network error after its photo uploaded | the retry sends the same `Idempotency-Key` and the same photo id, with one photo upload in total |
 | TC-43.1 | AC-43.1 | FE unit | a waiting entry the server refuses with 422 (or 400, 403, 404) | the entry moves to Needs attention with the error code and details, stays in the outbox, isn't retried automatically, and the next entry is still sent |
+| TC-43.1b | AC-43.1 | FE unit | a Needs attention entry on `/m/outbox` | it shows the reason; Edit opens the form prefilled and saving puts it back in Waiting to send at its place with a new Idempotency-Key and photos to upload again; Discard asks first and removes it (a start trip with a waiting end trip discards both after saying so) |
+| TC-43.2 | AC-43.2 | FE unit | a Driver with 2 waiting and 1 Needs attention entry (and another user's entry) | the unsent count is 3 (this driver only); the warning says "3 entries on this phone haven't been sent" and that they stay; Sign out confirms, Stay signed in cancels; sign-out never deletes outbox entries (it clears only cached pages and the saved context) |
+| TC-43.4 | AC-43.4 | FE unit | a Driver with waiting and Needs attention entries (and another user's entries) | the driver home shows both counts for this driver only, each linking to `/m/outbox`; hidden when both are zero |
 | TC-43.3 | AC-43.3 | FE unit | waiting entries and `GET /auth/me` (or a later request) returns 401, or 403 `CSRF_TOKEN_INVALID` | sending pauses with the sign-in status; every entry is kept as it was |
 
 ### 3.2 Business-rule and constraint test cases
@@ -505,10 +514,11 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | J8 | Preview a vehicle summary, switch worksheets by keyboard, refresh after changing dates, and verify its workbook. Download each report type the role may use and verify the files. | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
 | J9 | Admin opens a driver record without a login, chooses Create login, checks the prefilled name, and creates the Driver login; the driver signs in, changes password, lands on /m | US-03, AC-25.6 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
 | J10 | Installable driver app: the manifest loads without a session; a Driver signs in, the service worker caches the `/m` they landed on, they go offline and reload `/m`; `/login` offline shows the offline page | US-41 | `e2e/driver-install.spec.ts` | Pixel 7, iPhone 14 (offline steps on Chromium only) |
+| J11 | Offline driver entries: a Driver opens `/m` online, goes offline before opening any form, starts and ends a trip by tapping through the app, goes online and sees one Completed trip; then a car wash refused at send time is fixed from Needs attention and sent | US-42, US-43 | `e2e/driver-offline.spec.ts` | Pixel 7, iPhone 14 (offline steps on Chromium only) |
 
 Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6, J7 run `@axe-core/playwright` on each step (NFR-10). The journeys attach photo fixtures with `setInputFiles`.
 
-The project column describes the standard run. The full run executes J1–J10 against separate seeded stacks for Chromium, Firefox, and WebKit. Office journeys start on desktop. Driver journeys J2 and J6 use Pixel 7 (Chromium), a phone-sized Firefox viewport, and iPhone 14 (WebKit). J9 opens the driver login in a phone-sized context on the same browser engine as its office steps.
+The project column describes the standard run. The full run executes J1–J11 against separate seeded stacks for Chromium, Firefox, and WebKit. Office journeys start on desktop. Driver journeys J2 and J6 use Pixel 7 (Chromium), a phone-sized Firefox viewport, and iPhone 14 (WebKit). J9 opens the driver login in a phone-sized context on the same browser engine as its office steps.
 
 The vendor and mechanic directory workflow (US-36) is covered by `e2e/maintenance-directory.spec.ts` on desktop Chromium. It exercises creation, search, editing, deactivation, and reactivation.
 
