@@ -81,7 +81,12 @@ it('shows a Maintenance Officer the masked license and no personal fields or ima
   show(maskedDriver(), readOnly);
   expect(screen.getByText('••••6789')).toBeInTheDocument();
   expect(screen.queryByText('N01-23-456789')).not.toBeInTheDocument();
-  for (const label of ['Birthdate', 'Contact number', 'License images'])
+  for (const label of [
+    'Birthdate',
+    'Contact number',
+    'License images',
+    'Login',
+  ])
     expect(screen.queryByText(label)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'View front' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Download front' })).toBeNull();

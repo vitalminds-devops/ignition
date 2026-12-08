@@ -205,7 +205,7 @@ app/
 - Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
 - Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images. **View front** and **View back** open an in-app dialog for the PDF, JPG, or PNG. **Download front** and **Download back** save each original.
 - The History tab shows masked audit entries for the driver (AC-40.3).
-- The Person section has a **Login** row: "Has login" or "No login" (AC-25.6). Admins also get **Open user** (to `/admin/users/{id}`) when there is one.
+- For Admins and Fleet Officers, the Person section has a **Login** row: "Has login" or "No login" (AC-25.6). Admins also get **Open user** (to `/admin/users/{id}`) when there is one.
 - Actions:
   - Create login (Admin; active, non-anonymized driver without a login): the Add user Dialog (§4.2) with the Driver role and this driver picked. After a save, the Login row updates.
   - Edit: Dialog, §4.7.

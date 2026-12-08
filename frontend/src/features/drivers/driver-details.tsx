@@ -235,12 +235,15 @@ export function DriverView({
                   </Link>
                 )}
               </DetailRow>
-              <DetailRow label="Login">
-                <LoginStatus
-                  linkedUserId={driver.linkedUserId}
-                  canOpenUser={permissions.canManageUsers}
-                />
-              </DetailRow>
+              {/* AC-25.6: Admins and Fleet Officers, the roles that manage drivers. */}
+              {(permissions.canUpdate || permissions.canManageUsers) && (
+                <DetailRow label="Login">
+                  <LoginStatus
+                    linkedUserId={driver.linkedUserId}
+                    canOpenUser={permissions.canManageUsers}
+                  />
+                </DetailRow>
+              )}
             </DetailSection>
             <DetailSection
               title="License"
