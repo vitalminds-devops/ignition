@@ -374,8 +374,14 @@ app/
   - an open trip → **End trip** (`/m/trips/{id}` end form), with "Overdue" if it's more than 24 h old.
   Below that, the 5 recent trips.
 - Empty: no assigned vehicle → "No vehicle assigned. You can still start a trip with an available vehicle."
+- Install (iOS Safari, not added to the home screen): a dismissible card above the vehicle card, "Install Ignition: tap Share, then Add to Home Screen." Hidden in the installed app and on other browsers; Chrome on Android offers its own install prompt.
 - Components: Card, Button (lg, full width), Badge
-- Stories: US-27, US-28, AC-06.4
+- Stories: US-27, US-28, AC-06.4, US-41
+
+### Offline page (`/offline.html`, service worker fallback)
+- Shown by the driver phone's service worker when a page isn't cached and there's no signal: sign-in and office pages, or driver pages never opened online. `/m` pages opened online before load from the cache (AC-41.4).
+- Content: "You're offline. Signing in and office pages need signal." with a link back to the driver home.
+- Stories: US-41
 
 ### Driver: `/m/trips`, `/m/trips/new`, `/m/trips/{id}`
 - Data: `GET /checklists` (own only) · `GET /checklists/new-context` · `GET /lookups?type=SITE_AREA&isActive=true` · `GET /checklists/{id}`
