@@ -509,6 +509,8 @@ J1 also checks that the office sidebar keeps its links accessible in icon mode, 
 | Run | Date | Environment | API p95 | Slowest report | Result | Notes |
 |---|---|---|---|---|---|---|
 | Local, before staging (#57) | 2026-12-06 | Windows dev machine, PostgreSQL 19, one API process | 26.6 ms (p99 44 ms) | 4.2 s (checklists) | Pass | 32,313 checks, 0 failures; API max 3.2 s while the checklist export ran. Added index `checklists (started_at, id)` first: default list 156 → 31 ms |
+| CI, batched exports without index (#171) | 2026-12-08 | GitHub runner, [run 47969350261](https://github.com/vitalminds-devops/ignition/actions/runs/47969350261) | 73 ms | 9.5 s (checklists, 39,446 rows) | Pass | 32,012 requests, 0 failed, no 5xx in the API log (the run before the fix had 21 × 500 during the checklists export). Checklists export slowed from 5.8 s because each 2,500-row page re-sorted its rows |
+| CI, batched exports with index (#171) | 2026-12-08 | GitHub runner, [run 47972988169](https://github.com/vitalminds-devops/ignition/actions/runs/47972988169) | 55 ms | 8.2 s (checklists, 39,446 rows) | Pass | 32,516 requests, 0 failed, no 5xx or errors in the API log. Added index `checklists (started_at DESC, id)` for the export's page order; other reports under 2 s |
 | Staging, first release | – | staging | – | – | – | To be recorded by the dev after the staging run |
 
 ## 7. Test data
