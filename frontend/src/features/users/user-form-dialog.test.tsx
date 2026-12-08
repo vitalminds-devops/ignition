@@ -188,8 +188,10 @@ it('focuses the dialog, not a field, when it opens; Tab reaches the first field'
     name: 'Edit Sample Officer',
   });
   await vi.waitFor(() => expect(dialog).toHaveFocus());
-  expect(screen.getByLabelText('First name')).not.toHaveFocus();
+  const role = screen.getByRole('combobox', { name: 'Role' });
+  expect(role).not.toHaveFocus();
 
+  // Access comes first: the role decides what the rest of the form needs.
   await userEvent.tab();
-  expect(screen.getByLabelText('First name')).toHaveFocus();
+  expect(role).toHaveFocus();
 });

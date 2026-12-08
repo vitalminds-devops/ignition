@@ -3,6 +3,7 @@
 import { Check, Copy, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +27,7 @@ import { roleLabels } from '@/features/auth/session';
 import { usersPath } from './api';
 import type { UserAccount } from './api';
 import { UserForm } from './user-form';
+import type { PresetDriver } from './user-form';
 
 const COPIED_RESET_MS = 2000;
 
@@ -91,7 +93,18 @@ export function TemporaryPasswordField({
  * Add user: the form, then a "User created" step that shows the temporary
  * password once. Outside clicks never close it, so typed values are not lost.
  */
-export function AddUserDialog({ actorId, csrfToken }: SessionProps) {
+export function AddUserDialog({
+  actorId,
+  csrfToken,
+  driver,
+  trigger,
+  onOpenChange,
+}: SessionProps & {
+  /** Starts the form as this driver's login (Create login on a driver). */
+  driver?: PresetDriver;
+  trigger?: ReactNode;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<{
     user: UserAccount;
@@ -101,14 +114,17 @@ export function AddUserDialog({ actorId, csrfToken }: SessionProps) {
   function changeOpen(next: boolean): void {
     if (next) setCreated(null);
     setOpen(next);
+    onOpenChange?.(next);
   }
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button>
-          <Plus aria-hidden /> Add user
-        </Button>
+        {trigger ?? (
+          <Button>
+            <Plus aria-hidden /> Add user
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent
         size="lg"
@@ -122,7 +138,7 @@ export function AddUserDialog({ actorId, csrfToken }: SessionProps) {
           <CreatedStep
             user={created.user}
             password={created.password}
-            onDone={() => setOpen(false)}
+            onDone={() => changeOpen(false)}
           />
         ) : (
           <>
@@ -133,9 +149,10 @@ export function AddUserDialog({ actorId, csrfToken }: SessionProps) {
               </DialogDescription>
             </DialogHeader>
             <UserForm
+              driver={driver}
               actorId={actorId}
               csrfToken={csrfToken}
-              onCancel={() => setOpen(false)}
+              onCancel={() => changeOpen(false)}
               onSaved={(user, password) =>
                 setCreated({ user, password: password ?? '' })
               }
