@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.4 · Updated 2026-11-27 · Owner: nodexmon · Based on PRD v0.1
+> Status: Approved · Version 0.5 · Updated 2026-12-08 · Owner: nodexmon · Based on PRD v1.0
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds all data. Uploaded files sit on a private Docker volume and are served only through the API, after a permission check. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -22,7 +22,7 @@ flowchart LR
 ```
 
 - **Caddy:** the only public service. It handles TLS with Let's Encrypt and HSTS, routes `/api/*` to the API and everything else to the frontend, and sets `X-Request-Id`. Browser and API share one origin, so the session cookie is first-party and CORS isn't needed in production.
-- **Next.js frontend:** server-rendered pages for the office (desktop-first) and driver pages for phones (mobile-first). Server Components load initial data through the internal API URL, forwarding the session cookie. Client components use TanStack Query for interactive data and all changes. It has no business logic and no secrets.
+- **Next.js frontend:** server-rendered pages for the office (desktop-first) and driver pages for phones (mobile-first). Server Components load initial data through the internal API URL, forwarding the session cookie. Client components use TanStack Query for interactive data and all changes. It has no business logic and no secrets. The driver pages under `/m` are an installable PWA (F15, ADR-0010): a web manifest and a small service worker cache the app shell, and the phone forms load their context on the client so they work offline. Entries filed without signal wait in an IndexedDB outbox. (Changed by CR 2026-12-08.)
 - **NestJS API:** all business rules, validation, permissions, audit, file access, exports, PDFs, email, and the scheduled reminder job.
 - **PostgreSQL:** all records, sessions, the audit log, counters for generated numbers, and the job run log.
 - **Uploads volume:** license images, registration and insurance documents, receipts, odometer and car wash photos. Files are stored under random names and never served by Caddy directly.
@@ -55,6 +55,8 @@ flowchart LR
 | Icons | `lucide-react` | Approved list | – |
 | Reordering job order material lines (§4.10) | `@dnd-kit/core` + `@dnd-kit/sortable` | New pick, approved by the dev 2026-11-30 | [ADR-0007](adr/0007-dnd-kit-sortable-lists.md) |
 | Compliance PDF preview (F3) | `pdfjs-dist` | Approved by the dev 2026-12-05 | [ADR-0008](adr/0008-pdfjs-compliance-preview.md) |
+| Installable driver app (F15, US-41) | Next.js `app/manifest.ts` + hand-written `public/sw.js` | Platform, approved by the dev 2026-12-08 | [ADR-0010](adr/0010-offline-driver-pwa.md) |
+| Offline outbox for driver entries and photos (F15, US-42) | Built-in IndexedDB, behind one outbox module | Platform, approved by the dev 2026-12-08 | [ADR-0010](adr/0010-offline-driver-pwa.md) |
 
 ## 4. Backend modules
 One Nest module per capability under `backend/src/modules/`. A module owns its tables. Other modules call its exported service instead of querying them.
@@ -101,7 +103,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Assignments (BR-24):**
   - Partial unique indexes on `(driver_id) WHERE ended_at IS NULL` and `(vehicle_id) WHERE ended_at IS NULL` guarantee one current assignment per driver and per vehicle.
   - The form sends the version it saw. A mismatch returns 409 `ASSIGNMENT_CHANGED` (AC-26.4).
-- **Idempotency keys:** create routes marked `@Idempotent()` (fuel, checklists, car washes, stock movements) go through one interceptor. It claims `(user, key)` in `idempotency_keys` before the handler runs, stores the status and body after a success, and replays them for 24 hours. A repeat while the first is running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a failure releases the key. The nightly cleanup job purges expired keys.
+- **Idempotency keys:** create routes marked `@Idempotent()` (fuel, checklists, car washes, stock movements) go through one interceptor. It claims `(user, key)` in `idempotency_keys` before the handler runs, stores the status and body after a success, and replays them for 8 days, longer than the 7-day offline capture window (BR-39), so a late retry of an offline entry never creates a duplicate (changed by CR 2026-12-08). A repeat while the first is running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a failure releases the key. The nightly cleanup job purges expired keys.
 - **Fuel odometer order (AC-14.3):** a vehicle's entries are ordered by purchase date, then by when they were entered. A reading must be at least the previous entry's and, when back-dated, at most the next entry's. More than 2,000 km over the previous one asks for confirmation (ODOMETER_JUMP).
 - **Open checklist (BR-27):** a partial unique index on `(vehicle_id) WHERE status = 'OPEN'`.
 - **Period overlap (AC-09.3):** a PostgreSQL exclusion constraint on `(vehicle_id, type, daterange(start, end, '[)'))` for non-voided periods (a renewal may start on the previous end date), plus a service check that returns a friendly message.
@@ -223,6 +225,40 @@ sequenceDiagram
   Note over W: On failure the form keeps values and the uploaded file id for retry; unused uploads are removed by the nightly cleanup
 ```
 
+### Driver files a trip or car wash offline (US-42, US-43, ADR-0010)
+Added by CR 2026-12-08. The online flow above stays the same; offline entries replay it later.
+```mermaid
+sequenceDiagram
+  actor Dr as Driver (installed app)
+  participant W as Frontend (/m)
+  participant O as Outbox (IndexedDB)
+  participant API as API
+  Dr->>W: Fill checklist, end trip, or car wash (no signal)
+  W->>W: Same Zod checks as online; confirm > 1,000 km on the phone
+  W->>O: Save entry {userId, kind, payload, photo Blobs, capturedAt, idempotencyKey, localId}
+  Note over W,O: Trip context (vehicle, site areas, last odometer out) comes from the copy saved on the last online visit
+  W-->>Dr: Waiting to send
+  Note over W: Later: online event, app opened, or Send now
+  W->>API: GET /auth/me (session check, fresh CSRF token)
+  alt 401
+    W-->>Dr: Sign in to send; entries kept
+  else signed in as the same user
+    loop each entry, oldest first
+      W->>API: POST /files (each photo)
+      W->>API: POST record with capturedAt, confirmWarnings, Idempotency-Key
+      alt 2xx or idempotent replay
+        W->>O: Delete entry; map localId to server id for a queued end trip
+      else 422 rule refused
+        W->>O: Mark Needs attention with the error code
+      else network error
+        W->>W: Stop; retry later
+      end
+    end
+  end
+```
+- The outbox is first in, first out. An end trip queued after an offline start refers to the start's `localId` and is sent after it, with the server id it got.
+- An entry stays on the phone until the server confirms it. Rule failures (BR-37) go to Needs attention and are never retried automatically.
+
 ### Daily expiry reminder (US-13)
 ```mermaid
 sequenceDiagram
@@ -267,7 +303,7 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | NFR-06 Backup and recovery | Host cron runs `deploy/backup.sh` nightly at 02:00 Manila: a `pg_dump` and a tar of the uploads volume, verified and checksummed, kept 7 days on the server and copied with rclone to an off-site remote (S3-compatible bucket or another host, behind an encrypting `crypt` remote) where they're kept 30 days (ADR-0009). Each successful run pings an Uptime Kuma push monitor, so a missed backup alerts the team. Restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
 | NFR-07 Audit | `audit_logs` table, append-only (no update or delete grants for the app's database role on it); written in the same transaction as the change by `AuditService.record(tx, …)` with a field-level before/after diff; masking of personal fields at write time. |
 | NFR-08 Retention | Records kept indefinitely within the 5-year minimum. An Admin report lists drivers inactive for more than 5 years; anonymizing a driver replaces personal fields and deletes their license images, audited. |
-| NFR-09 Compatibility | Next.js supported browsers; Playwright runs on Chromium, Firefox, and WebKit, with a mobile viewport (Pixel 7, iPhone 14) for driver flows. |
+| NFR-09 Compatibility | Next.js supported browsers; Playwright runs on Chromium, Firefox, and WebKit, with a mobile viewport (Pixel 7, iPhone 14) for driver flows. The driver pages install from Chrome on Android and from Safari on iOS (Add to Home Screen); offline flows are tested with Playwright `context.setOffline` (F15). |
 | NFR-10 Accessibility | shadcn/ui (Radix) components with labels and focus states; Playwright with `@axe-core/playwright` on the five key flows. |
 | NFR-11 Usability | Forms keep values on failed saves; API validation details shown on fields; one-screen driver checklist with large tap targets; plain error messages from `api-spec.md` codes. |
 | NFR-12 Localization | Dates stored as `timestamptz` (UTC) or `date` for date-only fields; all "today" logic (compliance, reminders, numbering year) uses Asia/Manila via `@date-fns/tz`; display via `Intl` with `en-PH`. |
@@ -337,6 +373,10 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 - **Account takeover:** argon2id, rate-limited sign-in, a generic error message, session revocation on password change, and forced change of Admin-set passwords.
 - **Financial data:** fuel and job order amounts stored as `Decimal(18,2)` in PHP; every change audited with before/after values.
 - **Secrets:** only in server `.env` files; `.env.example` lists names.
+- **Offline driver app (F15):**
+  - The service worker caches only the app shell and static assets, never API responses or files, so no personal data sits in its cache. `sw.js` is served with `Cache-Control: no-cache`, and the CSP allows `worker-src 'self'`.
+  - Outbox entries (checklist and car wash fields with odometer and wash photos) stay in IndexedDB on the driver's own phone until the server confirms them. Each entry carries its user id, and only that user's session sends it (BR-38).
+  - Sending checks the session with `GET /auth/me` first and uses its fresh CSRF token.
 
 ## 13. Risks and open questions
 - [x] Domain: subdomains of the company domain (`ignition.`, `staging.ignition.`, `dev.ignition.`); exact domain to fill in at deployment setup. (Answered 2026-11-24)
@@ -345,7 +385,8 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 - [x] `file-type` approved. `sharp`'s install script is approved when it's installed. (Answered 2026-11-24)
 - Risk: a single VPS is a single point of failure. Mitigated by nightly off-site backups, a 4-hour restore target, and an Uptime Kuma alert. Acceptable for an internal tool at this scale.
 - Risk: in-process jobs stop if the API container is down at 07:00. Mitigated by the 30-minute retry ticks until 18:00.
-- Risk: phone photo uploads over weak signal. Mitigated by resizing before upload, keeping form data on failure, and a 12 MB upload cap.
+- Risk: phone photo uploads over weak signal. Mitigated by resizing before upload, keeping form data on failure, a 12 MB upload cap, and the offline outbox (F15).
+- Risk: Safari can clear IndexedDB for a site that isn't added to the home screen, losing waiting entries. Mitigated by `navigator.storage.persist()`, the install prompt for drivers (AC-41.2), and showing waiting counts on the driver home (AC-43.4).
 
 ## Change log
 | Version | Date | Change |
@@ -354,3 +395,4 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.2 | 2026-11-26 | Checklist flow uses two-step uploads (POST /files, then JSON with the file id), as decided in the API spec |
 | 0.3 | 2026-11-26 | Approvers also get read access to job orders and receipts, as in the legacy system (found in the UI flows step) |
 | 0.4 | 2026-11-27 | Record native Windows development and manual local health checks. |
+| 0.5 | 2026-12-08 | Installable, offline-capable driver pages (PRD v1.0 F15, ADR-0010): manifest and service worker, IndexedDB outbox, offline filing flow, capture time, idempotency replay extended to 8 days. |

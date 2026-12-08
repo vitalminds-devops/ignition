@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.4 · Updated 2026-12-08 · Owner: nodexmon
+> Status: Approved · Version 1.0 · Updated 2026-12-08 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -41,11 +41,12 @@ Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fle
 - **F12. Dashboard:** fleet readiness, compliance, maintenance, fuel, and activity at a glance.
 - **F13. Reports:** In-page previews and Excel exports per module, plus a full vehicle summary. (Changed by CR 2026-12-05.)
 - **F14. Audit trail:** a structured record of who changed what and when.
+- **F15. Installable driver app and offline filing:** drivers install Ignition on their phone's home screen and file trips and car washes without signal; entries are sent when signal returns. (Added by CR 2026-12-08.)
 
 ### Later
 - Preventive maintenance schedules (service every N km or N months) that draft job orders automatically.
 - SMS reminders.
-- Offline mode for drivers in low-signal areas (installable app).
+- Removed (CR 2026-12-08): offline mode for drivers in low-signal areas (installable app). It's in the first release as F15.
 - Fuel cards or fuel station integration.
 - English and Filipino interface.
 
@@ -341,7 +342,7 @@ Business rules
 - **BR-29** Distance = odometer out − odometer in, with one decimal place.
 
 Edge cases and errors
-- A driver loses signal while saving → the form keeps the entered values and photo so they can retry. Nothing is half-saved.
+- A driver loses signal while saving → the entry and its photo are kept on the phone and sent when signal returns (F15). Nothing is half-saved. (Changed by CR 2026-12-08.)
 - An Open checklist left more than 24 hours → shown as Overdue to the driver and the Maintenance Officer.
 
 ### F9. Car wash
@@ -421,6 +422,39 @@ Business rules
 - **AC-40.4** Given personal data fields (birthdate, contact number, license number), then audit entries mask them except for the last 4 characters.
 - **AC-40.5** Given audit entries, then no user can edit or delete them.
 
+### F15. Installable driver app and offline filing
+(Added by CR 2026-12-08.) Drivers install Ignition on their phone's home screen and keep filing trips and car washes where signal is weak. Entries filed without signal wait on the phone in an Outbox and are sent once signal returns.
+
+**US-41** As a Driver, I want to install Ignition on my phone's home screen so that I can open it like an app.
+- **AC-41.1** Given a Driver on Chrome for Android, when they open the driver pages, then they can install Ignition, and the installed app opens full screen on the driver home (`/m`) with the Ignition name and icon.
+- **AC-41.2** Given a Driver on Safari for iOS, when they open the driver pages in the browser, then they see short steps to add Ignition to the home screen, and once added it opens full screen on the driver home.
+- **AC-41.3** Given the installed app, when a new version is deployed, then the driver gets it the next time they open the app with signal, without reinstalling.
+- **AC-41.4** Given the installed app opened without signal on a phone where the driver has used it online before, then the driver pages load. Sign-in and office pages need signal and say so.
+
+**US-42** As a Driver, I want to file a trip or car wash without signal so that poor coverage doesn't stop my work.
+- **AC-42.1** Given no signal, when a Driver starts a checklist, ends their open trip, or saves a car wash, then the same checks run on the phone as online (required fields, photo type and size, odometer out not lower than odometer in, and the confirmation over 1,000 km), and the entry and its photos are kept on the phone as Waiting to send in the Outbox.
+- **AC-42.2** Given waiting entries, when the app is open and has signal, then they're sent in the order they were filed without the driver doing anything. The driver can also tap Send now.
+- **AC-42.3** Given an entry filed offline, when it's saved on the server, then it keeps the time it was captured on the phone, not the time it arrived. A capture time in the future or more than 7 days old is refused.
+- **AC-42.4** Given a trip started offline, when the driver also ends it offline, then both are sent in order and become one Completed checklist.
+- **AC-42.5** Given an entry sent again after its response was lost, then it's saved only once.
+- **AC-42.6** Given no signal, when the driver starts a checklist, then the vehicle, site areas, and last odometer out come from the last time the app was online. A driver with no assigned vehicle picks from that saved list (AC-27.1a).
+
+**US-43** As a Driver, I want to see and fix entries the server refused so that nothing I filed is lost.
+- **AC-43.1** Given a waiting entry the server refuses (for example an open checklist already exists, AC-27.3; the odometer is lower than the last reading, AC-27.4; or the vehicle is no longer allowed), then it moves to Needs attention with the reason. The driver can edit and resend it, or discard it. Nothing is dropped without the driver's action.
+- **AC-43.2** Given a Driver with waiting or Needs attention entries, when they sign out, then they're warned with the count. The entries stay on the phone and are sent only after the same user signs in again.
+- **AC-43.3** Given entries waiting when the session has expired, then sending pauses, the driver is asked to sign in, and the entries are kept.
+- **AC-43.4** Given the driver home, then it shows how many entries are Waiting to send and how many Need attention, each opening the Outbox.
+
+Business rules
+- **BR-36** Only the driver phone forms work offline: start a checklist, end a trip, and record a car wash. Office pages, corrections, and everything else need signal.
+- **BR-37** Offline entries pass the same server rules as online ones when they're sent (BR-27, AC-27.4, AC-28.2). The phone's checks don't replace them.
+- **BR-38** Waiting entries belong to the user who filed them and are never sent under another user's session.
+- **BR-39** An offline entry's capture time is set on the phone, is not in the future, and is at most 7 days old. The Overdue rule (F8) counts from the capture time.
+
+Edge cases and errors
+- The phone's browser data is cleared before entries are sent → those entries are lost. The app asks the browser to keep its storage and prompts drivers to install it, which makes eviction unlikely.
+- The driver is reassigned or deactivated before entries are sent → the server refuses them and they go to Needs attention (AC-43.1).
+
 ## 6. Non-functional requirements
 | ID | Category | Requirement |
 |---|---|---|
@@ -432,7 +466,7 @@ Business rules
 | NFR-06 | Backup and recovery | Daily database and file backups kept 30 days. Restore tested before go-live. At most 24 hours of data lost and 4 hours to restore. |
 | NFR-07 | Audit | Actions listed in AC-40.1 are audited and kept at least 5 years. |
 | NFR-08 | Data retention | Records are kept for at least 5 years. Personal data of drivers inactive for more than 5 years is reviewed by an Admin and deleted or anonymized. |
-| NFR-09 | Compatibility | Latest two versions of Chrome, Edge, Firefox, and Safari on desktop; Chrome on Android 10+ and Safari on iOS 16+ for driver pages. Office pages work from 1280 px wide and stay usable on phones. |
+| NFR-09 | Compatibility | Latest two versions of Chrome, Edge, Firefox, and Safari on desktop; Chrome on Android 10+ and Safari on iOS 16+ for driver pages, which install to the home screen on both (F15). (Changed by CR 2026-12-08.) Office pages work from 1280 px wide and stay usable on phones. |
 | NFR-10 | Accessibility | WCAG 2.1 AA for sign-in, checklist, car wash, fuel entry, and job order flows: keyboard usable, labeled fields, sufficient contrast, errors announced. |
 | NFR-11 | Usability | A new driver files a checklist without training in under 3 minutes. Forms keep entered data when a save fails. Every error says what to fix. |
 | NFR-12 | Localization | English interface. Dates shown in Asia/Manila as e.g. "24 Nov 2026", money as "₱1,234.50". Dates stored in UTC. |
@@ -456,7 +490,7 @@ Business rules
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Starting fresh means no history at go-live: compliance, odometer baselines, and stock are empty | Dashboards and km/L are thin for the first weeks. Compliance shows "Missing" until entered. | A go-live checklist: enter current registration and insurance periods, a first fuel odometer per vehicle, and a stock count before launch. |
-| Drivers resist a new phone workflow or have poor signal | Missing or late checklists | Phone-first forms, form data kept on failed saves, a short walkthrough at launch. Offline mode is listed under Later. |
+| Drivers resist a new phone workflow or have poor signal | Missing or late checklists | Phone-first forms, form data kept on failed saves, a short walkthrough at launch, and offline filing with an Outbox (F15). |
 | Enforced job order flow feels slower than free status changes | Staff work around it | Few clicks per step, "Awaiting my approval" list, review after the first month. |
 | Too few users have the approval permission | Job orders pile up For approval | Dashboard count and header badge. The Admin should grant at least two approvers. |
 | Email reminders land in spam or go unread | Renewals missed | In-app reminders as the main signal, plus a sender domain set up with SPF/DKIM. |
@@ -503,3 +537,4 @@ Business rules
 | 0.2 | 2026-12-05 | Add in-system compliance document viewing and a separate download button. The dev approved the [client request](README.md#change-requests) on 2026-12-05. |
 | 0.3 | 2026-12-05 | Add worksheet previews and quick date ranges to Reports. The dev approved the [change request](README.md#change-requests) in the Reports discussion on 2026-12-05. |
 | 0.4 | 2026-12-08 | Make linking a Driver user to a driver record clearer: AC-03.7, AC-03.8, AC-25.6. The dev approved the [change request](README.md#change-requests) on 2026-12-08. |
+| 1.0 | 2026-12-08 | Scope change: move offline mode for drivers from Later into the first release as F15 (US-41 to US-43, BR-36 to BR-39), and update the F8 lost-signal edge case, NFR-09, and the driver-signal risk. The dev approved the [change request](README.md#change-requests) on 2026-12-08. |
