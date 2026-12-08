@@ -264,7 +264,7 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | NFR-03 Privacy | Uploads on a private volume, served only through `GET /files/{id}` after a CASL check on the owning record; field rules hide license numbers, birthdates, and contact numbers from roles that don't need them; pino `redact` on cookies, headers, and personal fields; masked values in audit diffs and exports. |
 | NFR-04 Security | Global auth guard plus `PoliciesGuard` (routes without a declared permission fail closed); CSRF token; sign-in rate limit; `helmet`; body size limit of 1 MB for JSON and 12 MB for multipart; HTTPS with HSTS at Caddy. |
 | NFR-05 Availability | Docker `restart: unless-stopped` with health checks; Uptime Kuma checks `/api/health/ready` and the web URL every minute with alerts to the team channel; deploys outside business hours. |
-| NFR-06 Backup and recovery | Nightly `pg_dump` and a tar of the uploads volume, kept 30 days and copied off the server (S3-compatible bucket or another host); restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
+| NFR-06 Backup and recovery | Host cron runs `deploy/backup.sh` nightly at 02:00 Manila: a `pg_dump` and a tar of the uploads volume, verified and checksummed, kept 7 days on the server and copied with rclone to an off-site remote (S3-compatible bucket or another host, behind an encrypting `crypt` remote) where they're kept 30 days (ADR-0009). Each successful run pings an Uptime Kuma push monitor, so a missed backup alerts the team. Restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
 | NFR-07 Audit | `audit_logs` table, append-only (no update or delete grants for the app's database role on it); written in the same transaction as the change by `AuditService.record(tx, …)` with a field-level before/after diff; masking of personal fields at write time. |
 | NFR-08 Retention | Records kept indefinitely within the 5-year minimum. An Admin report lists drivers inactive for more than 5 years; anonymizing a driver replaces personal fields and deletes their license images, audited. |
 | NFR-09 Compatibility | Next.js supported browsers; Playwright runs on Chromium, Firefox, and WebKit, with a mobile viewport (Pixel 7, iPhone 14) for driver flows. |
@@ -310,6 +310,9 @@ Env vars (names only):
 | `DOMAIN` | caddy | Site domain for TLS |
 | `IMAGE_TAG` | Compose | App and migration image tag. Use the release tag or the commit SHA when deploying |
 | `COMPOSE_PROJECT_NAME` | Compose | Environment-specific project name for container and volume isolation |
+| `BACKUP_REMOTE` | backup cron | rclone destination for off-site copies, e.g. `ignition-offsite:production` |
+| `BACKUP_DIR` | backup cron | Local backup folder (default `$HOME/ignition-backups`) |
+| `BACKUP_PING_URL` | backup cron | Optional Uptime Kuma push URL called after a successful backup |
 
 The PostgreSQL schema owner applies migrations. The API and seed connect as `ignition_app`, which can insert and read audit rows. Local and CI API tests connect to an isolated PostgreSQL instance using `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`.
 
@@ -337,7 +340,7 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 
 ## 13. Risks and open questions
 - [x] Domain: subdomains of the company domain (`ignition.`, `staging.ignition.`, `dev.ignition.`); exact domain to fill in at deployment setup. (Answered 2026-11-24)
-- [ ] Off-site backup target: decided at deployment setup (an S3-compatible bucket or another company server). Requirement fixed now: a copy of the database and uploads leaves the server every night (NFR-06). (Dev)
+- [ ] Off-site backup target: decided at deployment setup (an S3-compatible bucket or another company server). The mechanism is fixed: an rclone remote named by `BACKUP_REMOTE` (ADR-0009), so either target works without code changes. Requirement fixed now: a copy of the database and uploads leaves the server every night (NFR-06). (Dev)
 - [x] SMTP: Brevo free tier for staging and production, with SPF/DKIM on the company domain. (Answered 2026-11-24)
 - [x] `file-type` approved. `sharp`'s install script is approved when it's installed. (Answered 2026-11-24)
 - Risk: a single VPS is a single point of failure. Mitigated by nightly off-site backups, a 4-hour restore target, and an Uptime Kuma alert. Acceptable for an internal tool at this scale.

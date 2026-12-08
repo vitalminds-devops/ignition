@@ -70,7 +70,7 @@ docker compose run --rm --no-deps -T --entrypoint tar api \
 tar -tf "$uploads_archive" > /dev/null
 ```
 
-Stop if a backup or archive check fails. Copy backups off the VPS, schedule nightly off-site database and uploads backups, and test restores periodically on an isolated stack. Skip the backup commands on the first deployment when there is no existing data.
+Stop if a backup or archive check fails. Copy backups off the VPS. Nightly off-site backups, restores, and the restore drill are in [backup and restore](backup-restore.md). Skip the backup commands on the first deployment when there is no existing data.
 
 ### 3. Prepare images, migrate, seed, and start
 
