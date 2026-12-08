@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.3 · Updated 2026-12-05 · Owner: nodexmon
+> Status: Approved · Version 0.4 · Updated 2026-12-08 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -79,6 +79,8 @@ Everyone signs in with a username and password. Access is decided on the server 
 - **AC-03.4** Given a user, when the Admin deactivates them, then they can't sign in, and their past records still show their name.
 - **AC-03.5** Given a user other than a Driver, when the Admin grants or revokes "Can approve job orders", then the change takes effect on that user's next action.
 - **AC-03.6** Given the user list, when the Admin resets a user's password, then a new temporary password is set and BR-03 applies.
+- **AC-03.7** Given the user form with the Driver role, when the Admin picks the driver record, then drivers already linked to another user are shown as having a login and can't be picked, and if no driver is free the form says to add the driver under Drivers first. (Added by CR 2026-12-08.)
+- **AC-03.8** Given a new Driver user, when the Admin picks the driver record, then the first, middle, and last name are filled in from it and stay editable. (Added by CR 2026-12-08.)
 
 Business rules
 - **BR-01** Users are never deleted, only deactivated. The last active Admin can't be deactivated or demoted.
@@ -293,6 +295,7 @@ Edge cases and errors
 - **AC-25.3** Given a license expiry date on or before the issue date, when saved, then the save is refused.
 - **AC-25.4** Given license images, Admins and Fleet Officers can preview the front and back inside the driver record or download each original separately. Both actions enforce the license image's existing access rules.
 - **AC-25.5** Given a driver, when the officer deactivates them, then their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in.
+- **AC-25.6** Given a driver record, Admins and Fleet Officers see whether the driver has a login. When the driver has none, an Admin can choose **Create login**, which opens Add user with the Driver role and that driver already picked. (Added by CR 2026-12-08.)
 
 **US-26** As a Fleet Officer, I want to assign, transfer, and release drivers so that each vehicle has a known driver.
 - **AC-26.1** Given an active driver with no vehicle and a Company vehicle with no driver that isn't Disposed, when the officer assigns them, then the assignment starts now and records who made it.
@@ -498,3 +501,4 @@ Business rules
 | 0.1 | 2026-11-24 | First draft |
 | 0.2 | 2026-12-05 | Add in-system compliance document viewing and a separate download button. The dev approved the [client request](README.md#change-requests) on 2026-12-05. |
 | 0.3 | 2026-12-05 | Add worksheet previews and quick date ranges to Reports. The dev approved the [change request](README.md#change-requests) in the Reports discussion on 2026-12-05. |
+| 0.4 | 2026-12-08 | Make linking a Driver user to a driver record clearer: AC-03.7, AC-03.8, AC-25.6. The dev approved the [change request](README.md#change-requests) on 2026-12-08. |
