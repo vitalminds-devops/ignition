@@ -37,13 +37,13 @@ A rebuild of the company's fleet management system in Oriental Mindoro, on a new
 ## Documents
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
-| PRD | [prd.md](prd.md) | Approved | 0.4 | 2026-12-08 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.4 | 2026-11-27 |
+| PRD | [prd.md](prd.md) | Approved | 1.0 | 2026-12-08 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.5 | 2026-12-08 |
 | Data model | [data-model.md](data-model.md) | Approved | 0.1 | 2026-11-26 |
 | API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.1 | 2026-11-26 |
 | UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.4 | 2026-11-30 |
 | Test plan | [test-plan.md](test-plan.md) | Approved | 0.2 | 2026-11-27 |
-| Build plan | [build-plan.md](build-plan.md) | Approved | 0.10 | 2026-12-08 |
+| Build plan | [build-plan.md](build-plan.md) | Approved | 0.11 | 2026-12-08 |
 
 Statuses: Not started → Draft → Approved. Changing an Approved doc bumps its version and sets it back to Draft until it's approved again.
 
@@ -56,6 +56,7 @@ Statuses: Not started → Draft → Approved. Changing an Approved doc bumps its
 | [0004](adr/0004-private-file-storage.md) | File storage: private Docker volume served through the API | Accepted |
 | [0005](adr/0005-email-swappable-sender.md) | Email: nodemailer over SMTP behind a swappable MailSender interface | Accepted |
 | [0006](adr/0006-in-process-jobs.md) | Background jobs: in-process scheduler with a run log, no Redis | Accepted |
+| [0010](adr/0010-offline-driver-pwa.md) | Offline driver app: manifest, hand-written service worker, and an IndexedDB outbox | Accepted |
 
 ## Change requests
 Client requests made after planning, one row each, logged by `/change-request`. Decisions: Already covered, Accepted, Later, Declined, Ask the client.
@@ -70,3 +71,4 @@ Client requests made after planning, one row each, logged by `/change-request`. 
 | 2026-12-08 | Driver picker in the user form: mark drivers who already have a login and explain an empty list. Request from the dev: “In creating a user specifically a driver, linking is quite confusing.” | Accepted | AC-03.7 | T-6.8 (M6) |
 | 2026-12-08 | Pick the driver record first for a Driver user and fill in their name from it (editable). | Accepted | AC-03.8 | T-6.8 (M6) |
 | 2026-12-08 | Show login status on the driver record and add an Admin-only **Create login** action. | Accepted | AC-25.6 | T-6.8 (M6) |
+| 2026-12-08 | Installable driver app with offline filing (PWA). Request from the dev: “I want to make this as pwa also so that the drivers can just download a pwa version.” Approved scope: install on Android and iOS, plus offline checklists, end trip, and car washes through an Outbox. Moves the Later item “Offline mode” into the first release. | Accepted | F15: US-41 to US-43, BR-36 to BR-39; NFR-09; ADR-0010 | T-6.9 to T-6.12 (M6) |

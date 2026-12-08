@@ -1,6 +1,6 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.10 · Updated 2026-12-08 · Based on PRD v0.4, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
+> Status: Approved · Version 0.11 · Updated 2026-12-08 · Based on PRD v1.0, tech design v0.5, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -644,7 +644,11 @@
 | T-6.4 | Backups, restore drill, and runbooks | infra | T-0.14 | NFR-06 | #59 |
 | T-6.7 | Keep the API responsive during report exports | backend | T-6.2 | NFR-01, TC-RPT-01 | #171 |
 | T-6.8 | Clearer driver login linking | frontend | T-4.1 | AC-03.7, AC-03.8, AC-25.6 | #179 |
-| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4, T-6.7, T-6.8 | test plan §8 | #60 |
+| T-6.9 | Installable driver app | frontend | T-4.7 | US-41 | |
+| T-6.10 | Capture time and longer idempotency replay | backend | T-4.3, T-4.6 | AC-42.3, AC-42.5, BR-39 | |
+| T-6.11 | Phone outbox and sending | frontend | T-6.9, T-6.10 | AC-42.2, AC-42.4, AC-43.1, AC-43.3 | |
+| T-6.12 | Offline driver pages and Outbox | frontend | T-6.11 | US-42, US-43, BR-36 | |
+| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4, T-6.7, T-6.8, T-6.12 | test plan §8 | #60 |
 | T-6.6 | Production go-live | infra | T-6.5 | tech design §10 | #61 |
 
 #### T-6.1: Cross-browser and mobile performance checks
@@ -695,6 +699,51 @@
   - [ ] AC-03.7, AC-03.8, and AC-25.6 are covered by component tests, and J9 (`e2e/admin-driver-login.spec.ts`) is updated and passes on desktop and Pixel 7.
   - [ ] Fleet Officers see the login status but not **Create login**.
 - **Refs:** AC-03.3, AC-03.7, AC-03.8, AC-25.6, BR-26, UI flows §4.2, flow 12. Added by CR 2026-12-08 as a follow-up to T-4.1 (#42).
+
+#### T-6.9: Installable driver app
+- **What:**
+  - Replace `public/site.webmanifest` (unlinked, wrong icon paths) with Next.js `app/manifest.ts`: Ignition name, `icon-192.png` and `icon-512.png`, `start_url` `/m`, `display: standalone`.
+  - A hand-written `public/sw.js`, registered from the driver layout, that caches the app shell and static assets only (no API responses or files) and versions its cache per deploy.
+  - Serve `sw.js` with `Cache-Control: no-cache` and allow `worker-src 'self'` in the CSP.
+  - iOS Safari: Add to Home Screen steps on the driver home when not installed.
+- **Acceptance criteria:**
+  - [ ] Chrome on Android offers to install, and the app opens full screen on `/m` (AC-41.1); iOS shows the install steps (AC-41.2).
+  - [ ] A new deploy reaches an installed app on its next online open (AC-41.3).
+  - [ ] With the network off, a previously opened `/m` loads; sign-in and office pages say signal is needed (AC-41.4).
+- **Refs:** US-41, NFR-09, tech design §2, §12, ADR-0010. Added by CR 2026-12-08.
+
+#### T-6.10: Capture time and longer idempotency replay
+- **What:**
+  - Checklist create, end trip, and car wash create accept an optional `capturedAt`: not in the future, at most 7 days old, otherwise 422. It sets the trip start, trip end, or wash time; the Overdue rule counts from it.
+  - Idempotency keys replay for 8 days instead of 24 hours; the nightly cleanup purges by the new window.
+  - Schema or migration changes, if any, need the dev's OK first.
+- **Acceptance criteria:**
+  - [ ] API tests: a valid `capturedAt` is stored, future and too-old values are refused, and online requests without it behave as before.
+  - [ ] Replaying the same key after 25 hours returns the stored response, with no duplicate.
+- **Refs:** AC-42.3, AC-42.5, BR-39, tech design §4 (idempotency), ADR-0010. Added by CR 2026-12-08.
+
+#### T-6.11: Phone outbox and sending
+- **What:**
+  - One outbox module on built-in IndexedDB: entries with kind, payload, photo Blobs, `capturedAt`, `Idempotency-Key`, local id, and user id. Ask for `navigator.storage.persist()`.
+  - Send first in, first out on the `online` event, on app open, and on Send now: check `GET /auth/me` (same user, fresh CSRF), upload photos with `POST /files`, then the record with `confirmWarnings`. An end trip waits for its offline start and uses its server id.
+  - A 422 marks the entry Needs attention with the error code; a network error stops and retries later; a 401 pauses until sign-in.
+  - Entries are sent only under their own user's session (BR-38).
+- **Acceptance criteria:**
+  - [ ] Unit tests for ordering, the local-to-server id mapping for end trip, Needs attention on 422, the stop on network errors, the pause on 401, and ignoring another user's entries.
+  - [ ] An entry whose response was lost is saved once (AC-42.5).
+- **Refs:** AC-42.2, AC-42.4, AC-42.5, AC-43.1, AC-43.3, BR-37, BR-38, tech design §7 (offline flow), ADR-0010. Added by CR 2026-12-08.
+
+#### T-6.12: Offline driver pages and Outbox
+- **What:**
+  - New trip, end trip, and car wash load their context on the client and keep the last copy for offline use (assigned vehicle or available list, site areas, last odometer out).
+  - Without signal, saving runs the same form checks (including the > 1,000 km confirmation) and queues the entry.
+  - An Outbox page lists Waiting to send and Needs attention with the reason, with Send now, edit and resend, and discard. The driver home shows both counts.
+  - Signing out with waiting entries warns with the count and keeps them.
+  - A Playwright journey on Pixel 7 with `context.setOffline`: start and end a trip offline, go online, and see one Completed checklist; plus a refused entry fixed from Needs attention.
+- **Acceptance criteria:**
+  - [ ] AC-42.1, AC-42.6, AC-43.1, AC-43.2, and AC-43.4 are covered by component tests and the offline journey, which passes on Pixel 7 and iPhone 14 profiles.
+  - [ ] Office pages and online driver flows (J2, J6) still pass.
+- **Refs:** US-42, US-43, BR-36, UI flows (driver pages), ADR-0010. Added by CR 2026-12-08.
 
 #### T-6.5: Staging setup and UAT
 - **What:**
@@ -771,3 +820,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.8 | 2026-12-05 | Add M5 tasks T-5.8 and T-5.9 for report previews and quick date ranges under PRD v0.3. |
 | 0.9 | 2026-12-08 | Sprint planning: add M6 task T-6.7 (#171) so report exports stop blocking the API under load; T-6.5 depends on it. |
 | 0.10 | 2026-12-08 | Add M6 task T-6.8 for clearer driver login linking under PRD v0.4; T-6.5 depends on it. |
+| 0.11 | 2026-12-08 | Add M6 tasks T-6.9 to T-6.12 for the installable, offline driver app under PRD v1.0 and tech design v0.5; T-6.5 depends on T-6.12. |
