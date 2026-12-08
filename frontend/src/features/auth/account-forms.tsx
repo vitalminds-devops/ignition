@@ -28,6 +28,7 @@ import {
   FormSection,
 } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
+import { clearCachedPages } from '@/features/pwa/service-worker';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { loginSchema, passwordSchema, profileSchema } from './schemas';
 import { loginPath, signedInDestination } from './session';
@@ -177,8 +178,12 @@ export function LoginForm({ next }: { next?: string }) {
       await api.request('/auth/login', { method: 'POST', json: input });
       return api.request<Session>('/auth/me');
     },
-    onSuccess: ({ user }) =>
-      window.location.assign(signedInDestination(user, next)),
+    onSuccess: async ({ user }) => {
+      // A session that expired skips sign-out, so its cached driver pages (with that
+      // user's id) could otherwise open for whoever signs in next (BR-38).
+      await clearCachedPages().catch(() => undefined);
+      window.location.assign(signedInDestination(user, next));
+    },
     onError: (error) =>
       showError(error, form.setError, ['username', 'password']),
   });

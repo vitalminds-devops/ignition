@@ -145,6 +145,31 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
         }, OFFLINE_PAGES),
       )
       .toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<string[]>((resolve, reject) => {
+              const open = indexedDB.open('ignition-context');
+              open.onerror = () => reject(open.error);
+              open.onsuccess = () => {
+                const keys = open.result
+                  .transaction('copies')
+                  .objectStore('copies')
+                  .getAllKeys();
+                keys.onsuccess = () =>
+                  resolve(keys.result.map((key) => String(key).split(':')[1]));
+              };
+            }),
+        ),
+      )
+      .toEqual(
+        expect.arrayContaining([
+          'new-trip-context',
+          'site-areas',
+          'wash-vehicles',
+        ]),
+      );
   });
 
   await test.step('Offline, start a trip by tapping through the app', async () => {

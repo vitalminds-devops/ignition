@@ -73,10 +73,9 @@ async function cachePageWithFiles(url) {
   const response = await fetch(url.pathname);
   if (!response.ok || response.redirected) return;
   const html = await response.clone().text();
-  await Promise.all([
-    cacheDriverPage(url, response),
-    cacheStaticUrls([...new Set(html.match(STATIC_IN_HTML) ?? [])]),
-  ]);
+  // Files first: a cached page whose scripts aren't cached yet would open offline dead.
+  await cacheStaticUrls([...new Set(html.match(STATIC_IN_HTML) ?? [])]);
+  await cacheDriverPage(url, response);
 }
 
 async function cacheOfflinePages(current) {
