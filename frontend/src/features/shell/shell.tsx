@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { AppLogoMark } from '@/components/app-logo';
 import { PlateSearch } from './plate-search';
 import { ReminderBell } from './reminder-bell';
+import { clearCachedPages } from '@/features/pwa/service-worker';
 import { UserAvatar } from '@/components/user-avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -115,17 +116,22 @@ export function OfficeNavigation({
   );
 }
 
+async function leaveToLogin(): Promise<void> {
+  // The next person on this phone must not see this driver's cached pages.
+  await clearCachedPages().catch(() => undefined);
+  window.location.replace(new URL('/login', window.location.origin));
+}
+
 function AccountMenu({ session }: { session: Session }) {
   const { user, csrfToken } = session;
   const fullName = user.firstName + ' ' + user.lastName;
   const logout = useMutation({
     mutationFn: () =>
       getBrowserApi().request('/auth/logout', { method: 'POST', csrfToken }),
-    onSuccess: () =>
-      window.location.replace(new URL('/login', window.location.origin)),
-    onError: (error) => {
+    onSuccess: leaveToLogin,
+    onError: async (error) => {
       if (error instanceof ApiError && error.status === 401) {
-        window.location.replace(new URL('/login', window.location.origin));
+        await leaveToLogin();
         return;
       }
       toast.error('Unable to sign out.', {

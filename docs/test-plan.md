@@ -166,8 +166,12 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-40.3 | US-40 | it shows that record's audit entries in plain words | TC-40.3 | API |
 | AC-40.4 | US-40 | audit entries mask them except for the last 4 characters | TC-40.4 | Unit, API |
 | AC-40.5 | US-40 | no user can edit or delete them | TC-40.5 | API |
+| AC-41.1 | US-41 | they can install Ignition, and the installed app opens full screen on `/m` with the Ignition name and icon | TC-41.1, J10 | E2E, manual |
+| AC-41.2 | US-41 | they see short steps to add Ignition to the home screen, and once added it opens full screen on `/m` | TC-41.2 | FE unit, manual |
+| AC-41.3 | US-41 | the driver gets a new version the next time they open the app with signal, without reinstalling | TC-41.3 | E2E, manual |
+| AC-41.4 | US-41 | the driver pages load without signal; sign-in and office pages need signal and say so | TC-41.4, J10 | E2E |
 
-137 acceptance criteria, 137 covered.
+141 acceptance criteria, 141 covered.
 
 ## 3. Test cases
 ### 3.1 Acceptance test cases
@@ -374,6 +378,14 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-40.4 | AC-40.4 | Unit, API | personal data fields (birthdate, contact number, license number) | audit entries mask them except for the last 4 characters (unit: Audit diff masking) |
 | TC-40.5 | AC-40.5 | API | audit entries | no user can edit or delete them |
 
+#### F15. Offline driver app
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-41.1 | AC-41.1 | E2E, manual | no session cookie; then Chrome on an Android phone on staging | `/manifest.webmanifest` loads without signing in, with name Ignition, both icons, `start_url` `/m`, and `display` `standalone`. Manual: Chrome offers Install, and the installed app opens full screen on `/m` |
+| TC-41.2 | AC-41.2 | FE unit, manual | a Driver on iOS Safari, not added to the home screen; then the same phone after Add to Home Screen | the driver home shows the Add to Home Screen steps, which can be dismissed; they're hidden in the installed app and on other browsers. Manual: the added app opens full screen on `/m` |
+| TC-41.3 | AC-41.3 | E2E, manual | an installed app, then a new deploy | the service worker is registered with the build's version; on the next online open the new worker takes over and older caches are deleted |
+| TC-41.4 | AC-41.4 | E2E | a Driver who opened `/m` online, then the network off | the driver home `/m` reloads from the cache; `/login` and office pages show the offline page saying signal is needed |
+
 ### 3.2 Business-rule and constraint test cases
 | Test case | Covers | Level | Expected |
 |---|---|---|---|
@@ -478,10 +490,11 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | J7 | Assign, transfer, and release a driver; vehicle status follows | US-26 | `e2e/assignments.spec.ts` | desktop Chromium |
 | J8 | Preview a vehicle summary, switch worksheets by keyboard, refresh after changing dates, and verify its workbook. Download each report type the role may use and verify the files. | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
 | J9 | Admin opens a driver record without a login, chooses Create login, checks the prefilled name, and creates the Driver login; the driver signs in, changes password, lands on /m | US-03, AC-25.6 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
+| J10 | Installable driver app: the manifest loads without a session; a Driver signs in, the service worker caches the `/m` they landed on, they go offline and reload `/m`; `/login` offline shows the offline page | US-41 | `e2e/driver-install.spec.ts` | Pixel 7, iPhone 14 (offline steps on Chromium only) |
 
 Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6, J7 run `@axe-core/playwright` on each step (NFR-10). The journeys attach photo fixtures with `setInputFiles`.
 
-The project column describes the standard run. The full run executes J1–J9 against separate seeded stacks for Chromium, Firefox, and WebKit. Office journeys start on desktop. Driver journeys J2 and J6 use Pixel 7 (Chromium), a phone-sized Firefox viewport, and iPhone 14 (WebKit). J9 opens the driver login in a phone-sized context on the same browser engine as its office steps.
+The project column describes the standard run. The full run executes J1–J10 against separate seeded stacks for Chromium, Firefox, and WebKit. Office journeys start on desktop. Driver journeys J2 and J6 use Pixel 7 (Chromium), a phone-sized Firefox viewport, and iPhone 14 (WebKit). J9 opens the driver login in a phone-sized context on the same browser engine as its office steps.
 
 The vendor and mechanic directory workflow (US-36) is covered by `e2e/maintenance-directory.spec.ts` on desktop Chromium. It exercises creation, search, editing, deactivation, and reactivation.
 
@@ -492,7 +505,7 @@ The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin
 
 J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation. Its Admin steps run as four serial tests (password change, navigation, edit an account, add an account) that share the session from the password change, so each stays well inside the 30 s test timeout and the suite stays within the 20 sign-ins per IP (AC-01.5).
 
-Every Playwright run signs in from one address, so it must stay within the API's 20 sign-ins per IP and 5 per username in 15 minutes (AC-01.5). A setup project (`e2e/role-sessions.setup.ts`) signs in the seeded Admin, Fleet Officer, and Maintenance Officer once and saves their sessions. Specs reuse those with `test.use({ storageState })` and sign in through the UI only when the sign-in is what they test (J1, and the new Driver logins in J2, J6, and J9). The standard suite uses at most 12 sign-ins per run.
+Every Playwright run signs in from one address, so it must stay within the API's 20 sign-ins per IP and 5 per username in 15 minutes (AC-01.5). A setup project (`e2e/role-sessions.setup.ts`) signs in the seeded Admin, Fleet Officer, and Maintenance Officer once and saves their sessions. Specs reuse those with `test.use({ storageState })` and sign in through the UI only when the sign-in is what they test (J1, and the new Driver logins in J2, J6, J9, and J10). The standard suite uses at most 13 sign-ins per run. J10's offline steps run only against a built app (`PLAYWRIGHT_BASE_URL`) on Chromium, because the service worker registers only in production builds.
 
 ## 6. Non-functional tests
 | NFR | Method | Target | When |

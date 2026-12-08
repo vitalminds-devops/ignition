@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 const externalUrl = process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalUrl ?? 'http://localhost:3000';
+const isLocalTestProxy = baseURL === 'https://127.0.0.1:3443';
 const testAuth =
   process.env.SEED_ADMIN_USERNAME && process.env.SEED_ADMIN_PASSWORD;
 const authTests = '**/auth.spec.ts';
@@ -19,7 +20,11 @@ const seededTests = [
   '**/reports.spec.ts',
 ];
 // Driver journeys run on the phone profiles only, and also need the seed credentials.
-const phoneJourneys = ['**/driver-trip.spec.ts', '**/driver-car-wash.spec.ts'];
+const phoneJourneys = [
+  '**/driver-trip.spec.ts',
+  '**/driver-car-wash.spec.ts',
+  '**/driver-install.spec.ts',
+];
 const phoneIgnore = testAuth ? seededTests : [...seededTests, ...phoneJourneys];
 // Specs reuse the role sessions this setup project signs in once.
 const sessionDependencies = testAuth ? ['role-sessions'] : [];
@@ -54,7 +59,7 @@ export default defineConfig({
   fullyParallel: true,
   use: {
     baseURL,
-    ignoreHTTPSErrors: baseURL === 'https://127.0.0.1:3443',
+    ignoreHTTPSErrors: isLocalTestProxy,
     trace: 'retain-on-failure',
   },
   reporter: 'list',
@@ -79,7 +84,13 @@ export default defineConfig({
     },
     {
       name: 'pixel-7',
-      use: { ...devices['Pixel 7'] },
+      use: {
+        ...devices['Pixel 7'],
+        // ignoreHTTPSErrors doesn't cover service worker scripts; J10 registers one over the self-signed proxy.
+        launchOptions: isLocalTestProxy
+          ? { args: ['--ignore-certificate-errors'] }
+          : {},
+      },
       testIgnore: phoneIgnore,
       dependencies: sessionDependencies,
     },

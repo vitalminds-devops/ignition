@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ComplianceStateBadge } from '@/features/compliance/compliance-badge';
+import { IosInstallSteps } from '@/features/pwa/ios-install-steps';
 import { getVehicle, vehicleKeys } from '@/features/vehicles/api';
 import {
   getNewTripContext,
@@ -46,6 +47,7 @@ export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
     <div className="space-y-8">
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold tracking-tight">Home</h1>
+        <IosInstallSteps />
         <AssignedVehicle vehicle={context.data.assignedVehicle} />
         <TripButton open={context.data.openChecklist} now={now} />
       </div>
