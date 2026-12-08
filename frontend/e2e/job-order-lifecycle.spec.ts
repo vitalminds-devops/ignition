@@ -2,27 +2,20 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { checkAccessibility } from './accessibility';
-import { photo } from './driver-fixtures';
+import { FLEET_SESSION, MAINTENANCE_SESSION, photo } from './driver-fixtures';
 
-// The workflow seeds the role accounts with admin.test's password; fleet.test can approve.
-const password = process.env.SEED_ADMIN_PASSWORD ?? '';
 const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
+// The Maintenance Officer requests; fleet.test approves. Both sessions come from role-sessions.setup.ts.
+test.use({ storageState: MAINTENANCE_SESSION });
 
 function manilaToday(): string {
   return new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
 }
 
-async function login(
-  api: APIRequestContext,
-  baseURL: string | undefined,
-  username: string,
-) {
-  const response = await api.post(API + '/auth/login', {
-    headers: { Origin: new URL(baseURL ?? 'http://localhost:3000').origin },
-    data: { username, password },
-  });
-  expect(response.status()).toBe(200);
-  const { data } = (await response.json()) as { data: { csrfToken: string } };
+async function csrfHeaders(api: APIRequestContext) {
+  const me = await api.get(API + '/auth/me');
+  expect(me.status()).toBe(200);
+  const { data } = (await me.json()) as { data: { csrfToken: string } };
   return { 'X-CSRF-Token': data.csrfToken };
 }
 
@@ -35,12 +28,10 @@ async function dataOf<T>(response: {
 }
 
 /**
- * A Company vehicle (Fleet Officer) and a stocked part (Maintenance Officer).
- * fleet.test signs in once, in the approver context, to stay under the
- * per-username login limit shared with the other seeded specs.
+ * A Company vehicle (Fleet Officer, in the approver context) and a stocked part (Maintenance Officer).
  */
-async function seed(page: Page, approver: Page, baseURL: string | undefined) {
-  const fleet = await login(approver.request, baseURL, 'fleet.test');
+async function seed(page: Page, approver: Page) {
+  const fleet = await csrfHeaders(approver.request);
   const lookup = async (type: string) => {
     const rows = await dataOf<{ id: string }[]>(
       await approver.request.get(
@@ -63,7 +54,7 @@ async function seed(page: Page, approver: Page, baseURL: string | undefined) {
       },
     }),
   );
-  const maintenance = await login(page.request, baseURL, 'maintenance.test');
+  const maintenance = await csrfHeaders(page.request);
   const part = await dataOf<{ id: string; code: string; name: string }>(
     await page.request.post(API + '/spare-parts', {
       headers: maintenance,
@@ -93,11 +84,10 @@ async function seed(page: Page, approver: Page, baseURL: string | undefined) {
 test('J3 runs a job order from request to completion with stock, receipt, and PDF', async ({
   page,
   browser,
-  baseURL,
 }) => {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ storageState: FLEET_SESSION });
   const approver = await context.newPage();
-  const { vehicle, part } = await seed(page, approver, baseURL);
+  const { vehicle, part } = await seed(page, approver);
   let orderUrl = '';
   let number = '';
 

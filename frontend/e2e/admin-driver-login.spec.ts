@@ -2,10 +2,10 @@ import { devices, expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { checkAccessibility } from './accessibility';
+import { ADMIN_SESSION } from './driver-fixtures';
 
-// The workflow seeds users.admin.test with admin.test's password; J1 changes only admin.test's.
-const admin = process.env.SEED_USERS_ADMIN_USERNAME ?? 'users.admin.test';
-const password = process.env.SEED_ADMIN_PASSWORD ?? '';
+// The Admin is signed in once by role-sessions.setup.ts; only the new driver signs in here.
+test.use({ storageState: ADMIN_SESSION });
 // CI serves the API on the same origin; local dev runs can point at the API directly.
 const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
 // A 1×1 PNG, enough for a license image upload.
@@ -66,8 +66,6 @@ test('J9 Admin creates a Driver login from the driver record; the driver signs i
   browser,
   baseURL,
 }) => {
-  await signIn(page, admin, password);
-  await expect(page).not.toHaveURL(/\/login/);
   const me = await page.request.get(API + '/auth/me');
   const { csrfToken } = ((await me.json()) as { data: { csrfToken: string } })
     .data;
@@ -114,6 +112,8 @@ test('J9 Admin creates a Driver login from the driver record; the driver signs i
   }[browser.browserType().name()];
   const phone = await browser.newContext({
     ...phoneProfile,
+    // Otherwise the phone inherits the Admin session from test.use.
+    storageState: { cookies: [], origins: [] },
     baseURL,
     ignoreHTTPSErrors: baseURL === 'https://127.0.0.1:3443',
   });

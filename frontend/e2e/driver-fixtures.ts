@@ -5,8 +5,10 @@ import { randomBytes } from 'node:crypto';
 
 // CI serves the API on the same origin; local dev runs can point at the API directly.
 export const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
-// Written by admin-session.setup.ts, which the phone projects depend on.
+// Written by role-sessions.setup.ts, which every project depends on.
 export const ADMIN_SESSION = 'playwright/.auth/admin.json';
+export const FLEET_SESSION = 'playwright/.auth/fleet.json';
+export const MAINTENANCE_SESSION = 'playwright/.auth/maintenance.json';
 // A 1×1 PNG, enough for license images and odometer photos.
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',

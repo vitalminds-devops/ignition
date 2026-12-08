@@ -3,10 +3,10 @@ import type { APIRequestContext } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { checkAccessibility } from './accessibility';
+import { FLEET_SESSION } from './driver-fixtures';
 
-const fleet = process.env.SEED_FLEET_USERNAME ?? 'fleet.test';
-// The workflow seeds fleet.test with the same password as admin.test.
-const password = process.env.SEED_ADMIN_PASSWORD ?? '';
+// Signed in once by role-sessions.setup.ts, to stay under the API's sign-in limits.
+test.use({ storageState: FLEET_SESSION });
 const PDF = (() => {
   const stream = '0 0 0 rg 20 20 80 80 re f\n';
   const objects = [
@@ -88,11 +88,6 @@ async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
 test('J5 renews an expiring registration and the vehicle returns to Compliant', async ({
   page,
 }) => {
-  await page.goto('/login');
-  await page.getByLabel('Username', { exact: true }).fill(fleet);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).not.toHaveURL(/\/login/);
   const me = await page.request.get(API + '/auth/me');
   const { csrfToken } = ((await me.json()) as { data: { csrfToken: string } })
     .data;

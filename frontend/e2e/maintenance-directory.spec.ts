@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { MAINTENANCE_SESSION } from './driver-fixtures';
+
+// Signed in once by role-sessions.setup.ts, to stay under the API's sign-in limits.
+test.use({ storageState: MAINTENANCE_SESSION });
 
 async function openEdit(page: Page, name: string) {
   await page.getByRole('button', { name: 'Actions for ' + name }).click();
@@ -13,17 +17,6 @@ for (const kind of ['vendor', 'mechanic'] as const) {
     const path = '/' + kind + 's';
     const unique = 'Directory ' + randomBytes(4).toString('hex');
     const name = kind === 'vendor' ? unique : 'Test ' + unique;
-    const origin = new URL(
-      test.info().project.use.baseURL ?? 'http://localhost:3000',
-    ).origin;
-    const signIn = await page.request.post('/api/v1/auth/login', {
-      headers: { Origin: origin },
-      data: {
-        username: 'maintenance.test',
-        password: process.env.SEED_ADMIN_PASSWORD ?? '',
-      },
-    });
-    expect(signIn.status()).toBe(200);
     await page.goto(path + '/new');
     await expect(page).toHaveURL(path);
     await expect(
