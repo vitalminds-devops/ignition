@@ -167,13 +167,15 @@ export function PlateSearch({ userId }: { userId: string }): JSX.Element {
         ref={trigger}
         variant="secondary"
         onClick={() => setIsOpen(true)}
-        aria-label="Search by plate"
         aria-keyshortcuts="Control+K Meta+K"
         className="size-11 rounded-lg font-normal text-subtle-foreground sm:h-9 sm:w-64 sm:justify-start"
       >
         <Search aria-hidden />
-        <span className="hidden sm:inline">Search by plate</span>
-        <kbd className="ml-auto hidden font-mono text-xs sm:inline">Ctrl K</kbd>
+        {/* The visible text names the button (axe label-content-name-mismatch); phones keep it for screen readers. */}
+        <span className="sr-only sm:not-sr-only">Search by plate</span>
+        <kbd aria-hidden className="ml-auto hidden font-mono text-xs sm:inline">
+          Ctrl K
+        </kbd>
       </Button>
       <CommandDialog
         open={isOpen}
