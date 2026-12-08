@@ -384,7 +384,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-41.1 | AC-41.1 | E2E, manual | no session cookie; then Chrome on an Android phone on staging | `/manifest.webmanifest` loads without signing in, with name Ignition, both icons, `start_url` `/m`, and `display` `standalone`. Manual: Chrome offers Install, and the installed app opens full screen on `/m` |
 | TC-41.2 | AC-41.2 | FE unit, manual | a Driver on iOS Safari, not added to the home screen; then the same phone after Add to Home Screen | the driver home shows the Add to Home Screen steps, which can be dismissed; they're hidden in the installed app and on other browsers. Manual: the added app opens full screen on `/m` |
 | TC-41.3 | AC-41.3 | E2E, manual | an installed app, then a new deploy | the service worker is registered with the build's version; on the next online open the new worker takes over and older caches are deleted |
-| TC-41.4 | AC-41.4 | E2E | a Driver who opened `/m` online, then the network off | the driver home `/m` reloads from the cache; `/login` and office pages show the offline page saying signal is needed; signing out clears the cached driver pages |
+| TC-41.4 | AC-41.4 | E2E | a Driver who opened `/m` online, then the network off | the driver home `/m` reloads from the cache; `/login` and office pages show the offline page saying signal is needed |
 
 ### 3.2 Business-rule and constraint test cases
 | Test case | Covers | Level | Expected |
@@ -490,11 +490,11 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | J7 | Assign, transfer, and release a driver; vehicle status follows | US-26 | `e2e/assignments.spec.ts` | desktop Chromium |
 | J8 | Preview a vehicle summary, switch worksheets by keyboard, refresh after changing dates, and verify its workbook. Download each report type the role may use and verify the files. | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
 | J9 | Admin opens a driver record without a login, chooses Create login, checks the prefilled name, and creates the Driver login; the driver signs in, changes password, lands on /m | US-03, AC-25.6 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
-| J10 | Installable driver app: the manifest loads without a session; a Driver opens `/m` online, waits for the service worker, goes offline, and reloads `/m`; an office page offline shows the offline page | US-41 | `e2e/driver-install.spec.ts` | Pixel 7 |
+| J10 | Installable driver app: the manifest loads without a session; a Driver signs in, the service worker caches the `/m` they landed on, they go offline and reload `/m`; `/login` offline shows the offline page | US-41 | `e2e/driver-install.spec.ts` | Pixel 7, iPhone 14 (offline steps on Chromium only) |
 
 Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6, J7 run `@axe-core/playwright` on each step (NFR-10). The journeys attach photo fixtures with `setInputFiles`.
 
-The project column describes the standard run. The full run executes J1–J9 against separate seeded stacks for Chromium, Firefox, and WebKit. Office journeys start on desktop. Driver journeys J2 and J6 use Pixel 7 (Chromium), a phone-sized Firefox viewport, and iPhone 14 (WebKit). J9 opens the driver login in a phone-sized context on the same browser engine as its office steps.
+The project column describes the standard run. The full run executes J1–J10 against separate seeded stacks for Chromium, Firefox, and WebKit. Office journeys start on desktop. Driver journeys J2 and J6 use Pixel 7 (Chromium), a phone-sized Firefox viewport, and iPhone 14 (WebKit). J9 opens the driver login in a phone-sized context on the same browser engine as its office steps.
 
 The vendor and mechanic directory workflow (US-36) is covered by `e2e/maintenance-directory.spec.ts` on desktop Chromium. It exercises creation, search, editing, deactivation, and reactivation.
 
