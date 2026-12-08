@@ -11,7 +11,7 @@
 - **Field-level permissions:** on `Driver`, `birthdate`, `contactNumber`, `licenseFront`, and `licenseBack` are present only for Admin and Fleet Officer, and `licenseNumber` is masked (`••••6789`) for other roles. Reports mask the same fields.
 - **Uploads:** two steps. `POST /files` (multipart, with a `category`) returns a file id; the record's JSON request then references that id. Unreferenced uploads are deleted after 24 hours. A record only accepts files of its own category (`FILE_CATEGORY_MISMATCH`).
 - **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order).
-- **Idempotency:** `POST /fuel-entries`, `/checklists`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 24 hours returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a key reused on another endpoint gets 422 `IDEMPOTENCY_KEY_REUSED`; a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
+- **Idempotency:** `POST /fuel-entries`, `/checklists`, `/checklists/{checklistId}/complete`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 8 days returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a key reused on another endpoint gets 422 `IDEMPOTENCY_KEY_REUSED`; a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
 - **Rate limits:** `POST /auth/login`: 5 attempts per 15 minutes per username and 20 per IP, then 429 `RATE_LIMITED`.
 - **Request ids:** send `X-Request-Id` or one is generated; it's echoed on every response and in error bodies.
 
@@ -3912,7 +3912,7 @@ Daily trip checklists (F8).
 
 #### `POST /checklists`: File a pre-trip checklist
 - Permission: `create Checklist` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver).
+- Notes: 422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39).
 - Request:
 ```json
 {
@@ -4238,8 +4238,8 @@ Daily trip checklists (F8).
 - Stories: AC-30.1, AC-30.3
 
 #### `POST /checklists/{checklistId}/complete`: Record odometer out
-- Permission: `update Checklist`
-- Notes: 422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt.
+- Permission: `update Checklist` · Headers: `Idempotency-Key` (optional)
+- Notes: 422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt (capturedAt when sent). 422 CAPTURED_AT_OUT_OF_RANGE for a capturedAt in the future (over 5 minutes), more than 7 days old, or before startedAt (BR-39). Idempotency-Key: a repeat returns the first response (AC-42.5).
 - Request:
 ```json
 {
@@ -4411,7 +4411,7 @@ Car washes (F9).
 
 #### `POST /car-washes`: Record a car wash
 - Permission: `create CarWash` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, DRIVER_INACTIVE, FILE_CATEGORY_MISMATCH. Drivers always record for themselves (a sent driverId is ignored); office roles must send driverId (400 without it). The vehicle is any Company vehicle that is not Disposed. The photo is an unused CAR_WASH_PHOTO the caller uploaded.
+- Notes: 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, DRIVER_INACTIVE, FILE_CATEGORY_MISMATCH. Drivers always record for themselves (a sent driverId is ignored); office roles must send driverId (400 without it). The vehicle is any Company vehicle that is not Disposed. The photo is an unused CAR_WASH_PHOTO the caller uploaded. capturedAt, when sent, sets washDate to its Asia/Manila date; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39).
 - Request:
 ```json
 {
@@ -5115,6 +5115,7 @@ The health routes use the `/api` base URL.
 | `PART_INACTIVE` | 422 | The part is inactive |
 | `CHECKLIST_OPEN_EXISTS` | 422 | The vehicle already has an open checklist (BR-27) |
 | `CHECKLIST_COMPLETED` | 422 | The checklist is already completed |
+| `CAPTURED_AT_OUT_OF_RANGE` | 422 | capturedAt is in the future (over 5 minutes), more than 7 days old, or before the trip start (BR-39) |
 | `VEHICLE_NOT_ALLOWED_FOR_DRIVER` | 422 | The driver may not file for that vehicle (AC-27.1, AC-27.1a) |
 | `REPORT_TOO_LARGE` | 422 | Over 50,000 rows; narrow the date range (AC-39.3) |
 | `RATE_LIMITED` | 429 | Too many requests |

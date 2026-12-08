@@ -46,7 +46,7 @@ Team standards are in `.claude/rules/`: the core rules plus this project's stack
   - `canApproveJobOrders` (any non-Driver): approve, return, and read job orders and receipts; never one's own submission.
 - **Key rules to keep in one place:** vehicle `derivedStatus` changes only through `VehiclesService.recalculateStatus(vehicleId, tx)` in the same transaction; compliance status is computed (BR-08), never stored; stock changes only through stock movements (BR-31); job order status changes only through the transition table with conditional updates.
 - **Uploads:** two steps: `POST /files` (category) returns an id, records reference it. Private Docker volume, served only via `GET /files/{id}` after a CASL check on the owning record (ADR-0004).
-- **Warnings and retries:** soft rules return 422 `CONFIRMATION_REQUIRED`, resent with `confirmWarnings`. Fuel, checklist, car wash, and stock creates accept `Idempotency-Key`.
+- **Warnings and retries:** soft rules return 422 `CONFIRMATION_REQUIRED`, resent with `confirmWarnings`. Fuel, checklist, car wash, and stock creates, plus end trip, accept `Idempotency-Key` (replayed for 8 days).
 - **Integrations:** email only: nodemailer over SMTP behind the `MailSender` interface in `backend/src/modules/mail/` (ADR-0005); Brevo on staging and production, Mailpit locally. Daily expiry digest via `@nestjs/schedule` with the `job_runs` log (ADR-0006).
 - **Money and dates:** PHP only, `Decimal(18,2)`, sent as `{ amount, currency }`. "Today" means the Asia/Manila date; store UTC.
 - **Environments:** `development` → `dev.ignition.{company-domain}` · `staging` → `staging.ignition.{company-domain}` · `main` → `ignition.{company-domain}` (domain to fill in at deployment).

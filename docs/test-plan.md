@@ -170,6 +170,8 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-41.2 | US-41 | they see short steps to add Ignition to the home screen, and once added it opens full screen on `/m` | TC-41.2 | FE unit, manual |
 | AC-41.3 | US-41 | the driver gets a new version the next time they open the app with signal, without reinstalling | TC-41.3 | E2E, manual |
 | AC-41.4 | US-41 | the driver pages load without signal; sign-in and office pages need signal and say so | TC-41.4, J10 | E2E |
+| AC-42.3 | US-42 | it keeps the capture time from the phone; a future or over-7-day-old capture time is refused | TC-42.3 | API |
+| AC-42.5 | US-42 | it's saved only once | TC-42.5 | API |
 
 141 acceptance criteria, 141 covered.
 
@@ -385,6 +387,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-41.2 | AC-41.2 | FE unit, manual | a Driver on iOS Safari, not added to the home screen; then the same phone after Add to Home Screen | the driver home shows the Add to Home Screen steps, which can be dismissed; they're hidden in the installed app and on other browsers. Manual: the added app opens full screen on `/m` |
 | TC-41.3 | AC-41.3 | E2E, manual | an installed app, then a new deploy | the service worker is registered with the build's version; on the next online open the new worker takes over and older caches are deleted |
 | TC-41.4 | AC-41.4 | E2E | a Driver who opened `/m` online, then the network off | the driver home `/m` reloads from the cache; `/login` and office pages show the offline page saying signal is needed |
+| TC-42.3 | AC-42.3 | API | a checklist create, end trip, and car wash create sent with `capturedAt` | startedAt, completedAt, and washDate (its Manila date) come from `capturedAt`; one over 5 minutes in the future, more than 7 days old, or (end trip) before the start gets 422 CAPTURED_AT_OUT_OF_RANGE; without it, behavior is unchanged |
+| TC-42.5 | AC-42.5 | API | a checklist create, end trip, or car wash create saved with an Idempotency-Key | the same request sent 25 hours later returns the stored response and creates no second record; the nightly cleanup at that time keeps the key |
 
 ### 3.2 Business-rule and constraint test cases
 | Test case | Covers | Level | Expected |
@@ -410,7 +414,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-DB-01 | Data model §5 | DB | Exclusion constraint rejects overlapping ACTIVE periods per vehicle and type; voided periods don't block |
 | TC-DB-02 | Data model §5 | DB | Vehicle ownership CHECKs reject company fields on personal vehicles and vice versa; fuel consumer CHECK rejects both or neither of vehicle and container |
 | TC-NUM-01 | AC-17.2 | API | 20 parallel job order creates get 20 distinct consecutive numbers, with no retries |
-| TC-IDEM-01 | API conventions | API | Repeating POST /fuel-entries, /checklists, /car-washes, /stock-movements with the same Idempotency-Key returns the first response and creates one row |
+| TC-IDEM-01 | API conventions | API | Repeating POST /fuel-entries, /checklists, /checklists/{id}/complete, /car-washes, /stock-movements with the same Idempotency-Key within 8 days returns the first response and creates one row |
 | TC-CONF-01 | API conventions | API | Each warning code returns 422 CONFIRMATION_REQUIRED first and succeeds when resent with that code in `confirmWarnings`; an unrelated code doesn't satisfy it |
 | TC-FILE-01 | ADR-0004 | API | Uploads: over-size and wrong real type (renamed .exe as .pdf, SVG, HTML) rejected; a file of another category or already used is refused by the record (422 FILE_CATEGORY_MISMATCH); unreferenced uploads are removed by the cleanup job after 24 h |
 | TC-FILE-02 | NFR-03 | API | `GET /files/{id}` returns 404 when the caller can't read the owning record (another driver's odometer photo, license images for a Viewer) and sets Content-Disposition and nosniff |
