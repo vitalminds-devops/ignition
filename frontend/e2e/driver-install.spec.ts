@@ -43,13 +43,19 @@ test('J10 a Driver reopens /m offline and office pages say signal is needed', as
   const driver = await seedDriver(baseURL, 'J10');
   await signInAsDriver(page, driver);
 
-  await test.step('The service worker controls /m and caches it', async () => {
-    await page.evaluate(() => navigator.serviceWorker.ready);
-    await page.reload();
-    await expect
-      .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
-      .toBe(true);
+  await test.step('The service worker caches the /m it landed on after sign-in', async () => {
     await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const keys = await caches.keys();
+          const pages = keys.find((key) => key.startsWith('ignition-pages-'));
+          return pages
+            ? !!(await (await caches.open(pages)).match('/m'))
+            : false;
+        }),
+      )
+      .toBe(true);
   });
 
   await test.step('Without signal, /m still loads', async () => {

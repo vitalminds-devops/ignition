@@ -379,7 +379,7 @@ app/
 - Stories: US-27, US-28, AC-06.4, US-41
 
 ### Offline page (`/offline.html`, service worker fallback)
-- Shown by the driver phone's service worker when a page isn't cached and there's no signal: sign-in and office pages, or driver pages never opened online. `/m` pages opened online before load from the cache (AC-41.4).
+- Shown by the driver phone's service worker when a page isn't cached and there's no signal: sign-in and office pages, or a driver page that isn't cached. The driver home (`/m`), once opened online, loads from the cache (AC-41.4).
 - Content: "You're offline. Signing in and office pages need signal." with a link back to the driver home.
 - Stories: US-41
 

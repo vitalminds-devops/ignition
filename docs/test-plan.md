@@ -384,7 +384,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-41.1 | AC-41.1 | E2E, manual | no session cookie; then Chrome on an Android phone on staging | `/manifest.webmanifest` loads without signing in, with name Ignition, both icons, `start_url` `/m`, and `display` `standalone`. Manual: Chrome offers Install, and the installed app opens full screen on `/m` |
 | TC-41.2 | AC-41.2 | FE unit, manual | a Driver on iOS Safari, not added to the home screen; then the same phone after Add to Home Screen | the driver home shows the Add to Home Screen steps, which can be dismissed; they're hidden in the installed app and on other browsers. Manual: the added app opens full screen on `/m` |
 | TC-41.3 | AC-41.3 | E2E, manual | an installed app, then a new deploy | the service worker is registered with the build's version; on the next online open the new worker takes over and older caches are deleted |
-| TC-41.4 | AC-41.4 | E2E | a Driver who opened `/m` online, then the network off | `/m` reloads from the cache; `/login` and office pages show the offline page saying signal is needed; signing out clears the cached driver pages |
+| TC-41.4 | AC-41.4 | E2E | a Driver who opened `/m` online, then the network off | the driver home `/m` reloads from the cache; `/login` and office pages show the offline page saying signal is needed; signing out clears the cached driver pages |
 
 ### 3.2 Business-rule and constraint test cases
 | Test case | Covers | Level | Expected |
