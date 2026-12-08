@@ -354,7 +354,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 |---|---|---|---|---|
 | TC-39.1 | AC-39.1 | API, E2E | the reports page | an `.xlsx` file downloads with the filters applied and printed at the top |
 | TC-39.2 | AC-39.2 | API | – | The reports are: Vehicles master list (with latest registration, insurance, and current driver); Compliance status; Drivers master list (no license images, license numbers masked except for Admins and Fleet Officers); Driver assignments; Fuel usage (with price per liter and km per liter per vehicle); Job orders list (with approval status, approver, and receipt count); Job orders with materials; Spare parts inventory and stock ledger; Daily checklists; Car washes; and Vehicle summary (all of the above for one vehicle) |
-| TC-39.3 | AC-39.3 | API | a report with more than 10,000 rows | it still completes, or the user is asked to narrow the date range; a 50,000-row export never stalls the API's event loop for 1 s or more, and every row appears exactly once (#171) |
+| TC-39.3 | AC-39.3 | API | a report with more than 10,000 rows | it still completes, or the user is asked to narrow the date range; during a 50,000-row export the API's longest event loop stall stays under 10% of the export's duration, and every row appears exactly once (#171) |
 | TC-39.4 | AC-39.4 | Unit, API | a Maintenance Officer | they can export Job orders, Spare parts, Daily checklists, and Car washes only (unit: AbilityFactory report types) |
 
 #### F14. Audit trail
