@@ -1,6 +1,6 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.8 · Updated 2026-12-05 · Based on PRD v0.3, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
+> Status: Approved · Version 0.9 · Updated 2026-12-08 · Based on PRD v0.3, tech design v0.4, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -642,7 +642,8 @@
 | T-6.2 | Load test with a volume dataset | infra | T-5.4, T-5.1 | NFR-01, NFR-13 | #57 |
 | T-6.3 | Security and privacy review pass | backend | T-5.6 | NFR-03, NFR-04 | #58 |
 | T-6.4 | Backups, restore drill, and runbooks | infra | T-0.14 | NFR-06 | #59 |
-| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4 | test plan §8 | #60 |
+| T-6.7 | Keep the API responsive during report exports | backend | T-6.2 | NFR-01, TC-RPT-01 | #171 |
+| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4, T-6.7 | test plan §8 | #60 |
 | T-6.6 | Production go-live | infra | T-6.5 | tech design §10 | #61 |
 
 #### T-6.1: Cross-browser and mobile performance checks
@@ -674,6 +675,14 @@
 - **Acceptance criteria:**
   - [ ] Restore completed within 4 hours with data at most 24 hours old; drill notes recorded.
 - **Refs:** NFR-06, tech design §9, §13 (off-site target open)
+
+#### T-6.7: Keep the API responsive during report exports
+- **What:** The T-6.2 load test found that a one-year checklists export (about 39k rows) blocks the single Node process for about 5 s, so requests waiting for a database connection hit the pool's 2 s timeout and fail with 500 (#171). `ReportsService` already writes with exceljs's streaming `WorkbookWriter`, but it loads every row first and then encodes them in one loop that never yields. Load rows in batches (keyset pages on the report's stable order) and write each batch before loading the next, so the event loop keeps serving other requests. Keep the REPORT_TOO_LARGE limit, filters, masking, row order, and the export audit as they are. Raising the pool timeout does not count as a fix.
+- **Acceptance criteria:**
+  - [ ] The k6 load test (`loadtest/`, `Load test` workflow) passes with no 500s while every one-year report runs, and the NFR-01 thresholds still pass.
+  - [ ] Workbook contents for every report type are unchanged (TC-39.1 to TC-39.4 and TC-RPT-01 regression tests pass).
+- **Refs:** NFR-01, #171, T-5.3, T-5.4, test plan §6
+- **Docs impact:** test plan run notes via `sync-docs`.
 
 #### T-6.5: Staging setup and UAT
 - **What:**
@@ -723,7 +732,7 @@ flowchart LR
   t37 --> t54["T-5.4 Reports part 2"]
   t51 --> t62["T-6.2 Load test"]
   t54 --> t62
-  t62 --> t65["T-6.5 UAT"] --> t66["T-6.6 Go-live"]
+  t62 --> t67["T-6.7 Export responsiveness"] --> t65["T-6.5 UAT"] --> t66["T-6.6 Go-live"]
 ```
 The backend chain from T-0.2 to T-3.6 is the longest path. With more than one developer, the frontend tasks of each milestone (and M3's vendors and parts work, which only needs T-2.5) run alongside it.
 
@@ -748,3 +757,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.5 | 2026-11-30 | Sprint planning: M1's exit covers the criteria M1's tasks own; the parts of US-03, US-06, US-07, and US-13 scheduled in later tasks count there. |
 | 0.7 | 2026-12-05 | Add M1 task T-1.12 for in-system compliance document previews and separate downloads under PRD v0.2. |
 | 0.8 | 2026-12-05 | Add M5 tasks T-5.8 and T-5.9 for report previews and quick date ranges under PRD v0.3. |
+| 0.9 | 2026-12-08 | Sprint planning: add M6 task T-6.7 (#171) so report exports stop blocking the API under load; T-6.5 depends on it. |
