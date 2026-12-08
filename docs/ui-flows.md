@@ -29,6 +29,8 @@ Office roles get a **grouped left sidebar** based on shadcn `sidebar-07`. It col
 | User menu | Profile · Change password · Sign out | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Driver tabs | Home · Trips · Wash · My vehicle | | | | | ✓ |
 
+A Driver who signs out with entries in the Outbox first sees an AlertDialog: "{n} entries on this phone haven't been sent. They stay on this phone and are sent after you sign in again." Sign out keeps them (AC-43.2).
+
 Fleet Officers have no job order access (tech design §5). Only those with the approval permission see Job orders, through "Awaiting my approval" and the job orders it links to.
 
 ## 2. Sitemap
@@ -82,11 +84,13 @@ app/
         └── m/                          /m                        Home
             ├── trips/                  /m/trips
             │   ├── new/                /m/trips/new
+            │   ├── end/                /m/trips/end?id={id}      end trip (odometer out); ?start={localId} for a trip started offline
             │   └── [checklistId]/      /m/trips/{id}             view
-            │       ├── end/            /m/trips/{id}/end         end trip (odometer out)
+            │       ├── end/            /m/trips/{id}/end         redirects to /m/trips/end?id={id}
             │       └── edit/           /m/trips/{id}/edit        edit an open trip
             ├── wash/                   /m/wash
             │   └── new/                /m/wash/new
+            ├── outbox/                 /m/outbox                 entries saved on the phone (US-43)
             └── vehicle/                /m/vehicle
 ```
 
@@ -371,8 +375,11 @@ app/
 - Data: `GET /auth/me` (assigned vehicle), `GET /checklists/new-context`, `GET /checklists?pageSize=5`
 - Layout: greeting; assigned vehicle card with plate, model, and registration and insurance badges; one big primary button:
   - no open trip → **Start trip** (`/m/trips/new`);
-  - an open trip → **End trip** (`/m/trips/{id}` end form), with "Overdue" if it's more than 24 h old.
+  - an open trip → **End trip** (`/m/trips/end?id={id}`), with "Overdue" if it's more than 24 h old.
+  The button counts the Outbox too: a start trip waiting on the phone shows **End trip** (`/m/trips/end?start={localId}`), and an end trip waiting on the phone shows **Start trip**.
   Below that, the 5 recent trips.
+- Outbox (US-43, AC-43.4): when the signed-in driver has entries on the phone, a card above the trip button shows "{n} waiting to send" and "{n} need attention"; each opens `/m/outbox`. Hidden when both are zero.
+- Offline (AC-42.6): the assigned vehicle and open trip come from the copy saved on the last online visit.
 - Empty: no assigned vehicle → "No vehicle assigned. You can still start a trip with an available vehicle."
 - Install (iOS Safari, not added to the home screen): a dismissible card above the vehicle card, "Install Ignition: tap Share, then Add to Home Screen." Hidden in the installed app and on other browsers; Chrome on Android offers its own install prompt.
 - Components: Card, Button (lg, full width), Badge
@@ -383,11 +390,29 @@ app/
 - Content: "You're offline. Signing in and office pages need signal." with a link back to the driver home.
 - Stories: US-41
 
+### Driver: `/m/outbox`: Outbox
+- Data: the outbox on the phone (IndexedDB), only the signed-in driver's entries (BR-38). No API reads; Send now runs the outbox send.
+- Layout: two groups, **Waiting to send** and **Needs attention**, oldest first. Each entry shows its kind (Start trip, End trip, Car wash), plate, and capture time; a Needs attention entry also shows the reason (the server's message and field details).
+- Actions:
+  - **Send now** (top): sends waiting entries. If the session has expired, shows "Sign in to send. Your entries stay on this phone." with a link to `/login` (AC-43.3).
+  - **Edit** (Needs attention): opens the same form prefilled (`/m/trips/new?entry={localId}`, `/m/trips/end?entry={localId}`, or `/m/wash/new?entry={localId}`). Saving puts the entry back in Waiting to send, in its original place, with a new Idempotency-Key, and uploads its photos again.
+  - **Discard** (any entry): AlertDialog "Discard this entry? It will not be sent." Discarding a start trip that has a waiting end trip says so and discards both.
+- Empty: "Nothing waiting. Everything you filed has been sent."
+- Works offline (BR-36).
+- Components: Card, Button, Badge, AlertDialog, Alert
+- Stories: US-42, US-43
+
+### Driver: offline forms (US-42, BR-36)
+- Only new trip, end trip, and new car wash work without signal. They load their context on the client and keep the last copy on the phone: new-context (assigned vehicle or available vehicles, open trip, last odometer out), active site areas, car wash vehicle options, and the open trip's odometer in (AC-42.6).
+- Without signal, or when the driver already has entries waiting, saving runs the same form checks (required fields, photo type and size, odometer in not below the last odometer out, odometer out not below odometer in, and the confirmation over 1,000 km) and keeps the entry and its photos in the Outbox, with the toast "Saved on this phone · Waiting to send" (AC-42.1). A photo that can't upload shows "Saved on this phone".
+- New trip is blocked while a trip is open on the server or waiting in the Outbox.
+- Online saves behave as before.
+
 ### Driver: `/m/trips`, `/m/trips/new`, `/m/trips/{id}`
 - Data: `GET /checklists` (own only) · `GET /checklists/new-context` · `GET /lookups?type=SITE_AREA&isActive=true` · `GET /checklists/{id}`
 - New trip: a step-by-step form (§4.11): vehicle → odometer and photo → inspection → tools → remarks → review.
 - Trips list: cards (date, plate, Open, Overdue, or Completed, distance), newest first, with "Load more".
-- Trip detail: read-only summary. An open trip offers "Edit" (`/m/trips/{id}/edit`) and **End trip** (`/m/trips/{id}/end`, odometer out with photo). Form pages (`new`, `edit`, `end`) hide the bottom tabs so the sticky action bar owns the bottom of the screen; toasts on phones sit above the tab bar. Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in needs a new photo.
+- Trip detail: read-only summary. An open trip offers "Edit" (`/m/trips/{id}/edit`) and **End trip** (`/m/trips/end?id={id}`, odometer out with photo; the old `/m/trips/{id}/end` redirects there). Form pages (`new`, `edit`, `end`) hide the bottom tabs so the sticky action bar owns the bottom of the screen; toasts on phones sit above the tab bar. Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in needs a new photo.
 - Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
 - Components: Card, Form, ToggleGroup (Good / Bad / For repair, large tap targets), *app* CameraField, Progress (steps), Button
 - Stories: US-27, US-28, AC-30.3
