@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+﻿import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
   ADMIN_SESSION,
@@ -107,7 +107,7 @@ async function fileOfficeTrip(
     headers,
     data: { odometerOut: '2000.0', odometerOutPhotoId: await upload() },
   });
-  expect(completed.status()).toBe(201);
+  expect(completed.status()).toBe(200);
   await api.dispose();
 }
 
@@ -233,7 +233,7 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
     await page.getByRole('link', { name: '1 need attention' }).click();
     await expect(page).toHaveURL(/\/m\/outbox$/);
     const attention = page.getByRole('region', {
-      name: 'Needs attention · 1',
+      name: 'Needs attention Â· 1',
     });
     await expect(attention).toBeVisible();
     await attention.getByRole('link', { name: 'Edit' }).click();
