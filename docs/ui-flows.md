@@ -118,7 +118,8 @@ app/
 - Roles: any signed-in user
 - Data: `GET /auth/me` · Actions: `POST /auth/password`; profile also `PATCH /auth/profile`
 - States: change-password, when forced, shows "Set a new password to continue" and has no navigation. WRONG_CURRENT_PASSWORD shows on its field.
-- Components: Card, Form, Input (password with show/hide), Button
+- Profile layout: page header (title and one-line description), then three cards: Person (first, middle, and last name in one row, job title at half width, Save profile); Sign-in (`DetailCard` rows for username, role, department, and a Change password button that opens `/change-password`); Appearance (Light, Dark, System; the selected one is outlined).
+- Components: Card, DetailCard, Form, Input (password with show/hide), Button
 - Stories: US-02, AC-02.3
 
 ### `/dashboard`: Fleet readiness
