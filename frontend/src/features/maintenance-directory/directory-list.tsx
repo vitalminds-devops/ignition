@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Ellipsis, Pencil, Plus, Search } from 'lucide-react';
+import { Ellipsis, Pencil, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import { DataTable } from '@/components/data-table';
@@ -10,6 +10,7 @@ import { DataTableColumnHeader } from '@/components/data-table-column-header';
 import { DataTableFacetedFilter } from '@/components/data-table-faceted-filter';
 import { DataTablePagination } from '@/components/data-table-pagination';
 import { ErrorState, ForbiddenState } from '@/components/page-states';
+import { ListSearch } from '@/components/list-search';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -17,7 +18,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/status-badge';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
@@ -176,37 +176,14 @@ export function DirectoryList({
         )}
       </header>
       <div className="flex flex-wrap items-center gap-2">
-        <form
-          key={query.get('q') ?? ''}
-          role="search"
-          className="relative w-full sm:w-72"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change(
-              'q',
-              String(new FormData(event.currentTarget).get('q') ?? '').trim(),
-            );
-          }}
-        >
-          <Input
-            name="q"
-            aria-label={'Search ' + directory}
-            placeholder={
-              directory === 'vendors' ? 'Search name or code' : 'Search name'
-            }
-            defaultValue={query.get('q') ?? ''}
-            className="h-9 pr-10 sm:h-9"
-          />
-          <Button
-            type="submit"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Search"
-            className="absolute top-1/2 right-1 size-7 -translate-y-1/2 active:-translate-y-1/2"
-          >
-            <Search aria-hidden />
-          </Button>
-        </form>
+        <ListSearch
+          value={query.get('q') ?? ''}
+          onSearch={(value) => change('q', value)}
+          label={'Search ' + directory}
+          placeholder={
+            directory === 'vendors' ? 'Search name or code' : 'Search name'
+          }
+        />
         <DataTableFacetedFilter
           title="Status"
           options={statuses}

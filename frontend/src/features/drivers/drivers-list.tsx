@@ -2,7 +2,6 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo } from 'react';
@@ -15,8 +14,8 @@ import {
   ErrorState,
   ForbiddenState,
 } from '@/components/page-states';
+import { ListSearch } from '@/components/list-search';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { listAllLookups, lookupKeys } from '@/features/lookups/api';
 import { ApiError } from '@/lib/api-client';
 import {
@@ -212,36 +211,13 @@ export function DriversList({
         aria-label="Driver filters"
         className="flex flex-wrap items-center gap-2"
       >
-        <form
-          key={params.get('q') ?? ''}
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change(
-              'q',
-              String(new FormData(event.currentTarget).get('q') ?? '').trim(),
-            );
-          }}
-          className="relative w-full sm:w-72"
-        >
-          <Input
-            name="q"
-            aria-label="Search drivers"
-            placeholder="Search name or license number"
-            maxLength={100}
-            defaultValue={params.get('q') ?? ''}
-            className="h-9 pr-10 sm:h-9"
-          />
-          <Button
-            type="submit"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Search"
-            className="absolute top-1/2 right-1 size-7 -translate-y-1/2 active:-translate-y-1/2"
-          >
-            <Search aria-hidden />
-          </Button>
-        </form>
+        <ListSearch
+          value={params.get('q') ?? ''}
+          onSearch={(value) => change('q', value)}
+          label="Search drivers"
+          placeholder="Search name or license number"
+          maxLength={100}
+        />
         <DataTableFacetedFilter
           title="Status"
           options={STATUS_OPTIONS}
