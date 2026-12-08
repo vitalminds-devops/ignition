@@ -490,7 +490,7 @@ The Issue step also verifies that a stock movement can link to an open job order
 
 The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin and Driver. The Admin starts with a temporary password so J1 can exercise the forced-change flow before the Admin user-management API is built. The browser reaches both built apps at one HTTPS origin.
 
-J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation.
+J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation. Its Admin steps run as four serial tests (password change, navigation, edit an account, add an account) that share the changed password, so each stays well inside the 30 s test timeout.
 
 ## 6. Non-functional tests
 | NFR | Method | Target | When |
