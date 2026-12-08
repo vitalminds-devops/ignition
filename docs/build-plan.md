@@ -643,7 +643,7 @@
 | T-6.3 | Security and privacy review pass | backend | T-5.6 | NFR-03, NFR-04 | #58 |
 | T-6.4 | Backups, restore drill, and runbooks | infra | T-0.14 | NFR-06 | #59 |
 | T-6.7 | Keep the API responsive during report exports | backend | T-6.2 | NFR-01, TC-RPT-01 | #171 |
-| T-6.8 | Clearer driver login linking | frontend | T-4.1 | AC-03.7, AC-03.8, AC-25.6 | |
+| T-6.8 | Clearer driver login linking | frontend | T-4.1 | AC-03.7, AC-03.8, AC-25.6 | #179 |
 | T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4, T-6.7, T-6.8 | test plan §8 | #60 |
 | T-6.6 | Production go-live | infra | T-6.5 | tech design §10 | #61 |
 
