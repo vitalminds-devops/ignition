@@ -19,7 +19,11 @@ const seededTests = [
   '**/reports.spec.ts',
 ];
 // Driver journeys run on the phone profiles only, and also need the seed credentials.
-const phoneJourneys = ['**/driver-trip.spec.ts', '**/driver-car-wash.spec.ts'];
+const phoneJourneys = [
+  '**/driver-trip.spec.ts',
+  '**/driver-car-wash.spec.ts',
+  '**/driver-install.spec.ts',
+];
 const phoneIgnore = testAuth ? seededTests : [...seededTests, ...phoneJourneys];
 // Specs reuse the role sessions this setup project signs in once.
 const sessionDependencies = testAuth ? ['role-sessions'] : [];

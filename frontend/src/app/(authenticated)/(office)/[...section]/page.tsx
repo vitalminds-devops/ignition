@@ -29,9 +29,7 @@ export default async function OfficeSection({
   return (
     <div className="space-y-5">
       <h1 className="text-3xl font-semibold tracking-tight">{item.label}</h1>
-      {awaiting > 0 && (
-        <ApprovalNotice count={awaiting} />
-      )}
+      {awaiting > 0 && <ApprovalNotice count={awaiting} />}
       <EmptyState
         title={
           path === '/dashboard' ? 'No fleet activity yet' : 'No records yet'

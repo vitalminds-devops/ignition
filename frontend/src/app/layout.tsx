@@ -15,6 +15,8 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: 'Ignition',
   description: 'Ignition Vehicle Management System',
+  icons: { apple: '/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'Ignition' },
 };
 
 export default function RootLayout({
