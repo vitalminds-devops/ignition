@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Ellipsis, Search } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -14,6 +14,7 @@ import {
   ForbiddenState,
 } from '@/components/page-states';
 import { PlateChip } from '@/components/plate-chip';
+import { ListSearch } from '@/components/list-search';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import {
@@ -22,7 +23,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ApiError } from '@/lib/api-client';
@@ -195,36 +195,13 @@ export function ComplianceBoard({
           value={params.get('overall') ?? 'ALL'}
           className="space-y-6"
         >
-          <form
-            key={params.get('q') ?? ''}
-            role="search"
-            onSubmit={(event) => {
-              event.preventDefault();
-              change(
-                'q',
-                String(new FormData(event.currentTarget).get('q') ?? '').trim(),
-              );
-            }}
-            className="relative w-full sm:w-72"
-          >
-            <Input
-              name="q"
-              aria-label="Search vehicles"
-              placeholder="Search plate, brand, or model"
-              maxLength={100}
-              defaultValue={params.get('q') ?? ''}
-              className="h-9 pr-10 sm:h-9"
-            />
-            <Button
-              type="submit"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Search"
-              className="absolute top-1/2 right-1 size-7 -translate-y-1/2 active:-translate-y-1/2"
-            >
-              <Search aria-hidden />
-            </Button>
-          </form>
+          <ListSearch
+            value={params.get('q') ?? ''}
+            onSearch={(value) => change('q', value)}
+            label="Search vehicles"
+            placeholder="Search plate, brand, or model"
+            maxLength={100}
+          />
           {board.isError ? (
             <ErrorState
               retry={() => void board.refetch()}
