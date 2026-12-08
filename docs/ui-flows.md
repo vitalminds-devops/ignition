@@ -405,7 +405,8 @@ app/
 ### Driver: offline forms (US-42, BR-36)
 - Only new trip, end trip, and new car wash work without signal. They load their context on the client and keep the last copy on the phone: new-context (assigned vehicle or available vehicles, open trip, last odometer out), active site areas, car wash vehicle options, and the open trip's odometer in (AC-42.6).
 - Without signal, or when the driver already has entries waiting, saving runs the same form checks (required fields, photo type and size, odometer in not below the last odometer out, odometer out not below odometer in, and the confirmation over 1,000 km) and keeps the entry and its photos in the Outbox, with the toast "Saved on this phone · Waiting to send" (AC-42.1). A photo that can't upload shows "Saved on this phone".
-- New trip is blocked while a trip is open on the server or waiting in the Outbox.
+- New trip is blocked while a trip is open on the server, or while a start trip without its end is in the Outbox (Waiting to send or Needs attention).
+- The driver home saves the context copies while online, so the forms open offline even if the driver never opened them with signal. Signing in clears cached driver pages, so a previous driver's pages never open for the next one.
 - Online saves behave as before.
 
 ### Driver: `/m/trips`, `/m/trips/new`, `/m/trips/{id}`
