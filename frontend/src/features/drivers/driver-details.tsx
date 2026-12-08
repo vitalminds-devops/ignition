@@ -1,8 +1,9 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { CarFront, IdCard } from 'lucide-react';
+import { CarFront, IdCard, KeyRound } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
 import { HistoryList } from '@/components/history-list';
 import {
@@ -35,6 +36,8 @@ import { UserAvatar } from '@/components/user-avatar';
 import { AssignDialog } from '@/features/assignments/assign-dialog';
 import { AssignmentHistory } from '@/features/assignments/assignment-history';
 import { DocumentActions } from '@/features/compliance/document-actions';
+import { usersPath } from '@/features/users/api';
+import { AddUserDialog } from '@/features/users/user-form-dialog';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
 import {
@@ -54,18 +57,22 @@ export interface DriverPagePermissions extends DriverPermissions {
   canReadHistory: boolean;
   canReadAssignments: boolean;
   canAssign: boolean;
+  canManageUsers: boolean;
+}
+
+interface DriverPageProps {
+  actorId: string;
+  csrfToken: string;
+  permissions: DriverPagePermissions;
 }
 
 /** `/drivers/{id}`: the driver, their license, and the change history (US-25). */
 export function DriverDetails({
   driverId,
+  actorId,
   csrfToken,
   permissions,
-}: {
-  driverId: string;
-  csrfToken: string;
-  permissions: DriverPagePermissions;
-}) {
+}: DriverPageProps & { driverId: string }) {
   const driver = useQuery({
     queryKey: driverKeys.detail(driverId),
     queryFn: ({ signal }) => getDriver(driverId, signal),
@@ -90,6 +97,7 @@ export function DriverDetails({
       {driver.data && (
         <DriverView
           driver={driver.data}
+          actorId={actorId}
           csrfToken={csrfToken}
           permissions={permissions}
         />
@@ -120,13 +128,10 @@ function DriverBreadcrumb({ name }: { name?: string }) {
 
 export function DriverView({
   driver,
+  actorId,
   csrfToken,
   permissions,
-}: {
-  driver: Driver;
-  csrfToken: string;
-  permissions: DriverPagePermissions;
-}) {
+}: DriverPageProps & { driver: Driver }) {
   const fullName = [driver.firstName, driver.middleName, driver.lastName]
     .filter(Boolean)
     .join(' ');
@@ -177,6 +182,13 @@ export function DriverView({
               }
             />
           )}
+          {permissions.canManageUsers && (
+            <CreateLoginAction
+              driver={driver}
+              actorId={actorId}
+              csrfToken={csrfToken}
+            />
+          )}
           <DriverActions
             driver={driver}
             csrfToken={csrfToken}
@@ -223,6 +235,15 @@ export function DriverView({
                   </Link>
                 )}
               </DetailRow>
+              {/* AC-25.6: Admins and Fleet Officers, the roles that manage drivers. */}
+              {(permissions.canUpdate || permissions.canManageUsers) && (
+                <DetailRow label="Login">
+                  <LoginStatus
+                    linkedUserId={driver.linkedUserId}
+                    canOpenUser={permissions.canManageUsers}
+                  />
+                </DetailRow>
+              )}
             </DetailSection>
             <DetailSection
               title="License"
@@ -279,6 +300,63 @@ export function DriverView({
         )}
       </Tabs>
     </>
+  );
+}
+
+/** AC-25.6: everyone who reads the driver sees the status; only Admins can open the user. */
+function LoginStatus({
+  linkedUserId,
+  canOpenUser,
+}: {
+  linkedUserId: string | null;
+  canOpenUser: boolean;
+}) {
+  if (!linkedUserId) return <>No login</>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-3">
+      Has login
+      {canOpenUser && (
+        <Link
+          href={usersPath + '/' + linkedUserId}
+          className="font-medium underline underline-offset-4"
+        >
+          Open user
+        </Link>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Admin-only Create login (AC-25.6). The Dialog stays mounted while open:
+ * the save gives the driver a login, which would otherwise unmount it before
+ * the one-time password shows.
+ */
+function CreateLoginAction({
+  driver,
+  actorId,
+  csrfToken,
+}: {
+  driver: Driver;
+  actorId: string;
+  csrfToken: string;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const canCreate =
+    !driver.linkedUserId && driver.isActive && !driver.anonymizedAt;
+  if (!canCreate && !isOpen) return null;
+  return (
+    <AddUserDialog
+      actorId={actorId}
+      csrfToken={csrfToken}
+      driver={driver}
+      onOpenChange={setIsOpen}
+      trigger={
+        <Button variant="outline">
+          <KeyRound aria-hidden /> Create login
+        </Button>
+      }
+    />
   );
 }
 

@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
+import { driverName } from './api';
 import type { Driver } from './api';
 import { DriverView } from './driver-details';
 import type { DriverPagePermissions } from './driver-details';
@@ -32,6 +33,7 @@ const officer: DriverPagePermissions = {
   canReadHistory: true,
   canReadAssignments: true,
   canAssign: false,
+  canManageUsers: false,
 };
 const readOnly: DriverPagePermissions = {
   canUpdate: false,
@@ -39,6 +41,12 @@ const readOnly: DriverPagePermissions = {
   canReadHistory: true,
   canReadAssignments: true,
   canAssign: false,
+  canManageUsers: false,
+};
+const admin: DriverPagePermissions = {
+  ...officer,
+  canAnonymize: true,
+  canManageUsers: true,
 };
 
 beforeEach(() => {
@@ -59,7 +67,12 @@ function show(driver: Driver, permissions: DriverPagePermissions): void {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <DriverView driver={driver} csrfToken="csrf" permissions={permissions} />
+      <DriverView
+        driver={driver}
+        actorId="admin-1"
+        csrfToken="csrf"
+        permissions={permissions}
+      />
     </QueryClientProvider>,
   );
 }
@@ -68,7 +81,12 @@ it('shows a Maintenance Officer the masked license and no personal fields or ima
   show(maskedDriver(), readOnly);
   expect(screen.getByText('••••6789')).toBeInTheDocument();
   expect(screen.queryByText('N01-23-456789')).not.toBeInTheDocument();
-  for (const label of ['Birthdate', 'Contact number', 'License images'])
+  for (const label of [
+    'Birthdate',
+    'Contact number',
+    'License images',
+    'Login',
+  ])
     expect(screen.queryByText(label)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'View front' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Download front' })).toBeNull();
@@ -154,6 +172,46 @@ it('offers Anonymize only to Admins for inactive drivers, after typing the last 
     'cruz',
   );
   expect(confirm).toBeEnabled();
+});
+
+it('shows a Fleet Officer whether the driver has a login, without Create login or Open user (AC-25.6)', () => {
+  show({ ...fullDriver, linkedUserId: 'user-9' }, officer);
+  expect(screen.getByText('Has login')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Open user' })).toBeNull();
+  cleanup();
+  show(fullDriver, officer);
+  expect(screen.getByText('No login')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Create login' })).toBeNull();
+});
+
+it('links an Admin to the driver’s user and hides Create login once there is one (AC-25.6)', () => {
+  show({ ...fullDriver, linkedUserId: 'user-9' }, admin);
+  expect(screen.getByRole('link', { name: 'Open user' })).toHaveAttribute(
+    'href',
+    '/admin/users/user-9',
+  );
+  expect(screen.queryByRole('button', { name: 'Create login' })).toBeNull();
+});
+
+it('hides Create login for an inactive driver', () => {
+  show({ ...fullDriver, isActive: false }, admin);
+  expect(screen.queryByRole('button', { name: 'Create login' })).toBeNull();
+});
+
+it('opens Add user from Create login with the Driver role, the driver, and their name (AC-25.6, AC-03.8)', async () => {
+  show(fullDriver, admin);
+  await userEvent.click(screen.getByRole('button', { name: 'Create login' }));
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Add user' }),
+  );
+  expect(dialog.getByRole('combobox', { name: 'Role' })).toHaveTextContent(
+    'Driver',
+  );
+  expect(
+    dialog.getByRole('button', { name: /^Driver record/ }),
+  ).toHaveTextContent(driverName(fullDriver));
+  expect(dialog.getByLabelText('First name')).toHaveValue(fullDriver.firstName);
+  expect(dialog.getByLabelText('Last name')).toHaveValue(fullDriver.lastName);
 });
 
 it('hides Anonymize while the driver is active', async () => {

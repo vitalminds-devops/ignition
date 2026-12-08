@@ -37,31 +37,42 @@ const account: UserAccount = {
 
 const DRIVER_ID = '7d1f8b0e-3c2a-4e5b-9f6d-1a2b3c4d5e6f';
 
-/** Lookups fail; the driver picker lists one active driver. */
-function listWithDrivers(path: string) {
-  if (path.startsWith('/drivers'))
-    return Promise.resolve({
-      data: [
-        {
-          id: DRIVER_ID,
-          firstName: 'Maria',
-          middleName: 'Luna',
-          lastName: 'Santos',
-        },
-      ],
-      meta: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
-    });
-  return Promise.reject(new Error('Lookup unavailable'));
+const FREE_DRIVER = {
+  id: DRIVER_ID,
+  firstName: 'Maria',
+  middleName: 'Luna',
+  lastName: 'Santos',
+  linkedUserId: null,
+};
+const LINKED_DRIVER = {
+  id: 'linked-driver',
+  firstName: 'Jose',
+  middleName: null,
+  lastName: 'Rizal',
+  linkedUserId: 'other-user',
+};
+
+/** Lookups fail; the driver picker lists the given drivers. */
+function listWith(drivers: object[]) {
+  return (path: string) => {
+    if (path.startsWith('/drivers'))
+      return Promise.resolve({
+        data: drivers,
+        meta: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+      });
+    return Promise.reject(new Error('Lookup unavailable'));
+  };
 }
 
-function show(user?: UserAccount): (next: UserAccount) => void {
+function show(
+  user?: UserAccount,
+  drivers: object[] = [FREE_DRIVER, LINKED_DRIVER],
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+): (next: UserAccount) => void {
   vi.mocked(getBrowserApi).mockReturnValue({
     request,
-    list: vi.fn().mockImplementation(listWithDrivers),
+    list: vi.fn().mockImplementation(listWith(drivers)),
     upload: vi.fn(),
-  });
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
   });
   const view = render(
     <QueryClientProvider client={client}>
@@ -135,11 +146,7 @@ it('preserves department when lookups are unavailable and clears approval for a 
 });
 
 async function chooseDriver(): Promise<void> {
-  const picker = await screen.findByRole('button', { name: /^Linked driver/ });
-  await vi.waitFor(() =>
-    expect((picker as HTMLButtonElement).disabled).toBe(false),
-  );
-  await userEvent.click(picker);
+  await openDriverPicker();
   await userEvent.click(
     await screen.findByRole('option', { name: 'Maria L. Santos' }),
   );
@@ -147,7 +154,7 @@ async function chooseDriver(): Promise<void> {
 
 it('requires a linked driver only for the Driver role (AC-03.3)', async () => {
   show();
-  expect(screen.queryByRole('button', { name: /^Linked driver/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Driver record/ })).toBeNull();
   await userEvent.type(screen.getByLabelText('Username'), 'msantos');
   await userEvent.type(screen.getByLabelText('First name'), 'Maria');
   await userEvent.type(screen.getByLabelText('Last name'), 'Santos');
@@ -171,6 +178,121 @@ it('requires a linked driver only for the Driver role (AC-03.3)', async () => {
       canApproveJobOrders: false,
     }) as unknown,
   });
+});
+
+async function openDriverPicker(): Promise<HTMLElement> {
+  const picker = await screen.findByRole('button', { name: /^Driver record/ });
+  await vi.waitFor(() =>
+    expect((picker as HTMLButtonElement).disabled).toBe(false),
+  );
+  await userEvent.click(picker);
+  return picker;
+}
+
+it('shows drivers with another login as "Has login" and disabled (AC-03.7)', async () => {
+  show();
+  await chooseSelectOption('Role', 'Driver');
+  await openDriverPicker();
+  const linked = await screen.findByRole('option', { name: /Jose Rizal/ });
+  expect(linked.textContent).toContain('Has login');
+  expect(linked.getAttribute('aria-disabled')).toBe('true');
+  expect(
+    screen
+      .getByRole('option', { name: 'Maria L. Santos' })
+      .getAttribute('aria-disabled'),
+  ).toBe('false');
+});
+
+it('keeps a Driver user’s own driver selectable (AC-03.7)', async () => {
+  show(
+    {
+      ...account,
+      role: 'DRIVER',
+      canApproveJobOrders: false,
+      driver: { id: LINKED_DRIVER.id, name: 'Jose Rizal' },
+    },
+    [{ ...LINKED_DRIVER, linkedUserId: account.id }],
+  );
+  await openDriverPicker();
+  const own = await screen.findByRole('option', { name: /Jose Rizal/ });
+  expect(own.getAttribute('aria-disabled')).toBe('false');
+  expect(own.textContent).not.toContain('Has login');
+});
+
+it('says to add the driver under Drivers first when every driver has a login (AC-03.7)', async () => {
+  show(undefined, [LINKED_DRIVER]);
+  await chooseSelectOption('Role', 'Driver');
+  expect(
+    await screen.findByText(
+      'No driver without a login. Add the driver under Drivers first.',
+    ),
+  ).toBeTruthy();
+});
+
+it('fills the name from the picked driver and keeps it editable (AC-03.8)', async () => {
+  show();
+  await chooseSelectOption('Role', 'Driver');
+  await chooseDriver();
+  expect(screen.getByLabelText<HTMLInputElement>('First name').value).toBe(
+    'Maria',
+  );
+  expect(screen.getByLabelText<HTMLInputElement>(/^Middle name/).value).toBe(
+    'Luna',
+  );
+  const lastName = screen.getByLabelText<HTMLInputElement>('Last name');
+  expect(lastName.value).toBe('Santos');
+  await userEvent.clear(lastName);
+  await userEvent.type(lastName, 'Santos-Reyes');
+  expect(lastName.value).toBe('Santos-Reyes');
+});
+
+it('starts as the preset driver’s login', async () => {
+  vi.mocked(getBrowserApi).mockReturnValue({
+    request,
+    list: vi.fn().mockImplementation(listWith([])),
+    upload: vi.fn(),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <UserForm
+        driver={FREE_DRIVER}
+        actorId="admin"
+        csrfToken="csrf"
+        onCancel={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole('combobox', { name: 'Role' }).textContent).toBe(
+    'Driver',
+  );
+  expect(
+    (await screen.findByRole('button', { name: /^Driver record/ })).textContent,
+  ).toContain('Maria L. Santos');
+  expect(screen.getByLabelText<HTMLInputElement>('First name').value).toBe(
+    'Maria',
+  );
+});
+
+it('refreshes the driver picker and the linked driver after a save', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const invalidate = vi.spyOn(client, 'invalidateQueries');
+  request.mockResolvedValue({
+    ...account,
+    role: 'DRIVER',
+    driver: { id: DRIVER_ID, name: 'Maria L. Santos' },
+  });
+  show(account, undefined, client);
+  await chooseSelectOption('Role', 'Driver');
+  await chooseDriver();
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await vi.waitFor(() =>
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['drivers', 'detail', DRIVER_ID],
+    }),
+  );
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['drivers', 'list'] });
 });
 
 it('shows DRIVER_ALREADY_LINKED in the form', async () => {
@@ -200,10 +322,10 @@ it('keeps a deactivated linked driver on a Driver and clears the link on a role 
   } as const;
   request.mockResolvedValue({ ...linked, role: 'VIEWER', driver: null });
   show(linked);
-  const picker = await screen.findByRole('button', { name: /^Linked driver/ });
+  const picker = await screen.findByRole('button', { name: /^Driver record/ });
   expect(picker.textContent).toContain('Pedro R. Reyes');
   await chooseSelectOption('Role', 'Viewer');
-  expect(screen.queryByRole('button', { name: /^Linked driver/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Driver record/ })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(request).toHaveBeenCalledWith('/users/account', {
     method: 'PATCH',

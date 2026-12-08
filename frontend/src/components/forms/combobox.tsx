@@ -22,6 +22,10 @@ interface Option {
   value: string;
   label: string;
   isActive?: boolean;
+  /** Shown but not selectable, e.g. a driver who already has a login. */
+  isDisabled?: boolean;
+  /** Short muted text after the label. */
+  description?: string;
 }
 
 export function Combobox({
@@ -89,12 +93,18 @@ export function Combobox({
                     key={option.value}
                     value={option.value}
                     keywords={[option.label]}
+                    disabled={option.isDisabled}
                     onSelect={() => {
                       onChange(option.value);
                       setOpen(false);
                     }}
                   >
                     {option.label}
+                    {option.description && (
+                      <span className="text-muted-foreground text-xs">
+                        {option.description}
+                      </span>
+                    )}
                     {option.value === value && (
                       <Check aria-hidden className="ml-auto" />
                     )}
