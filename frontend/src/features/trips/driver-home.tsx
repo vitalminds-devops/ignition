@@ -13,11 +13,12 @@ import { ComplianceStateBadge } from '@/features/compliance/compliance-badge';
 import { endTripHref, findOpenTrip } from '@/features/outbox/open-trip';
 import type { OpenTrip } from '@/features/outbox/open-trip';
 import { countByStatus, useOutboxEntries } from '@/features/outbox/use-outbox';
+import { useWashVehicles } from '@/features/car-washes/use-wash-vehicles';
 import { IosInstallSteps } from '@/features/pwa/ios-install-steps';
 import { getVehicle, vehicleKeys } from '@/features/vehicles/api';
 import { listTrips, RECENT_TRIPS, tripKeys } from './api';
 import type { VehicleChoice } from './api';
-import { useOpenTrip, useTripContext } from './offline-context';
+import { useOpenTrip, useSiteAreas, useTripContext } from './offline-context';
 import { TripCards } from './trip-list';
 
 const OVERDUE_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -31,8 +32,11 @@ export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
     queryFn: ({ signal }) => listTrips(RECENT_TRIPS, signal),
   });
   const open = findOpenTrip(context.data?.openChecklist, outbox.entries);
-  // Keeps the open trip's odometer in on the phone, so End trip works offline.
+  // Saves what the offline forms need while there's signal (AC-42.6): the open
+  // trip's odometer in, the site areas, and the car wash vehicles.
   useOpenTrip(open?.source === 'server' ? open.id : null);
+  useSiteAreas();
+  useWashVehicles();
   if (context.isPending || outbox.isPending)
     return (
       <div className="space-y-4">

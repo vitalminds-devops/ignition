@@ -32,7 +32,6 @@ import {
 } from '@/features/outbox/queue-entry';
 import type { PickedPhoto } from '@/features/outbox/queue-entry';
 import { isNetworkError } from '@/features/outbox/send-outbox';
-import { useOfflineQuery } from '@/features/outbox/use-offline-query';
 import type { VehicleRef } from '@/features/trips/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { manilaToday } from '@/lib/formatters';
@@ -40,12 +39,12 @@ import {
   carWashKeys,
   carWashesPath,
   carWashUrl,
-  listWashVehicleOptions,
   loadWashOptions,
   washVehicleLabel,
 } from './api';
 import type { CarWash } from './api';
 import { CarWashPhoto } from './car-wash-photo';
+import { useWashVehicles } from './use-wash-vehicles';
 import { carWashFormSchema } from './schemas';
 import type { CarWashFormValues } from './schemas';
 
@@ -142,11 +141,7 @@ export function CarWashForm({
     },
   });
   const { isSubmitting, errors } = form.formState;
-  const vehicles = useOfflineQuery({
-    queryKey: carWashKeys.vehicles,
-    name: 'wash-vehicles',
-    queryFn: listWashVehicleOptions,
-  });
+  const vehicles = useWashVehicles();
   const canQueue = !office && !!userId && !!photo;
   const drivers = useQuery({
     queryKey: ['drivers', 'wash-options', 'active'],

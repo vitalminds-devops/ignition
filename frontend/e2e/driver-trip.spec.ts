@@ -194,7 +194,7 @@ test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
 
   await test.step('end the trip and see the distance', async () => {
     await page.getByRole('link', { name: /End trip/ }).click();
-    await expect(page).toHaveURL(/\/end$/);
+    await expect(page).toHaveURL(/\/m\/trips\/end\?id=/);
     await page.getByLabel(/^Odometer out/).fill('1250.5');
     await expect(page.getByText('50 km')).toBeVisible();
     await attachPhoto(page, 'odometer-out.png');

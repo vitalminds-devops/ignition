@@ -24,6 +24,7 @@ const phoneJourneys = [
   '**/driver-trip.spec.ts',
   '**/driver-car-wash.spec.ts',
   '**/driver-install.spec.ts',
+  '**/driver-offline.spec.ts',
 ];
 const phoneIgnore = testAuth ? seededTests : [...seededTests, ...phoneJourneys];
 // Specs reuse the role sessions this setup project signs in once.
