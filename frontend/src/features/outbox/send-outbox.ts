@@ -18,6 +18,13 @@ type EntryOutcome =
   | { kind: 'NEEDS_ATTENTION' }
   | { kind: 'STOP'; result: SendResult };
 
+/** 403s about the session, not the entry: a newer sign-in replaced it, or the password must change first. */
+const SIGN_IN_CODES = new Set([
+  'CSRF_TOKEN_INVALID',
+  'PASSWORD_CHANGE_REQUIRED',
+]);
+const INVALID_ENTRY = 'INVALID_ENTRY';
+
 let running: Promise<SendResult> | null = null;
 
 /**
@@ -113,7 +120,8 @@ async function sendEntry(
 /** Why sending must stop, or null when only this entry failed (AC-43.1). */
 function stopReason(error: unknown): SendResult | null {
   if (error instanceof ApiError) {
-    if (error.status === 401) return 'SIGN_IN_NEEDED';
+    if (error.status === 401 || SIGN_IN_CODES.has(error.code))
+      return 'SIGN_IN_NEEDED';
     const isTransient =
       error.status >= 500 ||
       error.status === 429 ||
@@ -155,7 +163,12 @@ function endTripsOf(
 function recordPath(entry: QueuedEntry): string {
   if (entry.kind === 'START_TRIP') return '/checklists';
   if (entry.kind === 'CAR_WASH') return '/car-washes';
-  if (!entry.checklistId) throw new Error('An end trip needs its checklist.');
+  // An end trip without its checklist must not stop every entry behind it.
+  if (!entry.checklistId)
+    throw new ApiError(422, {
+      code: INVALID_ENTRY,
+      message: 'This end trip has no trip to end.',
+    });
   return checklistUrl(entry.checklistId) + '/complete';
 }
 

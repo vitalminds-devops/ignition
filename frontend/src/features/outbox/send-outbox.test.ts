@@ -317,6 +317,46 @@ it('resends a lost response with the same key and photo id, uploading once', asy
   expect(store.entries).toEqual([]);
 });
 
+it('sends another user’s entries once that user signs in', async () => {
+  const store = memoryStore([entry({ seq: 1, userId: 'user-other' })]);
+  request.mockImplementation(async (path: string) =>
+    path === '/auth/me'
+      ? { ...session, user: { id: 'user-other' } }
+      : { id: 'wash-1' },
+  );
+
+  await expect(sendOutbox({ store, api })).resolves.toBe('DONE');
+
+  expect(recordCalls()).toHaveLength(1);
+  expect(store.entries).toEqual([]);
+});
+
+it('pauses for sign-in when a newer sign-in replaced the session mid-send', async () => {
+  const store = memoryStore([entry()]);
+  respondWith(refusal(403, 'CSRF_TOKEN_INVALID'));
+
+  await expect(sendOutbox({ store, api })).resolves.toBe('SIGN_IN_NEEDED');
+
+  expect(store.entries).toEqual([entry()]);
+});
+
+it('moves an end trip without its checklist to Needs attention and sends the next', async () => {
+  const store = memoryStore([
+    entry({ seq: 1, kind: 'END_TRIP' }),
+    entry({ seq: 2 }),
+  ]);
+  respondWith({ id: 'wash-2' });
+
+  await expect(sendOutbox({ store, api })).resolves.toBe('DONE');
+
+  expect(recordCalls().map(([path]) => path)).toEqual(['/car-washes']);
+  expect(store.entries[0]).toMatchObject({
+    seq: 1,
+    status: 'NEEDS_ATTENTION',
+    error: { code: 'INVALID_ENTRY' },
+  });
+});
+
 it('moves an entry whose photo upload is refused to Needs attention', async () => {
   const store = memoryStore([entry({ photos: [photo()] })]);
   upload.mockRejectedValue(refusal(422, 'FILE_TYPE_NOT_ALLOWED'));

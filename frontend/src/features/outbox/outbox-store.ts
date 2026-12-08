@@ -113,8 +113,17 @@ export const outboxStore: OutboxStore = {
 export async function addOutboxEntry(
   entry: NewOutboxEntry,
 ): Promise<QueuedEntry> {
-  await navigator.storage?.persist?.();
   const waiting = { ...entry, status: 'WAITING' as const, error: null };
   const seq = await write((entries) => entries.add(waiting));
+  await requestPersistence();
   return { ...waiting, seq: Number(seq) };
+}
+
+async function requestPersistence(): Promise<void> {
+  try {
+    await navigator.storage?.persist?.();
+  } catch (error) {
+    // The entry is already saved; persistence only lowers the eviction risk.
+    console.warn('Persistent storage request failed', error);
+  }
 }
