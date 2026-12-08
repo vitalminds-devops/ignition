@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Cookie, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { checkAccessibility } from './accessibility';
 
@@ -14,13 +14,14 @@ async function signIn(page: Page, username: string, password: string) {
 
 const NARROW_SCREEN = { width: 390, height: 844 };
 
-// Later tests sign in with the password the first one sets, so they run in order.
+// Later tests reuse the session the first one signs in with, so they run in order.
+// Signing in again would push the suite past the API's 20 sign-ins per IP (AC-01.5).
 test.describe.serial('J1 seeded Admin', () => {
-  let password = '';
+  let session: Cookie[] = [];
 
-  async function signInAsAdmin(page: Page): Promise<void> {
-    await page.goto('/login');
-    await signIn(page, admin, password);
+  async function openAsAdmin(page: Page): Promise<void> {
+    await page.context().addCookies(session);
+    await page.goto('/dashboard');
     await expect(page).toHaveURL(/\/dashboard$/);
   }
 
@@ -48,7 +49,7 @@ test.describe.serial('J1 seeded Admin', () => {
     await expect(page).toHaveURL(/\/change-password\?next=%2Fdashboard$/);
     await expect(page.getByRole('navigation')).toHaveCount(0);
 
-    password = randomBytes(24).toString('hex');
+    const password = randomBytes(24).toString('hex');
     await page.getByLabel('Current password', { exact: true }).fill(temporary);
     await page.getByLabel('New password', { exact: true }).fill(password);
     await page
@@ -65,12 +66,13 @@ test.describe.serial('J1 seeded Admin', () => {
     });
     await expect(officeNav).toBeVisible();
     await checkAccessibility(page);
+    session = await page.context().cookies();
   });
 
   test('J1 office navigation works as an icon rail and a phone drawer', async ({
     page,
   }) => {
-    await signInAsAdmin(page);
+    await openAsAdmin(page);
     const officeNav = page.getByRole('navigation', {
       name: 'Office navigation',
     });
@@ -104,7 +106,7 @@ test.describe.serial('J1 seeded Admin', () => {
     page,
   }) => {
     await page.setViewportSize(NARROW_SCREEN);
-    await signInAsAdmin(page);
+    await openAsAdmin(page);
     await page.goto('/admin/users');
     await expect(
       page.getByRole('heading', { name: 'Users', exact: true }),
@@ -154,7 +156,7 @@ test.describe.serial('J1 seeded Admin', () => {
     page,
   }) => {
     await page.setViewportSize(NARROW_SCREEN);
-    await signInAsAdmin(page);
+    await openAsAdmin(page);
     await page.goto('/admin/users');
     await page.getByRole('button', { name: 'Add user' }).click();
     const form = page.getByRole('dialog', { name: 'Add user' });
