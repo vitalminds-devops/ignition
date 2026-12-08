@@ -644,8 +644,8 @@
 | T-6.4 | Backups, restore drill, and runbooks | infra | T-0.14 | NFR-06 | #59 |
 | T-6.7 | Keep the API responsive during report exports | backend | T-6.2 | NFR-01, TC-RPT-01 | #171 |
 | T-6.8 | Clearer driver login linking | frontend | T-4.1 | AC-03.7, AC-03.8, AC-25.6 | #179 |
-| T-6.9 | Installable driver app | frontend | T-4.7 | US-41 | |
-| T-6.10 | Capture time and longer idempotency replay | backend | T-4.3, T-4.6 | AC-42.3, AC-42.5, BR-39 | |
+| T-6.9 | Installable driver app | frontend | T-4.7 | US-41 | #197 |
+| T-6.10 | Capture time and longer idempotency replay | backend | T-4.3, T-4.6 | AC-42.3, AC-42.5, BR-39 | #198 |
 | T-6.11 | Phone outbox and sending | frontend | T-6.9, T-6.10 | AC-42.2, AC-42.4, AC-43.1, AC-43.3 | |
 | T-6.12 | Offline driver pages and Outbox | frontend | T-6.11 | US-42, US-43, BR-36 | |
 | T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4, T-6.7, T-6.8, T-6.12 | test plan §8 | #60 |
