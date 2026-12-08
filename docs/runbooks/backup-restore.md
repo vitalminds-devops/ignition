@@ -20,7 +20,7 @@ Do this once per environment (staging and production), as the deploy operator on
 
 1. Install rclone from the [official install script or a release package](https://rclone.org/install/). Check it with `rclone version`.
 2. Run `rclone config` and create the storage remote for the chosen target (tech design §13):
-   - **S3-compatible bucket** (Backblaze B2, Wasabi, AWS S3, Cloudflare R2): type `s3`, the provider, an access key limited to one bucket, and the region or endpoint. Name it `ignition-store`. Turn on the bucket's object lock or versioning if the provider offers it, so a compromised server can't erase the history.
+   - **S3-compatible bucket** (Backblaze B2, Wasabi, AWS S3, Cloudflare R2): type `s3`, the provider, an access key limited to one bucket with list, read, write, and delete rights (the script deletes sets older than 30 days), and the region or endpoint. Name it `ignition-store`. If the provider offers versioning, turn it on with a lifecycle rule that expires noncurrent versions after 30 days, so a compromised server can't erase the history for good. Don't use compliance-mode object lock: the nightly prune would fail.
    - **Another company server:** type `sftp`, the host, a dedicated `ignition-backup` user, and an SSH key used only for this. Name it `ignition-store`.
 3. Create a `crypt` remote named `ignition-offsite` over `ignition-store:ignition-backups`. Let rclone generate both passwords. Store them in the team's credential store now: without them, the off-site copies can't be read.
 4. Restrict the config: `chmod 600 ~/.config/rclone/rclone.conf`.
@@ -47,7 +47,7 @@ Expect three files locally and off-site, and `backup {stamp} done` at the end of
 
 ### 1.4 Schedule it
 
-`crontab -e` as the deploy operator. The server clock is UTC, so 18:00 UTC is 02:00 in Manila, clear of business hours and the 07:00 to 18:00 reminder digest window.
+`crontab -e` as the deploy operator. Check the server time zone with `timedatectl`. The line below assumes UTC, where 18:00 is 02:00 in Manila; adjust the hour if it isn't UTC. 02:00 Manila is clear of business hours and the 07:00 to 18:00 reminder digest window.
 
 ```cron
 0 18 * * * cd /srv/ignition && BACKUP_REMOTE=ignition-offsite:production BACKUP_PING_URL='https://uptime.example.com/api/push/TOKEN' deploy/backup.sh >> "$HOME/ignition-backup.log" 2>&1
@@ -147,7 +147,16 @@ Point DNS or the reverse proxy at the restored stack, tell users which period of
 
 ## 3. Restore drill
 
-Run before go-live (NFR-06), then every 6 months and after any change to the backup script or the database version. Use a scratch server or VM that has no route to production, and a backup set from the environment being tested. Delete the scratch stack, its volumes, and the downloaded files when done: they contain personal data.
+Run before go-live (NFR-06), then every 6 months and after any change to the backup script or the database version. Use a scratch server or VM that has no route to production. Delete the scratch stack, its volumes, and the downloaded files when done.
+
+- **Before go-live** there's no Docker environment with data yet (development runs natively on Windows). On the scratch server:
+  1. Deploy the release candidate ([deploy §3](deploy.md#3-prepare-images-migrate-seed-and-start)).
+  2. Load synthetic data with the volume seed, `backend/prisma/seed-volume.ts` ([loadtest README](../../loadtest/README.md)), and upload a few attachments through the app.
+  3. Run `deploy/backup.sh` against it, with the real off-site remote.
+  4. Restore from off-site into a second `COMPOSE_PROJECT_NAME` (§2).
+
+  The data is synthetic, so no real personal data is involved.
+- **After go-live:** use the newest production set. It contains personal data, so the scratch server needs the same access controls as production.
 
 Checklist:
 

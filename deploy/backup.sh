@@ -37,8 +37,9 @@ mv "$incoming"/ignition-"$stamp"* "$BACKUP_DIR"/
 
 log "copying to $BACKUP_REMOTE"
 rclone copy "$BACKUP_DIR" "$BACKUP_REMOTE" --include "ignition-$stamp*"
-rclone delete "$BACKUP_REMOTE" --min-age "${REMOTE_KEEP_DAYS}d" --include 'ignition-*'
+# Local prune before the remote one, so a remote delete failure can't fill the disk.
 find "$BACKUP_DIR" -maxdepth 1 -name 'ignition-*' -mtime +"$((LOCAL_KEEP_DAYS - 1))" -delete
+rclone delete "$BACKUP_REMOTE" --min-age "${REMOTE_KEEP_DAYS}d" --include 'ignition-*'
 
 if [[ -n "${BACKUP_PING_URL:-}" ]]; then
   curl -fsS --max-time 10 "$BACKUP_PING_URL" > /dev/null || log "warning: backup monitor ping failed"
