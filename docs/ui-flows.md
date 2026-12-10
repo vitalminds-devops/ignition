@@ -1,4 +1,4 @@
-# UI pages and flows: VMS (Vehicle Management System)
+# UI pages and flows: Ignition (Vehicle Management System)
 
 > Status: Approved · Version 0.4 · Updated 2026-11-30 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
 
@@ -28,6 +28,8 @@ Office roles get a **grouped left sidebar** based on shadcn `sidebar-07`. It col
 | Admin | Users · Lookups · Settings · Audit log | ✓ | | | | |
 | User menu | Profile · Change password · Sign out | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Driver tabs | Home · Trips · Wash · My vehicle | | | | | ✓ |
+
+A Driver who signs out with entries in the Outbox first sees an AlertDialog: "{n} entries on this phone haven't been sent. They stay on this phone and are sent after you sign in again." Sign out keeps them (AC-43.2).
 
 Fleet Officers have no job order access (tech design §5). Only those with the approval permission see Job orders, through "Awaiting my approval" and the job orders it links to.
 
@@ -82,11 +84,13 @@ app/
         └── m/                          /m                        Home
             ├── trips/                  /m/trips
             │   ├── new/                /m/trips/new
+            │   ├── end/                /m/trips/end?id={id}      end trip (odometer out); ?start={localId} for a trip started offline
             │   └── [checklistId]/      /m/trips/{id}             view
-            │       ├── end/            /m/trips/{id}/end         end trip (odometer out)
+            │       ├── end/            /m/trips/{id}/end         redirects to /m/trips/end?id={id}
             │       └── edit/           /m/trips/{id}/edit        edit an open trip
             ├── wash/                   /m/wash
             │   └── new/                /m/wash/new
+            ├── outbox/                 /m/outbox                 entries saved on the phone (US-43)
             └── vehicle/                /m/vehicle
 ```
 
@@ -118,7 +122,8 @@ app/
 - Roles: any signed-in user
 - Data: `GET /auth/me` · Actions: `POST /auth/password`; profile also `PATCH /auth/profile`
 - States: change-password, when forced, shows "Set a new password to continue" and has no navigation. WRONG_CURRENT_PASSWORD shows on its field.
-- Components: Card, Form, Input (password with show/hide), Button
+- Profile layout: page header (title and one-line description), then three cards: Person (first, middle, and last name in one row, job title at half width, Save profile); Sign-in (`DetailCard` rows for username, role, department, and a Change password button that opens `/change-password`); Appearance (Light, Dark, System; the selected one is outlined).
+- Components: Card, DetailCard, Form, Input (password with show/hide), Button
 - Stories: US-02, AC-02.3
 
 ### `/dashboard`: Fleet readiness
@@ -175,7 +180,7 @@ app/
   | Tab | Data | Notes |
   |---|---|---|
   | Overview | `GET /vehicles/{id}/summary?from&to` | Fuel liters, spend, distance, km/L; maintenance cost (AC-06.2, AC-06.3). A bar chart shows liters per month in the range, for roles that read fuel |
-  | Compliance | `GET /vehicles/{id}/compliance-periods` | Two sections, Registration and Insurance, each with a timeline of periods (Upcoming, Active, Expiring, Expired, Voided); add, edit, void, view document (§4.6) |
+  | Compliance | `GET /vehicles/{id}/compliance-periods` | Registration and Insurance timelines list Upcoming, Active, Expiring, Expired, and Voided periods. Each period offers **View document** and **Download**. Add, edit, and void actions follow §4.6. |
   | Job orders | `GET /job-orders?vehicleId=` | Number, type, status, total for orders requested in the range; the range total (non-cancelled) comes from `GET /vehicles/{id}/summary` |
   | Fuel | `GET /fuel-entries?vehicleId=` | With totals from `meta.totals` |
   | Trips | `GET /checklists?vehicleId=` | Flagged and overdue badges |
@@ -203,9 +208,11 @@ app/
 - Roles: office roles read; Admin and Fleet Officer create and edit
 - New driver on `/drivers` and Edit on `/drivers/{id}` open Dialogs (§4.7); each row's ⋯ menu has Edit and View details. `/drivers/new` redirects to `/drivers` and `/drivers/{id}/edit` to the driver.
 - Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
-- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images (front and back, through `GET /files/{id}`).
+- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images. **View front** and **View back** open an in-app dialog for the PDF, JPG, or PNG. **Download front** and **Download back** save each original.
 - The History tab shows masked audit entries for the driver (AC-40.3).
+- For Admins and Fleet Officers, the Person section has a **Login** row: "Has login" or "No login" (AC-25.6). Admins also get **Open user** (to `/admin/users/{id}`) when there is one.
 - Actions:
+  - Create login (Admin; active, non-anonymized driver without a login): the Add user Dialog (§4.2) with the Driver role and this driver picked. After a save, the Login row updates.
   - Edit: Dialog, §4.7.
   - Deactivate: AlertDialog warns "This also ends the current assignment" → `POST /drivers/{id}/deactivate`.
   - Activate.
@@ -256,7 +263,7 @@ app/
   - A return-note Alert when present.
   - Details card, with "From trip checklist" linking to `/checklists/{id}` when the job order came from one.
   - Materials table with subtotal, other cost, and total.
-  - Receipts grid.
+  - Receipts grid. **View receipt** opens a PDF or image dialog. **Download** saves the original file.
   - Timeline from events.
   - History tab.
 - Actions come only from `allowedActions` (never decided in the browser):
@@ -322,10 +329,10 @@ app/
 
 ### `/reports`: Reports
 - Roles: Admin, Fleet Officer, Viewer (all types); Maintenance Officer (job orders, job orders with materials, spare parts, stock ledger, checklists, car washes)
-- Data: report types filtered by the CASL rules
-- Action: pick a type, date range, and vehicle (required for the vehicle summary) → Download, which calls `GET /reports/{type}` as a file download. The button shows a spinner while the file streams.
-- Errors: REPORT_TOO_LARGE → "Too many rows. Narrow the date range."
-- Components: Card, RadioGroup or Select, Popover + Calendar, Combobox, Button
+- Data: report types filtered by the CASL rules. Dates use the Asia/Manila calendar. Users can pick This month or Last month, enter dates manually, or clear the range.
+- Actions: choose a report and optional filters. A vehicle is required for the vehicle summary. **Preview report** calls `GET /reports/{type}/preview` and shows the applied filters, sample size, and worksheet tabs for workbooks with several sheets. `Download .xlsx` uses the same filters to export the full workbook.
+- States: preview shows loading, empty, or error feedback. Changing filters prompts the user to refresh the preview. A failed request keeps the selected filters. REPORT_TOO_LARGE prompts the user to narrow the range.
+- Components: Combobox, DatePicker, Button, Tabs, Table
 - Stories: US-39
 
 ### `/admin/users`, `/admin/users/new`, `/admin/users/{id}`
@@ -334,7 +341,7 @@ app/
 - The directory shows the user count under the page title and **Add user** beside it. Its toolbar holds a search field (accessible name **Search users**, placeholder **Search name or username**) and **Role**, **Status**, and **Approval** faceted filter buttons (single choice each; the chosen value shows in the button). The row wraps on smaller screens.
 - **Clear filters** appears at the end of the filter row when a search or filter is applied. **No matching users** also offers the action. Clearing returns to page one and keeps the sort and rows per page. Sorting uses the Name and Username column headers (Ascending or Descending) and is kept in the URL; the default is last name A to Z.
 - Columns: Name (links to `/admin/users/{id}`; sortable by last name), Username (mono; sortable), Role, Department, Job order approval ("Can approve" pill or blank), Status (Active with the done check, Inactive with the neutral minus), and **Actions**. Loading shows skeleton rows at the real row height.
-- **Add user** opens a Dialog with the user form (§4.2). After a successful create, the Dialog shows the temporary password once with a copy button, then offers **Done** and **Open user**; the new row appears in the list. A failed save keeps the entered values. `/admin/users/new` redirects to `/admin/users`.
+- **Add user** opens a Dialog with the user form (§4.2). A save also refreshes the driver picker and the linked driver's record, so the driver shows "Has login" at once. After a successful create, the Dialog shows the temporary password once with a copy button, then offers **Done** and **Open user**; the new row appears in the list. A failed save keeps the entered values. `/admin/users/new` redirects to `/admin/users`.
 - Each row's **Actions** menu (DropdownMenu, labeled "Actions for {username}") offers Edit (the user form in a Dialog, sending only changed fields), Reset password, Deactivate or Activate, and View details. When a Dialog opened from the menu closes, focus returns to the menu button.
 - Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button). `/admin/users/{id}` is a read-only summary: a header with initials, the full name, the username (mono), role, and status, with Reset password, **Edit user** (the Edit Dialog), and a ⋯ menu holding Deactivate or Activate; then Person, Sign-in, and Access sections as label and value rows ("—" when empty). Sign-in shows whether the password is still temporary (warning tone); Access shows the role and job order approval with its rule. Loading shows skeleton rows in the same layout.
 - Errors: LAST_ADMIN, DRIVER_ALREADY_LINKED → Alert in the form
@@ -365,26 +372,54 @@ app/
 - Stories: US-40
 
 ### Driver: `/m`: Home
-- Data: `GET /auth/me` (assigned vehicle), `GET /checklists/new-context`, `GET /checklists?pageSize=5`
+- Data: `GET /auth/me` (assigned vehicle), `GET /checklists/new-context`, `GET /checklists?pageSize=5`; for the offline forms it also loads and keeps `GET /lookups?type=SITE_AREA&isActive=true`, `GET /car-washes/vehicle-options`, and the open trip's `GET /checklists/{id}`
 - Layout: greeting; assigned vehicle card with plate, model, and registration and insurance badges; one big primary button:
   - no open trip → **Start trip** (`/m/trips/new`);
-  - an open trip → **End trip** (`/m/trips/{id}` end form), with "Overdue" if it's more than 24 h old.
+  - an open trip → **End trip** (`/m/trips/end?id={id}`), with "Overdue" if it's more than 24 h old.
+  The button counts the Outbox too: a start trip waiting on the phone shows **End trip** (`/m/trips/end?start={localId}`), and an end trip waiting on the phone shows **Start trip**.
   Below that, the 5 recent trips.
+- Outbox (US-43, AC-43.4): when the signed-in driver has entries on the phone, a card above the trip button shows "{n} waiting to send" and "{n} need attention"; each opens `/m/outbox`. Hidden when both are zero.
+- Offline (AC-42.6): the assigned vehicle and open trip come from the copy saved on the last online visit.
 - Empty: no assigned vehicle → "No vehicle assigned. You can still start a trip with an available vehicle."
+- Install (iOS Safari, not added to the home screen): a dismissible card above the vehicle card, "Install Ignition: tap Share, then Add to Home Screen." Hidden in the installed app and on other browsers; Chrome on Android offers its own install prompt.
 - Components: Card, Button (lg, full width), Badge
-- Stories: US-27, US-28, AC-06.4
+- Stories: US-27, US-28, AC-06.4, US-41
+
+### Offline page (`/offline.html`, service worker fallback)
+- Shown by the driver phone's service worker when a page isn't cached and there's no signal: sign-in and office pages, or a driver page that isn't cached. The driver home (`/m`), once opened online, loads from the cache (AC-41.4).
+- Content: "You're offline. Signing in and office pages need signal." with a link back to the driver home.
+- Stories: US-41
+
+### Driver: `/m/outbox`: Outbox
+- Data: the outbox on the phone (IndexedDB), only the signed-in driver's entries (BR-38). No API reads; Send now runs the outbox send.
+- Layout: two groups, **Waiting to send** and **Needs attention**, oldest first. Each entry shows its kind (Start trip, End trip, Car wash), plate, and capture time; a Needs attention entry also shows the reason (the server's message and field details).
+- Actions:
+  - **Send now** (top): sends waiting entries. If the session has expired, shows "Sign in to send. Your entries stay on this phone." with a link to `/login` (AC-43.3).
+  - **Edit** (Needs attention): opens the same form prefilled (`/m/trips/new?entry={localId}`, `/m/trips/end?entry={localId}`, or `/m/wash/new?entry={localId}`). Saving puts the entry back in Waiting to send, in its original place, with a new Idempotency-Key, and uploads its photos again.
+  - **Discard** (any entry): AlertDialog "Discard this entry? It will not be sent." Discarding a start trip that has a waiting end trip says so and discards both.
+- Empty: "Nothing waiting. Everything you filed has been sent."
+- Works offline (BR-36).
+- Components: Card, Button, Badge, AlertDialog, Alert
+- Stories: US-42, US-43
+
+### Driver: offline forms (US-42, BR-36)
+- Only new trip, end trip, and new car wash work without signal. They load their context on the client and keep the last copy on the phone: new-context (assigned vehicle or available vehicles, open trip, last odometer out), active site areas, car wash vehicle options, and the open trip's odometer in (AC-42.6).
+- Without signal, or when the driver already has entries waiting, saving runs the same form checks (required fields, photo type and size, odometer in not below the last odometer out, odometer out not below odometer in, and the confirmation over 1,000 km) and keeps the entry and its photos in the Outbox, with the toast "Saved on this phone · Waiting to send" (AC-42.1). A photo that can't upload shows "Saved on this phone".
+- New trip is blocked while a trip is open on the server, or while a start trip without its end is in the Outbox (Waiting to send or Needs attention).
+- The driver home saves the context copies while online, so the forms open offline even if the driver never opened them with signal. Signing in clears cached driver pages, so a previous driver's pages never open for the next one.
+- Online saves behave as before.
 
 ### Driver: `/m/trips`, `/m/trips/new`, `/m/trips/{id}`
 - Data: `GET /checklists` (own only) · `GET /checklists/new-context` · `GET /lookups?type=SITE_AREA&isActive=true` · `GET /checklists/{id}`
 - New trip: a step-by-step form (§4.11): vehicle → odometer and photo → inspection → tools → remarks → review.
 - Trips list: cards (date, plate, Open, Overdue, or Completed, distance), newest first, with "Load more".
-- Trip detail: read-only summary. An open trip offers "Edit" (`/m/trips/{id}/edit`) and **End trip** (`/m/trips/{id}/end`, odometer out with photo). Form pages (`new`, `edit`, `end`) hide the bottom tabs so the sticky action bar owns the bottom of the screen; toasts on phones sit above the tab bar. Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in needs a new photo.
+- Trip detail: read-only summary. An open trip offers "Edit" (`/m/trips/{id}/edit`) and **End trip** (`/m/trips/end?id={id}`, odometer out with photo; the old `/m/trips/{id}/end` redirects there). Form pages (`new`, `edit`, `end`) hide the bottom tabs so the sticky action bar owns the bottom of the screen; toasts on phones sit above the tab bar. Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in needs a new photo.
 - Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
 - Components: Card, Form, ToggleGroup (Good / Bad / For repair, large tap targets), *app* CameraField, Progress (steps), Button
 - Stories: US-27, US-28, AC-30.3
 
 ### Driver: `/m/wash`, `/m/wash/new`
-- Data: `GET /car-washes` (own) · `GET /car-washes/vehicle-options` · `POST /car-washes`
+- Data: `GET /car-washes` (own) · `GET /car-washes/vehicle-options` · `GET /checklists/new-context` (the assigned vehicle, loaded on the client so the form opens offline) · `POST /car-washes`
 - Form: §4.12, with the vehicle defaulting to the assigned one
 - Components: Card, Form, *app* CameraField
 - Stories: US-31
@@ -408,7 +443,7 @@ Rules for every form:
 - **Confirm warnings:** a 422 `CONFIRMATION_REQUIRED` opens *app* ConfirmWarningsDialog, listing each warning's message. "Confirm and save" resends the same body with `confirmWarnings` set to the listed codes, and "Go back" returns to the form.
 - **Uploads (*app* FileUploadField / CameraField):**
   - Picking a file or taking a photo uploads it at once with `POST /files` and the right `category`, with a progress bar. The field stores the returned id, and the form sends the id.
-  - Images are resized in the browser first: longest side 1600 px, JPEG.
+  - Images are resized in the browser first to JPEG with a longest side of at most 1600 px. Odometer and car-wash photos also have a 400,000-byte upload budget.
   - CameraField uses `<input type="file" accept="image/*" capture="environment">`.
   - The field is a drop zone (shadcn Attachment): a file dropped on it uploads just like a picked one, and goes through the same type and size checks. Job order receipts take up to 10 dropped files at once. The hint line below states the allowed types and size.
 - **Placeholders:** text inputs show a sample value in the expected shape (plate "ABC 1234", contact "09171234567", amounts "0.00"); free-text fields show a short example. Passwords, dates, and selects have none.
@@ -436,11 +471,11 @@ Rules for every form:
 | Job title | Input | ≤ 100 | |
 | Department | Combobox | DEPARTMENT lookup | |
 | Role | Select | required | |
-| Linked driver | Combobox | required when role is Driver; hidden otherwise | DRIVER_ALREADY_LINKED |
+| Driver record | Combobox | required when role is Driver; hidden otherwise | Hint "The driver this login is for." Drivers linked to another user show "Has login" and are disabled; the user's own driver stays selectable. With no free driver the hint says "No driver without a login. Add the driver under Drivers first." On a new user, picking a driver fills first, middle, and last name (still editable). DRIVER_ALREADY_LINKED |
 | Can approve job orders | Switch | disabled when role is Driver | BR-04 |
 | Temporary password | Input with show/hide inside and Generate in the label row; full width | 10–64, create only | shown once; Generate makes a readable password such as `k7mp-4xra-93tq` |
 
-The form groups fields into sections: **Person** (first, middle, last name; job title; department), **Sign-in** (username; temporary password on create, full width, with show/hide inside the field and Generate in its label row), and **Access** (role, linked driver, and the approval switch with its explanation).
+The form groups fields into sections, in this order: **Access** (role, driver record, and the approval switch with its explanation), **Person** (first, middle, last name; job title; department), and **Sign-in** (username; temporary password on create, full width, with show/hide inside the field and Generate in its label row). Access comes first because the role decides what the rest of the form needs. Opened from **Create login** on a driver, the form starts with the Driver role, that driver picked, and their name filled in.
 
 ### 4.3 Vehicle (New vehicle and Edit vehicle Dialogs)
 A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle, company fields), **Registration**, and **Insurance** (the first periods). A failed submit opens the tab with the first invalid field. Personal vehicles and edits have no tabs.
@@ -471,6 +506,8 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 | Reason | Textarea | required, ≤ 500 | "The period stays in history as Voided" |
 
 ### 4.6 Registration or insurance period (Dialog)
+
+On the Compliance timeline, **View document** opens a dialog named for the file. It displays a JPG or PNG image or a paginated PDF. **Download** saves the original separately. Both actions use the private file API, including for voided periods. If the preview fails, the dialog reports the error and the download action remains available on the timeline.
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Type | Hidden or Select | required | from the section opened |
@@ -753,22 +790,29 @@ flowchart TD
   s -- 201 --> ok([Ledger row added; current stock and low-stock flag updated])
 ```
 
-### Flow 11: Export a report (US-39)
+### Flow 11: Preview and export a report (US-39)
 ```mermaid
 flowchart TD
   a([/reports]) --> b[Pick type: list filtered by role]
   b --> c[Date range; vehicle for the vehicle summary]
+  c --> p[Preview report]
+  p --> s[Review sample and switch worksheets]
+  s --> d
+  s --> c
   c --> d[Download: GET /reports/type]
   d -- 422 REPORT_TOO_LARGE --> e[Narrow the range] --> c
   d -- 200 --> f([.xlsx saved; export audited])
 ```
 
-### Flow 12: Admin creates a Driver login (US-03, AC-03.3)
+### Flow 12: Admin creates a Driver login (US-03, AC-03.3, AC-03.7, AC-03.8, AC-25.6)
 ```mermaid
 flowchart TD
   a([/admin/users: Add user Dialog]) --> b[Role: Driver]
-  b --> c[Link driver record: required; approval switch disabled]
-  c --> d[Generate temporary password] --> s[POST /users]
+  b --> c[Pick driver record: drivers with a login disabled; approval switch disabled]
+  a2([/drivers/id: Create login]) --> c2[Add user Dialog: Driver role, driver picked]
+  c --> n[Name filled from the driver record, editable]
+  c2 --> n
+  n --> u[Username] --> d[Generate temporary password] --> s[POST /users]
   s -- 409 username taken --> e[Field error] --> b
   s -- 422 DRIVER_ALREADY_LINKED --> f[Pick another driver] --> c
   s -- 201 --> g[Show temporary password once with copy button]
@@ -784,7 +828,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Shape: pill buttons, badges, and filter chips; fields and selects filled with `#F1F3F3`, no border, 10 px radius; 12 px on cards and dialogs; 10 px on tables, alerts, and menus; 16 px on toasts. Cards have a hairline border and a faint 1 px shadow; menus, popovers, dialogs, and toasts carry the only real shadow.
   - Focus darkens a field's edge and adds a soft ring; buttons and toggles get a 2 px ink outline with an offset. Text selection, caret, checkbox, and scrollbar colors come from the same tokens.
   - Geist Sans via `next/font`, 14 px office base and 16 px driver base, fixed type scale 12 / 13 / 14 / 16 / 20 / 24 px. **Geist Mono** for identifiers and measurements read character by character or compared down a column: plates, JO numbers, odometer readings, liters, money in tables, and request IDs. Tabular figures everywhere.
-- **Plate chip.** The plate is VMS's signature element: the plate number in Geist Mono, semibold, slightly tracked, inside a thin ink outline with small square corners like a real plate. It is the first column of every vehicle list, the vehicle profile title, the driver Home vehicle, and plate search results. Use it only for real plates; the app logo is the truck tile with "VMS" (`AppLogoMark`). It is the one control-sized element without rounded corners.
+- **Plate chip.** The plate is Ignition's signature element: the plate number in Geist Mono, semibold, slightly tracked, inside a thin ink outline with small square corners like a real plate. It is the first column of every vehicle list, the vehicle profile title, the driver Home vehicle, and plate search results. The chip is reserved for real plates and is the one control-sized element without rounded corners. Use `AppLogoMark` for the Ignition logo.
 - **List controls.** Page header (title, one-line description, one primary action on the right), then a toolbar (search field, `DataTableFacetedFilter` buttons that show their chosen value, and Clear filters when anything is applied), then the shadcn data table with sortable column headers, then `DataTablePagination`. Filters, sort, tab, and page live in the URL.
 - **Status and feedback.**
   - Healthy records show a plain fact in secondary text ("Valid to 14 Mar 2027", Available); voided periods are struck through. Every other status uses `StatusBadge`: an outline pill with dark text and the tone's color only in its icon, so it still reads in grayscale.
@@ -813,7 +857,8 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
 - **Office pages:**
   - Design for 1280 px and wider, with a Sheet for office navigation on phones. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
   - Make the plate the strongest identifier on vehicle records and keep it visible in the profile header across tabs.
-  - The global search in the header jumps to a vehicle by plate.
+  - The global search in the header jumps to a vehicle by plate (AC-08.3). The header button, or Ctrl/⌘+K, opens a Command dialog that calls `GET /vehicles?q=&pageSize=10` as the user types (plate, brand, or model). Results show the plate chip, brand, and model; choosing one opens `/vehicles/{id}`. With an empty box it lists the last 5 vehicles the user opened from it (kept per user in this browser). Shown only with `read Vehicle`; phones get an icon button.
+  - List search fields search as the user types, 300 ms after typing stops, and keep the term in `?q=`. Enter or the search button searches at once.
 - **Driver pages:**
   - Use one column, at least 44 px tap targets, and bottom tabs on browse screens. Reserve the bottom of forms for a sticky action bar. Keep the actions clear of the phone safe area and on-screen keyboard.
   - Inspection choices are 48 px pill toggles with a visible border (`#D3D8D9`) so they hold up outdoors; the step shows "x of 11 answered" and its progress bar as the driver answers.
@@ -843,7 +888,7 @@ Office sidebar      Search by plate                           User menu
                     Available · 24   Assigned · 18   Under repair · 4
 
                     Upcoming renewals          Maintenance and trips
-                    VMS 0142 · Registration    4 job orders in progress
+                    IGN 0142 · Registration    4 job orders in progress
                     Expired · 24 Nov 2026       2 flagged checklists
 
                     Fuel use and spend
@@ -855,8 +900,8 @@ Keep fleet counts linked to their filtered lists. Place the urgency-ordered rene
 **Vehicle Profile**
 
 ```text
-Vehicles / VMS 0142                              Edit   Actions
-VMS 0142                          Registration · Expired
+Vehicles / IGN 0142                              Edit   Actions
+IGN 0142                          Registration · Expired
 Toyota Hilux · Assigned           Insurance · Active
 Current driver                    Latest odometer · 48,231.5 km
 
@@ -871,7 +916,7 @@ Keep vehicle status, registration, and insurance individually labeled. Show the 
 ```text
 Driver Home                    Start trip
 Your assigned vehicle          Step 3 of 6 · Inspection
-VMS 0142                       Brakes
+IGN 0142                       Brakes
 Toyota Hilux                   [Good] [Bad] [For repair]
 Registration · Expired
 Insurance · Active             Lights

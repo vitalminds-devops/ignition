@@ -1,4 +1,4 @@
-# Test plan: VMS (Vehicle Management System)
+# Test plan: Ignition (Vehicle Management System)
 
 > Status: Approved · Version 0.2 · Updated 2026-11-27 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.1
 
@@ -34,6 +34,8 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-03.4 | US-03 | they can't sign in, and their past records still show their name | TC-03.4 | API |
 | AC-03.5 | US-03 | the change takes effect on that user's next action | TC-03.5 | Unit, API |
 | AC-03.6 | US-03 | a new temporary password is set and BR-03 applies | TC-03.6 | API |
+| AC-03.7 | US-03 | drivers linked to another user show as having a login and can't be picked; an empty list says to add the driver under Drivers first | TC-03.7 | Component |
+| AC-03.8 | US-03 | the names are filled in from the picked driver record and stay editable | TC-03.8 | Component, E2E |
 | AC-04.1 | US-04 | the vehicle is created with status Available | TC-04.1 | API |
 | AC-04.2 | US-04 | it's created and appears only under Personal vehicles | TC-04.2 | API |
 | AC-04.3 | US-04 | the save is refused with "Plate number already registered to {vehicle}" | TC-04.3 | API |
@@ -51,6 +53,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-07.5 | US-07 | it isn't offered | TC-07.5 | API |
 | AC-08.1 | US-08 | the list updates and stays paginated | TC-08.1 | FE unit, API |
 | AC-08.2 | US-08 | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) | TC-08.2 | FE unit |
+| AC-08.3 | US-08 | up to 10 matching vehicles are listed and choosing one opens its profile | TC-08.3 | FE unit |
 | AC-09.1 | US-09 | the period is saved and the vehicle's compliance updates | TC-09.1 | API, E2E |
 | AC-09.2 | US-09 | the save is refused with "End date must be after the start date" | TC-09.2 | API |
 | AC-09.3 | US-09 | the save is refused with the conflicting dates shown | TC-09.3 | API |
@@ -60,7 +63,9 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-11.1 | US-11 | the change is saved, the old document is kept in the history, and the audit trail records the change | TC-11.1 | API |
 | AC-11.2 | US-11 | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited | TC-11.2 | API |
 | AC-12.1 | US-12 | it lists every active Company vehicle with registration and insurance status and days left, sorted by most… | TC-12.1 | Unit, API |
-| AC-12.2 | US-12 | it's served only to signed-in users allowed to see the vehicle | TC-12.2 | API |
+| AC-12.2 | US-12 | preview and download both enforce the owning record's access rules | TC-12.2 | API |
+| AC-12.3 | US-12 | a PDF, JPG, or PNG previews in the Compliance dialog without starting a download | TC-12.3 | E2E |
+| AC-12.4 | US-12 | the separate Download action saves the original using its original filename | TC-12.4 | E2E |
 | AC-13.1 | US-13 | a reminder count shows in the header and links to the "Expiring" page | TC-13.1 | FE unit, API |
 | AC-13.2 | US-13 | every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links… | TC-13.2 | Unit, API (job run against Mailpit) |
 | AC-13.3 | US-13 | no email is sent | TC-13.3 | Unit, API (job run against Mailpit) |
@@ -95,15 +100,16 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-21.6 | US-21 | the approval stays | TC-21.6 | Unit, API |
 | AC-21.7 | US-21 | it becomes Cancelled and is locked | TC-21.7 | API |
 | AC-22.1 | US-22 | all of them are attached, or none are if any file fails | TC-22.1 | API, E2E |
-| AC-22.2 | US-22 | it downloads. Users not allowed get "not found" | TC-22.2 | API |
+| AC-22.2 | US-22 | authorized users can preview and download receipts separately | TC-22.2 | API, Component, E2E |
 | AC-22.3 | US-22 | it's removed and the removal is audited. Receipts on Completed job orders can't be removed | TC-22.3 | API |
 | AC-23.1 | US-23 | they get an A4 page with the job order details, materials, totals, approval status, approver, and… | TC-23.1 | API |
 | AC-24.1 | US-24 | matching job orders show with their total cost | TC-24.1 | FE unit, API |
 | AC-25.1 | US-25 | the driver is created as Active | TC-25.1 | API |
 | AC-25.2 | US-25 | the save is refused | TC-25.2 | API |
 | AC-25.3 | US-25 | the save is refused | TC-25.3 | API |
-| AC-25.4 | US-25 | they're served only to Admins and Fleet Officers | TC-25.4 | Unit, API |
+| AC-25.4 | US-25 | Admins and Fleet Officers can preview and download each side separately | TC-25.4 | Unit, API, Component, E2E |
 | AC-25.5 | US-25 | their current assignment ends automatically, recorded as ended by the officer with reason "Driver… | TC-25.5 | API |
+| AC-25.6 | US-25 | Admins and Fleet Officers see whether the driver has a login; Admins can Create login with the driver picked | TC-25.6 | Component, E2E |
 | AC-26.1 | US-26 | the assignment starts now and records who made it | TC-26.1 | API, E2E |
 | AC-26.2 | US-26 | the old assignment ends and the new one starts in one step | TC-26.2 | API, E2E |
 | AC-26.3 | US-26 | it ends and records who ended it and when | TC-26.3 | API, E2E |
@@ -152,13 +158,30 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-39.2 | US-39 | The reports are: Vehicles master list (with latest registration, insurance, and current driver);… | TC-39.2 | API |
 | AC-39.3 | US-39 | it still completes, or the user is asked to narrow the date range | TC-39.3 | API |
 | AC-39.4 | US-39 | they can export Job orders, Spare parts, Daily checklists, and Car washes only | TC-39.4 | Unit, API |
+| AC-39.5 | US-39 | Report preview matches the workbook and samples each worksheet | TC-RPT-02, J8 | API, E2E |
+| AC-39.6 | US-39 | Preview applies the same permissions and field masking as Excel | TC-RPT-03 | API |
+| AC-39.7 | US-39 | Date presets and custom dates apply to the preview and export | J8 | E2E |
 | AC-40.1 | US-40 | an audit entry records the user, time, action, record type and id, and changed fields with before and… | TC-40.1 | API |
 | AC-40.2 | US-40 | matching entries show, newest first | TC-40.2 | API |
 | AC-40.3 | US-40 | it shows that record's audit entries in plain words | TC-40.3 | API |
 | AC-40.4 | US-40 | audit entries mask them except for the last 4 characters | TC-40.4 | Unit, API |
 | AC-40.5 | US-40 | no user can edit or delete them | TC-40.5 | API |
+| AC-41.1 | US-41 | they can install Ignition, and the installed app opens full screen on `/m` with the Ignition name and icon | TC-41.1, J10 | E2E, manual |
+| AC-41.2 | US-41 | they see short steps to add Ignition to the home screen, and once added it opens full screen on `/m` | TC-41.2 | FE unit, manual |
+| AC-41.3 | US-41 | the driver gets a new version the next time they open the app with signal, without reinstalling | TC-41.3 | E2E, manual |
+| AC-41.4 | US-41 | the driver pages load without signal; sign-in and office pages need signal and say so | TC-41.4, J10 | E2E |
+| AC-42.1 | US-42 | the same checks run on the phone, and the entry and its photos are kept as Waiting to send | TC-42.1, J11 | FE unit, E2E |
+| AC-42.2 | US-42 | they're sent in the order they were filed without the driver doing anything; Send now also sends | TC-42.2 | FE unit |
+| AC-42.3 | US-42 | it keeps the capture time from the phone; a future or over-7-day-old capture time is refused | TC-42.3 | API |
+| AC-42.4 | US-42 | both are sent in order and become one Completed checklist | TC-42.4 | FE unit |
+| AC-42.5 | US-42 | it's saved only once | TC-42.5, TC-42.5b | API, FE unit |
+| AC-42.6 | US-42 | the vehicle, site areas, and last odometer out come from the last online visit; no assigned vehicle → the saved list | TC-42.6, J11 | FE unit, E2E |
+| AC-43.1 | US-43 | it moves to Needs attention with the reason; nothing is dropped without the driver's action | TC-43.1, TC-43.1b, J11 | FE unit, E2E |
+| AC-43.2 | US-43 | they're warned with the count; the entries stay and are sent only after the same user signs in | TC-43.2 | FE unit |
+| AC-43.3 | US-43 | sending pauses, the driver is asked to sign in, and the entries are kept | TC-43.3 | FE unit |
+| AC-43.4 | US-43 | the home shows how many are Waiting to send and Need attention, each opening the Outbox | TC-43.4 | FE unit |
 
-137 acceptance criteria, 137 covered.
+141 acceptance criteria, 141 covered.
 
 ## 3. Test cases
 ### 3.1 Acceptance test cases
@@ -182,6 +205,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-03.4 | AC-03.4 | API | a user | they can't sign in, and their past records still show their name |
 | TC-03.5 | AC-03.5 | Unit, API | a user other than a Driver | the change takes effect on that user's next action (unit: AbilityFactory approval flag) |
 | TC-03.6 | AC-03.6 | API | the user list | a new temporary password is set and BR-03 applies |
+| TC-03.7 | AC-03.7 | Component | the user form with the Driver role | a driver linked to another user shows "Has login" and is disabled; an existing Driver user's own driver stays selectable; with no free driver the hint says to add the driver under Drivers first; after a save the driver list is refreshed |
+| TC-03.8 | AC-03.8 | Component, E2E | a new Driver user | picking the driver record fills first, middle, and last name, and the fields stay editable (E2E: J9) |
 
 #### F2. Vehicles
 | Test case | Covers | Level | Preconditions | Expected |
@@ -203,6 +228,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-07.5 | AC-07.5 | API | a Disposed vehicle | it isn't offered |
 | TC-08.1 | AC-08.1 | FE unit, API | the vehicle list | the list updates and stays paginated |
 | TC-08.2 | AC-08.2 | FE unit | any Company vehicle in the list | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) |
+| TC-08.3 | AC-08.3 | FE unit | an office user with the header search open | matching vehicles are listed with plate, brand, and model; choosing one opens `/vehicles/{id}`; loading, empty, and error states show |
 
 #### F3. Registration and insurance
 | Test case | Covers | Level | Preconditions | Expected |
@@ -216,7 +242,9 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-11.1 | AC-11.1 | API | a period | the change is saved, the old document is kept in the history, and the audit trail records the change |
 | TC-11.2 | AC-11.2 | API | a period entered by mistake | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited |
 | TC-12.1 | AC-12.1 | Unit, API | the compliance page | it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type (unit: BR-08 compliance status calculator) |
-| TC-12.2 | AC-12.2 | API | a period's document | it's served only to signed-in users allowed to see the vehicle |
+| TC-12.2 | AC-12.2 | API | a period's document is requested through the original-file or image preview route | both routes enforce authentication and owning-record access |
+| TC-12.3 | AC-12.3 | E2E | View document is chosen on a registration or insurance period, including a voided period | the PDF, JPG, or PNG displays in the dialog without initiating a download |
+| TC-12.4 | AC-12.4 | E2E | Download is chosen independently of View document | the original file downloads with its original filename |
 
 #### F4. Expiry reminders
 | Test case | Covers | Level | Preconditions | Expected |
@@ -263,7 +291,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-21.6 | AC-21.6 | Unit, API | changes to only the mechanic, diagnosis, remarks, or dates on an approved job order | the approval stays (unit: Approval-reset field list) |
 | TC-21.7 | AC-21.7 | API | any job order before Completed | it becomes Cancelled and is locked |
 | TC-22.1 | AC-22.1 | API, E2E | a job order that isn't Cancelled | all of them are attached, or none are if any file fails |
-| TC-22.2 | AC-22.2 | API | an attached receipt | it downloads. Users not allowed get "not found" |
+| TC-22.2 | AC-22.2 | API, Component, E2E | an attached receipt | View receipt opens the in-app preview, Download saves the original, and both requests enforce access to the receipt |
 | TC-22.3 | AC-22.3 | API | a job order that isn't Completed | it's removed and the removal is audited. Receipts on Completed job orders can't be removed |
 | TC-23.1 | AC-23.1 | API | any job order | they get an A4 page with the job order details, materials, totals, approval status, approver, and signature lines for requested by, approved by, and completed by |
 | TC-24.1 | AC-24.1 | FE unit, API | the job order list | matching job orders show with their total cost |
@@ -274,8 +302,9 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-25.1 | AC-25.1 | API | the driver form | the driver is created as Active |
 | TC-25.2 | AC-25.2 | API | a license number already used by another driver (ignoring case and spaces) | the save is refused |
 | TC-25.3 | AC-25.3 | API | save an expiry on or before a known issue date, create without an issue date, or clear a stored issue date | an invalid order is refused. An unknown issue date is saved and returned as null. |
-| TC-25.4 | AC-25.4 | Unit, API | license images | they're served only to Admins and Fleet Officers (unit: AbilityFactory field rules (Driver)) |
+| TC-25.4 | AC-25.4 | Unit, API, Component, E2E | license images | Only Admins and Fleet Officers can preview and download each side separately, and both requests enforce the license access rules (unit: AbilityFactory field rules (Driver)) |
 | TC-25.5 | AC-25.5 | API | a driver | their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in |
+| TC-25.6 | AC-25.6 | Component, E2E | a driver record | Admins and Fleet Officers see "Has login" or "No login"; only Admins see **Open user** and, for an active driver without a login, **Create login**, which opens Add user with the Driver role and the driver picked (E2E: J9) |
 | TC-26.1 | AC-26.1 | API, E2E | an active driver with no vehicle and a Company vehicle with no driver that isn't Disposed | the assignment starts now and records who made it |
 | TC-26.2 | AC-26.2 | API, E2E | a driver with a current vehicle | the old assignment ends and the new one starts in one step |
 | TC-26.3 | AC-26.3 | API, E2E | a current assignment | it ends and records who ended it and when |
@@ -347,7 +376,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 |---|---|---|---|---|
 | TC-39.1 | AC-39.1 | API, E2E | the reports page | an `.xlsx` file downloads with the filters applied and printed at the top |
 | TC-39.2 | AC-39.2 | API | – | The reports are: Vehicles master list (with latest registration, insurance, and current driver); Compliance status; Drivers master list (no license images, license numbers masked except for Admins and Fleet Officers); Driver assignments; Fuel usage (with price per liter and km per liter per vehicle); Job orders list (with approval status, approver, and receipt count); Job orders with materials; Spare parts inventory and stock ledger; Daily checklists; Car washes; and Vehicle summary (all of the above for one vehicle) |
-| TC-39.3 | AC-39.3 | API | a report with more than 10,000 rows | it still completes, or the user is asked to narrow the date range |
+| TC-39.3 | AC-39.3 | API | a report with more than 10,000 rows | it still completes, or the user is asked to narrow the date range; during a 50,000-row export the API's longest event loop stall stays under 10% of the export's duration, and every row appears exactly once (#171) |
 | TC-39.4 | AC-39.4 | Unit, API | a Maintenance Officer | they can export Job orders, Spare parts, Daily checklists, and Car washes only (unit: AbilityFactory report types) |
 
 #### F14. Audit trail
@@ -358,6 +387,26 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-40.3 | AC-40.3 | API | a vehicle, job order, driver, or part | it shows that record's audit entries in plain words |
 | TC-40.4 | AC-40.4 | Unit, API | personal data fields (birthdate, contact number, license number) | audit entries mask them except for the last 4 characters (unit: Audit diff masking) |
 | TC-40.5 | AC-40.5 | API | audit entries | no user can edit or delete them |
+
+#### F15. Offline driver app
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-41.1 | AC-41.1 | E2E, manual | no session cookie; then Chrome on an Android phone on staging | `/manifest.webmanifest` loads without signing in, with name Ignition, both icons, `start_url` `/m`, and `display` `standalone`. Manual: Chrome offers Install, and the installed app opens full screen on `/m` |
+| TC-41.2 | AC-41.2 | FE unit, manual | a Driver on iOS Safari, not added to the home screen; then the same phone after Add to Home Screen | the driver home shows the Add to Home Screen steps, which can be dismissed; they're hidden in the installed app and on other browsers. Manual: the added app opens full screen on `/m` |
+| TC-41.3 | AC-41.3 | E2E, manual | an installed app, then a new deploy | the service worker is registered with the build's version; on the next online open the new worker takes over and older caches are deleted |
+| TC-41.4 | AC-41.4 | E2E | a Driver who opened `/m` online, then the network off | the driver home `/m` reloads from the cache; `/login` and office pages show the offline page saying signal is needed |
+| TC-42.3 | AC-42.3 | API | a checklist create, end trip, and car wash create sent with `capturedAt` | startedAt, completedAt, and washDate (its Manila date) come from `capturedAt`; one over 5 minutes in the future, more than 7 days old, or (end trip) before the start gets 422 CAPTURED_AT_OUT_OF_RANGE; without it, behavior is unchanged |
+| TC-42.1 | AC-42.1 | FE unit | a Driver offline on new trip, end trip, and new car wash | each save runs the same Zod checks and keeps the entry, its photo files, capture time, and Idempotency-Key in the outbox as Waiting to send; an end trip over 1,000 km asks for confirmation first and queues `confirmWarnings: ['TRIP_DISTANCE_HIGH']`; odometer out below odometer in is refused on the phone; new trip is blocked while a trip is open on the server or waiting; while the driver has waiting entries, an online save also goes to the outbox |
+| TC-42.6 | AC-42.6 | FE unit | the trip context, site areas, and wash vehicles loaded once online, then offline | the forms render from the saved copy (assigned vehicle with its last odometer out, or the available list when none is assigned); with no saved copy they say signal is needed; another user's copy is never used |
+| TC-42.2 | AC-42.2 | FE unit | three waiting entries of the signed-in driver | `sendOutbox()` sends them oldest first (by queue order, not capture time), each with its `capturedAt`, `confirmWarnings`, and `Idempotency-Key`, and removes each once saved; it runs on app open and on the `online` event, and calls made while a send runs join it |
+| TC-42.4 | AC-42.4 | FE unit | an offline start trip and its end trip waiting | the end trip is sent after the start, to `/checklists/{server id}/complete` with the start's server id; while the start is waiting or Needs attention, the end trip isn't sent and later entries still are |
+| TC-42.5 | AC-42.5 | API | a checklist create, end trip, or car wash create saved with an Idempotency-Key | the same request sent 25 hours later returns the stored response and creates no second record; the nightly cleanup at that time keeps the key |
+| TC-42.5b | AC-42.5 | FE unit | a waiting entry whose record request fails with a network error after its photo uploaded | the retry sends the same `Idempotency-Key` and the same photo id, with one photo upload in total |
+| TC-43.1 | AC-43.1 | FE unit | a waiting entry the server refuses with 422 (or 400, 403, 404) | the entry moves to Needs attention with the error code and details, stays in the outbox, isn't retried automatically, and the next entry is still sent |
+| TC-43.1b | AC-43.1 | FE unit | a Needs attention entry on `/m/outbox` | it shows the reason; Edit opens the form prefilled and saving puts it back in Waiting to send at its place with a new Idempotency-Key and photos to upload again; Discard asks first and removes it (a start trip with a waiting end trip discards both after saying so) |
+| TC-43.2 | AC-43.2 | FE unit | a Driver with 2 waiting and 1 Needs attention entry (and another user's entry) | the unsent count is 3 (this driver only); the warning says "3 entries on this phone haven't been sent" and that they stay; Sign out confirms, Stay signed in cancels; sign-out never deletes outbox entries (it clears only cached pages and the saved context) |
+| TC-43.4 | AC-43.4 | FE unit | a Driver with waiting and Needs attention entries (and another user's entries) | the driver home shows both counts for this driver only, each linking to `/m/outbox`; hidden when both are zero |
+| TC-43.3 | AC-43.3 | FE unit | waiting entries and `GET /auth/me` (or a later request) returns 401, or 403 `CSRF_TOKEN_INVALID` | sending pauses with the sign-in status; every entry is kept as it was |
 
 ### 3.2 Business-rule and constraint test cases
 | Test case | Covers | Level | Expected |
@@ -380,14 +429,15 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-BR-27 | BR-27 | API, DB | Two simultaneous checklist creates for one vehicle: one 201, one 422 CHECKLIST_OPEN_EXISTS |
 | TC-BR-31 | BR-31, AC-34.6 | API, DB | `currentStock` always equals the ledger sum; 10 parallel issues never take stock below zero (CHECK and row lock) |
 | TC-BR-34 | BR-34, BR-35 | API | A lookup of the wrong type is refused (422 LOOKUP_TYPE_MISMATCH); deactivated values aren't accepted (422 INACTIVE_REFERENCE) but stay on past records |
+| TC-BR-38 | BR-38 | FE unit | Waiting entries of another user on the same phone are neither sent nor changed while a different user is signed in; they're sent after their own user signs in |
 | TC-DB-01 | Data model §5 | DB | Exclusion constraint rejects overlapping ACTIVE periods per vehicle and type; voided periods don't block |
 | TC-DB-02 | Data model §5 | DB | Vehicle ownership CHECKs reject company fields on personal vehicles and vice versa; fuel consumer CHECK rejects both or neither of vehicle and container |
 | TC-NUM-01 | AC-17.2 | API | 20 parallel job order creates get 20 distinct consecutive numbers, with no retries |
-| TC-IDEM-01 | API conventions | API | Repeating POST /fuel-entries, /checklists, /car-washes, /stock-movements with the same Idempotency-Key returns the first response and creates one row |
+| TC-IDEM-01 | API conventions | API | Repeating POST /fuel-entries, /checklists, /checklists/{id}/complete, /car-washes, /stock-movements with the same Idempotency-Key within 8 days returns the first response and creates one row |
 | TC-CONF-01 | API conventions | API | Each warning code returns 422 CONFIRMATION_REQUIRED first and succeeds when resent with that code in `confirmWarnings`; an unrelated code doesn't satisfy it |
 | TC-FILE-01 | ADR-0004 | API | Uploads: over-size and wrong real type (renamed .exe as .pdf, SVG, HTML) rejected; a file of another category or already used is refused by the record (422 FILE_CATEGORY_MISMATCH); unreferenced uploads are removed by the cleanup job after 24 h |
 | TC-FILE-02 | NFR-03 | API | `GET /files/{id}` returns 404 when the caller can't read the owning record (another driver's odometer photo, license images for a Viewer) and sets Content-Disposition and nosniff |
-| TC-FILE-03 | ADR-0009 | Unit, staging | The S3 adapter writes and reads existing storage keys, maps a missing object to 404, and reports unavailable storage to readiness. After verifying the copied objects, users can open migrated attachments and upload and retrieve a new attachment through the API. |
+| TC-FILE-03 | ADR-0011 | Unit, staging | The S3 adapter writes and reads existing storage keys, maps a missing object to 404, and reports unavailable storage to readiness. After verifying the copied objects, users can open migrated attachments and upload and retrieve a new attachment through the API. |
 | TC-SESS-01 | ADR-0002 | API | Session cookie is HttpOnly, Secure, SameSite=Lax; office idle timeout after 12 h and absolute 7 days; driver session survives 12 h idle; logout, deactivation, and password change revoke sessions |
 | TC-CSRF-01 | ADR-0002 | API | State-changing requests without or with a wrong `X-CSRF-Token` return 403 CSRF_TOKEN_INVALID; login checks Origin |
 | TC-MUST-01 | BR-03 | API | With mustChangePassword, every endpoint except /auth/me, /auth/password, /auth/logout returns 403 PASSWORD_CHANGE_REQUIRED |
@@ -395,6 +445,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-JOB-01 | ADR-0006 | Unit, API | Reminder digest runs once per day even when triggered twice in parallel; FAILED runs retry on the next tick; the run log shows status and attempts |
 | TC-JOB-02 | Tech design §8 | API, DB | The 02:00 Manila job repairs a drifted `derivedStatus`, logs `vehicle.status_drift`, and records before and after values in the audit trail |
 | TC-RPT-01 | AC-39.2 | API | Every report type returns a valid .xlsx (opened with exceljs in the test) with the expected sheets and headers; personal fields masked for Viewer and Maintenance Officer |
+| TC-RPT-02 | AC-39.5 | API | Check preview and workbook worksheet order, headers, ordered matching rows, applied filters, the 20-row cap, and empty results. |
+| TC-RPT-03 | AC-39.6 | API | Verify report permissions, personal-field masking, required vehicle and invalid filters, no caching, and unchanged export audit counts. |
 | TC-PDF-01 | AC-23.1 | API | The job order PDF is a valid one-page A4 PDF containing the number, materials, totals, approval status, and signature labels. Long orders stay on one page and show an overflow note and full totals |
 | TC-UI-01 | AC-03.1, AC-03.2 | FE unit, E2E | Add user Dialog: a valid create shows the temporary password once with a copy button and adds the row; CONFLICT shows "Username already taken" on the field; a failed save keeps the entered values |
 | TC-UI-02 | AC-03.4, AC-03.6 | FE unit | Row Actions menu: Edit, Reset password, Deactivate or Activate, and View details open the right Dialog or page; focus returns to the menu button when the Dialog closes |
@@ -438,6 +490,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | `GET /files/{id}` | owning record readable | same | same | same, never license images | own checklist and car wash files only | 401 |
 | `GET /dashboard` | 200, all sections | 200, no job order or parts sections | 200, no fuel section | 200, all sections | 403 | 401 |
 | `GET /reports/{type}` | 200 all | 200 all | 200 for the 6 maintenance types, 403 others | 200 all | 403 | 401 |
+| `GET /reports/{type}/preview` | 200 all | 200 all | 200 for the 6 maintenance types, 403 others | 200 all | 403 | 401 |
 | Pages: `/m/*` | redirect to /dashboard | same | same | same | 200 | redirect to /login |
 | Pages: office routes | per the rows above | per rows | per rows | per rows | redirect to /m | redirect to /login |
 
@@ -459,10 +512,14 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | J5 | Registration renewal: follow the dashboard's Expiring soon count, find the vehicle on the Compliance board, add the next period, and confirm the Compliant badge | US-09, US-10, US-12, US-38 | `e2e/compliance-renewal.spec.ts` | desktop Chromium |
 | J6 | Driver car wash with a photo | US-31 | `e2e/driver-car-wash.spec.ts` | Pixel 7, iPhone 14 |
 | J7 | Assign, transfer, and release a driver; vehicle status follows | US-26 | `e2e/assignments.spec.ts` | desktop Chromium |
-| J8 | Download each report type the role may use; file is a valid .xlsx | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
-| J9 | Admin creates a Driver login linked to a driver record; the driver signs in, changes password, lands on /m | US-03 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
+| J8 | Preview a vehicle summary, switch worksheets by keyboard, refresh after changing dates, and verify its workbook. Download each report type the role may use and verify the files. | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
+| J9 | Admin opens a driver record without a login, chooses Create login, checks the prefilled name, and creates the Driver login; the driver signs in, changes password, lands on /m | US-03, AC-25.6 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
+| J10 | Installable driver app: the manifest loads without a session; a Driver signs in, the service worker caches the `/m` they landed on, they go offline and reload `/m`; `/login` offline shows the offline page | US-41 | `e2e/driver-install.spec.ts` | Pixel 7, iPhone 14 (offline steps on Chromium only) |
+| J11 | Offline driver entries: a Driver opens `/m` online, goes offline before opening any form, starts and ends a trip by tapping through the app, goes online and sees one Completed trip; then a car wash refused at send time is fixed from Needs attention and sent | US-42, US-43 | `e2e/driver-offline.spec.ts` | Pixel 7, iPhone 14 (offline steps on Chromium only) |
 
-Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6, J7 run `@axe-core/playwright` on each step (NFR-10). Photos come from fixture files with `setInputFiles`.
+Each journey seeds its own data through the API (or uses the seeded role accounts) and doesn't depend on another journey. J1, J2, J4, J6, J7 run `@axe-core/playwright` on each step (NFR-10). The journeys attach photo fixtures with `setInputFiles`.
+
+The project column describes the standard run. The full run executes J1–J11 against separate seeded stacks for Chromium, Firefox, and WebKit. Office journeys start on desktop. Driver journeys J2 and J6 use Pixel 7 (Chromium), a phone-sized Firefox viewport, and iPhone 14 (WebKit). J9 opens the driver login in a phone-sized context on the same browser engine as its office steps.
 
 The vendor and mechanic directory workflow (US-36) is covered by `e2e/maintenance-directory.spec.ts` on desktop Chromium. It exercises creation, search, editing, deactivation, and reactivation.
 
@@ -471,13 +528,15 @@ The Issue step also verifies that a stock movement can link to an open job order
 
 The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin and Driver. The Admin starts with a temporary password so J1 can exercise the forced-change flow before the Admin user-management API is built. The browser reaches both built apps at one HTTPS origin.
 
-J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation.
+J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation. Its Admin steps run as four serial tests (password change, navigation, edit an account, add an account) that share the session from the password change, so each stays well inside the 30 s test timeout and the suite stays within the 20 sign-ins per IP (AC-01.5).
+
+Every Playwright run signs in from one address, so it must stay within the API's 20 sign-ins per IP and 5 per username in 15 minutes (AC-01.5). A setup project (`e2e/role-sessions.setup.ts`) signs in the seeded Admin, Fleet Officer, and Maintenance Officer once and saves their sessions. Specs reuse those with `test.use({ storageState })` and sign in through the UI only when the sign-in is what they test (J1, and the new Driver logins in J2, J6, J9, and J10). The standard suite uses at most 13 sign-ins per run. J10's offline steps run only against a built app (`PLAYWRIGHT_BASE_URL`) on Chromium, because the service worker registers only in production builds.
 
 ## 6. Non-functional tests
 | NFR | Method | Target | When |
 |---|---|---|---|
 | NFR-01 Performance | k6 on staging seeded with 300 vehicles, 100 users, and 5 years of fuel, job orders, checklists; 50 virtual users over a mixed scenario (lists, profiles, dashboard, creates) for 10 minutes, plus a one-year report export per type | p95 < 500 ms for API calls; each report < 10 s | Once before go-live; before releases touching heavy queries |
-| NFR-02 Mobile performance | Playwright on the Pixel 7 profile with network throttled to Fast 3G and 4× CPU slowdown; measure time to interactive on `/m/trips/new`; check uploaded photo size | Checklist form usable < 3 s; uploaded photo ≤ 1600 px and about ≤ 400 KB | Each release |
+| NFR-02 Mobile performance | Built-app J2 on the Pixel 7 performance project. Apply Fast 3G (150 ms latency, 1.6 Mbps down, 750 Kbps up) and 4× CPU slowdown after sign-in. Time navigation to `/m/trips/new` through the first successful Origin selection. Check upload bytes and decode the saved JPEG. | Form interaction < 3 s; uploaded photo ≤ 1600 px on its longest side and ≤ 400,000 bytes | Weekly and each release |
 | NFR-03 Privacy | API tests TC-FILE-02, TC-LOG-01, field-rule rows in §4; manual check that no upload path is reachable through Caddy | All pass; no file served without the API | CI; at each release on staging |
 | NFR-04 Security | API tests TC-SESS-01, TC-CSRF-01, rate limit (TC-01.5), 401/403 matrix; `pnpm audit --prod` in CI; header check (helmet, HSTS) on staging with `curl -I` | No high or critical findings; headers present | CI; each release |
 | NFR-05 Availability | Uptime Kuma monitors on the web URL and `/api/health/ready` with alerts | Alert reaches the team within 2 minutes of an outage; 99.5% monthly in business hours | Set up before go-live; reviewed monthly |
@@ -489,6 +548,18 @@ J1 also checks that the office sidebar keeps its links accessible in icon mode, 
 | NFR-11 Usability | UAT: a driver who hasn't seen the app files a checklist unaided, timed; failed-save cases keep form values (frontend unit tests) | Under 3 minutes; no data lost on failed saves | UAT; CI |
 | NFR-12 Localization | Unit tests for date, money, and odometer formatting and for Asia/Manila "today" around midnight UTC+8 | "24 Nov 2026", "₱1,234.50"; compliance flips at Manila midnight | CI |
 | NFR-13 Scale | Covered by the NFR-01 load test at 300 vehicles and 100 users | Same targets | Before go-live |
+
+### 6.1 Load test run notes (NFR-01, NFR-13)
+- **Dataset:** `pnpm run db:seed:volume` in `backend/` generates 300 vehicles, 100 users, and 5 years of fuel entries, job orders, checklists, and car washes. Every row is tagged (`load.` usernames, `LT` plates), and `pnpm run db:wipe:volume` deletes only tagged rows, so the UAT seed stays.
+- **Scenario:** `loadtest/k6/mixed.js` (see `loadtest/README.md`). 50 virtual users for 10 minutes over lists, vehicle profiles, the dashboard, and fuel-entry creates, plus a one-year export of each report type. Thresholds: `p(95) < 500 ms` on API calls, each report `< 10 s`.
+- **CI:** the `Load test` workflow runs the same seed and scenario on a GitHub runner weekly, on demand, and on PRs that change the load test. It's a regression check; the staging run signs off NFR-01.
+
+| Run | Date | Environment | API p95 | Slowest report | Result | Notes |
+|---|---|---|---|---|---|---|
+| Local, before staging (#57) | 2026-12-06 | Windows dev machine, PostgreSQL 19, one API process | 26.6 ms (p99 44 ms) | 4.2 s (checklists) | Pass | 32,313 checks, 0 failures; API max 3.2 s while the checklist export ran. Added index `checklists (started_at, id)` first: default list 156 → 31 ms |
+| CI, batched exports without index (#171) | 2026-12-08 | GitHub runner, [run 47969350261](https://github.com/vitalminds-devops/ignition/actions/runs/47969350261) | 73 ms | 9.5 s (checklists, 39,446 rows) | Pass | 32,012 requests, 0 failed, no 5xx in the API log (the run before the fix had 21 × 500 during the checklists export). Checklists export slowed from 5.8 s because each 2,500-row page re-sorted its rows |
+| CI, batched exports with index (#171) | 2026-12-08 | GitHub runner, [run 47972988169](https://github.com/vitalminds-devops/ignition/actions/runs/47972988169) | 55 ms | 8.2 s (checklists, 39,446 rows) | Pass | 32,516 requests, 0 failed, no 5xx or errors in the API log. Added index `checklists (started_at DESC, id)` for the export's page order; other reports under 2 s |
+| Staging, first release | – | staging | – | – | – | To be recorded by the dev after the staging run |
 
 ## 7. Test data
 - **Factories** (`backend/test/factories/`, `@faker-js/faker` with a fixed seed): user (per role, with or without the approval flag), driver (with license dates relative to a fixed "today"), lookup value per type, company and personal vehicle, compliance period (by coverage state), assignment, fuel entry (with an odometer sequence helper), job order (by status, with materials, optionally linked to parts), checklist (open, completed, flagged, overdue), car wash, spare part with a stock helper that writes ledger rows, vendor, mechanic, uploaded file (small generated PNG and PDF fixtures).
@@ -505,7 +576,7 @@ J1 also checks that the office sidebar keeps its links accessible in icon mode, 
 | Staging (UAT) | `staging` | Release candidate deployed with migrations; staging seeded; full Playwright run on three browsers green; load test done (first release) | UAT script passed by the dev and one user per role (fleet office, motorpool, one or two drivers on their own phones); no open blocker or major defect; the dev signs off |
 | Production | `main` | UAT signed off; backup taken before migrations | Smoke tests pass: health endpoints, Admin sign-in, dashboard loads, one read per module, driver sign-in on a phone; Uptime Kuma green |
 
-Review `VMS CI` on PRs to `development`, `staging`, and `main` before merging. The developer waived GitHub branch protection for this private repository. The workflow reports backend, frontend, built-app Playwright, and Docker smoke results. The standard browser run uses desktop Chromium, Pixel 7, and iPhone 14. The weekly run on `development` adds desktop Firefox and WebKit.
+Review `Ignition CI` on PRs to `development`, `staging`, and `main` before merging. The developer waived GitHub branch protection for this private repository. The workflow reports backend, frontend, built-app Playwright, and Docker smoke results. The standard browser run uses desktop Chromium, Pixel 7, and iPhone 14. The weekly run on `development` and the manual `Playwright browsers` run use isolated jobs for Chromium, Firefox, WebKit, and the Pixel 7 performance check.
 
 **UAT script** (run on staging, each step recorded pass or fail with notes):
 1. Admin: create users for each role, including a Driver linked to a driver record and one approver per role; set the reminder window.

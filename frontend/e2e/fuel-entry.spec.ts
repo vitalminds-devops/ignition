@@ -1,11 +1,11 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { checkAccessibility } from './accessibility';
+import { FLEET_SESSION } from './driver-fixtures';
 
-const fleet = process.env.SEED_FLEET_USERNAME ?? 'fleet.test';
-// The workflow seeds fleet.test with the same password as admin.test.
-const password = process.env.SEED_ADMIN_PASSWORD ?? '';
+// Signed in once by role-sessions.setup.ts, to stay under the API's sign-in limits.
+test.use({ storageState: FLEET_SESSION });
 // CI serves the API on the same origin; local dev runs can point at the API directly.
 const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
 const DAY_MS = 86_400_000;
@@ -13,13 +13,6 @@ const DAY_MS = 86_400_000;
 function manilaDay(offsetDays: number): string {
   const manila = new Date(Date.now() + 8 * 3_600_000 + offsetDays * DAY_MS);
   return manila.toISOString().slice(0, 10);
-}
-
-async function checkAccessibility(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(violations.map(({ id, impact }) => ({ id, impact }))).toEqual([]);
 }
 
 /** A Company vehicle with one fill-up at 1,000 km yesterday, created as the Fleet Officer. */
@@ -88,11 +81,6 @@ async function choose(page: Page, label: RegExp, option?: string) {
 test('J4 records fuel with an odometer jump confirmation, then adds the invoice', async ({
   page,
 }) => {
-  await page.goto('/login');
-  await page.getByLabel('Username', { exact: true }).fill(fleet);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).not.toHaveURL(/\/login/);
   const me = await page.request.get(API + '/auth/me');
   const { csrfToken } = ((await me.json()) as { data: { csrfToken: string } })
     .data;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState, ErrorState } from '@/components/page-states';
@@ -19,15 +19,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { vehicleKeys } from '@/features/vehicles/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
-import {
-  complianceKeys,
-  complianceTypeLabels,
-  fileUrl,
-  listPeriods,
-} from './api';
+import { complianceKeys, complianceTypeLabels, listPeriods } from './api';
 import type { CompliancePeriod, ComplianceType } from './api';
 import { PeriodDialog } from './period-dialog';
 import { ReasonDialog } from './reason-dialog';
+import { DocumentActions } from './document-actions';
 
 export interface CompliancePermissions {
   canCreate: boolean;
@@ -221,16 +217,7 @@ function PeriodRow({
       </ItemContent>
       <ItemActions className="flex-wrap">
         <CoverageText period={period} />
-        <Button variant="outline" size="sm" asChild>
-          <a
-            href={fileUrl(period.document.id)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <FileText aria-hidden />
-            View document
-          </a>
-        </Button>
+        <DocumentActions document={period.document} />
         {!isVoided && permissions.canUpdate && (
           <PeriodDialog
             vehicleId={vehicleId}

@@ -1,23 +1,10 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Cookie, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { checkAccessibility } from './accessibility';
 
 const admin = process.env.SEED_ADMIN_USERNAME!;
 const temporary = process.env.SEED_ADMIN_PASSWORD!;
-
-async function checkAccessibility(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(
-    violations.map(({ id, impact, nodes }) => ({
-      id,
-      impact,
-      targets: nodes.map(({ target }) => target),
-    })),
-  ).toEqual([]);
-}
 
 async function signIn(page: Page, username: string, password: string) {
   await page.getByLabel('Username', { exact: true }).fill(username);
@@ -25,66 +12,101 @@ async function signIn(page: Page, username: string, password: string) {
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
-test('J1 seeded Admin changes the temporary password before reaching the dashboard', async ({
-  page,
-}) => {
-  await page.goto('/login');
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await checkAccessibility(page);
+const NARROW_SCREEN = { width: 390, height: 844 };
 
-  await signIn(page, admin, temporary);
-  await expect(page).toHaveURL(/\/change-password$/);
-  await expect(
-    page.getByRole('heading', { name: 'Set a new password to continue' }),
-  ).toBeVisible();
-  await expect(page.getByRole('navigation')).toHaveCount(0);
-  await checkAccessibility(page);
+// Later tests reuse the session the first one signs in with, so they run in order.
+// Signing in again would push the suite past the API's 20 sign-ins per IP (AC-01.5).
+test.describe.serial('J1 seeded Admin', () => {
+  let session: Cookie[] = [];
 
-  await page.goto('/profile');
-  await expect(page).toHaveURL(/\/change-password\?next=%2Fprofile$/);
-  await expect(
-    page.getByRole('heading', { name: 'Set a new password to continue' }),
-  ).toBeVisible();
-  await page.goto('/dashboard');
-  await expect(page).toHaveURL(/\/change-password\?next=%2Fdashboard$/);
-  await expect(page.getByRole('navigation')).toHaveCount(0);
+  async function openAsAdmin(page: Page): Promise<void> {
+    await page.context().addCookies(session);
+    await page.goto('/dashboard');
+    await expect(page).toHaveURL(/\/dashboard$/);
+  }
 
-  const newPassword = randomBytes(24).toString('hex');
-  await page.getByLabel('Current password', { exact: true }).fill(temporary);
-  await page.getByLabel('New password', { exact: true }).fill(newPassword);
-  await page
-    .getByLabel('Confirm new password', { exact: true })
-    .fill(newPassword);
-  await page.getByRole('button', { name: 'Save password' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /^Available/ })).toBeVisible();
-  const officeNav = page.getByRole('navigation', { name: 'Office navigation' });
-  const toggle = page.getByRole('button', { name: 'Toggle office navigation' });
-  await expect(officeNav).toBeVisible();
-  await checkAccessibility(page);
+  test('J1 seeded Admin changes the temporary password before reaching the dashboard', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await checkAccessibility(page);
 
-  await toggle.focus();
-  await page.keyboard.press('Enter');
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  const dashboard = officeNav.getByRole('link', { name: 'Dashboard' });
-  await expect(dashboard).toBeVisible();
-  await expect(dashboard.locator('svg')).toBeVisible();
-  await expect(dashboard).toHaveAttribute('aria-current', 'page');
-  await checkAccessibility(page);
+    await signIn(page, admin, temporary);
+    await expect(page).toHaveURL(/\/change-password$/);
+    await expect(
+      page.getByRole('heading', { name: 'Set a new password to continue' }),
+    ).toBeVisible();
+    await expect(page.getByRole('navigation')).toHaveCount(0);
+    await checkAccessibility(page);
 
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(officeNav).toBeHidden();
-  await toggle.click();
-  const drawer = page.getByRole('dialog', { name: 'Office menu' });
-  await expect(drawer.getByRole('navigation')).toBeVisible();
-  await checkAccessibility(page);
-  await drawer.getByRole('link', { name: 'Vehicles' }).click();
-  await expect(page).toHaveURL('/vehicles');
-  await expect(drawer).toBeHidden();
-  await expect(toggle).toBeFocused();
+    await page.goto('/profile');
+    await expect(page).toHaveURL(/\/change-password\?next=%2Fprofile$/);
+    await expect(
+      page.getByRole('heading', { name: 'Set a new password to continue' }),
+    ).toBeVisible();
+    await page.goto('/dashboard');
+    await expect(page).toHaveURL(/\/change-password\?next=%2Fdashboard$/);
+    await expect(page.getByRole('navigation')).toHaveCount(0);
 
-  await test.step('Admin opens and edits an account on a narrow screen', async () => {
+    const password = randomBytes(24).toString('hex');
+    await page.getByLabel('Current password', { exact: true }).fill(temporary);
+    await page.getByLabel('New password', { exact: true }).fill(password);
+    await page
+      .getByLabel('Confirm new password', { exact: true })
+      .fill(password);
+    await page.getByRole('button', { name: 'Save password' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(
+      page.getByRole('heading', { name: 'Dashboard' }),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Available/ })).toBeVisible();
+    const officeNav = page.getByRole('navigation', {
+      name: 'Office navigation',
+    });
+    await expect(officeNav).toBeVisible();
+    await checkAccessibility(page);
+    session = await page.context().cookies();
+  });
+
+  test('J1 office navigation works as an icon rail and a phone drawer', async ({
+    page,
+  }) => {
+    await openAsAdmin(page);
+    const officeNav = page.getByRole('navigation', {
+      name: 'Office navigation',
+    });
+    const toggle = page.getByRole('button', {
+      name: 'Toggle office navigation',
+    });
+    await expect(officeNav).toBeVisible();
+
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const dashboard = officeNav.getByRole('link', { name: 'Dashboard' });
+    await expect(dashboard).toBeVisible();
+    await expect(dashboard.locator('svg')).toBeVisible();
+    await expect(dashboard).toHaveAttribute('aria-current', 'page');
+    await checkAccessibility(page);
+
+    await page.setViewportSize(NARROW_SCREEN);
+    await expect(officeNav).toBeHidden();
+    await toggle.click();
+    const drawer = page.getByRole('dialog', { name: 'Office menu' });
+    await expect(drawer.getByRole('navigation')).toBeVisible();
+    await checkAccessibility(page);
+    await drawer.getByRole('link', { name: 'Vehicles' }).click();
+    await expect(page).toHaveURL('/vehicles');
+    await expect(drawer).toBeHidden();
+    await expect(toggle).toBeFocused();
+  });
+
+  test('J1 Admin opens and edits an account on a narrow screen', async ({
+    page,
+  }) => {
+    await page.setViewportSize(NARROW_SCREEN);
+    await openAsAdmin(page);
     await page.goto('/admin/users');
     await expect(
       page.getByRole('heading', { name: 'Users', exact: true }),
@@ -130,7 +152,11 @@ test('J1 seeded Admin changes the temporary password before reaching the dashboa
     await expect(access).toContainText('Can approve');
   });
 
-  await test.step('Admin adds an account from the directory dialog (TC-UI-01)', async () => {
+  test('J1 Admin adds an account from the directory dialog (TC-UI-01)', async ({
+    page,
+  }) => {
+    await page.setViewportSize(NARROW_SCREEN);
+    await openAsAdmin(page);
     await page.goto('/admin/users');
     await page.getByRole('button', { name: 'Add user' }).click();
     const form = page.getByRole('dialog', { name: 'Add user' });

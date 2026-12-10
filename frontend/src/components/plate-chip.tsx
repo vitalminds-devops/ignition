@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * A vehicle plate drawn like the real plate (DESIGN.md, Plate chip). Use it only
- * for real plates and the "VMS" wordmark.
+ * for real plates and the "Ignition" wordmark.
  */
 export function PlateChip({
   size = 'default',

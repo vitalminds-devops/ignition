@@ -40,6 +40,16 @@ export class ReportsController {
     private readonly cls: ClsService,
   ) {}
 
+  @Get(':reportType/preview')
+  @Header('Cache-Control', 'no-store')
+  @Can('export', 'Report')
+  preview(
+    @Param('reportType', { schema: z.enum(reportTypes) }) type: ReportType,
+    @Query({ schema: querySchema }) filters: ReportFilters,
+  ) {
+    return this.reports.preview(type, filters, this.canShowPersonal(type));
+  }
+
   @Get(':reportType')
   @Header('Cache-Control', 'no-store')
   @RawResponse()
@@ -48,15 +58,15 @@ export class ReportsController {
     @Param('reportType', { schema: z.enum(reportTypes) }) type: ReportType,
     @Query({ schema: querySchema }) filters: ReportFilters,
   ) {
+    const showPersonal = this.canShowPersonal(type);
+    const user = this.cls.get<AuthSession>(REQUEST_SESSION).user;
+    return this.reports.download(type, filters, user.id, showPersonal);
+  }
+
+  private canShowPersonal(type: ReportType) {
     const ability = this.cls.get<AppAbility>(REQUEST_ABILITY);
     if (!ability.can('export', subject('Report', { type })))
       throw new ForbiddenException();
-    const user = this.cls.get<AuthSession>(REQUEST_SESSION).user;
-    return this.reports.download(
-      type,
-      filters,
-      user.id,
-      ability.can('read', 'Driver', 'licenseNumber'),
-    );
+    return ability.can('read', 'Driver', 'licenseNumber');
   }
 }

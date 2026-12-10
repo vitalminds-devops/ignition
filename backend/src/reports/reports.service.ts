@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { createWriteStream } from 'node:fs';
 import { mkdtemp, open, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Writable } from 'node:stream';
 import {
   Inject,
   Injectable,
@@ -16,11 +19,58 @@ import { ApiException } from '#src/common/api-error.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import { VehicleComplianceRegistry } from '#src/vehicles/vehicle-compliance.registry.js';
 import { reportSheets } from './report-sheets.js';
-import type { ReportFilters } from './report-sheets.js';
+import type { ReportFilters, ReportSheet } from './report-sheets.js';
 
 const ROW_LIMIT = 50_000;
+const PREVIEW_LIMIT = 20;
+const EXPORT_BATCH_SIZE = 2_500;
 const XLSX =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function capCellText<T>(cell: T) {
+  return typeof cell === 'string' ? cell.slice(0, 32_767) : cell;
+}
+
+/**
+ * Writes each sheet a batch at a time, so the event loop serves other
+ * requests between batches instead of stalling for the whole export (#171).
+ * Returns the data row count across all sheets.
+ */
+async function writeWorkbook(
+  output: Writable,
+  sheets: ReportSheet[],
+  filterRows: string[][],
+): Promise<number> {
+  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
+    stream: output,
+    useStyles: true,
+  });
+  let rowCount = 0;
+  for (const { name, headers, load } of sheets) {
+    // Reject before writing: a row past the remaining cap means too many.
+    if ((await load(1, ROW_LIMIT - rowCount)).length > 0)
+      throw new ApiException(422, 'REPORT_TOO_LARGE', {
+        message: 'Too many rows. Narrow the date range.',
+      });
+    const sheet = workbook.addWorksheet(name);
+    sheet.columns = headers.map((header) => ({
+      width: Math.max(15, Math.min(header.length + 4, 35)),
+    }));
+    for (const row of [[name], ...filterRows, []]) sheet.addRow(row).commit();
+    const header = sheet.addRow(headers);
+    header.font = { bold: true };
+    header.commit();
+    for (let skip = 0; ; skip += EXPORT_BATCH_SIZE) {
+      const rows = await load(EXPORT_BATCH_SIZE, skip);
+      rowCount += rows.length;
+      for (const row of rows) sheet.addRow(row.map(capCellText)).commit();
+      if (rows.length < EXPORT_BATCH_SIZE) break;
+    }
+    sheet.commit();
+  }
+  await workbook.commit();
+  return rowCount;
+}
 
 @Injectable()
 export class ReportsService {
@@ -31,11 +81,14 @@ export class ReportsService {
     private readonly logger: PinoLogger,
   ) {}
 
-  async download(
+  private async withReport<T>(
     type: ReportType,
     filters: ReportFilters,
-    actorId: string,
     showPersonal: boolean,
+    load: (
+      sheets: ReportSheet[],
+      vehicle: { plateNumber: string } | null,
+    ) => Promise<T>,
   ) {
     if (type === 'vehicle-summary' && !filters.vehicleId)
       throw new ApiException(400, 'VALIDATION_FAILED', {
@@ -43,7 +96,7 @@ export class ReportsService {
         details: [{ field: 'vehicleId', message: 'A vehicle is required.' }],
       });
 
-    const { vehicle, data, rowCount } = await this.prisma.$transaction(
+    return this.prisma.$transaction(
       async (tx) => {
         const vehicle = filters.vehicleId
           ? await tx.vehicle.findUnique({
@@ -53,35 +106,67 @@ export class ReportsService {
           : null;
         if (filters.vehicleId && !vehicle)
           throw new NotFoundException('Vehicle not found.');
-        const sheets = reportSheets(
-          tx,
-          this.compliance,
-          type,
-          filters,
-          showPersonal,
+        return load(
+          reportSheets(tx, this.compliance, type, filters, showPersonal),
+          vehicle,
         );
-        const data = [];
-        let rowCount = 0;
-        for (const sheet of sheets) {
-          const rows = await sheet.load(ROW_LIMIT - rowCount + 1);
-          rowCount += rows.length;
-          if (rowCount > ROW_LIMIT)
-            throw new ApiException(422, 'REPORT_TOO_LARGE', {
-              message: 'Too many rows. Narrow the date range.',
-            });
-          data.push({ name: sheet.name, headers: sheet.headers, rows });
-        }
-        return { vehicle, data, rowCount };
       },
       { isolationLevel: 'RepeatableRead', timeout: 30_000 },
     );
+  }
 
+  preview(type: ReportType, filters: ReportFilters, showPersonal: boolean) {
+    return this.withReport(
+      type,
+      filters,
+      showPersonal,
+      async (sheets, vehicle) => {
+        const sample = [];
+        for (const { name, headers, load } of sheets) {
+          const rows = await load(PREVIEW_LIMIT + 1);
+          sample.push({
+            name,
+            headers,
+            rows: rows
+              .slice(0, PREVIEW_LIMIT)
+              .map((row) =>
+                row.map((cell) =>
+                  cell === '' ? null : (capCellText(cell) ?? null),
+                ),
+              ),
+            hasMore: rows.length > PREVIEW_LIMIT,
+          });
+        }
+        return {
+          filters: {
+            from: filters.from ?? null,
+            to: filters.to ?? null,
+            vehicleId: filters.vehicleId ?? null,
+            plateNumber: vehicle?.plateNumber ?? null,
+          },
+          sheets: sample,
+        };
+      },
+    );
+  }
+
+  async download(
+    type: ReportType,
+    filters: ReportFilters,
+    actorId: string,
+    showPersonal: boolean,
+  ) {
     // Finish encoding before sending headers so workbook and audit failures
     // can still return the standard API error response.
-    const directory = await mkdtemp(join(tmpdir(), 'vms-report-'));
+    const directory = await mkdtemp(join(tmpdir(), 'ignition-report-'));
     const fileName = type + '.xlsx';
     const path = join(directory, fileName);
+    const output = createWriteStream(path);
     const cleanup = async () => {
+      if (!output.closed) {
+        output.destroy();
+        await once(output, 'close');
+      }
       try {
         await rm(path, { force: true });
         await rmdir(directory);
@@ -93,37 +178,17 @@ export class ReportsService {
       }
     };
     try {
-      const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
-        filename: path,
-        useStyles: true,
-      });
-      for (const { name, headers, rows } of data) {
-        const sheet = workbook.addWorksheet(name);
-        sheet.columns = headers.map((header) => ({
-          width: Math.max(15, Math.min(header.length + 4, 35)),
-        }));
-        sheet.addRow([name]).commit();
-        sheet.addRow(['From', filters.from ?? 'All dates']).commit();
-        sheet.addRow(['To', filters.to ?? 'All dates']).commit();
-        sheet
-          .addRow(['Vehicle', vehicle?.plateNumber ?? 'All vehicles'])
-          .commit();
-        sheet.addRow([]).commit();
-        const header = sheet.addRow(headers);
-        header.font = { bold: true };
-        header.commit();
-        for (const row of rows) {
-          sheet
-            .addRow(
-              row.map((cell) =>
-                typeof cell === 'string' ? cell.slice(0, 32_767) : cell,
-              ),
-            )
-            .commit();
-        }
-        sheet.commit();
-      }
-      await workbook.commit();
+      const rowCount = await this.withReport(
+        type,
+        filters,
+        showPersonal,
+        (sheets, vehicle) =>
+          writeWorkbook(output, sheets, [
+            ['From', filters.from ?? 'All dates'],
+            ['To', filters.to ?? 'All dates'],
+            ['Vehicle', vehicle?.plateNumber ?? 'All vehicles'],
+          ]),
+      );
       const exportId = randomUUID();
       await this.audit.record(this.prisma, {
         action: 'report.exported',

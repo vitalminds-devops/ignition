@@ -10,9 +10,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDateTime, formatOdometer } from '@/lib/formatters';
-import { getTrip, tripKeys, tripUrl } from './api';
+import { endTripUrl, getTrip, tripKeys, tripUrl } from './api';
 import type { Trip } from './api';
-import { EndTripForm } from './end-trip-form';
 import { InspectionGrid } from './inspection-grid';
 import { TripForm } from './trip-form';
 import { TripStatus } from './trip-list';
@@ -63,7 +62,7 @@ export function TripDetail({ id }: { id: string }): JSX.Element {
           {canChange(trip) && (
             <div className="grid gap-3">
               <Button asChild size="lg" className="h-14 text-base">
-                <Link href={tripUrl(trip.id) + '/end'}>End trip</Link>
+                <Link href={endTripUrl({ id: trip.id })}>End trip</Link>
               </Button>
               <Button asChild variant="outline" size="lg" className="h-12">
                 <Link href={tripUrl(trip.id) + '/edit'}>Edit</Link>
@@ -141,27 +140,6 @@ function InspectionCard({ trip }: { trip: Trip }) {
         <InspectionGrid inspection={trip.inspection} />
       </CardContent>
     </Card>
-  );
-}
-
-/** `/m/trips/{id}/end`. */
-export function TripEnd({
-  id,
-  csrfToken,
-}: {
-  id: string;
-  csrfToken: string;
-}): JSX.Element {
-  return (
-    <TripLoader id={id}>
-      {(trip) =>
-        canChange(trip) ? (
-          <EndTripForm csrfToken={csrfToken} trip={trip} />
-        ) : (
-          <EmptyState title="This trip has already ended" />
-        )
-      }
-    </TripLoader>
   );
 }
 

@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
+import { driverName } from './api';
 import type { Driver } from './api';
 import { DriverView } from './driver-details';
 import type { DriverPagePermissions } from './driver-details';
@@ -32,6 +33,7 @@ const officer: DriverPagePermissions = {
   canReadHistory: true,
   canReadAssignments: true,
   canAssign: false,
+  canManageUsers: false,
 };
 const readOnly: DriverPagePermissions = {
   canUpdate: false,
@@ -39,10 +41,16 @@ const readOnly: DriverPagePermissions = {
   canReadHistory: true,
   canReadAssignments: true,
   canAssign: false,
+  canManageUsers: false,
+};
+const admin: DriverPagePermissions = {
+  ...officer,
+  canAnonymize: true,
+  canManageUsers: true,
 };
 
 beforeEach(() => {
-  vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://vms.example.test/api/v1');
+  vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://ignition.example.test/api/v1');
 });
 
 afterEach(() => {
@@ -59,7 +67,12 @@ function show(driver: Driver, permissions: DriverPagePermissions): void {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <DriverView driver={driver} csrfToken="csrf" permissions={permissions} />
+      <DriverView
+        driver={driver}
+        actorId="admin-1"
+        csrfToken="csrf"
+        permissions={permissions}
+      />
     </QueryClientProvider>,
   );
 }
@@ -68,25 +81,59 @@ it('shows a Maintenance Officer the masked license and no personal fields or ima
   show(maskedDriver(), readOnly);
   expect(screen.getByText('••••6789')).toBeInTheDocument();
   expect(screen.queryByText('N01-23-456789')).not.toBeInTheDocument();
-  for (const label of ['Birthdate', 'Contact number', 'License images'])
+  for (const label of [
+    'Birthdate',
+    'Contact number',
+    'License images',
+    'Login',
+  ])
     expect(screen.queryByText(label)).not.toBeInTheDocument();
-  expect(screen.queryByRole('link', { name: /View front/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'View front' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Download front' })).toBeNull();
   expect(
     screen.queryByRole('button', { name: 'Edit driver' }),
   ).not.toBeInTheDocument();
 });
 
-it('shows a Fleet Officer every field and links to both license images', () => {
+it('previews each license image for a Fleet Officer and offers separate downloads', async () => {
   show(fullDriver, officer);
   expect(screen.getByText('N01-23-456789')).toBeInTheDocument();
   expect(screen.getByText('20 May 1990')).toBeInTheDocument();
   expect(screen.getByText('+639171234567')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'View front' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Download front' })).toHaveAttribute(
     'href',
-    'https://vms.example.test/api/v1/files/file-front',
+    'https://ignition.example.test/api/v1/files/file-front',
   );
-  expect(screen.getByRole('link', { name: 'View back' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Download back' })).toHaveAttribute(
+    'href',
+    'https://ignition.example.test/api/v1/files/file-back',
+  );
+  for (const side of ['front', 'back'] as const) {
+    const attachment = within(
+      screen.getByRole('listitem', { name: `License ${side}` }),
+    );
+    expect(
+      attachment.getByRole('link', { name: `Download ${side}` }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      attachment.getByRole('button', { name: `View ${side}` }),
+    );
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByRole('img')).toHaveAttribute(
+      'src',
+      `https://ignition.example.test/api/v1/files/file-${side}/preview`,
+    );
+    await userEvent.click(dialog.getByRole('button', { name: 'Close' }));
+  }
   expect(screen.getByText('Valid to 10 Jan 2034')).toBeInTheDocument();
+});
+
+it('shows an empty license images section when neither side has been uploaded', () => {
+  show({ ...fullDriver, licenseFront: null, licenseBack: null }, officer);
+
+  const images = within(screen.getByRole('region', { name: 'License images' }));
+  expect(images.getByText('No license images uploaded.')).toBeInTheDocument();
+  expect(images.queryByRole('button')).not.toBeInTheDocument();
 });
 
 it('deactivates after a warning that the assignment ends (AC-25.5)', async () => {
@@ -125,6 +172,46 @@ it('offers Anonymize only to Admins for inactive drivers, after typing the last 
     'cruz',
   );
   expect(confirm).toBeEnabled();
+});
+
+it('shows a Fleet Officer whether the driver has a login, without Create login or Open user (AC-25.6)', () => {
+  show({ ...fullDriver, linkedUserId: 'user-9' }, officer);
+  expect(screen.getByText('Has login')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Open user' })).toBeNull();
+  cleanup();
+  show(fullDriver, officer);
+  expect(screen.getByText('No login')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Create login' })).toBeNull();
+});
+
+it('links an Admin to the driver’s user and hides Create login once there is one (AC-25.6)', () => {
+  show({ ...fullDriver, linkedUserId: 'user-9' }, admin);
+  expect(screen.getByRole('link', { name: 'Open user' })).toHaveAttribute(
+    'href',
+    '/admin/users/user-9',
+  );
+  expect(screen.queryByRole('button', { name: 'Create login' })).toBeNull();
+});
+
+it('hides Create login for an inactive driver', () => {
+  show({ ...fullDriver, isActive: false }, admin);
+  expect(screen.queryByRole('button', { name: 'Create login' })).toBeNull();
+});
+
+it('opens Add user from Create login with the Driver role, the driver, and their name (AC-25.6, AC-03.8)', async () => {
+  show(fullDriver, admin);
+  await userEvent.click(screen.getByRole('button', { name: 'Create login' }));
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Add user' }),
+  );
+  expect(dialog.getByRole('combobox', { name: 'Role' })).toHaveTextContent(
+    'Driver',
+  );
+  expect(
+    dialog.getByRole('button', { name: /^Driver record/ }),
+  ).toHaveTextContent(driverName(fullDriver));
+  expect(dialog.getByLabelText('First name')).toHaveValue(fullDriver.firstName);
+  expect(dialog.getByLabelText('Last name')).toHaveValue(fullDriver.lastName);
 });
 
 it('hides Anonymize while the driver is active', async () => {

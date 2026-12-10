@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('displays VMS and reaches the web health check', async ({ page }) => {
+test('displays Ignition and reaches the web health check', async ({ page }) => {
   await page.goto('/');
   await expect(
     page.getByRole('heading', { level: 1, name: 'Sign in' }),

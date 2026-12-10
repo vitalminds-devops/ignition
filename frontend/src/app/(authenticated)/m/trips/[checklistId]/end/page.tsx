@@ -1,14 +1,12 @@
-import { requireSession } from '@/features/auth/server-session';
-import { TripEnd } from '@/features/trips/trip-detail';
+import { redirect } from 'next/navigation';
+import { endTripUrl } from '@/features/trips/api';
 
-export default async function EndTripPage({
+/** The old end trip address; one static page now serves every trip (offline, ADR-0010). */
+export default async function LegacyEndTripPage({
   params,
 }: {
   params: Promise<{ checklistId: string }>;
 }) {
-  const [session, { checklistId }] = await Promise.all([
-    requireSession('driver'),
-    params,
-  ]);
-  return <TripEnd id={checklistId} csrfToken={session.csrfToken} />;
+  const { checklistId } = await params;
+  redirect(endTripUrl({ id: checklistId }));
 }

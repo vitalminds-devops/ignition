@@ -8,7 +8,6 @@ import {
   Ellipsis,
   Pencil,
   Plus,
-  Search,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -19,6 +18,7 @@ import { DataTableColumnHeader } from '@/components/data-table-column-header';
 import { DataTableFacetedFilter } from '@/components/data-table-faceted-filter';
 import { DataTablePagination } from '@/components/data-table-pagination';
 import { ErrorState } from '@/components/page-states';
+import { ListSearch } from '@/components/list-search';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -27,7 +27,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { getBrowserApi } from '@/lib/api-client';
@@ -242,35 +241,12 @@ export function PartsList({
         )}
       </RecordListHeading>
       <div className="flex flex-wrap items-center gap-2">
-        <form
-          role="search"
-          key={params.get('q') ?? ''}
-          className="relative w-full sm:w-72"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change(
-              'q',
-              String(new FormData(event.currentTarget).get('q') ?? '').trim(),
-            );
-          }}
-        >
-          <Input
-            name="q"
-            aria-label="Search spare parts"
-            placeholder="Search name or code"
-            defaultValue={params.get('q') ?? ''}
-            className="h-9 pr-10 sm:h-9"
-          />
-          <Button
-            type="submit"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Search"
-            className="absolute top-1/2 right-1 size-7 -translate-y-1/2 active:-translate-y-1/2"
-          >
-            <Search aria-hidden />
-          </Button>
-        </form>
+        <ListSearch
+          value={params.get('q') ?? ''}
+          onSearch={(value) => change('q', value)}
+          label="Search spare parts"
+          placeholder="Search name or code"
+        />
         <DataTableFacetedFilter
           title="Status"
           options={statuses}

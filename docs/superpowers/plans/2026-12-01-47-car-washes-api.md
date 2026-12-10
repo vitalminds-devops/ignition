@@ -18,7 +18,7 @@ TC-BR-07a also has to pass across every company-only module, since car washes ar
 - **TC-BR-07a in checklists:** a Personal vehicle returns 422 `VEHICLE_NOT_COMPANY` (today it's `VEHICLE_NOT_ALLOWED_FOR_DRIVER`). `lockForTrip` also returns the ownership.
 
 ## Files
-- **Migration (needs approval):** `prisma/schema.prisma` adds `CarWash` from data-model §CarWash, with back-relations on Vehicle, Driver, File, and User. `migrations/{ts}_add_car_washes` creates the table and indexes and grants `SELECT, INSERT, UPDATE ON car_washes TO vms_app` (no delete, BR-30).
+- **Migration (needs approval):** `prisma/schema.prisma` adds `CarWash` from data-model §CarWash, with back-relations on Vehicle, Driver, File, and User. `migrations/{ts}_add_car_washes` creates the table and indexes and grants the runtime privilege role select, insert, and update access to `car_washes` (BR-30).
 - `src/car-washes/`:
   - `car-washes.module.ts`, `car-washes.controller.ts`, `car-washes.schemas.ts`, `car-washes.service.ts`
   - `car-wash-view.ts`

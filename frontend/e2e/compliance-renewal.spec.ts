@@ -1,12 +1,31 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { checkAccessibility } from './accessibility';
+import { FLEET_SESSION } from './driver-fixtures';
 
-const fleet = process.env.SEED_FLEET_USERNAME ?? 'fleet.test';
-// The workflow seeds fleet.test with the same password as admin.test.
-const password = process.env.SEED_ADMIN_PASSWORD ?? '';
-const PDF = Buffer.from('%PDF-1.4\n% J5 renewal document\n%%EOF\n');
+// Signed in once by role-sessions.setup.ts, to stay under the API's sign-in limits.
+test.use({ storageState: FLEET_SESSION });
+const PDF = (() => {
+  const stream = '0 0 0 rg 20 20 80 80 re f\n';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 420] /Contents 5 0 R >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 420] /Contents 5 0 R >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}endstream`,
+  ];
+  let source = '%PDF-1.4\n';
+  const entries = objects.map((object, index) => {
+    const offset = String(source.length).padStart(10, '0');
+    source += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return `${offset} 00000 n \n`;
+  });
+  const xref = source.length;
+  source += `xref\n0 6\n0000000000 65535 f \n${entries.join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(source);
+})();
 const DAY_MS = 86_400_000;
 // CI serves the API on the same origin; local dev runs can point at the API directly.
 const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
@@ -14,13 +33,6 @@ const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
 function manilaDay(offsetDays: number): string {
   const manila = new Date(Date.now() + 8 * 3_600_000 + offsetDays * DAY_MS);
   return manila.toISOString().slice(0, 10);
-}
-
-async function checkAccessibility(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(violations.map(({ id, impact }) => ({ id, impact }))).toEqual([]);
 }
 
 /** Seeds a Company vehicle whose registration expires in 10 days and insurance is long valid. */
@@ -76,11 +88,6 @@ async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
 test('J5 renews an expiring registration and the vehicle returns to Compliant', async ({
   page,
 }) => {
-  await page.goto('/login');
-  await page.getByLabel('Username', { exact: true }).fill(fleet);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).not.toHaveURL(/\/login/);
   const me = await page.request.get(API + '/auth/me');
   const { csrfToken } = ((await me.json()) as { data: { csrfToken: string } })
     .data;
@@ -121,6 +128,29 @@ test('J5 renews an expiring registration and the vehicle returns to Compliant', 
     await checkAccessibility(page);
     await dialog.getByRole('button', { name: 'Add period' }).click();
     await expect(dialog).toBeHidden();
+  });
+
+  await test.step('preview the original registration in Ignition and download it separately', async () => {
+    const registration = page.getByRole('region', { name: 'Registration' });
+    const current = registration
+      .getByRole('listitem')
+      .filter({ hasText: 'REG-' + plate.slice(3) });
+    await current.getByRole('button', { name: 'View document' }).click();
+    const preview = page.getByRole('dialog', { name: 'or-cr.pdf' });
+    await expect(
+      preview.getByRole('img', { name: 'PDF page 1' }),
+    ).toBeVisible();
+    await preview.getByRole('button', { name: 'Next page' }).click();
+    await expect(
+      preview.getByRole('img', { name: 'PDF page 2' }),
+    ).toBeVisible();
+    await preview.getByRole('button', { name: 'Close' }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      current.getByRole('link', { name: 'Download' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('or-cr.pdf');
+    expect(await readFile(await download.path())).toEqual(PDF);
   });
 
   await test.step('the renewal shows Upcoming and the badge returns to Compliant', async () => {

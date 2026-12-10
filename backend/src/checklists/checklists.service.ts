@@ -9,6 +9,7 @@ import { accessibleBy } from '#src/authz/casl-prisma.js';
 import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
+import { assertCapturedAt } from '#src/common/captured-at.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
@@ -170,6 +171,7 @@ export class ChecklistsService {
   ): Promise<AuditedResult<ChecklistView>> {
     const tx = this.audit.getTransaction();
     const { user } = this.session();
+    if (input.capturedAt) assertCapturedAt(input.capturedAt, this.clock());
     const driverId = await this.resolveDriver(tx, input.driverId);
     ForbiddenError.from(this.ability()).throwUnlessCan(
       'create',
@@ -192,11 +194,18 @@ export class ChecklistsService {
       new Prisma.Decimal(input.odometerIn),
     );
     await this.attachPhoto(tx, input.odometerInPhotoId);
-    const { inspection, tools, driverId: _driverId, ...fields } = input;
+    const {
+      inspection,
+      tools,
+      driverId: _driverId,
+      capturedAt,
+      ...fields
+    } = input;
     const record = await tx.checklist.create({
       data: {
         ...fields,
         ...inspection,
+        startedAt: capturedAt ?? fields.startedAt,
         driverId,
         hasIssues: hasIssues(inspection),
         createdById: user.id,
@@ -225,6 +234,8 @@ export class ChecklistsService {
       'update',
       subject('Checklist', before),
     );
+    if (input.capturedAt)
+      assertCapturedAt(input.capturedAt, this.clock(), before.startedAt);
     const odometerOut = new Prisma.Decimal(input.odometerOut);
     assertOutNotBelowIn(before.odometerIn, odometerOut);
     const distance = tripDistance(before.odometerIn, odometerOut);
@@ -237,7 +248,7 @@ export class ChecklistsService {
         odometerOut,
         odometerOutPhotoId: input.odometerOutPhotoId,
         distance,
-        completedAt: this.clock(),
+        completedAt: input.capturedAt ?? this.clock(),
       },
       select: checklistSelect,
     });

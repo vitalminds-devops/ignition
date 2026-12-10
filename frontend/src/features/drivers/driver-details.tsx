@@ -1,8 +1,9 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { CarFront, FileText } from 'lucide-react';
+import { CarFront, IdCard, KeyRound } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
 import { HistoryList } from '@/components/history-list';
 import {
@@ -21,11 +22,22 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { UserAvatar } from '@/components/user-avatar';
 import { AssignDialog } from '@/features/assignments/assign-dialog';
 import { AssignmentHistory } from '@/features/assignments/assignment-history';
-import { fileUrl } from '@/features/compliance/api';
+import { DocumentActions } from '@/features/compliance/document-actions';
+import { usersPath } from '@/features/users/api';
+import { AddUserDialog } from '@/features/users/user-form-dialog';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
 import {
@@ -45,18 +57,22 @@ export interface DriverPagePermissions extends DriverPermissions {
   canReadHistory: boolean;
   canReadAssignments: boolean;
   canAssign: boolean;
+  canManageUsers: boolean;
+}
+
+interface DriverPageProps {
+  actorId: string;
+  csrfToken: string;
+  permissions: DriverPagePermissions;
 }
 
 /** `/drivers/{id}`: the driver, their license, and the change history (US-25). */
 export function DriverDetails({
   driverId,
+  actorId,
   csrfToken,
   permissions,
-}: {
-  driverId: string;
-  csrfToken: string;
-  permissions: DriverPagePermissions;
-}) {
+}: DriverPageProps & { driverId: string }) {
   const driver = useQuery({
     queryKey: driverKeys.detail(driverId),
     queryFn: ({ signal }) => getDriver(driverId, signal),
@@ -81,6 +97,7 @@ export function DriverDetails({
       {driver.data && (
         <DriverView
           driver={driver.data}
+          actorId={actorId}
           csrfToken={csrfToken}
           permissions={permissions}
         />
@@ -111,13 +128,10 @@ function DriverBreadcrumb({ name }: { name?: string }) {
 
 export function DriverView({
   driver,
+  actorId,
   csrfToken,
   permissions,
-}: {
-  driver: Driver;
-  csrfToken: string;
-  permissions: DriverPagePermissions;
-}) {
+}: DriverPageProps & { driver: Driver }) {
   const fullName = [driver.firstName, driver.middleName, driver.lastName]
     .filter(Boolean)
     .join(' ');
@@ -133,14 +147,23 @@ export function DriverView({
           </AlertDescription>
         </Alert>
       )}
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {driverName(driver)}
-          </h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <DriverStatusText isActive={driver.isActive} />
-            <LicenseStatusBadge driver={driver} />
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-4">
+          <UserAvatar
+            firstName={driver.firstName}
+            lastName={driver.lastName}
+            size="lg"
+            className="size-12 text-base"
+          />
+          <div className="grid min-w-0 gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
+              {driverName(driver)}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-muted-foreground">
+              <DriverStatusText isActive={driver.isActive} />
+              <span aria-hidden>·</span>
+              <LicenseStatusBadge driver={driver} />
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -157,6 +180,13 @@ export function DriverView({
                   {driver.currentVehicle ? 'Transfer' : 'Assign vehicle'}
                 </Button>
               }
+            />
+          )}
+          {permissions.canManageUsers && (
+            <CreateLoginAction
+              driver={driver}
+              actorId={actorId}
+              csrfToken={csrfToken}
             />
           )}
           <DriverActions
@@ -176,9 +206,9 @@ export function DriverView({
             <TabsTrigger value="history">History</TabsTrigger>
           )}
         </TabsList>
-        <TabsContent value="details">
-          <DetailCard>
-            <DetailSection title="Person">
+        <TabsContent value="details" className="@container/driver-details">
+          <DetailCard className="grid @2xl/driver-details:grid-cols-2 @2xl/driver-details:divide-y-0">
+            <DetailSection title="Person" layout="grid">
               <DetailRow label="Full name">{fullName}</DetailRow>
               {'birthdate' in driver && (
                 <DetailRow label="Birthdate">
@@ -187,7 +217,11 @@ export function DriverView({
               )}
               {'contactNumber' in driver && (
                 <DetailRow label="Contact number">
-                  <span className="font-mono">{driver.contactNumber}</span>
+                  {driver.contactNumber && (
+                    <span className="font-mono text-[13px]">
+                      {driver.contactNumber}
+                    </span>
+                  )}
                 </DetailRow>
               )}
               <DetailRow label="Partner">{driver.partner?.name}</DetailRow>
@@ -201,10 +235,25 @@ export function DriverView({
                   </Link>
                 )}
               </DetailRow>
+              {/* AC-25.6: Admins and Fleet Officers, the roles that manage drivers. */}
+              {(permissions.canUpdate || permissions.canManageUsers) && (
+                <DetailRow label="Login">
+                  <LoginStatus
+                    linkedUserId={driver.linkedUserId}
+                    canOpenUser={permissions.canManageUsers}
+                  />
+                </DetailRow>
+              )}
             </DetailSection>
-            <DetailSection title="License">
+            <DetailSection
+              title="License"
+              layout="grid"
+              className="@2xl/driver-details:border-s"
+            >
               <DetailRow label="License number">
-                <span className="font-mono">{driver.licenseNumber}</span>
+                <span className="font-mono text-[13px]">
+                  {driver.licenseNumber}
+                </span>
               </DetailRow>
               <DetailRow label="Type">
                 {licenseTypeLabels[driver.licenseType]}
@@ -217,15 +266,19 @@ export function DriverView({
               <DetailRow label="Expires on">
                 {formatManilaDate(driver.licenseExpiresOn)}
               </DetailRow>
-              {'licenseFront' in driver && (
-                <DetailRow label="License images">
-                  <LicenseImages
-                    front={driver.licenseFront}
-                    back={driver.licenseBack}
-                  />
-                </DetailRow>
-              )}
             </DetailSection>
+            {('licenseFront' in driver || 'licenseBack' in driver) && (
+              <section
+                aria-label="License images"
+                className="px-5 py-5 sm:p-6 @2xl/driver-details:col-span-full @2xl/driver-details:border-t"
+              >
+                <h2 className="mb-4 text-base font-semibold">License images</h2>
+                <LicenseImages
+                  front={driver.licenseFront}
+                  back={driver.licenseBack}
+                />
+              </section>
+            )}
           </DetailCard>
         </TabsContent>
         {permissions.canReadAssignments && (
@@ -252,7 +305,64 @@ export function DriverView({
   );
 }
 
-/** Only Admins and Fleet Officers get these fields; the API checks each download too (AC-25.4). */
+/** AC-25.6: everyone who reads the driver sees the status; only Admins can open the user. */
+function LoginStatus({
+  linkedUserId,
+  canOpenUser,
+}: {
+  linkedUserId: string | null;
+  canOpenUser: boolean;
+}) {
+  if (!linkedUserId) return <>No login</>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-3">
+      Has login
+      {canOpenUser && (
+        <Link
+          href={usersPath + '/' + linkedUserId}
+          className="font-medium underline underline-offset-4"
+        >
+          Open user
+        </Link>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Admin-only Create login (AC-25.6). The Dialog stays mounted while open:
+ * the save gives the driver a login, which would otherwise unmount it before
+ * the one-time password shows.
+ */
+function CreateLoginAction({
+  driver,
+  actorId,
+  csrfToken,
+}: {
+  driver: Driver;
+  actorId: string;
+  csrfToken: string;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const canCreate =
+    !driver.linkedUserId && driver.isActive && !driver.anonymizedAt;
+  if (!canCreate && !isOpen) return null;
+  return (
+    <AddUserDialog
+      actorId={actorId}
+      csrfToken={csrfToken}
+      driver={driver}
+      onOpenChange={setIsOpen}
+      trigger={
+        <Button variant="outline">
+          <KeyRound aria-hidden /> Create login
+        </Button>
+      }
+    />
+  );
+}
+
+/** The API checks access to license images for both preview and download (AC-25.4). */
 function LicenseImages({
   front,
   back,
@@ -261,23 +371,41 @@ function LicenseImages({
   back?: FileRef | null;
 }) {
   const images = [
-    ['View front', front],
-    ['View back', back],
+    ['front', front],
+    ['back', back],
   ] as const;
-  if (!front && !back) return null;
+  if (!front && !back) {
+    return <p className="text-muted-foreground">No license images uploaded.</p>;
+  }
   return (
-    <div className="flex flex-wrap gap-2">
+    <ItemGroup aria-label="License images" className="gap-2">
       {images.map(
-        ([label, file]) =>
+        ([side, file]) =>
           file && (
-            <Button key={label} variant="outline" size="sm" asChild>
-              <a href={fileUrl(file.id)} target="_blank" rel="noreferrer">
-                <FileText aria-hidden />
-                {label}
-              </a>
-            </Button>
+            <Item
+              key={side}
+              role="listitem"
+              aria-label={`License ${side}`}
+              size="sm"
+              variant="muted"
+              className="min-w-0"
+            >
+              <ItemMedia variant="icon">
+                <IdCard aria-hidden />
+              </ItemMedia>
+              <ItemContent className="min-w-14">
+                <ItemTitle>{side === 'front' ? 'Front' : 'Back'}</ItemTitle>
+              </ItemContent>
+              <ItemActions className="max-w-full flex-wrap">
+                <DocumentActions
+                  document={file}
+                  viewLabel={`View ${side}`}
+                  downloadLabel={`Download ${side}`}
+                />
+              </ItemActions>
+            </Item>
           ),
       )}
-    </div>
+    </ItemGroup>
   );
 }

@@ -33,7 +33,7 @@ T-4.2 already returns `hasIssues`, `isOverdue`, and `allowedActions` in response
   - `overdue=true` means Open and started more than 24 h ago; `overdue=false` is the rest.
 
 ## Files
-- **Migration (needs approval):** `migrations/{ts}_grant_checklist_tool_delete`, `GRANT DELETE ON checklist_tools TO vms_app`, so a correction can replace the tool lines. No schema change.
+- **Migration (needs approval):** `migrations/{ts}_grant_checklist_tool_delete` grants the runtime privilege role permission to delete from `checklist_tools` so a correction can replace the tool lines. No schema change.
 - `src/checklists/checklist-rules.ts`: `tripDistanceWarning(distance)` (TC-28.3 unit) and the distance calculation.
 - `src/checklists/checklists.schemas.ts`: `completeChecklistSchema`, `updateChecklistSchema`, and the `hasIssues`/`overdue` query params.
 - `src/checklists/checklists.service.ts`: `complete`, `update`, and the filters.

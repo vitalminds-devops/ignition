@@ -83,6 +83,8 @@ export class ChecklistsController {
   @HttpCode(200)
   @Can('update', 'Checklist')
   @Audit('checklist.completed')
+  // Below @Audit, so a resent end trip (AC-42.5) replays the first result.
+  @Idempotent()
   complete(
     @Param(...checklistId) id: string,
     @Body({ schema: completeChecklistSchema }) input: CompleteChecklistInput,

@@ -41,6 +41,14 @@ interface FileUploadFieldProps {
   onPendingChange?: (pending: boolean) => void;
   disabled?: boolean;
   error?: string;
+  /**
+   * Driver forms that work offline (AC-42.1): gets the resized file, with its
+   * upload id or null when there's no signal. Without signal the field then
+   * takes a local id instead of failing.
+   */
+  onFile?: (photo: { file: File; fileId: string | null } | null) => void;
+  /** The attached photo is kept on the phone, not uploaded yet. */
+  isOnPhone?: boolean;
 }
 
 type UploadState =
@@ -66,6 +74,8 @@ function UploadField({
   onPendingChange,
   disabled,
   error,
+  onFile,
+  isOnPhone,
   camera,
 }: FileUploadFieldProps & { camera?: boolean }): JSX.Element {
   const id = useId();
@@ -80,6 +90,7 @@ function UploadField({
     request.current = controller;
     setState({ status: 'uploading', name: file.name });
     onPendingChange?.(true);
+    const kept: { file?: File } = {};
     try {
       const fileId = await uploadFile(file, {
         category,
@@ -93,12 +104,26 @@ function UploadField({
               progress: total > 0 ? loaded / total : undefined,
             });
         },
+        onPrepared: (resized) => {
+          kept.file = resized;
+        },
       });
       if (controller.signal.aborted) return;
+      if (kept.file) onFile?.({ file: kept.file, fileId });
       onChange(fileId);
       setState({ status: 'saved', id: fileId, name: file.name });
     } catch (cause) {
       if (controller.signal.aborted) return;
+      // No signal: the checked, resized photo stays on the phone under a local id.
+      const isOffline =
+        cause instanceof TypeError || cause instanceof DOMException;
+      if (onFile && kept.file && isOffline) {
+        const localId = crypto.randomUUID();
+        onFile({ file: kept.file, fileId: null });
+        onChange(localId);
+        setState({ status: 'saved', id: localId, name: file.name });
+        return;
+      }
       setState({
         status: 'failed',
         file,
@@ -132,6 +157,7 @@ function UploadField({
 
   function clear(): void {
     setState({ status: 'idle' });
+    onFile?.(null);
     onChange(null);
   }
 
@@ -218,7 +244,9 @@ function UploadField({
                 ? state.name
                 : 'File attached'}
             </AttachmentTitle>
-            <AttachmentDescription>Uploaded</AttachmentDescription>
+            <AttachmentDescription>
+              {isOnPhone ? 'Saved on this phone' : 'Uploaded'}
+            </AttachmentDescription>
           </AttachmentContent>
           <AttachmentActions>
             <AttachmentAction

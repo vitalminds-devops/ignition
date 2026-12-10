@@ -102,6 +102,11 @@ export function tripUrl(id: string): string {
   return tripsPath + '/' + encodeURIComponent(id);
 }
 
+/** One static page for every trip, so the service worker can serve it offline. */
+export function endTripUrl(query: { id: string } | { start: string }): string {
+  return tripsPath + '/end?' + new URLSearchParams(query).toString();
+}
+
 export function checklistUrl(id: string): string {
   return '/checklists/' + encodeURIComponent(id);
 }

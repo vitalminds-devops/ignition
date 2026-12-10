@@ -127,7 +127,7 @@ describe('Auth HTTP contract', () => {
       expect(meOf(response.body).user).not.toHaveProperty('passwordHash');
 
       const cookie = getSetCookie(response);
-      expect(cookie).toContain('vms_session=');
+      expect(cookie).toContain('ignition_session=');
       expect(cookie).toContain('HttpOnly');
       expect(cookie).toContain('Secure');
       expect(cookie).toContain('SameSite=Lax');
@@ -371,7 +371,7 @@ describe('Auth HTTP contract', () => {
       .set('Cookie', cookie)
       .set('X-CSRF-Token', csrfToken)
       .expect(204);
-    expect(getCookie(response)).toBe('vms_session=');
+    expect(getCookie(response)).toBe('ignition_session=');
     await request(app.getHttpServer())
       .get(root + '/me')
       .set('Cookie', cookie)

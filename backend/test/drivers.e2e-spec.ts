@@ -2,13 +2,24 @@ import 'reflect-metadata';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { argon2id, hash } from 'argon2';
+import { PinoLogger } from 'nestjs-pino';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { symbols } from 'pino';
+import type { DestinationStream } from 'pino';
 import sharp from 'sharp';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { AppModule } from '#src/app.module.js';
 import { appConfig } from '#src/config/app-config.js';
 import { configureApp } from '#src/configure-app.js';
@@ -50,7 +61,7 @@ interface DriverBody {
 
 beforeAll(async () => {
   passwordHash = await hash(password, { type: argon2id });
-  uploads = await mkdtemp(join(tmpdir(), 'vms-driver-tests-'));
+  uploads = await mkdtemp(join(tmpdir(), 'ignition-driver-tests-'));
   image = await sharp({
     create: { width: 320, height: 200, channels: 3, background: '#dddddd' },
   })
@@ -150,6 +161,64 @@ async function createViaApi(
 it('returns 401 without a session', async () => {
   await http().get(drivers).expect(401);
   await http().post(drivers).set('Origin', origin).send({}).expect(401);
+});
+
+it('keeps credentials and driver details out of request logs (TC-LOG-01)', async () => {
+  const logger = PinoLogger.root;
+  const previousLevel = logger.level;
+  const destination = Reflect.get(
+    logger,
+    symbols.streamSym,
+  ) as DestinationStream;
+  const write = vi.spyOn(destination, 'write').mockReturnValue(undefined);
+  logger.level = 'info';
+  try {
+    const user = await createUser(prisma, {
+      role: 'FLEET_OFFICER',
+      passwordHash,
+    });
+    const loginResponse = await login(user)
+      .set('X-Request-Id', 'privacy-login')
+      .expect(200);
+    const { csrfToken } = dataOf(loginResponse.body) as { csrfToken: string };
+    const cookies = loginResponse.get('Set-Cookie');
+    if (!cookies?.length)
+      throw new Error('Sign-in did not set a session cookie.');
+    const session = {
+      Cookie: cookies[0].split(';')[0],
+      'X-CSRF-Token': csrfToken,
+    };
+    const body = await driverBody(session, {
+      firstName: 'SyntheticPrivacyGivenName',
+      lastName: 'SyntheticPrivacyFamilyName',
+    });
+    await http()
+      .post(drivers)
+      .set(session)
+      .set('X-Request-Id', 'privacy-driver-create')
+      .send(body)
+      .expect(201);
+
+    const logs = write.mock.calls.map(([chunk]) => chunk).join('');
+    expect(logs).toContain('"requestId":"privacy-login"');
+    expect(logs).toContain('"requestId":"privacy-driver-create"');
+    for (const privateValue of [
+      password,
+      user.username,
+      session.Cookie.split('=')[1],
+      csrfToken,
+      body.firstName,
+      body.lastName,
+      body.birthdate,
+      body.contactNumber,
+      body.licenseNumber,
+    ]) {
+      expect(logs).not.toContain(privateValue);
+    }
+  } finally {
+    logger.level = previousLevel;
+    write.mockRestore();
+  }
 });
 
 it('creates an Active driver with an E.164 contact number and audits it (TC-25.1)', async () => {

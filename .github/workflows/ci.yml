@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
     name: Backend
@@ -22,13 +26,13 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: vms_owner
-          POSTGRES_DB: vms_test
-          POSTGRES_PASSWORD: vms-ci-${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_USER: ignition_owner
+          POSTGRES_DB: ignition_test
+          POSTGRES_PASSWORD: ignition-ci-${{ github.run_id }}-${{ github.run_attempt }}
         ports:
           - '127.0.0.1:55432:5432'
         options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U vms_owner -d vms_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -U ignition_owner -d ignition_test"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
@@ -43,18 +47,20 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: backend/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: pnpm
-          cache-dependency-path: backend/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run db:generate
-      - run: pnpm exec tsc --noEmit
-      - run: pnpm run lint
-      - run: pnpm exec vitest run
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm --filter . --filter ignition-backend... install --frozen-lockfile
+        working-directory: .
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ runner.arch }}-backend-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-backend-
+      - run: pnpm run check --filter=ignition-backend
+        working-directory: .
       - name: Create the test runtime database role
         shell: bash
         env:
@@ -64,16 +70,15 @@ jobs:
           POSTGRES_APP_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$POSTGRES_APP_PASSWORD"
           docker exec -i --env POSTGRES_APP_PASSWORD "$POSTGRES_CONTAINER" \
-            psql --username vms_owner --dbname vms_test --set ON_ERROR_STOP=1 \
+            psql --username ignition_owner --dbname ignition_test --set ON_ERROR_STOP=1 \
             < ../deploy/postgres/init-app-role.sql
-          echo "TEST_DATABASE_URL=postgresql://vms_app:$POSTGRES_APP_PASSWORD@127.0.0.1:55432/vms_test" >> "$GITHUB_ENV"
+          echo "TEST_DATABASE_URL=postgresql://ignition_app:$POSTGRES_APP_PASSWORD@127.0.0.1:55432/ignition_test" >> "$GITHUB_ENV"
       - run: pnpm run test:e2e
         env:
-          TEST_MIGRATION_DATABASE_URL: postgresql://vms_owner:vms-ci-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55432/vms_test
+          TEST_MIGRATION_DATABASE_URL: postgresql://ignition_owner:ignition-ci-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55432/ignition_test
           MAILPIT_URL: http://127.0.0.1:8025
           MAILPIT_SMTP_HOST: 127.0.0.1
           MAILPIT_SMTP_PORT: '1025'
-      - run: pnpm run build
       - run: pnpm audit --prod --audit-level high
 
   frontend:
@@ -83,30 +88,70 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    env:
-      API_INTERNAL_URL: http://127.0.0.1:3001/api/v1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: frontend/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec tsc --noEmit
-      - run: pnpm run lint
-      - run: pnpm exec vitest run
-      - run: pnpm run build
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm --filter . --filter ignition-frontend... install --frozen-lockfile
+        working-directory: .
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ runner.arch }}-frontend-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-frontend-
+      - run: pnpm run check --filter=ignition-frontend
+        working-directory: .
       - run: pnpm audit --prod --audit-level high
+
+  build:
+    name: Build apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      API_INTERNAL_URL: http://127.0.0.1:3001/api/v1
+      NEXT_PUBLIC_API_URL: /api/v1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ runner.arch }}-build-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-build-
+      - run: pnpm run build
+      - name: Package browser test builds
+        run: |
+          tar --zstd --exclude='.env*' -cf "$RUNNER_TEMP/ignition-builds.tar.zst" \
+            backend/dist frontend/.next/standalone frontend/.next/static
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ignition-builds
+          path: ${{ runner.temp }}/ignition-builds.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   playwright:
     name: Playwright
+    needs: build
     uses: ./.github/workflows/playwright.yml
+    with:
+      reuse-ci-builds: true
 
   docker:
     name: Docker smoke
@@ -130,27 +175,41 @@ jobs:
           {
             echo "POSTGRES_PASSWORD=$owner_password"
             echo "POSTGRES_APP_PASSWORD=$runtime_password"
-            echo "DATABASE_URL=postgresql://vms_app:$runtime_password@postgres:5432/vms"
-            echo "MIGRATION_DATABASE_URL=postgresql://vms_owner:$owner_password@postgres:5432/vms"
+            echo "DATABASE_URL=postgresql://ignition_app:$runtime_password@postgres:5432/ignition"
+            echo "MIGRATION_DATABASE_URL=postgresql://ignition_owner:$owner_password@postgres:5432/ignition"
           } >> "$GITHUB_ENV"
+      - run: docker compose --profile tools --profile dev config --quiet
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build the application images
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7
+        env:
+          COMPOSE_PROFILES: tools
+        with:
+          source: .
+          files: docker-compose.yml
+          targets: api,web,migrate
+          load: true
+          set: |
+            api.cache-from=type=gha,scope=ignition-api
+            api.cache-to=type=gha,scope=ignition-api,mode=max,ignore-error=true
+            web.cache-from=type=gha,scope=ignition-web
+            web.cache-to=type=gha,scope=ignition-web,mode=max,ignore-error=true
+            migrate.cache-from=type=gha,scope=ignition-migrate
+            migrate.cache-to=type=gha,scope=ignition-migrate,mode=max,ignore-error=true
       - name: Start the Compose stack
-        shell: bash
-        run: |
-          docker compose --profile tools --profile dev config --quiet
-          docker compose --profile tools build api web migrate
-          docker compose --profile dev up -d --wait --wait-timeout 120
+        run: docker compose --profile dev up -d --no-build --wait --wait-timeout 120
       - name: Verify trusted HTTPS and the application images
         shell: bash
         run: |
-          root_ca="$RUNNER_TEMP/vms-caddy-root.crt"
+          root_ca="$RUNNER_TEMP/ignition-caddy-root.crt"
           docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$root_ca"
           curl_flags=(--fail --silent --show-error --cacert "$root_ca")
-          curl "${curl_flags[@]}" --location https://localhost/ -o "$RUNNER_TEMP/vms-home.html"
-          grep -qi '<html' "$RUNNER_TEMP/vms-home.html"
+          curl "${curl_flags[@]}" --location https://localhost/ -o "$RUNNER_TEMP/ignition-home.html"
+          grep -qi '<html' "$RUNNER_TEMP/ignition-home.html"
           for path in /healthz /api/health/live /api/health/ready; do
-            curl "${curl_flags[@]}" -D "$RUNNER_TEMP/vms-headers" "https://localhost$path" |
+            curl "${curl_flags[@]}" -D "$RUNNER_TEMP/ignition-headers" "https://localhost$path" |
               jq -e '.status == "ok"'
-            grep -iq '^strict-transport-security: max-age=31536000' "$RUNNER_TEMP/vms-headers"
+            grep -iq '^strict-transport-security: max-age=31536000' "$RUNNER_TEMP/ignition-headers"
           done
           for service in api web; do
             test "$(docker compose exec -T "$service" id -u)" -ne 0
@@ -165,23 +224,25 @@ jobs:
         run: docker compose --profile dev down
 
   required:
-    name: VMS CI
+    name: Ignition CI
     if: ${{ always() }}
-    needs: [backend, frontend, playwright, docker]
+    needs: [backend, frontend, build, playwright, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       BACKEND_RESULT: ${{ needs.backend.result }}
       FRONTEND_RESULT: ${{ needs.frontend.result }}
+      BUILD_RESULT: ${{ needs.build.result }}
       PLAYWRIGHT_RESULT: ${{ needs.playwright.result }}
       DOCKER_RESULT: ${{ needs.docker.result }}
     steps:
       - name: Require successful verification
         shell: bash
         run: |
-          printf 'Backend: %s\nFrontend: %s\nPlaywright: %s\nDocker: %s\n' \
-            "$BACKEND_RESULT" "$FRONTEND_RESULT" "$PLAYWRIGHT_RESULT" "$DOCKER_RESULT"
+          printf 'Backend: %s\nFrontend: %s\nBuild: %s\nPlaywright: %s\nDocker: %s\n' \
+            "$BACKEND_RESULT" "$FRONTEND_RESULT" "$BUILD_RESULT" "$PLAYWRIGHT_RESULT" "$DOCKER_RESULT"
           test "$BACKEND_RESULT" = success &&
             test "$FRONTEND_RESULT" = success &&
+            test "$BUILD_RESULT" = success &&
             test "$PLAYWRIGHT_RESULT" = success &&
             test "$DOCKER_RESULT" = success

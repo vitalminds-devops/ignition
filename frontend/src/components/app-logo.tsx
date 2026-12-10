@@ -1,17 +1,16 @@
-import { Truck } from 'lucide-react';
+import Image from 'next/image';
 import { cn } from '@/lib/utils';
 
-/** The VMS logo mark: a truck on a black rounded tile (DESIGN.md, Logo). */
+/** The Ignition brand mark. */
 export function AppLogoMark({ className }: { className?: string }) {
   return (
-    <span
+    <Image
+      src="/ignite-mark.svg"
+      alt=""
       aria-hidden
-      className={cn(
-        'grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground [&_svg]:size-4',
-        className,
-      )}
-    >
-      <Truck />
-    </span>
+      width={32}
+      height={32}
+      className={cn('size-8 shrink-0 object-contain dark:invert', className)}
+    />
   );
 }

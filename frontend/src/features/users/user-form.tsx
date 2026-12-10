@@ -39,6 +39,7 @@ import { Switch } from '@/components/ui/switch';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
+import type { Driver } from '@/features/drivers/api';
 import { lookupKeys, listActiveLookups } from '@/features/lookups/api';
 import { userKeys, userRoles, userUrl } from './api';
 import type { UserAccount } from './api';
@@ -51,6 +52,11 @@ import {
 import type { UserFormValues } from './schemas';
 
 type Form = UseFormReturn<UserFormValues>;
+/** The driver record a new Driver login is for, e.g. from Create login on a driver. */
+export type PresetDriver = Pick<
+  Driver,
+  'id' | 'firstName' | 'middleName' | 'lastName'
+>;
 type TextFieldName =
   'username' | 'email' | 'firstName' | 'middleName' | 'lastName' | 'jobTitle';
 
@@ -66,7 +72,18 @@ const PLACEHOLDERS: Record<TextFieldName, string> = {
   jobTitle: 'Fleet Officer',
 };
 
-function defaults(user?: UserAccount): UserFormValues {
+function nameFields({ firstName, middleName, lastName }: PresetDriver) {
+  return { firstName, middleName: middleName ?? '', lastName };
+}
+
+function defaults(user?: UserAccount, driver?: PresetDriver): UserFormValues {
+  if (!user && driver)
+    return {
+      ...defaults(),
+      ...nameFields(driver),
+      role: 'DRIVER',
+      driverId: driver.id,
+    };
   return {
     username: user?.username ?? '',
     firstName: user?.firstName ?? '',
@@ -111,12 +128,14 @@ function payload(
  */
 export function UserForm({
   user,
+  driver,
   actorId,
   csrfToken,
   onSaved,
   onCancel,
 }: {
   user?: UserAccount;
+  driver?: PresetDriver;
   actorId: string;
   csrfToken: string;
   onSaved?: (saved: UserAccount, temporaryPassword?: string) => void;
@@ -127,7 +146,7 @@ export function UserForm({
   const [errorMessage, setErrorMessage] = useState('');
   const form = useForm<UserFormValues>({
     resolver: zodResolver(user ? editUserFormSchema : createUserFormSchema),
-    defaultValues: defaults(user),
+    defaultValues: defaults(user, driver),
   });
   const { isSubmitting, dirtyFields } = form.formState;
 
@@ -142,6 +161,13 @@ export function UserForm({
       );
       queryClient.setQueryData(userKeys.detail(saved.id), saved);
       void queryClient.invalidateQueries({ queryKey: userKeys.lists });
+      // A linked or unlinked driver's "Has login" changes with this save.
+      void queryClient.invalidateQueries({ queryKey: driverKeys.lists });
+      for (const driverId of new Set([saved.driver?.id, user?.driver?.id]))
+        if (driverId)
+          void queryClient.invalidateQueries({
+            queryKey: driverKeys.detail(driverId),
+          });
       form.reset(defaults(saved));
       toast.success(user ? 'Changes saved' : 'User created');
       onSaved?.(saved, user ? undefined : values.temporaryPassword);
@@ -180,9 +206,9 @@ export function UserForm({
       )}
       <fieldset disabled={isSubmitting} className="grid min-w-0 gap-8">
         <legend className="sr-only">Account details</legend>
+        <AccessSection form={form} user={user} preset={driver} />
         <PersonSection form={form} user={user} />
         <SignInSection form={form} isNew={!user} />
-        <AccessSection form={form} user={user} />
       </fieldset>
     </>
   );
@@ -406,7 +432,15 @@ function TemporaryPasswordInput({ form }: { form: Form }) {
   );
 }
 
-function AccessSection({ form, user }: { form: Form; user?: UserAccount }) {
+function AccessSection({
+  form,
+  user,
+  preset,
+}: {
+  form: Form;
+  user?: UserAccount;
+  preset?: PresetDriver;
+}) {
   const role = useWatch({ control: form.control, name: 'role' });
   const { errors, isSubmitting } = form.formState;
   const roleError = errors.role?.message;
@@ -455,7 +489,9 @@ function AccessSection({ form, user }: { form: Form; user?: UserAccount }) {
             )}
           />
         </FormField>
-        {isDriver && <LinkedDriverPicker form={form} user={user} />}
+        {isDriver && (
+          <DriverRecordPicker form={form} user={user} preset={preset} />
+        )}
       </div>
       <SwitchField
         id="user-approval"
@@ -487,26 +523,57 @@ function AccessSection({ form, user }: { form: Form; user?: UserAccount }) {
   );
 }
 
-function LinkedDriverPicker({
+const DRIVER_HINT = 'The driver this login is for.';
+const NO_FREE_DRIVER_HINT =
+  'No driver without a login. Add the driver under Drivers first.';
+
+/** AC-03.7: drivers with another user's login are shown but can't be picked. */
+function DriverRecordPicker({
   form,
   user,
+  preset,
 }: {
   form: Form;
   user?: UserAccount;
+  preset?: PresetDriver;
 }) {
   const drivers = useQuery({
     queryKey: driverKeys.list(DRIVER_PICKER_QUERY),
     queryFn: ({ signal }) => listDrivers(DRIVER_PICKER_QUERY, signal),
     retry: false,
   });
-  const options = (drivers.data?.data ?? []).map((driver) => ({
-    value: driver.id,
-    label: driverName(driver),
-  }));
-  // The current link stays selectable after its driver is deactivated.
-  const current = user?.driver;
+  const list = drivers.data?.data ?? [];
+  const options = list.map((driver) => {
+    const hasLogin = !!driver.linkedUserId && driver.linkedUserId !== user?.id;
+    return {
+      value: driver.id,
+      label: driverName(driver),
+      isDisabled: hasLogin,
+      description: hasLogin ? 'Has login' : undefined,
+    };
+  });
+  // The current link stays selectable after its driver is deactivated, and a
+  // preset driver stays selectable past the picker's first page.
+  const current =
+    user?.driver ?? (preset && { id: preset.id, name: driverName(preset) });
   if (current && !options.some(({ value }) => value === current.id))
-    options.push({ value: current.id, label: current.name });
+    options.push({
+      value: current.id,
+      label: current.name,
+      isDisabled: false,
+      description: undefined,
+    });
+  const hasFreeDriver = options.some(({ isDisabled }) => !isDisabled);
+
+  function fillName(driverId: string): void {
+    const picked = list.find(({ id }) => id === driverId);
+    if (user || !picked) return;
+    for (const [name, value] of Object.entries(nameFields(picked)))
+      form.setValue(name as 'firstName' | 'middleName' | 'lastName', value, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+  }
 
   return (
     <Controller
@@ -514,16 +581,23 @@ function LinkedDriverPicker({
       control={form.control}
       render={({ field, fieldState }) => (
         <Combobox
-          label="Linked driver"
+          label="Driver record"
           options={options}
           value={field.value}
-          onChange={field.onChange}
+          onChange={(value) => {
+            field.onChange(value);
+            fillName(value);
+          }}
           disabled={drivers.isPending || form.formState.isSubmitting}
           error={
             fieldState.error?.message ??
             (drivers.isError ? 'Drivers could not be loaded.' : undefined)
           }
-          hint="Their trips, car washes, and assigned vehicle."
+          hint={
+            drivers.isSuccess && !hasFreeDriver
+              ? NO_FREE_DRIVER_HINT
+              : DRIVER_HINT
+          }
         />
       )}
     />

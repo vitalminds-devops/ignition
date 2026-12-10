@@ -111,18 +111,23 @@ async function checkReports(page: Page, maintenance = false) {
   );
   await page.keyboard.press('Escape');
   await expect(picker).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('listbox')).toBeHidden();
 
   for (const [label, type, sheetName, header] of allowed) {
     await test.step(label, async () => {
       await picker.click();
       await page.getByRole('option', { name: label, exact: true }).click();
+      await expect(page.getByRole('listbox')).toBeHidden();
       const button = page.getByRole('button', { name: 'Download .xlsx' });
       if (type === 'vehicle-summary') {
         await expect(button).toBeDisabled();
-        await page.getByLabel('Vehicle', { exact: true }).click();
+        await page
+          .getByRole('button', { name: 'Vehicle', exact: true })
+          .click();
         await page
           .getByRole('option', { name: 'TEST STOCK', exact: true })
           .click();
+        await expect(page.getByRole('listbox')).toBeHidden();
       }
       const [download] = await Promise.all([
         page.waitForEvent('download'),
@@ -153,14 +158,25 @@ test('J8 checks every available workbook across all office roles', async ({
     await expect(
       page.getByRole('heading', { name: 'Audit log' }),
     ).toBeVisible();
-    await page.getByLabel('Action', { exact: true }).fill('report.exported');
-    await page.getByRole('button', { name: 'Apply filters' }).click();
     const results = page.getByRole('table', { name: 'Audit entries' });
+    await expect(results).toBeVisible();
+    const filtered = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        response.ok() &&
+        url.pathname.endsWith('/audit-logs') &&
+        url.searchParams.get('action') === 'report.exported'
+      );
+    });
+    await page
+      .getByLabel('Action', { exact: true })
+      .pressSequentially('report.exported');
+    await filtered;
     const exported = results
       .getByRole('row')
       .filter({ hasText: 'report.exported' })
       .first();
-    await exported.getByRole('button', { name: 'Show details' }).click();
+    await exported.getByRole('button', { name: 'View details' }).click();
     await expect(
       results.getByText('vehicle-summary', { exact: true }),
     ).toBeVisible();
@@ -193,6 +209,75 @@ test('J8 checks every available workbook across all office roles', async ({
   } finally {
     await administrator.dispose();
   }
+});
+
+test('J8 previews worksheets and downloads the selected date range', async ({
+  page,
+}) => {
+  await page.goto('/reports');
+  await page.getByRole('button', { name: 'Report type', exact: true }).click();
+  await page
+    .getByRole('option', { name: 'Vehicle summary', exact: true })
+    .click();
+  await expect(page.getByRole('listbox')).toBeHidden();
+
+  const preview = page.getByRole('button', { name: 'Preview report' });
+  await expect(preview).toBeDisabled();
+  const vehiclePicker = page.getByRole('button', {
+    name: 'Vehicle',
+    exact: true,
+  });
+  await vehiclePicker.click();
+  const vehicleOptions = page.getByRole('dialog').filter({
+    has: page.getByRole('combobox', { name: 'Vehicle', exact: true }),
+  });
+  await vehicleOptions.getByRole('option').first().click();
+  await expect(page.getByRole('listbox')).toBeHidden();
+  const plateNumber = await vehiclePicker.innerText();
+  await preview.click();
+
+  const vehicles = page.getByRole('tab', { name: 'Vehicles', exact: true });
+  await expect(vehicles).toHaveAttribute('aria-selected', 'true');
+  await expect(
+    page.getByRole('cell', { name: plateNumber, exact: true }),
+  ).toBeVisible();
+  await vehicles.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(
+    page.getByRole('tab', { name: 'Compliance', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByRole('button', { name: 'Last month', exact: true }).click();
+  await expect(
+    page.getByText('Filters changed. Preview the report again.'),
+  ).toBeVisible();
+  const refreshed = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith(
+        '/reports/vehicle-summary/preview',
+      ) && response.ok(),
+  );
+  await preview.click();
+  const filters = new URL((await refreshed).url()).searchParams;
+  expect(filters.get('from')).toMatch(/^\d{4}-\d{2}-01$/);
+  expect(filters.get('to')).toMatch(/^\d{4}-\d{2}-(28|29|30|31)$/);
+  await expect(vehicles).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download .xlsx' }).click(),
+  ]);
+  const { Workbook: ExcelWorkbook } = requireBackend('exceljs') as {
+    Workbook: new () => Workbook;
+  };
+  const book = new ExcelWorkbook();
+  const path = await download.path();
+  if (!path) throw new Error('The downloaded workbook has no local path.');
+  await book.xlsx.readFile(path);
+  const sheet = book.worksheets.find(({ name }) => name === 'Vehicles');
+  expect(sheet?.getCell('B2').value).toBe(filters.get('from'));
+  expect(sheet?.getCell('B3').value).toBe(filters.get('to'));
+  expect(sheet?.getCell('B4').value).toBe(plateNumber);
 });
 
 test('J8 Driver cannot open reports or download a workbook', async ({

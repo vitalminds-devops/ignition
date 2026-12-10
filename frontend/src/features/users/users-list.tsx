@@ -2,7 +2,6 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
@@ -18,8 +17,8 @@ import {
   ForbiddenState,
 } from '@/components/page-states';
 import { Badge } from '@/components/ui/badge';
+import { ListSearch } from '@/components/list-search';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError } from '@/lib/api-client';
 import { AccountStatus } from './account-status';
@@ -186,7 +185,6 @@ export function UsersList({ actorId, csrfToken }: SessionProps) {
   function clearFilters(): void {
     for (const key of FILTER_KEYS) params.delete(key);
     params.delete('page');
-    if (searchInput.current) searchInput.current.value = '';
     focusSearchAfterClear.current = true;
     replaceParams();
   }
@@ -214,37 +212,14 @@ export function UsersList({ actorId, csrfToken }: SessionProps) {
         aria-label="User filters"
         className="flex flex-wrap items-center gap-2"
       >
-        <form
-          key={params.get('q') ?? ''}
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change(
-              'q',
-              String(new FormData(event.currentTarget).get('q') ?? '').trim(),
-            );
-          }}
-          className="relative w-full sm:w-72"
-        >
-          <Input
-            ref={searchInput}
-            name="q"
-            aria-label="Search users"
-            placeholder="Search name or username"
-            maxLength={100}
-            defaultValue={params.get('q') ?? ''}
-            className="h-9 pr-10 sm:h-9"
-          />
-          <Button
-            type="submit"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Search"
-            className="absolute top-1/2 right-1 size-7 -translate-y-1/2 active:-translate-y-1/2"
-          >
-            <Search aria-hidden />
-          </Button>
-        </form>
+        <ListSearch
+          value={params.get('q') ?? ''}
+          onSearch={(value) => change('q', value)}
+          label="Search users"
+          placeholder="Search name or username"
+          maxLength={100}
+          ref={searchInput}
+        />
         <DataTableFacetedFilter
           title="Role"
           options={ROLE_OPTIONS}

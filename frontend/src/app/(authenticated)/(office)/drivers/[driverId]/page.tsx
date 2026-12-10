@@ -15,6 +15,7 @@ export default async function DriverRoute({
   return (
     <DriverDetails
       driverId={driverId}
+      actorId={session.user.id}
       csrfToken={session.csrfToken}
       permissions={{
         canUpdate: ability.can('update', 'Driver'),
@@ -22,6 +23,7 @@ export default async function DriverRoute({
         canReadHistory: ability.can('read', 'History'),
         canReadAssignments: ability.can('read', 'Assignment'),
         canAssign: ability.can('create', 'Assignment'),
+        canManageUsers: ability.can('manage', 'User'),
       }}
     />
   );

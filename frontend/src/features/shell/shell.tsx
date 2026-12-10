@@ -2,14 +2,21 @@
 
 import { AbilityProvider, useAbility } from '@casl/react';
 import { useMutation } from '@tanstack/react-query';
-import { ChevronsUpDown, Search } from 'lucide-react';
+import { ChevronsUpDown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { AppLogoMark } from '@/components/app-logo';
+import { PlateSearch } from './plate-search';
 import { ReminderBell } from './reminder-bell';
+import { clearCachedPages } from '@/features/pwa/service-worker';
+import { clearOfflineCopies } from '@/features/outbox/offline-copy';
+import {
+  countUnsentEntries,
+  UnsentEntriesDialog,
+} from '@/features/outbox/unsent-entries-dialog';
 import { UserAvatar } from '@/components/user-avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -114,17 +121,27 @@ export function OfficeNavigation({
   );
 }
 
+async function leaveToLogin(userId: string): Promise<void> {
+  // The next person on this phone must not see this driver's cached pages or
+  // saved trip context. Outbox entries stay for this user's next sign-in (AC-43.2).
+  await Promise.all([
+    clearCachedPages().catch(() => undefined),
+    clearOfflineCopies(userId).catch(() => undefined),
+  ]);
+  window.location.replace(new URL('/login', window.location.origin));
+}
+
 function AccountMenu({ session }: { session: Session }) {
   const { user, csrfToken } = session;
   const fullName = user.firstName + ' ' + user.lastName;
+  const [unsentCount, setUnsentCount] = useState<number | null>(null);
   const logout = useMutation({
     mutationFn: () =>
       getBrowserApi().request('/auth/logout', { method: 'POST', csrfToken }),
-    onSuccess: () =>
-      window.location.replace(new URL('/login', window.location.origin)),
-    onError: (error) => {
+    onSuccess: () => leaveToLogin(user.id),
+    onError: async (error) => {
       if (error instanceof ApiError && error.status === 401) {
-        window.location.replace(new URL('/login', window.location.origin));
+        await leaveToLogin(user.id);
         return;
       }
       toast.error('Unable to sign out.', {
@@ -135,44 +152,64 @@ function AccountMenu({ session }: { session: Session }) {
       });
     },
   });
+
+  async function signOut(): Promise<void> {
+    const count =
+      user.role === 'DRIVER' ? await countUnsentEntries(user.id) : 0;
+    if (count) setUnsentCount(count);
+    else logout.mutate();
+  }
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-11 gap-2 px-2">
-          <UserAvatar
-            firstName={user.firstName}
-            lastName={user.lastName}
-            size="sm"
-            className="size-7 text-xs"
-          />
-          <span className="hidden max-w-40 truncate sm:inline">{fullName}</span>
-          <span className="sr-only">Account menu</span>
-          <ChevronsUpDown
-            aria-hidden
-            className="hidden size-3.5 text-muted-foreground sm:block"
-          />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">
-          {roleLabels[user.role]}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/profile">Profile</Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/change-password">Change password</Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={logout.isPending}
-          onSelect={() => logout.mutate()}
-        >
-          Sign out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <UnsentEntriesDialog
+        count={unsentCount}
+        onConfirm={() => {
+          setUnsentCount(null);
+          logout.mutate();
+        }}
+        onCancel={() => setUnsentCount(null)}
+      />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="h-11 gap-2 px-2">
+            <UserAvatar
+              firstName={user.firstName}
+              lastName={user.lastName}
+              size="sm"
+              className="size-7 text-xs"
+            />
+            <span className="hidden max-w-40 truncate sm:inline">
+              {fullName}
+            </span>
+            <span className="sr-only">Account menu</span>
+            <ChevronsUpDown
+              aria-hidden
+              className="hidden size-3.5 text-muted-foreground sm:block"
+            />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-48">
+          <DropdownMenuLabel className="text-xs text-muted-foreground">
+            {roleLabels[user.role]}
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href="/profile">Profile settings</Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href="/change-password">Change password</Link>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={logout.isPending}
+            onSelect={() => void signOut()}
+          >
+            Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }
 
@@ -215,13 +252,13 @@ function OfficeShell({
               <SidebarMenuButton
                 size="lg"
                 asChild
-                tooltip="VMS dashboard"
+                tooltip="Ignition dashboard"
                 className="group-data-[collapsible=icon]:mx-auto"
               >
                 <Link href="/dashboard">
                   <AppLogoMark />
                   <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:sr-only">
-                    <span className="font-semibold">VMS</span>
+                    <span className="font-semibold">Ignition</span>
                     <span className="truncate text-xs text-muted-foreground">
                       Vehicle Management System
                     </span>
@@ -248,14 +285,9 @@ function OfficeShell({
             orientation="vertical"
             className="mr-1 hidden data-[orientation=vertical]:h-5 sm:block"
           />
-          <Button
-            variant="secondary"
-            disabled
-            className="hidden w-64 justify-start rounded-lg font-normal text-subtle-foreground disabled:opacity-100 sm:inline-flex"
-            aria-label="Search by plate (unavailable)"
-          >
-            <Search aria-hidden /> Search by plate
-          </Button>
+          {ability.can('read', 'Vehicle') && (
+            <PlateSearch userId={session.user.id} />
+          )}
           <div className="ml-auto flex items-center gap-1">
             {ability.can('read', 'Reminder') && (
               <ReminderBell count={session.counts.expiringItems} />
@@ -292,7 +324,7 @@ function DriverShell({
         <div className="mx-auto flex h-14 max-w-lg items-center justify-between px-4">
           <Button variant="ghost" asChild className="h-11 px-2 text-base">
             <Link href="/m">
-              <AppLogoMark className="size-7" /> VMS
+              <AppLogoMark className="size-7" /> Ignition
             </Link>
           </Button>
           <AccountMenu session={session} />

@@ -44,6 +44,7 @@ import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      ignoreEnvFile: true,
       validate: validateEnv,
       load: [appConfig],
     }),
@@ -61,6 +62,22 @@ import { VehiclesModule } from '#src/vehicles/vehicles.module.js';
       useFactory: (config: ConfigType<typeof appConfig>) => ({
         pinoHttp: {
           level: config.logLevel,
+          transport:
+            config.mode === 'development'
+              ? {
+                  target: 'pino-pretty',
+                  options: {
+                    translateTime: 'SYS:HH:MM:ss.l',
+                    singleLine: true,
+                    ignore:
+                      'pid,hostname,context,req,res,responseTime,requestId',
+                    messageFormat:
+                      '{if context}[{context}] {end}' +
+                      '{if res.statusCode}{req.method} {req.path} {res.statusCode} {responseTime}ms - {end}' +
+                      '{msg}{if requestId} ({requestId}){end}',
+                  },
+                }
+              : undefined,
           genReqId: (request) => getRequestId(request.headers),
           autoLogging: {
             ignore: (request) =>

@@ -22,11 +22,16 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from '@/components/ui/input-group';
-import { describedBy, FormField } from '@/components/forms/form-field';
+import {
+  describedBy,
+  FormField,
+  FormSection,
+} from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
+import { clearCachedPages } from '@/features/pwa/service-worker';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { loginSchema, passwordSchema, profileSchema } from './schemas';
-import { loginPath, roleLabels, signedInDestination } from './session';
+import { loginPath, signedInDestination } from './session';
 import type { Session } from './session';
 
 const authMessages: Record<string, string> = {
@@ -65,7 +70,7 @@ function showError<T extends FieldValues>(
     setError('root', { message: authMessages[error.code] ?? error.message });
     return;
   }
-  setError('root', { message: 'Unable to reach VMS. Please try again.' });
+  setError('root', { message: 'Unable to reach Ignition. Please try again.' });
 }
 
 /** A sign-in or account field on the shared form layer (DESIGN.md, Forms). */
@@ -79,6 +84,7 @@ function Field({
   optional,
   hint,
   placeholder,
+  authStyle,
 }: {
   label: string;
   registration: UseFormRegisterReturn;
@@ -89,6 +95,7 @@ function Field({
   optional?: boolean;
   hint?: string;
   placeholder?: string;
+  authStyle?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
   const id = registration.name;
@@ -105,6 +112,11 @@ function Field({
       placeholder={placeholder}
       aria-invalid={!!error}
       aria-describedby={describedBy(id, { hint, error })}
+      className={
+        authStyle && !password
+          ? 'rounded-md border-input bg-background sm:h-11 focus-visible:ring-ring/35 motion-reduce:transition-none max-lg:bg-(--compact-input)'
+          : undefined
+      }
     />
   );
   return (
@@ -114,14 +126,24 @@ function Field({
       optional={optional}
       hint={hint}
       error={error}
+      className={authStyle ? 'gap-2 [&>label]:text-sm' : undefined}
     >
       {password ? (
-        <InputGroup>
+        <InputGroup
+          className={
+            authStyle
+              ? 'rounded-md border-input bg-background sm:h-11 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/35 motion-reduce:transition-none max-lg:bg-(--compact-input)'
+              : undefined
+          }
+        >
           {control}
           <InputGroupAddon align="inline-end">
             <InputGroupButton
               size="icon-sm"
               onClick={() => setVisible(!visible)}
+              className={
+                authStyle ? 'motion-reduce:transition-none' : undefined
+              }
               aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
             >
               {visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
@@ -144,6 +166,9 @@ function FormError({ message }: { message?: string }) {
   ) : null;
 }
 
+const authFieldset = 'min-w-0 space-y-5';
+const authSubmit = 'mt-2 h-11 w-full rounded-md motion-reduce:transition-none';
+
 export function LoginForm({ next }: { next?: string }) {
   const form = useForm({ resolver: zodResolver(loginSchema) });
   const login = useMutation({
@@ -153,8 +178,12 @@ export function LoginForm({ next }: { next?: string }) {
       await api.request('/auth/login', { method: 'POST', json: input });
       return api.request<Session>('/auth/me');
     },
-    onSuccess: ({ user }) =>
-      window.location.assign(signedInDestination(user, next)),
+    onSuccess: async ({ user }) => {
+      // A session that expired skips sign-out, so its cached driver pages (with that
+      // user's id) could otherwise open for whoever signs in next (BR-38).
+      await clearCachedPages().catch(() => undefined);
+      window.location.assign(signedInDestination(user, next));
+    },
     onError: (error) =>
       showError(error, form.setError, ['username', 'password']),
   });
@@ -164,25 +193,29 @@ export function LoginForm({ next }: { next?: string }) {
       noValidate
       onSubmit={form.handleSubmit((input) => login.mutate(input))}
     >
-      <fieldset disabled={login.isPending} className="space-y-4">
+      <fieldset disabled={login.isPending} className={authFieldset}>
         <FormError message={errors.root?.message} />
         <Field
           label="Username"
           registration={form.register('username')}
           autoComplete="username"
+          placeholder="Enter your username"
           maxLength={50}
           error={errors.username?.message}
+          authStyle
         />
         <Field
           label="Password"
           registration={form.register('password')}
           autoComplete="current-password"
+          placeholder="Enter your password"
           maxLength={64}
           error={errors.password?.message}
           password
+          authStyle
         />
         <Button
-          className="h-11 w-full"
+          className={authSubmit}
           type="submit"
           isPending={login.isPending}
         >
@@ -240,7 +273,7 @@ export function PasswordForm({
       noValidate
       onSubmit={form.handleSubmit((input) => change.mutate(input))}
     >
-      <fieldset disabled={change.isPending} className="space-y-4">
+      <fieldset disabled={change.isPending} className={authFieldset}>
         <FormError message={errors.root?.message} />
         <Field
           label="Current password"
@@ -249,6 +282,7 @@ export function PasswordForm({
           maxLength={64}
           error={errors.currentPassword?.message}
           password
+          authStyle
         />
         <Field
           label="New password"
@@ -258,6 +292,7 @@ export function PasswordForm({
           maxLength={64}
           error={errors.newPassword?.message}
           password
+          authStyle
         />
         <Field
           label="Confirm new password"
@@ -266,9 +301,10 @@ export function PasswordForm({
           maxLength={64}
           error={errors.confirmPassword?.message}
           password
+          authStyle
         />
         <Button
-          className="h-11 w-full"
+          className={authSubmit}
           type="submit"
           isPending={change.isPending}
         >
@@ -325,58 +361,48 @@ export function ProfileForm({ session }: { session: Session }) {
       noValidate
       onSubmit={form.handleSubmit((input) => save.mutate(input))}
     >
-      <dl className="mb-5 grid grid-cols-2 gap-3">
-        <div>
-          <dt className="text-muted-foreground">Username</dt>
-          <dd>{user.username}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Role</dt>
-          <dd>{roleLabels[user.role]}</dd>
-        </div>
-        {user.department && (
-          <div>
-            <dt className="text-muted-foreground">Department</dt>
-            <dd>{user.department.name}</dd>
-          </div>
-        )}
-      </dl>
-      <fieldset disabled={save.isPending} className="space-y-4">
+      <fieldset disabled={save.isPending} className="min-w-0 space-y-6">
         <FormError message={errors.root?.message} />
-        <Field
-          label="First name"
-          placeholder="Juan"
-          registration={form.register('firstName')}
-          autoComplete="given-name"
-          maxLength={100}
-          error={errors.firstName?.message}
-        />
-        <Field
-          label="Middle name"
-          placeholder="Santos"
-          optional
-          registration={form.register('middleName')}
-          autoComplete="additional-name"
-          maxLength={100}
-          error={errors.middleName?.message}
-        />
-        <Field
-          label="Last name"
-          placeholder="Dela Cruz"
-          registration={form.register('lastName')}
-          autoComplete="family-name"
-          maxLength={100}
-          error={errors.lastName?.message}
-        />
-        <Field
-          label="Job title"
-          placeholder="Fleet Officer"
-          optional
-          registration={form.register('jobTitle')}
-          autoComplete="organization-title"
-          maxLength={100}
-          error={errors.jobTitle?.message}
-        />
+        <FormSection title="Person">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field
+              label="First name"
+              placeholder="Juan"
+              registration={form.register('firstName')}
+              autoComplete="given-name"
+              maxLength={100}
+              error={errors.firstName?.message}
+            />
+            <Field
+              label="Middle name"
+              placeholder="Santos"
+              optional
+              registration={form.register('middleName')}
+              autoComplete="additional-name"
+              maxLength={100}
+              error={errors.middleName?.message}
+            />
+            <Field
+              label="Last name"
+              placeholder="Dela Cruz"
+              registration={form.register('lastName')}
+              autoComplete="family-name"
+              maxLength={100}
+              error={errors.lastName?.message}
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Job title"
+              placeholder="Fleet Officer"
+              optional
+              registration={form.register('jobTitle')}
+              autoComplete="organization-title"
+              maxLength={100}
+              error={errors.jobTitle?.message}
+            />
+          </div>
+        </FormSection>
         <Button type="submit" isPending={save.isPending}>
           {save.isPending ? 'Saving profile…' : 'Save profile'}
         </Button>

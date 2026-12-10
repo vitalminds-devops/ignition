@@ -1,17 +1,17 @@
 {
-  "name": "vms-frontend",
+  "name": "ignition-frontend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.18.0",
   "engines": {
     "node": "^24.0.0"
   },
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev": "node --import ../scripts/web-env.mjs ./node_modules/next/dist/bin/next dev",
+    "build": "node --import ../scripts/web-env.mjs ./node_modules/next/dist/bin/next build",
+    "start": "node --import ../scripts/web-env.mjs ./node_modules/next/dist/bin/next start",
     "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
     "format": "prettier --write .",
     "test": "vitest run"
   },
@@ -31,6 +31,7 @@
     "date-fns": "^4.4.0",
     "lucide-react": "^1.79.0",
     "next": "16.4.6",
+    "pdfjs-dist": "6.5.438",
     "radix-ui": "^1.8.1",
     "react": "19.3.1",
     "react-day-picker": "^10.0.2",

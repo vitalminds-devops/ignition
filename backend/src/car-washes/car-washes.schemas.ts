@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { capturedAtSchema } from '#src/common/captured-at.js';
 import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
 
 const carWashFields = {
@@ -11,7 +12,11 @@ const carWashFields = {
   photoFileId: idSchema,
 };
 
-export const createCarWashSchema = z.strictObject(carWashFields);
+export const createCarWashSchema = z.strictObject({
+  ...carWashFields,
+  // BR-39: an offline wash; when sent, washDate is its Manila date.
+  capturedAt: capturedAtSchema,
+});
 export const updateCarWashSchema = z.strictObject(carWashFields).partial();
 
 export const listCarWashVehicleOptionsSchema = paginationQuerySchema.extend({

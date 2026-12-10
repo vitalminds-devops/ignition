@@ -1,15 +1,19 @@
 /**
- * Development-only test data: one account per role and one record per scenario,
- * so every M0–M3 flow can be tried by hand. Run after `prisma migrate reset`:
+ * Development-only test data: one account per role, one record per scenario, and
+ * about 3 months of trips, car washes, and fuel, so every flow and report can be
+ * tried by hand. Run after `prisma migrate reset`:
  * `pnpm run db:seed:dev`. Refuses to run twice or in production.
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import '../../scripts/api-env.mjs';
+import { loadRootEnv } from '../../scripts/root-env.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { argon2id, hash } from 'argon2';
 import { z } from 'zod';
 import { getNewPasswordSchema } from '../src/auth/password.js';
+import { INSPECTION_ITEMS } from '../src/checklists/checklists.schemas.js';
+import type { Inspection } from '../src/checklists/checklists.schemas.js';
 import { manilaDate } from '../src/compliance/compliance-status.js';
 import { postgresUrlSchema } from '../src/config/postgres-url.js';
 import { Prisma } from '../src/generated/prisma/client.js';
@@ -34,8 +38,7 @@ import { deriveStatus, toPlateKey } from '../src/vehicles/vehicle-status.js';
 
 type Tx = Prisma.TransactionClient;
 
-for (const file of ['.env.local', '.env'])
-  if (existsSync(file)) process.loadEnvFile(file);
+loadRootEnv(['SEED_TEST_PASSWORD']);
 
 const envResult = z
   .object({
@@ -69,7 +72,7 @@ const PLACEHOLDER_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
 );
-const PLACEHOLDER_PDF = buildPdf('VMS placeholder document (dev seed)');
+const PLACEHOLDER_PDF = buildPdf('Ignition placeholder document (dev seed)');
 
 function buildPdf(text: string): Buffer {
   const content = `BT /F1 18 Tf 72 720 Td (${text}) Tj ET`;
@@ -108,6 +111,11 @@ interface Ctx {
   mechanics: Map<string, string>;
   jobOrders: Map<string, string>;
   vehicleOdometers: Map<string, number>;
+  /** [dayOffset, odometer] for each fill, oldest first, so trips follow the fuel readings. */
+  fuelReadings: Map<string, [number, number][]>;
+  /** The latest trip odometer per plate, so each new trip starts at or above it (AC-27.4). */
+  tripOdometers: Map<string, number>;
+  checklists: Map<string, string>;
   files: { storageKey: string; data: Buffer }[];
 }
 
@@ -741,6 +749,10 @@ async function createFuelEntries(ctx: Ctx): Promise<void> {
       const efficiency =
         KM_PER_LITER[(fill + vehicleIndex * 3) % KM_PER_LITER.length] ?? 11.5;
       odometer += Math.round(liters.toNumber() * efficiency);
+      ctx.fuelReadings.set(profile.plate, [
+        ...(ctx.fuelReadings.get(profile.plate) ?? []),
+        [offset, odometer],
+      ]);
       const purchaseDate = day(offset);
       const stationIndex = (fill + vehicleIndex) % FUEL_STATIONS.length;
       const station = FUEL_STATIONS[stationIndex] ?? 'Petron';
@@ -798,6 +810,60 @@ async function createFuelEntries(ctx: Ctx): Promise<void> {
       },
     });
   }
+  await createFuelEdgeCases(ctx, sequence);
+}
+
+/** [dayOffset, odometer, liters, pricePerLiter, poAmount | null, note]. */
+const FUEL_EDGE_CASES: [
+  number,
+  number,
+  number,
+  string,
+  string | null,
+  string | null,
+][] = [
+  [-50, 41_000, 38, '61.20', null, null],
+  // ODOMETER_JUMP confirmed: +2,350 km, so this fill's km/L reads unusually high.
+  [-35, 43_350, 40, '62.10', null, 'Back from a long haul; jump confirmed.'],
+  [-20, 43_470, 45, '62.60', null, 'Low km/L: idled during the Roxas setup.'],
+  [
+    -12,
+    43_820,
+    20,
+    '63.00',
+    '5000.00',
+    'PO for a full tank; station had 20 L.',
+  ],
+];
+
+/** NCD 6048: an odometer jump, high and low km/L, and a PO far above the actual amount. */
+async function createFuelEdgeCases(
+  ctx: Ctx,
+  firstSequence: number,
+): Promise<void> {
+  for (const [index, entry] of FUEL_EDGE_CASES.entries()) {
+    const [offset, odometer, litersValue, price, poAmount, note] = entry;
+    const liters = new Prisma.Decimal(litersValue);
+    const purchaseDate = day(offset);
+    const sequence = String(firstSequence + index).padStart(4, '0');
+    await ctx.tx.fuelEntry.create({
+      data: {
+        purchaseDate,
+        consumerType: 'VEHICLE',
+        vehicleId: get(ctx.vehicles, 'NCD 6048'),
+        odometer: new Prisma.Decimal(odometer),
+        poNumber: `PO-${String(purchaseDate.getUTCFullYear()).slice(-2)}-${sequence}`,
+        ...fuelAmounts(liters, new Prisma.Decimal(price)),
+        ...(poAmount ? { poAmount: new Prisma.Decimal(poAmount) } : {}),
+        liters,
+        salesInvoice: `SI-9${sequence}`,
+        fuelStationId: lookup(ctx, 'FUEL_STATION', 'Shell'),
+        departmentId: lookup(ctx, 'DEPARTMENT', 'Technical'),
+        siteAreaId: lookup(ctx, 'SITE_AREA', 'Roxas'),
+        note,
+      },
+    });
+  }
 }
 
 // ---------- dashboard checklist examples ----------
@@ -818,7 +884,10 @@ async function createDashboardChecklists(ctx: Ctx): Promise<void> {
       startedAt: at(-1),
       originSiteId: lookup(ctx, 'SITE_AREA', 'Calapan'),
       destinationSiteId: lookup(ctx, 'SITE_AREA', 'Naujan'),
-      odometerIn: odometerAtLastFill + 120,
+      odometerIn: Math.max(
+        odometerAtLastFill + 120,
+        ctx.tripOdometers.get('NCA 4182') ?? 0,
+      ),
       odometerInPhotoId: odometerPhotoId,
       brakes: 'BAD',
       lights: 'GOOD',
@@ -837,6 +906,371 @@ async function createDashboardChecklists(ctx: Ctx): Promise<void> {
       createdById: get(ctx.users, 'driver.assigned.test'),
     },
   });
+}
+
+// ---------- trip history (checklists) ----------
+interface LastTrip {
+  key: string;
+  issues?: Partial<Inspection>;
+  remarks?: string;
+  comments?: string;
+  extraKm?: number;
+}
+
+/** A stretch of trips by one driver on one vehicle, inside their ASSIGNMENTS window. */
+interface TripRun {
+  driver: string;
+  plate: string;
+  filedBy: string;
+  from: number;
+  to: number;
+  /** Starting odometer for a vehicle without fuel history. */
+  base?: number;
+  /** The run's final trip, on day `to`. */
+  last?: LastTrip;
+}
+
+const TRIP_RUNS: TripRun[] = [
+  {
+    driver: 'assigned',
+    plate: 'NCA 4182',
+    filedBy: 'driver.assigned.test',
+    from: -88,
+    to: -2,
+  },
+  {
+    driver: 'expiring',
+    plate: 'NCB 2917',
+    filedBy: 'maint.test',
+    from: -88,
+    to: -5,
+    last: {
+      key: 'overheating',
+      issues: { engine: 'BAD', water: 'BAD' },
+      remarks: 'Temperature gauge near red; coolant leaking under the engine.',
+    },
+  },
+  {
+    driver: 'hold',
+    plate: 'NCH 1375',
+    filedBy: 'maint.test',
+    from: -58,
+    to: -11,
+    base: 70_400,
+    last: {
+      key: 'transmission',
+      issues: { engine: 'FOR_REPAIR' },
+      remarks: 'Gear slips out of 2nd on uphill roads.',
+    },
+  },
+  {
+    driver: 'history',
+    plate: 'NCC 7351',
+    filedBy: 'maint.test',
+    from: -88,
+    to: -31,
+    last: {
+      key: 'longTrip',
+      extraKm: 1_180,
+      comments: 'Manila run by RoRo; driver confirmed the trip over 1,000 km.',
+    },
+  },
+  {
+    driver: 'pool',
+    plate: 'NCM 2438',
+    filedBy: 'driver.pool.test',
+    from: -97,
+    to: -41,
+  },
+  // After the pool driver's assignment ends, NCM 2438 is a free trip-eligible vehicle.
+  {
+    driver: 'pool',
+    plate: 'NCM 2438',
+    filedBy: 'driver.pool.test',
+    from: -38,
+    to: -5,
+  },
+];
+
+const TRIP_DAY_STEPS = [2, 3, 2];
+const TRIP_START_HOURS = [-3, -2, -1, 0, -2];
+const TRIP_HOURS = [4, 6, 3, 8, 5];
+const TRIP_KM = [48, 95, 36, 132, 74, 58, 110];
+const DAILY_KM = 40;
+/** Hours after the trip ends that an offline entry reached the server (within BR-39's 7 days). */
+const OUTBOX_DELAY_HOURS = 30;
+const ROUTINE_ISSUES: { issues: Partial<Inspection>; remarks: string }[] = [
+  { issues: { tires: 'BAD' }, remarks: 'Front left tire low on air.' },
+  {
+    issues: { lights: 'FOR_REPAIR' },
+    remarks: 'Right tail light not working.',
+  },
+  {
+    issues: { water: 'BAD' },
+    remarks: 'Radiator water low; refilled at site.',
+  },
+];
+const ALL_GOOD = Object.fromEntries(
+  INSPECTION_ITEMS.map((item) => [item, 'GOOD']),
+) as Inspection;
+
+/** The odometer on a day: between fuel fills when there are any, else a steady daily distance. */
+function odometerOn(ctx: Ctx, run: TripRun, offset: number): number {
+  const fills = ctx.fuelReadings.get(run.plate) ?? [];
+  const before = fills.findLast(([fillDay]) => fillDay <= offset);
+  const after = fills.find(([fillDay]) => fillDay > offset);
+  if (before && after) {
+    const share = (offset - before[0]) / (after[0] - before[0]);
+    return Math.round(before[1] + (after[1] - before[1]) * share);
+  }
+  if (before) return before[1] + DAILY_KM * (offset - before[0]);
+  if (after) return after[1] - DAILY_KM * (after[0] - offset);
+  return (run.base ?? 50_000) + DAILY_KM * (offset - run.from);
+}
+
+function tripDays(run: TripRun): number[] {
+  const days: number[] = [];
+  for (let offset = run.from, step = 0; offset < run.to; step++) {
+    days.push(offset);
+    offset += TRIP_DAY_STEPS[step % TRIP_DAY_STEPS.length] ?? 2;
+  }
+  return [...days, run.to];
+}
+
+/** Every sixth trip lists its tools; every twelfth has a broken jack. */
+function toolLines(
+  index: number,
+): Prisma.ChecklistToolCreateWithoutChecklistInput[] {
+  if (index % 6) return [];
+  const isJackBroken = index % 12 === 0;
+  return [
+    { lineNo: 1, name: 'Early warning device', quantity: 1, condition: 'GOOD' },
+    { lineNo: 2, name: 'Tire wrench', quantity: 1, condition: 'GOOD' },
+    {
+      lineNo: 3,
+      name: 'Jack',
+      quantity: 1,
+      condition: isJackBroken ? 'BAD' : 'GOOD',
+      notes: isJackBroken ? 'Handle missing.' : null,
+    },
+  ];
+}
+
+function tripFindings(
+  index: number,
+  last: LastTrip | undefined,
+): { inspection: Inspection; remarks: string } {
+  const routine =
+    index % 9 === 4 ? ROUTINE_ISSUES[Math.floor(index / 9) % 3] : undefined;
+  const issues = last?.issues ?? routine?.issues ?? {};
+  const isJackBroken = index % 12 === 0;
+  return {
+    inspection: {
+      ...ALL_GOOD,
+      ...(isJackBroken ? { tools: 'BAD' } : {}),
+      ...issues,
+    },
+    remarks:
+      last?.remarks ??
+      routine?.remarks ??
+      (isJackBroken ? 'Jack handle missing.' : 'All good.'),
+  };
+}
+
+interface TripSpec {
+  run: Pick<TripRun, 'driver' | 'plate' | 'filedBy'>;
+  index: number;
+  startedAt: Date;
+  odometerIn: number;
+  /** Omitted for an open trip. */
+  end?: { odometerOut: number; completedAt: Date };
+  findings: { inspection: Inspection; remarks: string };
+  comments?: string;
+  /** When it reached the server; later than the trip for outbox entries. */
+  createdAt: Date;
+}
+
+async function createTrip(ctx: Ctx, spec: TripSpec): Promise<string> {
+  const { run, index, end, findings } = spec;
+  const photo = (name: string) =>
+    createFile(ctx, 'ODOMETER_PHOTO', name, run.filedBy);
+  const record = await ctx.tx.checklist.create({
+    data: {
+      vehicleId: get(ctx.vehicles, run.plate),
+      driverId: get(ctx.drivers, run.driver),
+      startedAt: spec.startedAt,
+      originSiteId: lookup(
+        ctx,
+        'SITE_AREA',
+        SITE_AREAS[index % 5] ?? 'Calapan',
+      ),
+      destinationSiteId: lookup(
+        ctx,
+        'SITE_AREA',
+        SITE_AREAS[(index + 1 + (index % 4)) % 5] ?? 'Naujan',
+      ),
+      odometerIn: spec.odometerIn,
+      odometerInPhotoId: await photo('odometer-in.png'),
+      ...(end
+        ? {
+            status: 'COMPLETED' as const,
+            odometerOut: end.odometerOut,
+            odometerOutPhotoId: await photo('odometer-out.png'),
+            distance: end.odometerOut - spec.odometerIn,
+            completedAt: end.completedAt,
+          }
+        : {}),
+      ...findings.inspection,
+      hasIssues: Object.values(findings.inspection).some(
+        (result) => result !== 'GOOD',
+      ),
+      remarks: findings.remarks,
+      comments: spec.comments ?? null,
+      createdById: get(ctx.users, run.filedBy),
+      createdAt: spec.createdAt,
+      updatedAt:
+        end && end.completedAt > spec.createdAt
+          ? end.completedAt
+          : spec.createdAt,
+      toolLines: { create: toolLines(index) },
+    },
+    select: { id: true },
+  });
+  ctx.tripOdometers.set(run.plate, end?.odometerOut ?? spec.odometerIn);
+  return record.id;
+}
+
+async function createTripRun(ctx: Ctx, run: TripRun): Promise<void> {
+  const days = tripDays(run);
+  for (const [index, offset] of days.entries()) {
+    const last = index === days.length - 1 ? run.last : undefined;
+    const odometerIn = Math.max(
+      odometerOn(ctx, run, offset),
+      ctx.tripOdometers.get(run.plate) ?? 0,
+    );
+    const startedAt = at(offset, TRIP_START_HOURS[index % 5]);
+    const completedAt = new Date(
+      startedAt.getTime() + (TRIP_HOURS[index % 5] ?? 4) * HOUR_MS,
+    );
+    // Every eleventh trip was filed offline and sent from the phone outbox the next day.
+    const isLate = index % 11 === 7;
+    const id = await createTrip(ctx, {
+      run,
+      index,
+      startedAt,
+      odometerIn,
+      end: {
+        odometerOut:
+          odometerIn + (TRIP_KM[index % 7] ?? 50) + (last?.extraKm ?? 0),
+        completedAt,
+      },
+      findings: tripFindings(index, last),
+      comments:
+        last?.comments ??
+        (isLate ? 'Filed offline; sent from the outbox.' : undefined),
+      createdAt: isLate
+        ? new Date(completedAt.getTime() + OUTBOX_DELAY_HOURS * HOUR_MS)
+        : new Date(startedAt.getTime() + 5 * 60_000),
+    });
+    if (last) ctx.checklists.set(last.key, id);
+  }
+}
+
+async function createTripHistory(ctx: Ctx): Promise<void> {
+  for (const run of TRIP_RUNS) await createTripRun(ctx, run);
+}
+
+/** Open trips: one overdue (over 24 h), one started today. One open per vehicle (BR-27). */
+async function createOpenTrips(ctx: Ctx): Promise<void> {
+  const open: [TripRun, Date, string][] = [
+    [
+      {
+        driver: 'pool',
+        plate: 'NCM 2438',
+        filedBy: 'driver.pool.test',
+        from: -3,
+        to: -3,
+      },
+      at(-3, -2),
+      'overdue',
+    ],
+    [
+      {
+        driver: 'history',
+        plate: 'NCC 7351',
+        filedBy: 'maint.test',
+        from: 0,
+        to: 0,
+      },
+      new Date(Date.now() - 2 * HOUR_MS),
+      'today',
+    ],
+  ];
+  for (const [index, [run, startedAt, key]] of open.entries()) {
+    const odometerIn = Math.max(
+      odometerOn(ctx, run, run.from),
+      ctx.tripOdometers.get(run.plate) ?? 0,
+    );
+    const id = await createTrip(ctx, {
+      run,
+      index: index + 1,
+      startedAt,
+      odometerIn,
+      findings: { inspection: ALL_GOOD, remarks: 'All good.' },
+      createdAt: startedAt,
+    });
+    ctx.checklists.set(key, id);
+  }
+}
+
+// ---------- car washes ----------
+const WASH_LOCATIONS = [
+  'Motorpool wash bay',
+  'Calapan Car Wash',
+  'Naujan Auto Spa',
+  'Roxas Carwash Center',
+];
+const WASH_EVERY_DAYS = 6;
+
+/** About one wash a week per trip run: most by the driver, every fourth by the office. */
+async function createCarWashes(ctx: Ctx): Promise<number> {
+  let count = 0;
+  for (const run of TRIP_RUNS) {
+    for (
+      let offset = run.from + 1;
+      offset <= run.to;
+      offset += WASH_EVERY_DAYS
+    ) {
+      const isOffice = count % 4 === 3;
+      const filedBy = isOffice ? 'maint.test' : run.filedBy;
+      // Every fifth wash was saved offline and reached the server two days later.
+      const isLate = count % 5 === 2 && offset + 2 < 0;
+      const routineNote = count % 3 === 0 ? 'Interior vacuumed too.' : null;
+      await ctx.tx.carWash.create({
+        data: {
+          vehicleId: get(ctx.vehicles, run.plate),
+          driverId: get(ctx.drivers, run.driver),
+          washDate: day(offset),
+          location:
+            WASH_LOCATIONS[count % WASH_LOCATIONS.length] ??
+            'Motorpool wash bay',
+          notes: isLate
+            ? 'Sent from the outbox after coming back in signal.'
+            : routineNote,
+          photoFileId: await createFile(
+            ctx,
+            'CAR_WASH_PHOTO',
+            'car-wash.png',
+            filedBy,
+          ),
+          createdById: get(ctx.users, filedBy),
+          createdAt: isLate ? at(offset + 2, 1) : at(offset, 4),
+        },
+      });
+      count++;
+    }
+  }
+  return count;
 }
 
 // ---------- vendors, mechanics, parts ----------
@@ -1111,6 +1545,8 @@ interface JobOrderSpec {
   holdReason?: string;
   cancelReason?: string;
   hasReceipt?: boolean;
+  /** Key of the flagged trip this order was raised from (AC-30.x, T-4.5). */
+  sourceChecklist?: string;
 }
 
 const OIL = {
@@ -1186,6 +1622,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
     mechanic: 'Noel',
     diagnosis: 'Worn clutch disc.',
     holdReason: 'Waiting for the clutch kit from the supplier.',
+    sourceChecklist: 'transmission',
     materials: [
       {
         description: 'Clutch kit',
@@ -1236,6 +1673,7 @@ const JOB_ORDERS: JobOrderSpec[] = [
     driver: 'expiring',
     mechanic: 'Lito',
     diagnosis: 'Leaking radiator hose.',
+    sourceChecklist: 'overheating',
     materials: [
       OIL,
       {
@@ -1390,6 +1828,9 @@ async function createJobOrders(ctx: Ctx): Promise<void> {
         status: spec.status,
         vehicleId: get(ctx.vehicles, spec.plate),
         driverId: spec.driver ? get(ctx.drivers, spec.driver) : null,
+        sourceChecklistId: spec.sourceChecklist
+          ? get(ctx.checklists, spec.sourceChecklist)
+          : null,
         mechanicId: spec.mechanic ? get(ctx.mechanics, spec.mechanic) : null,
         dateRequested: requested,
         dateStarted: start ? day(start.offset) : null,
@@ -1501,7 +1942,7 @@ async function writeFiles(files: Ctx['files']): Promise<void> {
 const passwordHash = await hashTestPassword();
 const prisma = createPrismaClient(env.DATABASE_URL);
 try {
-  const files = await prisma.$transaction(
+  const { files, trips, carWashes } = await prisma.$transaction(
     async (tx) => {
       if (
         await tx.user.findUnique({
@@ -1523,6 +1964,9 @@ try {
         mechanics: new Map(),
         jobOrders: new Map(),
         vehicleOdometers: new Map(),
+        fuelReadings: new Map(),
+        tripOdometers: new Map(),
+        checklists: new Map(),
         files: [],
       };
       if (
@@ -1549,19 +1993,26 @@ try {
       );
       await createAssignments(ctx);
       await createFuelEntries(ctx);
+      await createTripHistory(ctx);
       await createDashboardChecklists(ctx);
+      await createOpenTrips(ctx);
+      const carWashes = await createCarWashes(ctx);
       await createVendorsAndMechanics(ctx);
       await createParts(ctx);
       await createJobOrders(ctx);
       await createMovements(ctx);
       await recalculateStatuses(ctx);
-      return ctx.files;
+      return {
+        files: ctx.files,
+        trips: await tx.checklist.count(),
+        carWashes,
+      };
     },
     { timeout: 120_000 },
   );
   await writeFiles(files);
   console.log(
-    `Dev seed done: ${String(ACCOUNTS.length)} accounts, ${String(VEHICLES.length)} vehicles, ${String(JOB_ORDERS.length)} job orders, ${String(files.length)} files.`,
+    `Dev seed done: ${String(ACCOUNTS.length)} accounts, ${String(VEHICLES.length)} vehicles, ${String(JOB_ORDERS.length)} job orders, ${String(trips)} trips, ${String(carWashes)} car washes, ${String(files.length)} files.`,
   );
 } finally {
   await prisma.$disconnect();

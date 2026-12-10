@@ -1,9 +1,9 @@
-# PRD: VMS (Vehicle Management System)
+# PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.1 · Updated 2026-11-24 · Owner: nodexmon
+> Status: Approved · Version 1.0 · Updated 2026-12-08 · Owner: nodexmon
 
 ## 1. Overview
-VMS replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
+Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
 
 ## 2. Goals and success metrics
 | Goal | Metric | Target |
@@ -39,13 +39,14 @@ VMS replaces the company's legacy fleet system in Oriental Mindoro. The fleet of
 - **F10. Spare parts and stock:** parts inventory with a stock movement ledger, issued to vehicles and job orders.
 - **F11. Master data:** vendors, mechanics, and lookups (departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations).
 - **F12. Dashboard:** fleet readiness, compliance, maintenance, fuel, and activity at a glance.
-- **F13. Reports:** Excel exports per module, plus a full vehicle summary.
+- **F13. Reports:** In-page previews and Excel exports per module, plus a full vehicle summary. (Changed by CR 2026-12-05.)
 - **F14. Audit trail:** a structured record of who changed what and when.
+- **F15. Installable driver app and offline filing:** drivers install Ignition on their phone's home screen and file trips and car washes without signal; entries are sent when signal returns. (Added by CR 2026-12-08.)
 
 ### Later
 - Preventive maintenance schedules (service every N km or N months) that draft job orders automatically.
 - SMS reminders.
-- Offline mode for drivers in low-signal areas (installable app).
+- Removed (CR 2026-12-08): offline mode for drivers in low-signal areas (installable app). It's in the first release as F15.
 - Fuel cards or fuel station integration.
 - English and Filipino interface.
 
@@ -79,6 +80,8 @@ Everyone signs in with a username and password. Access is decided on the server 
 - **AC-03.4** Given a user, when the Admin deactivates them, then they can't sign in, and their past records still show their name.
 - **AC-03.5** Given a user other than a Driver, when the Admin grants or revokes "Can approve job orders", then the change takes effect on that user's next action.
 - **AC-03.6** Given the user list, when the Admin resets a user's password, then a new temporary password is set and BR-03 applies.
+- **AC-03.7** Given the user form with the Driver role, when the Admin picks the driver record, then drivers already linked to another user are shown as having a login and can't be picked, and if no driver is free the form says to add the driver under Drivers first. (Added by CR 2026-12-08.)
+- **AC-03.8** Given a new Driver user, when the Admin picks the driver record, then the first, middle, and last name are filled in from it and stay editable. (Added by CR 2026-12-08.)
 
 Business rules
 - **BR-01** Users are never deleted, only deactivated. The last active Admin can't be deactivated or demoted.
@@ -119,6 +122,7 @@ Vehicles are Company or Personal. Company vehicles are the fleet. Personal vehic
 **US-08** As an office user, I want to find vehicles quickly so that I can get to the one I need.
 - **AC-08.1** Given the vehicle list, when the user searches by plate, brand, or model, or filters by ownership, status, category, company, or compliance, then the list updates and stays paginated.
 - **AC-08.2** Given any Company vehicle in the list, then it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08).
+- **AC-08.3** Given any office page, when the user types part of a plate, brand, or model into the header search, then up to 10 matching vehicles are listed and choosing one opens its profile.
 
 Business rules
 - **BR-05** Plate numbers are unique across all vehicles, compared after uppercasing and removing spaces and dashes. The check runs on create and on edit.
@@ -149,7 +153,9 @@ Each Company vehicle has a history of registration periods and a history of insu
 
 **US-12** As any office role, I want to see compliance at a glance so that I know which vehicles need action.
 - **AC-12.1** Given the compliance page, then it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type.
-- **AC-12.2** Given a period's document, when an office user with access opens it, then it's served only to signed-in users allowed to see the vehicle.
+- **AC-12.2** Given a period's document, when a user requests a preview or download, then the document is served only to signed-in office users allowed to see the vehicle. (Changed by CR 2026-12-05.)
+- **AC-12.3** Given an authorized office user viewing a registration or insurance period in the vehicle's Compliance tab, when they select **View document**, then the PDF, JPG, or PNG opens in a preview within Ignition without triggering a download.
+- **AC-12.4** Given an authorized office user viewing a registration or insurance period in the Compliance tab, when they select the separate **Download** button, then Ignition downloads the original document using its original filename.
 
 Business rules
 - **BR-08** The status of each type, per vehicle and day, in Asia/Manila dates:
@@ -263,7 +269,7 @@ stateDiagram-v2
 
 **US-22** As a Maintenance Officer, I want to attach receipts so that spending is backed by documents.
 - **AC-22.1** Given a job order that isn't Cancelled, when the officer uploads 1 to 10 files (PDF, JPG, or PNG, at most 5 MB each), then all of them are attached, or none are if any file fails.
-- **AC-22.2** Given an attached receipt, when a user allowed to see the job order opens it, then it downloads. Users not allowed get "not found".
+- **AC-22.2** Given an attached receipt, an authorized user can preview it inside the job order and use a separate **Download** action to save the original. Both actions enforce the receipt's existing access rules.
 - **AC-22.3** Given a job order that isn't Completed, when the officer removes a receipt, then it's removed and the removal is audited. Receipts on Completed job orders can't be removed.
 
 **US-23** As an office user, I want to print a job order so that it can be signed on paper.
@@ -289,8 +295,9 @@ Edge cases and errors
 - **AC-25.1** Given the driver form, when the officer saves names, birthdate, contact number (09XXXXXXXXX or +639XXXXXXXXX), partner, license number, license type (Professional or Non-professional), license issue and expiry dates, and license images front and back (PDF, JPG, or PNG, at most 5 MB each), then the driver is created as Active.
 - **AC-25.2** Given a license number already used by another driver (ignoring case and spaces), when the officer creates or edits a driver with it, then the save is refused.
 - **AC-25.3** The license issue date is optional. If supplied, the expiry date must be after it. The expiry date is required.
-- **AC-25.4** Given license images, when anyone opens them, then they're served only to Admins and Fleet Officers.
+- **AC-25.4** Only Admins and Fleet Officers can preview the front and back inside the driver record or download each original separately. Both actions enforce the license image's access rules.
 - **AC-25.5** Given a driver, when the officer deactivates them, then their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in.
+- **AC-25.6** Given a driver record, Admins and Fleet Officers see whether the driver has a login. When the driver has none, an Admin can choose **Create login**, which opens Add user with the Driver role and that driver already picked. (Added by CR 2026-12-08.)
 
 **US-26** As a Fleet Officer, I want to assign, transfer, and release drivers so that each vehicle has a known driver.
 - **AC-26.1** Given an active driver with no vehicle and a Company vehicle with no driver that isn't Disposed, when the officer assigns them, then the assignment starts now and records who made it.
@@ -335,7 +342,7 @@ Business rules
 - **BR-29** Distance = odometer out − odometer in, with one decimal place.
 
 Edge cases and errors
-- A driver loses signal while saving → the form keeps the entered values and photo so they can retry. Nothing is half-saved.
+- A driver loses signal while saving → the entry and its photo are kept on the phone and sent when signal returns (F15). Nothing is half-saved. (Changed by CR 2026-12-08.)
 - An Open checklist left more than 24 hours → shown as Overdue to the driver and the Maintenance Officer.
 
 ### F9. Car wash
@@ -398,11 +405,14 @@ Business rules
 - **AC-38.6** Given a user with the approval permission, then "Awaiting my approval" appears at the top.
 
 ### F13. Reports
-**US-39** As a Fleet Officer, Admin, or Viewer, I want to export reports to Excel so that I can share and analyze the data.
+**US-39** As an office user with report access, I want to preview reports and export them to Excel so that I can verify the results before sharing or analyzing the data. (Changed by CR 2026-12-05.)
 - **AC-39.1** Given the reports page, when the user picks a report, an optional date range, and an optional vehicle, then an `.xlsx` file downloads with the filters applied and printed at the top.
 - **AC-39.2** The reports are: Vehicles master list (with latest registration, insurance, and current driver); Compliance status; Drivers master list (no license images, license numbers masked except for Admins and Fleet Officers); Driver assignments; Fuel usage (with price per liter and km per liter per vehicle); Job orders list (with approval status, approver, and receipt count); Job orders with materials; Spare parts inventory and stock ledger; Daily checklists; Car washes; and Vehicle summary (all of the above for one vehicle).
 - **AC-39.3** Given a report with more than 10,000 rows, when it's requested, then it still completes, or the user is asked to narrow the date range.
 - **AC-39.4** Given a Maintenance Officer, then they can export Job orders, Spare parts, Daily checklists, and Car washes only.
+- **AC-39.5** Given a user with access to a report, when they preview it with valid filters, then the page shows the applied filters, the workbook's columns, and a labeled sample of matching rows for each worksheet. Users can switch between worksheets when the workbook has more than one. Excel download remains available for the full filtered report.
+- **AC-39.6** Given a user previewing a report, then the same report permissions and field masking apply as for Excel export. When the preview returns no matching rows or fails to load, the page shows the relevant state and keeps the selected filters.
+- **AC-39.7** Given a report with a date filter, when the user chooses This month or Last month, then the corresponding Asia/Manila date range is shown and applied to the preview and export. Users can also enter a custom range or clear the dates.
 
 ### F14. Audit trail
 **US-40** As an Admin, I want a structured audit trail so that every change can be traced.
@@ -411,6 +421,39 @@ Business rules
 - **AC-40.3** Given a vehicle, job order, driver, or part, when its history tab is opened, then it shows that record's audit entries in plain words.
 - **AC-40.4** Given personal data fields (birthdate, contact number, license number), then audit entries mask them except for the last 4 characters.
 - **AC-40.5** Given audit entries, then no user can edit or delete them.
+
+### F15. Installable driver app and offline filing
+(Added by CR 2026-12-08.) Drivers install Ignition on their phone's home screen and keep filing trips and car washes where signal is weak. Entries filed without signal wait on the phone in an Outbox and are sent once signal returns.
+
+**US-41** As a Driver, I want to install Ignition on my phone's home screen so that I can open it like an app.
+- **AC-41.1** Given a Driver on Chrome for Android, when they open the driver pages, then they can install Ignition, and the installed app opens full screen on the driver home (`/m`) with the Ignition name and icon.
+- **AC-41.2** Given a Driver on Safari for iOS, when they open the driver pages in the browser, then they see short steps to add Ignition to the home screen, and once added it opens full screen on the driver home.
+- **AC-41.3** Given the installed app, when a new version is deployed, then the driver gets it the next time they open the app with signal, without reinstalling.
+- **AC-41.4** Given the installed app opened without signal on a phone where the driver has used it online before, then the driver pages load. Sign-in and office pages need signal and say so.
+
+**US-42** As a Driver, I want to file a trip or car wash without signal so that poor coverage doesn't stop my work.
+- **AC-42.1** Given no signal, when a Driver starts a checklist, ends their open trip, or saves a car wash, then the same checks run on the phone as online (required fields, photo type and size, odometer out not lower than odometer in, and the confirmation over 1,000 km), and the entry and its photos are kept on the phone as Waiting to send in the Outbox.
+- **AC-42.2** Given waiting entries, when the app is open and has signal, then they're sent in the order they were filed without the driver doing anything. The driver can also tap Send now.
+- **AC-42.3** Given an entry filed offline, when it's saved on the server, then it keeps the time it was captured on the phone, not the time it arrived. A capture time in the future or more than 7 days old is refused.
+- **AC-42.4** Given a trip started offline, when the driver also ends it offline, then both are sent in order and become one Completed checklist.
+- **AC-42.5** Given an entry sent again after its response was lost, then it's saved only once.
+- **AC-42.6** Given no signal, when the driver starts a checklist, then the vehicle, site areas, and last odometer out come from the last time the app was online. A driver with no assigned vehicle picks from that saved list (AC-27.1a).
+
+**US-43** As a Driver, I want to see and fix entries the server refused so that nothing I filed is lost.
+- **AC-43.1** Given a waiting entry the server refuses (for example an open checklist already exists, AC-27.3; the odometer is lower than the last reading, AC-27.4; or the vehicle is no longer allowed), then it moves to Needs attention with the reason. The driver can edit and resend it, or discard it. Nothing is dropped without the driver's action.
+- **AC-43.2** Given a Driver with waiting or Needs attention entries, when they sign out, then they're warned with the count. The entries stay on the phone and are sent only after the same user signs in again.
+- **AC-43.3** Given entries waiting when the session has expired, then sending pauses, the driver is asked to sign in, and the entries are kept.
+- **AC-43.4** Given the driver home, then it shows how many entries are Waiting to send and how many Need attention, each opening the Outbox.
+
+Business rules
+- **BR-36** Only the driver phone forms work offline: start a checklist, end a trip, and record a car wash. Office pages, corrections, and everything else need signal.
+- **BR-37** Offline entries pass the same server rules as online ones when they're sent (BR-27, AC-27.4, AC-28.2). The phone's checks don't replace them.
+- **BR-38** Waiting entries belong to the user who filed them and are never sent under another user's session.
+- **BR-39** An offline entry's capture time is set on the phone, is not in the future (5 minutes of grace for phone clock drift), and is at most 7 days old. The Overdue rule (F8) counts from the capture time.
+
+Edge cases and errors
+- The phone's browser data is cleared before entries are sent → those entries are lost. The app asks the browser to keep its storage and prompts drivers to install it, which makes eviction unlikely.
+- The driver is reassigned or deactivated before entries are sent → the server refuses them and they go to Needs attention (AC-43.1).
 
 ## 6. Non-functional requirements
 | ID | Category | Requirement |
@@ -423,7 +466,7 @@ Business rules
 | NFR-06 | Backup and recovery | Daily database and file backups kept 30 days. Restore tested before go-live. At most 24 hours of data lost and 4 hours to restore. |
 | NFR-07 | Audit | Actions listed in AC-40.1 are audited and kept at least 5 years. |
 | NFR-08 | Data retention | Records are kept for at least 5 years. Personal data of drivers inactive for more than 5 years is reviewed by an Admin and deleted or anonymized. |
-| NFR-09 | Compatibility | Latest two versions of Chrome, Edge, Firefox, and Safari on desktop; Chrome on Android 10+ and Safari on iOS 16+ for driver pages. Office pages work from 1280 px wide and stay usable on phones. |
+| NFR-09 | Compatibility | Latest two versions of Chrome, Edge, Firefox, and Safari on desktop; Chrome on Android 10+ and Safari on iOS 16+ for driver pages, which install to the home screen on both (F15). (Changed by CR 2026-12-08.) Office pages work from 1280 px wide and stay usable on phones. |
 | NFR-10 | Accessibility | WCAG 2.1 AA for sign-in, checklist, car wash, fuel entry, and job order flows: keyboard usable, labeled fields, sufficient contrast, errors announced. |
 | NFR-11 | Usability | A new driver files a checklist without training in under 3 minutes. Forms keep entered data when a save fails. Every error says what to fix. |
 | NFR-12 | Localization | English interface. Dates shown in Asia/Manila as e.g. "24 Nov 2026", money as "₱1,234.50". Dates stored in UTC. |
@@ -433,7 +476,7 @@ Business rules
 | System | Purpose | Owner or contact | Notes |
 |---|---|---|---|
 | Email provider | Daily expiry reminder digest (F4) | Dev | Provider and sender address are chosen in the tech design. |
-| Legacy VMS | Behavioral reference only | Fleet office | No data migration and no integration. Stays available read-only after go-live until the dev retires it. |
+| Legacy fleet system | Behavioral reference only | Fleet office | No data migration and no integration. Stays available read-only after go-live until the dev retires it. |
 
 ## 8. Assumptions
 - The dev approves the planning docs and signs off UAT.
@@ -447,7 +490,7 @@ Business rules
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Starting fresh means no history at go-live: compliance, odometer baselines, and stock are empty | Dashboards and km/L are thin for the first weeks. Compliance shows "Missing" until entered. | A go-live checklist: enter current registration and insurance periods, a first fuel odometer per vehicle, and a stock count before launch. |
-| Drivers resist a new phone workflow or have poor signal | Missing or late checklists | Phone-first forms, form data kept on failed saves, a short walkthrough at launch. Offline mode is listed under Later. |
+| Drivers resist a new phone workflow or have poor signal | Missing or late checklists | Phone-first forms, form data kept on failed saves, a short walkthrough at launch, and offline filing with an Outbox (F15). |
 | Enforced job order flow feels slower than free status changes | Staff work around it | Few clicks per step, "Awaiting my approval" list, review after the first month. |
 | Too few users have the approval permission | Job orders pile up For approval | Dashboard count and header badge. The Admin should grant at least two approvers. |
 | Email reminders land in spam or go unread | Renewals missed | In-app reminders as the main signal, plus a sender domain set up with SPF/DKIM. |
@@ -491,3 +534,7 @@ Business rules
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-24 | First draft |
+| 0.2 | 2026-12-05 | Add in-system compliance document viewing and a separate download button. The dev approved the [client request](README.md#change-requests) on 2026-12-05. |
+| 0.3 | 2026-12-05 | Add worksheet previews and quick date ranges to Reports. The dev approved the [change request](README.md#change-requests) in the Reports discussion on 2026-12-05. |
+| 0.4 | 2026-12-08 | Make linking a Driver user to a driver record clearer: AC-03.7, AC-03.8, AC-25.6. The dev approved the [change request](README.md#change-requests) on 2026-12-08. |
+| 1.0 | 2026-12-08 | Scope change: move offline mode for drivers from Later into the first release as F15 (US-41 to US-43, BR-36 to BR-39), and update the F8 lost-signal edge case, NFR-09, and the driver-signal risk. The dev approved the [change request](README.md#change-requests) on 2026-12-08. |

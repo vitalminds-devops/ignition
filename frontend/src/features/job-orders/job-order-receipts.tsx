@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { fileUrl } from '@/features/compliance/api';
+import { DocumentActions } from '@/features/compliance/document-actions';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
@@ -59,7 +60,7 @@ export interface Receipt {
 function errorMessage(error: unknown): string {
   return error instanceof ApiError
     ? error.message
-    : 'Unable to reach VMS. Please try again.';
+    : 'Unable to reach Ignition. Please try again.';
 }
 
 /** US-22: receipts on a job order; upload 1–10 at once, all or nothing. */
@@ -136,16 +137,7 @@ export function JobOrderReceipts({
                   )}
                 </AttachmentMedia>
                 <AttachmentContent>
-                  <AttachmentTitle>
-                    <a
-                      href={fileUrl(receipt.file.id)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="hover:underline"
-                    >
-                      {receipt.file.originalName}
-                    </a>
-                  </AttachmentTitle>
+                  <AttachmentTitle>{receipt.file.originalName}</AttachmentTitle>
                   <AttachmentDescription>
                     {formatManilaDate(receipt.createdAt)} ·{' '}
                     {receipt.uploadedBy.name}
@@ -163,6 +155,12 @@ export function JobOrderReceipts({
                     </Button>
                   </AttachmentActions>
                 )}
+                <AttachmentActions className="w-full flex-wrap gap-2">
+                  <DocumentActions
+                    document={receipt.file}
+                    viewLabel="View receipt"
+                  />
+                </AttachmentActions>
               </Attachment>
             </li>
           ))}

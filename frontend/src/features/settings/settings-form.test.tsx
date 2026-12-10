@@ -25,7 +25,7 @@ const saved: SystemSettings = {
 };
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 function show(): void {
@@ -65,15 +65,17 @@ it('saves only the changed settings', async () => {
   await userEvent.clear(input);
   await userEvent.type(input, '45');
   await chooseSelectOption('Reminder email time', '06:30');
-  await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenLastCalledWith('/settings', {
+      method: 'PATCH',
+      json: { reminderWindowDays: 45, reminderSendTime: '06:30' },
+      csrfToken: 'csrf',
+    }),
+  );
   expect(
-    await screen.findByRole('button', { name: 'Save settings' }),
-  ).toBeEnabled();
-  expect(request).toHaveBeenLastCalledWith('/settings', {
-    method: 'PATCH',
-    json: { reminderWindowDays: 45, reminderSendTime: '06:30' },
-    csrfToken: 'csrf',
-  });
+    await screen.findByRole('button', { name: 'Save changes' }),
+  ).toBeDisabled();
 });
 
 it.each([
@@ -88,7 +90,7 @@ it.each([
   });
   await userEvent.clear(input);
   if (days) await userEvent.type(input, days);
-  await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByText(message)).toBeInTheDocument();
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -107,7 +109,7 @@ it('shows a server field error on its field', async () => {
   });
   await userEvent.clear(input);
   await userEvent.type(input, '90');
-  await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByText('Too large.')).toBeInTheDocument();
 });
 

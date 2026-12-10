@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import ExcelJS from 'exceljs';
@@ -14,7 +15,7 @@ import { createCompanyVehicle } from './factories/vehicle.factory.js';
 import { createDriver } from './factories/driver.factory.js';
 import { createFile } from './factories/file.factory.js';
 import { createLookupValue } from './factories/lookup-value.factory.js';
-import { errorOf } from './response-body.js';
+import { dataOf, errorOf } from './response-body.js';
 
 const reports = {
   vehicles: ['Vehicles', 'Plate number'],
@@ -30,6 +31,11 @@ const reports = {
   'car-washes': ['Car washes', 'Wash date'],
   'vehicle-summary': ['Vehicles', 'Plate number'],
 } as const;
+// The longest event loop stall as a share of the export's duration, so CPU
+// contention from parallel test files stretches both sides alike. Loading all
+// rows at once stalled for over half the export; batches stay under 5% (#171).
+const MAX_STALL_SHARE = 0.1;
+const FIRST_DATA_ROW = 7;
 const maintenance = new Set([
   'job-orders',
   'job-orders-with-materials',
@@ -69,7 +75,102 @@ function exportReport(
   return cookie ? req.set('Cookie', cookie) : req;
 }
 
+function previewReport(
+  type: string,
+  cookie?: string,
+  query: Record<string, string> = {},
+) {
+  const req = request(app.getHttpServer())
+    .get('/api/v1/reports/' + type + '/preview')
+    .query(query);
+  return cookie ? req.set('Cookie', cookie) : req;
+}
+
+it('TC-RPT-02 samples the workbook in worksheet and row order', async () => {
+  const { Cookie, id } = await createSession(app, 'ADMIN');
+  const vehicle = await createCompanyVehicle(prisma);
+  const query = { vehicleId: vehicle.id };
+  const response = await previewReport('vehicle-summary', Cookie, query)
+    .expect('Cache-Control', 'no-store')
+    .expect(200);
+  expect(
+    await prisma.auditLog.count({
+      where: { actorId: id, action: 'report.exported' },
+    }),
+  ).toBe(0);
+  const book = await workbookOf(exportReport('vehicle-summary', Cookie, query));
+  expect(dataOf(response.body)).toEqual({
+    filters: {
+      from: null,
+      to: null,
+      vehicleId: vehicle.id,
+      plateNumber: vehicle.plateNumber,
+    },
+    sheets: book.worksheets.map((sheet) => {
+      const headers = Object.values(sheet.getRow(6).values);
+      return {
+        name: sheet.name,
+        headers,
+        rows: Array.from({ length: sheet.rowCount - 6 }, (_, index) =>
+          headers.map(
+            (_, column) => sheet.getRow(7 + index).getCell(column + 1).value,
+          ),
+        ),
+        hasMore: false,
+      };
+    }),
+  });
+
+  for (let i = 0; i < 21; i++) await createCompanyVehicle(prisma);
+  const sample = await previewReport('vehicles', Cookie).expect(200);
+  const vehicles = await workbookOf(exportReport('vehicles', Cookie));
+  const sheet = vehicles.getWorksheet('Vehicles');
+  if (!sheet) throw new Error('The Vehicles worksheet is missing.');
+  const headers = Object.values(sheet.getRow(6).values);
+  expect(dataOf(sample.body)).toMatchObject({
+    sheets: [
+      {
+        name: 'Vehicles',
+        rows: Array.from({ length: 20 }, (_, index) =>
+          headers.map(
+            (_, column) => sheet.getRow(7 + index).getCell(column + 1).value,
+          ),
+        ),
+        hasMore: true,
+      },
+    ],
+  });
+});
+
+it('TC-RPT-03 applies export permissions, masking, and validation to previews', async () => {
+  const { Cookie } = await createSession(app, 'VIEWER');
+  const maintenanceUser = await createSession(app, 'MAINTENANCE_OFFICER');
+  await previewReport('drivers').expect(401);
+  await previewReport('drivers', maintenanceUser.Cookie).expect(403);
+  await previewReport('job-orders', maintenanceUser.Cookie).expect(200);
+  await previewReport('vehicle-summary', Cookie).expect(400);
+  await previewReport('vehicles', Cookie, {
+    from: '2026-12-02',
+    to: '2026-12-01',
+  }).expect(400);
+  const driver = await createDriver(prisma, { lastName: 'Preview Fixture' });
+  const response = await previewReport('drivers', Cookie).expect(200);
+  const previewJson = JSON.stringify(dataOf(response.body));
+  expect(previewJson).toContain('••••' + driver.licenseNumber.slice(-4));
+  expect(previewJson).not.toContain(driver.licenseNumber);
+});
+
 async function workbookOf(req: ReturnType<typeof exportReport>) {
+  return parseWorkbook(await downloadOf(req));
+}
+
+async function parseWorkbook(body: Buffer) {
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(body as unknown as Parameters<typeof book.xlsx.load>[0]);
+  return book;
+}
+
+async function downloadOf(req: ReturnType<typeof exportReport>) {
   const response = await req
     .buffer(true)
     .parse((res, callback) => {
@@ -87,9 +188,7 @@ async function workbookOf(req: ReturnType<typeof exportReport>) {
   expect(response.headers['content-disposition']).toMatch(
     /attachment;.*\.xlsx/,
   );
-  const book = new ExcelJS.Workbook();
-  await book.xlsx.load(response.body as Parameters<typeof book.xlsx.load>[0]);
-  return book;
+  return response.body as Buffer;
 }
 
 it.each<UserRole>([
@@ -165,11 +264,12 @@ it('applies vehicle and dates to the export and prints the applied filters', asy
     }),
   );
   const sheet = book.getWorksheet('Assignments');
-  expect(sheet?.getCell('B2').value).toBe('2026-12-02');
-  expect(sheet?.getCell('B3').value).toBe('2026-12-02');
-  expect(sheet?.getCell('B4').value).toBe(vehicle.plateNumber);
-  expect(sheet?.getCell('A7').value).toBe(vehicle.plateNumber);
-  expect(sheet?.rowCount).toBe(7);
+  if (!sheet) throw new Error('The Assignments worksheet is missing.');
+  expect(sheet.getCell('B2').value).toBe('2026-12-02');
+  expect(sheet.getCell('B3').value).toBe('2026-12-02');
+  expect(sheet.getCell('B4').value).toBe(vehicle.plateNumber);
+  expect(sheet.getCell('A7').value).toBe(vehicle.plateNumber);
+  expect(sheet.rowCount).toBe(7);
   const before = await workbookOf(
     exportReport('assignments', Cookie, {
       vehicleId: vehicle.id,
@@ -177,6 +277,30 @@ it('applies vehicle and dates to the export and prints the applied filters', asy
     }),
   );
   expect(before.getWorksheet('Assignments')?.rowCount).toBe(6);
+  const preview = await previewReport('assignments', Cookie, {
+    vehicleId: vehicle.id,
+    from: '2026-12-02',
+    to: '2026-12-02',
+  }).expect(200);
+  expect(dataOf(preview.body)).toMatchObject({
+    filters: {
+      from: '2026-12-02',
+      to: '2026-12-02',
+      vehicleId: vehicle.id,
+      plateNumber: vehicle.plateNumber,
+    },
+    sheets: [
+      {
+        name: 'Assignments',
+        rows: [
+          Object.values(sheet.getRow(6).values).map(
+            (_, index) => sheet.getRow(7).getCell(index + 1).value,
+          ),
+        ],
+        hasMore: false,
+      },
+    ],
+  });
 });
 
 it('masks private fields for Viewer and omits license images from all workbooks', async () => {
@@ -371,14 +495,25 @@ it('TC-39.3 accepts 50,000 data rows and rejects 50,001 before auditing or strea
       where: { actorId: id, action: 'report.exported' },
     }),
   ).toBe(0);
-  const narrowed = await workbookOf(
+  // supertest serves the app in this process, so the histogram sees any
+  // stretch where the export blocks other requests (#171).
+  const eventLoopDelay = monitorEventLoopDelay();
+  eventLoopDelay.enable();
+  const started = performance.now();
+  const body = await downloadOf(
     exportReport('drivers', Cookie, {
       from: largeReportDay,
       to: largeReportDay,
     }),
   );
-  expect(narrowed.getWorksheet('Drivers')?.rowCount).toBe(50_006);
-}, 30_000);
+  const elapsedMs = performance.now() - started;
+  eventLoopDelay.disable();
+  expect(eventLoopDelay.max / 1e6).toBeLessThan(elapsedMs * MAX_STALL_SHARE);
+  const sheet = (await parseWorkbook(body)).getWorksheet('Drivers');
+  expect(sheet?.rowCount).toBe(50_006);
+  const licenses = new Set(sheet?.getColumn(5).values.slice(FIRST_DATA_ROW));
+  expect(licenses.size).toBe(50_000);
+}, 60_000);
 
 it('TC-39.3 applies the row cap across the order and material sheets together', async () => {
   const { Cookie, id } = await createSession(app, 'MAINTENANCE_OFFICER');

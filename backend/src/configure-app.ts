@@ -51,7 +51,7 @@ export function configureApp(app: NestExpressApplication): void {
   app.enableShutdownHooks();
   if (config.mode !== 'production') {
     const options = new DocumentBuilder()
-      .setTitle('VMS API')
+      .setTitle('Ignition API')
       .setVersion('1.0.0')
       .build();
     SwaggerModule.setup('api/docs', app, () =>

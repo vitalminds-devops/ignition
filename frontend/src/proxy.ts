@@ -10,10 +10,13 @@ export function proxy(request: NextRequest) {
     );
 
   const headers = new Headers(request.headers);
-  headers.set('x-vms-path', pathname + search);
+  headers.set('x-ignition-path', pathname + search);
   return NextResponse.next({ request: { headers } });
 }
 
 export const config = {
-  matcher: ['/((?!api/|_next/|healthz$|favicon.ico$).*)'],
+  // The manifest, service worker, and their files load without cookies (install and offline, US-41).
+  matcher: [
+    '/((?!api/|_next/|healthz$|favicon.ico$|ignite-mark\\.svg$|manifest\\.webmanifest$|sw\\.js$|offline\\.html$|icon-(?:192|512)\\.png$|apple-touch-icon\\.png$).*)',
+  ],
 };

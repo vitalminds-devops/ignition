@@ -89,7 +89,7 @@ export function StatusBadge({
       data-tone={tone}
       className={cn(
         tone === 'danger' && 'font-semibold',
-        isSolid && 'border-danger bg-danger text-white',
+        isSolid && 'border-danger bg-danger text-danger-foreground',
         className,
       )}
     >

@@ -70,7 +70,7 @@ export function listPeriods(vehicleId: string, signal?: AbortSignal) {
   );
 }
 
-/** Opens in a new tab; the API checks access on the owning period (AC-12.2). */
+/** Original file attachment. The API checks access on the owning record. */
 export function fileUrl(fileId: string): string {
   return (
     getPublicEnv().NEXT_PUBLIC_API_URL + '/files/' + encodeURIComponent(fileId)

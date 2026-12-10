@@ -1,4 +1,4 @@
-# Data model: VMS (Vehicle Management System)
+# Data model: Ignition (Vehicle Management System)
 
 > Status: Approved · Version 0.1 · Updated 2026-11-26 · Based on PRD v0.1, tech design v0.1
 
@@ -164,7 +164,7 @@ Company and personal vehicles. Serves: US-04 to US-08
 | manualStatusSetAt | timestamptz | optional | |
 
 - CHECK: company fields set only when `ownership = COMPANY` (company and category required), owner fields only when `PERSONAL` (first name, last name, and department required); personal vehicles have no manual status; `manualStatusReason` is set exactly when `manualStatus` is. `hasTopLoad` is allowed on both.
-- Grant: `vms_app` may select, insert, and update vehicles, never delete (BR-06).
+- Grant: `ignition_app` may select, insert, and update vehicles, never delete (BR-06).
 - Relations: all lookups → Restrict.
 - Indexes: `plateKey` (unique), `(ownership, manualStatus, derivedStatus)` for lists and dashboard counts, `companyId`, `categoryId`, `partnerId`, `ownerDepartmentId`, `(brand, model)` for search.
 
@@ -186,7 +186,7 @@ Registration and insurance periods. Serves: US-09 to US-12, US-13
 
 - Exclusion constraint (raw SQL): no overlapping `daterange(startDate, endDate, '[)')` per `(vehicleId, type)` among ACTIVE rows (AC-09.3). The upper bound is open so a renewal may start on the previous end date (AC-10.1); coverage still includes the end date (BR-08).
 - CHECK: `endDate > startDate`; `status = 'VOIDED'` exactly when `voidReason`, `voidedAt`, and `voidedById` are set.
-- Grant: `vms_app` may select, insert, and update periods, never delete (BR-10).
+- Grant: `ignition_app` may select, insert, and update periods, never delete (BR-10).
 - `btree_gist` is installed `WITH SCHEMA public`, and the constraint names its operator classes with the schema (`public.gist_uuid_ops`, `public.gist_enum_ops`).
 - Relations: vehicle → Restrict; document → Restrict; voidedBy → Restrict.
 - Indexes: `(vehicleId, type, status, endDate)` for compliance status, `(type, status, endDate)` for reminders, `documentFileId`, `voidedById`.
@@ -378,7 +378,7 @@ One per trip. Serves: US-27 to US-30, AC-38.3
 - Partial unique index (raw SQL): `(vehicleId) WHERE status = 'OPEN'` (BR-27).
 - CHECK: `status = 'COMPLETED'` exactly when odometerOut, odometerOutPhotoId, and completedAt are set.
 - Relations: all → Restrict.
-- Indexes: `(vehicleId, startedAt)`, `(driverId, startedAt)`, `(status, startedAt)` for Overdue, `(hasIssues, startedAt)`, `originSiteId`, `destinationSiteId`, `createdById`.
+- Indexes: `(vehicleId, startedAt)`, `(driverId, startedAt)`, `(startedAt, id)` for the default list order, `(startedAt DESC, id)` for the report export order, `(status, startedAt)` for Overdue, `(hasIssues, startedAt)`, `originSiteId`, `destinationSiteId`, `createdById`.
 
 ### ChecklistTool (`checklist_tools`)
 Tools carried on a trip. Serves: AC-27.2
@@ -1258,6 +1258,8 @@ model Checklist {
 
   @@index([vehicleId, startedAt])
   @@index([driverId, startedAt])
+  @@index([startedAt, id])
+  @@index([startedAt(sort: Desc), id], map: "checklists_report_order_idx")
   @@index([status, startedAt])
   @@index([hasIssues, startedAt])
   @@index([originSiteId])

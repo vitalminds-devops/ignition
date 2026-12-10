@@ -88,7 +88,7 @@ describe('backend foundation', () => {
   });
 
   beforeAll(async () => {
-    uploads = await mkdtemp(join(tmpdir(), 'vms-health-'));
+    uploads = await mkdtemp(join(tmpdir(), 'ignition-health-'));
     const module = await Test.createTestingModule({
       imports: [AppModule],
       controllers: [FoundationController],
@@ -119,6 +119,9 @@ describe('backend foundation', () => {
   it('serves unwrapped public health responses', async () => {
     await request(app.getHttpServer())
       .get('/api/health/live')
+      .expect('Strict-Transport-Security', /^max-age=31536000/)
+      .expect('X-Content-Type-Options', 'nosniff')
+      .expect('X-Frame-Options', 'SAMEORIGIN')
       .expect(200, { status: 'ok' });
     await request(app.getHttpServer())
       .get('/api/health/ready')

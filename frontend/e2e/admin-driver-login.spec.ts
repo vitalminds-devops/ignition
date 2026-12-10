@@ -1,11 +1,11 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { devices, expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { checkAccessibility } from './accessibility';
+import { ADMIN_SESSION } from './driver-fixtures';
 
-// The workflow seeds users.admin.test with admin.test's password; J1 changes only admin.test's.
-const admin = process.env.SEED_USERS_ADMIN_USERNAME ?? 'users.admin.test';
-const password = process.env.SEED_ADMIN_PASSWORD ?? '';
+// The Admin is signed in once by role-sessions.setup.ts; only the new driver signs in here.
+test.use({ storageState: ADMIN_SESSION });
 // CI serves the API on the same origin; local dev runs can point at the API directly.
 const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
 // A 1×1 PNG, enough for a license image upload.
@@ -13,13 +13,6 @@ const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
 );
-
-async function checkAccessibility(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(violations.map(({ id, impact }) => ({ id, impact }))).toEqual([]);
-}
 
 async function signIn(page: Page, username: string, secret: string) {
   await page.goto('/login');
@@ -60,39 +53,42 @@ async function createDriverRecord(api: APIRequestContext, csrf: string) {
     },
   });
   expect(response.status()).toBe(201);
-  return { name: 'Andres ' + lastName, username: 'j9.' + id.toLowerCase() };
+  const created = (await response.json()) as { data: { id: string } };
+  return {
+    id: created.data.id,
+    lastName,
+    username: 'j9.' + id.toLowerCase(),
+  };
 }
 
-test('J9 Admin creates a Driver login; the driver signs in on a phone and lands on /m', async ({
+test('J9 Admin creates a Driver login from the driver record; the driver signs in on a phone and lands on /m', async ({
   page,
   browser,
   baseURL,
 }) => {
-  await signIn(page, admin, password);
-  await expect(page).not.toHaveURL(/\/login/);
   const me = await page.request.get(API + '/auth/me');
   const { csrfToken } = ((await me.json()) as { data: { csrfToken: string } })
     .data;
   const driver = await createDriverRecord(page.request, csrfToken);
   let temporaryPassword = '';
 
-  await test.step('create the Driver login linked to the driver record', async () => {
-    await page.goto('/admin/users');
-    await page.getByRole('button', { name: 'Add user' }).click();
+  await test.step('create the Driver login from the driver record (AC-25.6, AC-03.8)', async () => {
+    await page.goto('/drivers/' + driver.id);
+    await expect(page.getByText('No login')).toBeVisible();
+    await page.getByRole('button', { name: 'Create login' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add user' });
-    await dialog.getByLabel('First name').fill('Andres');
-    await dialog.getByLabel('Last name').fill('Bonifacio');
-    await dialog.getByLabel('Username').fill(driver.username);
-    await dialog.getByRole('combobox', { name: 'Role' }).click();
-    await page.getByRole('option', { name: 'Driver' }).click();
+    await expect(dialog.getByRole('combobox', { name: 'Role' })).toHaveText(
+      'Driver',
+    );
+    await expect(
+      dialog.getByRole('button', { name: /^Driver record/ }),
+    ).toContainText(driver.lastName);
+    await expect(dialog.getByLabel('First name')).toHaveValue('Andres');
+    await expect(dialog.getByLabel('Last name')).toHaveValue(driver.lastName);
     await expect(
       dialog.getByRole('switch', { name: 'Can approve job orders' }),
     ).toBeDisabled();
-    await dialog.getByRole('button', { name: /^Linked driver/ }).click();
-    await page
-      .getByRole('combobox', { name: 'Linked driver', exact: true })
-      .fill(driver.name);
-    await page.getByRole('option', { name: driver.name }).click();
+    await dialog.getByLabel('Username').fill(driver.username);
     await dialog.getByRole('button', { name: 'Generate' }).click();
     await checkAccessibility(page);
     await dialog.getByRole('button', { name: 'Create user' }).click();
@@ -103,10 +99,21 @@ test('J9 Admin creates a Driver login; the driver signs in on a phone and lands 
       .inputValue();
     expect(temporaryPassword).not.toBe('');
     await created.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByText('Has login')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Create login' }),
+    ).toHaveCount(0);
   });
 
+  const phoneProfile = {
+    chromium: devices['Pixel 7'],
+    firefox: { viewport: devices['Pixel 7'].viewport },
+    webkit: devices['iPhone 14'],
+  }[browser.browserType().name()];
   const phone = await browser.newContext({
-    ...devices['Pixel 7'],
+    ...phoneProfile,
+    // Otherwise the phone inherits the Admin session from test.use.
+    storageState: { cookies: [], origins: [] },
     baseURL,
     ignoreHTTPSErrors: baseURL === 'https://127.0.0.1:3443',
   });

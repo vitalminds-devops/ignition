@@ -2,13 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import {
-  ArrowUpRight,
-  Ellipsis,
-  Pencil,
-  ReceiptText,
-  Search,
-} from 'lucide-react';
+import { ArrowUpRight, Ellipsis, Pencil, ReceiptText } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
@@ -24,6 +18,7 @@ import {
 } from '@/components/page-states';
 import { PlateChip } from '@/components/plate-chip';
 import { StatusBadge } from '@/components/status-badge';
+import { ListSearch } from '@/components/list-search';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -33,7 +28,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
@@ -437,36 +431,14 @@ export function FuelList({
         aria-label="Fuel filters"
         className="flex flex-wrap items-end gap-2"
       >
-        <form
-          key={params.get('q') ?? ''}
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change(
-              'q',
-              String(new FormData(event.currentTarget).get('q') ?? '').trim(),
-            );
-          }}
-          className="relative w-full sm:w-64"
-        >
-          <Input
-            name="q"
-            aria-label="Search PO number or invoice"
-            placeholder="Search PO number or invoice"
-            maxLength={50}
-            defaultValue={params.get('q') ?? ''}
-            className="h-9 pr-10 sm:h-9"
-          />
-          <Button
-            type="submit"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Search"
-            className="absolute top-1/2 right-1 size-7 -translate-y-1/2 active:-translate-y-1/2"
-          >
-            <Search aria-hidden />
-          </Button>
-        </form>
+        <ListSearch
+          value={params.get('q') ?? ''}
+          onSearch={(value) => change('q', value)}
+          label="Search PO number or invoice"
+          placeholder="Search PO number or invoice"
+          maxLength={50}
+          className="sm:w-64"
+        />
         <div className="w-40">
           <DatePicker
             label="From"

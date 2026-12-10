@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { AppModule } from '#src/app.module.js';
+import { CLOCK } from '#src/common/clock.js';
 import { configureApp } from '#src/configure-app.js';
 import type {
   Driver,
@@ -35,6 +36,8 @@ const password = 'example-current-password-42';
 let app: NestExpressApplication;
 let passwordHash: string;
 let photo: Buffer;
+// Set by a test to pin the server's clock; null means the real time.
+let clockNow: Date | null = null;
 
 type Session = { Cookie: string; 'X-CSRF-Token': string };
 interface DriverLogin {
@@ -58,15 +61,17 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  const module = await Test.createTestingModule({
-    imports: [AppModule],
-  }).compile();
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(CLOCK)
+    .useValue(() => clockNow ?? new Date())
+    .compile();
   app = module.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
 });
 
 afterEach(async () => {
+  clockNow = null;
   await app.close();
 });
 
@@ -440,4 +445,34 @@ it('replays a repeated Idempotency-Key and saves one car wash (TC-IDEM-01)', asy
   await expect(
     prisma.carWash.count({ where: { vehicleId: vehicle.id } }),
   ).resolves.toBe(1);
+});
+
+it('sets the wash date from the capture time, in Manila (TC-42.3)', async () => {
+  clockNow = new Date('2026-12-08T04:00:00.000Z');
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session } = await driverLogin();
+  // 01:30 on 8 December in Manila is still 7 December in UTC.
+  const response = await record(
+    session,
+    await washBody(session, vehicle, {
+      capturedAt: '2026-12-07T17:30:00.000Z',
+    }),
+  ).expect(201);
+  expect(dataOf(response.body)).toMatchObject({ washDate: '2026-12-08' });
+});
+
+it('refuses a capture time over 7 days old (TC-42.3)', async () => {
+  clockNow = new Date('2026-12-08T04:00:00.000Z');
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session } = await driverLogin();
+  const response = await record(
+    session,
+    await washBody(session, vehicle, {
+      capturedAt: '2026-11-30T03:59:00.000Z',
+    }),
+  ).expect(422);
+  expect(errorOf(response.body)).toMatchObject({
+    code: 'CAPTURED_AT_OUT_OF_RANGE',
+    details: [{ field: 'capturedAt' }],
+  });
 });

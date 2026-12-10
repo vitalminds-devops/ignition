@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import type { JSX } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -21,6 +22,16 @@ import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { driverName, listDrivers } from '@/features/drivers/api';
+import { useDriverUserId } from '@/features/outbox/driver-user';
+import type { QueuedEntry } from '@/features/outbox/outbox-store';
+import {
+  QUEUED_MESSAGE,
+  queueEntry,
+  shouldQueue,
+  toOutboxPhoto,
+} from '@/features/outbox/queue-entry';
+import type { PickedPhoto } from '@/features/outbox/queue-entry';
+import { isNetworkError } from '@/features/outbox/send-outbox';
 import type { VehicleRef } from '@/features/trips/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { manilaToday } from '@/lib/formatters';
@@ -28,12 +39,12 @@ import {
   carWashKeys,
   carWashesPath,
   carWashUrl,
-  listWashVehicleOptions,
   loadWashOptions,
   washVehicleLabel,
 } from './api';
 import type { CarWash } from './api';
 import { CarWashPhoto } from './car-wash-photo';
+import { useWashVehicles } from './use-wash-vehicles';
 import { carWashFormSchema } from './schemas';
 import type { CarWashFormValues } from './schemas';
 
@@ -53,8 +64,26 @@ const BUSINESS_FIELDS: Partial<Record<string, (typeof FIELDS)[number]>> = {
 };
 
 type Mode =
-  | { mode: 'driver'; assignedVehicle: VehicleRef | null; wash?: never }
-  | { mode: 'office'; assignedVehicle?: never; wash?: CarWash };
+  | {
+      mode: 'driver';
+      assignedVehicle: VehicleRef | null;
+      /** A queued car wash being edited from Needs attention (AC-43.1). */
+      editing?: QueuedEntry;
+      wash?: never;
+    }
+  | {
+      mode: 'office';
+      assignedVehicle?: never;
+      editing?: never;
+      wash?: CarWash;
+    };
+
+interface WashBody {
+  vehicleId: string;
+  washDate: string;
+  location: string;
+  notes: string | null;
+}
 
 interface FormProps {
   csrfToken: string;
@@ -77,6 +106,7 @@ function withCurrent(
 export function CarWashForm({
   mode,
   assignedVehicle,
+  editing,
   wash,
   csrfToken,
   onSaved,
@@ -85,29 +115,34 @@ export function CarWashForm({
   const [today] = useState(manilaToday);
   const [isUploading, setIsUploading] = useState(false);
   const office = mode === 'office';
-  const initialVehicle = wash?.vehicle ?? assignedVehicle;
+  const initialVehicle =
+    wash?.vehicle ?? editing?.summary.vehicle ?? assignedVehicle;
+  const userId = useDriverUserId();
+  const router = useRouter();
   const idempotencyKey = useIdempotencyKey();
   const queryClient = useQueryClient();
   const id = useId();
   const locationId = id + '-location';
   const notesId = id + '-notes';
+  // The outbox holds the body this form wrote when it queued the entry.
+  const queued = editing?.payload as WashBody | undefined;
+  const [photo, setPhoto] = useState<PickedPhoto | undefined>(
+    editing?.photos[0] && { file: editing.photos[0].file, fileId: null },
+  );
   const form = useForm<CarWashFormValues>({
     resolver: zodResolver(carWashFormSchema(today, office)),
     defaultValues: {
       vehicleId: initialVehicle?.id ?? '',
       driverId: wash?.driver.id ?? '',
-      washDate: wash?.washDate ?? today,
-      location: wash?.location ?? '',
-      notes: wash?.notes ?? '',
-      photoFileId: wash?.photo.id ?? '',
+      washDate: queued?.washDate ?? wash?.washDate ?? today,
+      location: queued?.location ?? wash?.location ?? '',
+      notes: queued?.notes ?? wash?.notes ?? '',
+      photoFileId: editing ? crypto.randomUUID() : (wash?.photo.id ?? ''),
     },
   });
   const { isSubmitting, errors } = form.formState;
-  const vehicles = useQuery({
-    queryKey: carWashKeys.vehicles,
-    queryFn: ({ signal }) => listWashVehicleOptions(signal),
-    retry: false,
-  });
+  const vehicles = useWashVehicles();
+  const canQueue = !office && !!userId && !!photo;
   const drivers = useQuery({
     queryKey: ['drivers', 'wash-options', 'active'],
     queryFn: ({ signal }) =>
@@ -134,35 +169,84 @@ export function CarWashForm({
     wash ? { value: wash.driver.id, label: wash.driver.name } : undefined,
   );
 
+  /** AC-42.1: the same checks ran; the wash and its photo wait on the phone. */
+  async function queueWash(values: CarWashFormValues): Promise<void> {
+    if (!userId || !photo) throw new Error('Only a driver can queue.');
+    const vehicle =
+      vehicles.data?.find(
+        ({ id: vehicleId }) => vehicleId === values.vehicleId,
+      ) ?? initialVehicle;
+    if (!vehicle) throw new Error('The chosen vehicle is not in the list.');
+    const body: WashBody = {
+      vehicleId: values.vehicleId,
+      washDate: values.washDate,
+      location: values.location,
+      notes: values.notes || null,
+    };
+    await queueEntry(
+      userId,
+      {
+        kind: 'CAR_WASH',
+        payload: { ...body },
+        photos: [toOutboxPhoto('photoFileId', 'CAR_WASH_PHOTO', photo)],
+        summary: { vehicle, odometerIn: null },
+        idempotencyKey,
+        confirmWarnings: [],
+        checklistId: null,
+        startLocalId: null,
+      },
+      editing,
+    );
+    toast.success(QUEUED_MESSAGE);
+    router.push(editing ? '/m/outbox' : '/m');
+  }
+
   async function submit(values: CarWashFormValues): Promise<void> {
     if (isUploading) return;
-    const { driverId, notes, ...fields } = values;
     try {
-      const saved = await getBrowserApi().request<CarWash>(
-        wash ? carWashUrl(wash.id) : carWashesPath,
-        {
-          method: wash ? 'PATCH' : 'POST',
-          csrfToken,
-          headers: wash ? undefined : { 'Idempotency-Key': idempotencyKey },
-          json: {
-            ...fields,
-            notes: notes || null,
-            ...(office ? { driverId } : {}),
-          },
-        },
-      );
-      queryClient.setQueryData(carWashKeys.detail(saved.id), saved);
-      void queryClient.invalidateQueries({ queryKey: carWashKeys.lists });
-      toast.success(wash ? 'Car wash saved' : 'Car wash recorded');
-      onSaved(saved);
-    } catch (error) {
-      const field =
-        error instanceof ApiError ? BUSINESS_FIELDS[error.code] : undefined;
-      if (field && error instanceof ApiError) {
-        form.setError(field, { type: 'server', message: error.message });
-      } else {
-        showFormError(error, FIELDS, form.setError);
+      if (canQueue && (editing || (await shouldQueue(userId, [photo])))) {
+        await queueWash(values);
+        return;
       }
+      await saveOnline(values);
+    } catch (error) {
+      if (canQueue && isNetworkError(error)) {
+        // Lost signal mid-save: the same Idempotency-Key and photo id go in the outbox.
+        await queueWash(values);
+        return;
+      }
+      showSaveError(error);
+    }
+  }
+
+  async function saveOnline(values: CarWashFormValues): Promise<void> {
+    const { driverId, notes, ...fields } = values;
+    const saved = await getBrowserApi().request<CarWash>(
+      wash ? carWashUrl(wash.id) : carWashesPath,
+      {
+        method: wash ? 'PATCH' : 'POST',
+        csrfToken,
+        headers: wash ? undefined : { 'Idempotency-Key': idempotencyKey },
+        json: {
+          ...fields,
+          notes: notes || null,
+          ...(office ? { driverId } : {}),
+        },
+      },
+    );
+    queryClient.setQueryData(carWashKeys.detail(saved.id), saved);
+    void queryClient.invalidateQueries({ queryKey: carWashKeys.lists });
+    toast.success(wash ? 'Car wash saved' : 'Car wash recorded');
+    onSaved(saved);
+  }
+
+  function showSaveError(error: unknown): void {
+    const field =
+      error instanceof ApiError ? BUSINESS_FIELDS[error.code] : undefined;
+    if (field && error instanceof ApiError) {
+      form.setError(field, { type: 'server', message: error.message });
+    } else {
+      showFormError(error, FIELDS, form.setError);
     }
   }
 
@@ -270,6 +354,12 @@ export function CarWashForm({
                 csrfToken={csrfToken}
                 value={field.value}
                 onChange={(photoId) => field.onChange(photoId ?? '')}
+                onFile={
+                  !office && userId
+                    ? (picked) => setPhoto(picked ?? undefined)
+                    : undefined
+                }
+                isOnPhone={!!photo && !photo.fileId}
                 onPendingChange={setIsUploading}
                 disabled={isSubmitting}
                 error={fieldState.error?.message}

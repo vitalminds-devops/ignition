@@ -17,10 +17,13 @@ import { z } from 'zod';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
 import type { AuthSession } from '#src/auth/sessions.service.js';
 import { ApiException } from '#src/common/api-error.js';
+import { CLOCK } from '#src/common/clock.js';
+import type { Clock } from '#src/common/clock.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 
 const HEADER = 'idempotency-key';
-const TTL_MS = 24 * 60 * 60 * 1_000;
+// Longer than the 7-day offline capture window (BR-39), so a late outbox retry replays.
+const TTL_MS = 8 * 24 * 60 * 60 * 1_000;
 const keySchema = z.uuid();
 
 type Claim =
@@ -29,7 +32,7 @@ type Claim =
 
 /**
  * API conventions: a create sent again with the same `Idempotency-Key` within
- * 24 hours gets the first response instead of a duplicate. The key is claimed
+ * 8 days gets the first response instead of a duplicate. The key is claimed
  * before the handler runs, so a racing repeat gets 409, and a failure frees it.
  */
 @Injectable()
@@ -37,6 +40,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
   constructor(
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     private readonly cls: ClsService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -86,7 +90,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
     method: string;
     path: string;
   }): Promise<Claim> {
-    const now = new Date();
+    const now = this.clock();
     // An expired key is free again.
     await this.prisma.idempotencyKey.deleteMany({
       where: {
@@ -160,7 +164,7 @@ export function Idempotent(): MethodDecorator {
   return applyDecorators(UseInterceptors(IdempotencyInterceptor));
 }
 
-/** Nightly: drops keys past their 24 hours. */
+/** Nightly: drops keys past their 8 days. */
 export async function purgeExpiredIdempotencyKeys(
   prisma: PrismaClient,
   now: Date,

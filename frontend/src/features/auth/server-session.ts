@@ -23,7 +23,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
 export async function requireSession(
   area?: 'office' | 'driver',
 ): Promise<Session> {
-  const next = (await headers()).get('x-vms-path');
+  const next = (await headers()).get('x-ignition-path');
   const session = await getSession();
   if (!session) redirect(loginPath(next));
   if (session.user.mustChangePassword)
