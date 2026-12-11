@@ -21,7 +21,7 @@ flowchart LR
   backup -->|off-server copy| offsite[(Off-site storage)]
 ```
 
-- **Caddy:** the only public service. It handles TLS with Let's Encrypt and HSTS, routes `/api/*` to the API and everything else to the frontend, and sets `X-Request-Id`. Browser and API share one origin, so the session cookie is first-party and CORS isn't needed in production.
+- **Caddy:** the only public service. It handles automatic HTTPS and HSTS and routes `/api` and `/api/*` to the API. It routes everything else to the frontend. The API sets `X-Request-Id` on responses. Browser and API share one origin, so the session cookie is first-party and CORS isn't needed in production.
 - **Next.js frontend:** server-rendered pages for the office (desktop-first) and driver pages for phones (mobile-first). Server Components load initial data through the internal API URL, forwarding the session cookie. Client components use TanStack Query for interactive data and all changes. It has no business logic and no secrets. The driver pages under `/m` are an installable PWA (F15, ADR-0010): a web manifest and a small service worker cache the app shell, and the phone forms load their context on the client so they work offline. Entries filed without signal wait in an IndexedDB outbox. (Changed by CR 2026-12-08.)
 - **NestJS API:** all business rules, validation, permissions, audit, file access, exports, PDFs, email, and the scheduled reminder job.
 - **PostgreSQL:** all records, sessions, the audit log, counters for generated numbers, and the job run log.
@@ -300,7 +300,7 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | NFR | How we meet it |
 |---|---|
 | NFR-01 Performance | Indexes on every foreign key and list filter; paginated lists (20 by default, at most 100); Prisma `select` of needed fields only; dashboard aggregates in grouped SQL; reports streamed with the exceljs writer. Checked with a seeded dataset of 300 vehicles and 5 years of data before go-live. |
-| NFR-02 Mobile performance | Driver pages are small client components. Odometer and car-wash photos are resized on the phone to JPEG at most 1600 px on the longest side and 400,000 bytes before upload. Driver pages omit charts, and Caddy caches static assets. |
+| NFR-02 Mobile performance | Driver pages are small client components. Odometer and car-wash photos are resized on the phone to JPEG at most 1600 px on the longest side and 400,000 bytes before upload. Driver pages omit charts. Next.js supplies browser cache headers for build assets and Caddy compresses proxied responses. |
 | NFR-03 Privacy | The API serves private uploads through `GET /files/{id}` after a CASL check on the owning record. Field rules hide license numbers, birthdates, and contact numbers from roles that don't need them. Pino redacts cookies, headers, and personal fields. Audit diffs and exports mask sensitive values. |
 | NFR-04 Security | Global auth guard plus `PoliciesGuard` (routes without a declared permission fail closed); CSRF token; sign-in rate limit; `helmet`; body size limit of 1 MB for JSON and 12 MB for multipart; HTTPS with HSTS at Caddy. |
 | NFR-05 Availability | Docker `restart: unless-stopped` with health checks; Uptime Kuma checks `/api/health/ready` and the web URL every minute with alerts to the team channel; deploys outside business hours. |

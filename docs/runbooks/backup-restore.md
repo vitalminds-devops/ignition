@@ -4,6 +4,8 @@
 
 Meets NFR-06: daily database and file backups kept 30 days, at most 24 hours of data lost (RPO), and at most 4 hours to restore (RTO). The design is in [ADR-0009](../adr/0009-offsite-backups-rclone.md) and [tech design §9](../tech-design.md#9-non-functional-requirements).
 
+These commands cover filesystem-backed uploads. Before relying on nightly backups for production, agree with the server owner on how to pause attachment writes and cleanup during capture or take a coordinated snapshot. The script dumps the database before archiving the live uploads volume. If a file is deleted between those steps, the dump can still reference it even when both archive checks pass. The [pre-deploy backup](deploy.md#2-back-up-an-existing-deployment) stops the API during capture. With MinIO, include the private bucket or environment prefix in the coordinated backup and drill.
+
 | What | Where | Kept |
 |---|---|---|
 | `ignition-{stamp}.dump` | PostgreSQL custom-format dump | 7 days on the server, 30 days off-site |
@@ -43,7 +45,7 @@ ls -l ~/ignition-backups
 rclone ls ignition-offsite:production
 ```
 
-Expect three files locally and off-site, and `backup {stamp} done` at the end of the output. The script stops at the first failed step and leaves no partial files.
+Expect three files locally and off-site, and `backup {stamp} done` at the end of the output. If the off-site copy fails, it can leave an incomplete set at the destination. Use the three files from one stamp and verify the checksums before restoring.
 
 ### 1.4 Schedule it
 
@@ -74,7 +76,8 @@ Use this for a real recovery and for the drill. Restore into a fresh stack, neve
 3. Create `.env` from `deploy/.env.example`:
    - A new `COMPOSE_PROJECT_NAME` (e.g. `ignition-restore`), so new, empty volumes are created.
    - The **same** `POSTGRES_USER` and `POSTGRES_DB` as the backed-up environment, because the dump's ownership and grants use those names. New passwords are fine.
-   - For a drill, a scratch `DOMAIN` and `APP_ORIGIN`, no `SMTP_*` values (so no email goes to real people), and `MAIL_REDIRECT_TO` to the operator if SMTP is set.
+   - Set `MIGRATION_DATABASE_URL` for that owner. When restoring with the current Compose initialization script, set `DATABASE_URL` to the new `ignition_app` login using `POSTGRES_APP_PASSWORD`. A legacy stack may use `vms_app` as its login. Fresh initialization makes it a grant role with no login, and `ignition_app` inherits those grants.
+   - For a drill, use a scratch `DOMAIN` and `APP_ORIGIN` on a host where Caddy can bind its published ports. Leave `MAIL_TRANSPORT` empty to disable email, or point SMTP at an isolated test sink.
 
 ### 2.2 Fetch and check the backup
 
