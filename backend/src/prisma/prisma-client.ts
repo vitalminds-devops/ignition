@@ -2,6 +2,12 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { createCaslExtension } from '#src/authz/casl-prisma.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 
+export function postgresSessionOptions(schema?: string): string {
+  return [schema ? `-c search_path=${schema}` : null, '-c timezone=UTC']
+    .filter((option): option is string => option !== null)
+    .join(' ');
+}
+
 export function createPrismaClient(url: string): PrismaClient {
   const schema = new URL(url).searchParams.get('schema') ?? undefined;
   if (schema !== undefined && !/^[a-z_][a-z0-9_]*$/i.test(schema)) {
@@ -13,7 +19,7 @@ export function createPrismaClient(url: string): PrismaClient {
         connectionString: url,
         connectionTimeoutMillis: 2_000,
         statement_timeout: 5_000,
-        options: schema ? `-c search_path=${schema}` : undefined,
+        options: postgresSessionOptions(schema),
       },
       { schema },
     ),

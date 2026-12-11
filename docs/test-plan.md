@@ -301,8 +301,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 |---|---|---|---|---|
 | TC-25.1 | AC-25.1 | API | the driver form | the driver is created as Active |
 | TC-25.2 | AC-25.2 | API | a license number already used by another driver (ignoring case and spaces) | the save is refused |
-| TC-25.3 | AC-25.3 | API | a license expiry date on or before the issue date | the save is refused |
-| TC-25.4 | AC-25.4 | Unit, API, Component, E2E | license images | Admins and Fleet Officers can preview and download each side separately, and both requests enforce the existing license access rules |
+| TC-25.3 | AC-25.3 | API | save an expiry on or before a known issue date, create without an issue date, or clear a stored issue date | an invalid order is refused. An unknown issue date is saved and returned as null. |
+| TC-25.4 | AC-25.4 | Unit, API, Component, E2E | license images | Only Admins and Fleet Officers can preview and download each side separately, and both requests enforce the license access rules (unit: AbilityFactory field rules (Driver)) |
 | TC-25.5 | AC-25.5 | API | a driver | their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in |
 | TC-25.6 | AC-25.6 | Component, E2E | a driver record | Admins and Fleet Officers see "Has login" or "No login"; only Admins see **Open user** and, for an active driver without a login, **Create login**, which opens Add user with the Driver role and the driver picked (E2E: J9) |
 | TC-26.1 | AC-26.1 | API, E2E | an active driver with no vehicle and a Company vehicle with no driver that isn't Disposed | the assignment starts now and records who made it |
@@ -437,6 +437,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-CONF-01 | API conventions | API | Each warning code returns 422 CONFIRMATION_REQUIRED first and succeeds when resent with that code in `confirmWarnings`; an unrelated code doesn't satisfy it |
 | TC-FILE-01 | ADR-0004 | API | Uploads: over-size and wrong real type (renamed .exe as .pdf, SVG, HTML) rejected; a file of another category or already used is refused by the record (422 FILE_CATEGORY_MISMATCH); unreferenced uploads are removed by the cleanup job after 24 h |
 | TC-FILE-02 | NFR-03 | API | `GET /files/{id}` returns 404 when the caller can't read the owning record (another driver's odometer photo, license images for a Viewer) and sets Content-Disposition and nosniff |
+| TC-FILE-03 | ADR-0011 | Unit, staging | The S3 adapter writes and reads existing storage keys, maps a missing object to 404, and reports unavailable storage to readiness. After verifying the copied objects, users can open migrated attachments and upload and retrieve a new attachment through the API. |
 | TC-SESS-01 | ADR-0002 | API | Session cookie is HttpOnly, Secure, SameSite=Lax; office idle timeout after 12 h and absolute 7 days; driver session survives 12 h idle; logout, deactivation, and password change revoke sessions |
 | TC-CSRF-01 | ADR-0002 | API | State-changing requests without or with a wrong `X-CSRF-Token` return 403 CSRF_TOKEN_INVALID; login checks Origin |
 | TC-MUST-01 | BR-03 | API | With mustChangePassword, every endpoint except /auth/me, /auth/password, /auth/logout returns 403 PASSWORD_CHANGE_REQUIRED |

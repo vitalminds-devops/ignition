@@ -37,14 +37,14 @@ const driverFields = {
     .max(30)
     .refine((value) => /[A-Za-z0-9]/.test(value), 'Enter a license number.'),
   licenseType: z.enum(LicenseType),
-  licenseIssuedOn: daySchema,
+  licenseIssuedOn: daySchema.nullish(),
   licenseExpiresOn: daySchema,
   licenseFrontFileId: idSchema,
   licenseBackFileId: idSchema,
 };
 
 const datesOrdered = (input: {
-  licenseIssuedOn?: string;
+  licenseIssuedOn?: string | null;
   licenseExpiresOn?: string;
 }) =>
   !input.licenseIssuedOn ||

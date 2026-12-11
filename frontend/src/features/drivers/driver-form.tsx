@@ -69,7 +69,7 @@ function defaults(driver?: Driver): DriverFormInput {
   };
 }
 
-/** The request body; on edit only the changed fields. An empty middle name or partner is sent as null. */
+/** The request body sends only changed fields on edit and clears nullable fields with null. */
 export function driverPayload(
   values: DriverFormValues,
   dirtyFields?: Partial<Record<keyof DriverFormValues, unknown>>,
@@ -81,7 +81,10 @@ export function driverPayload(
       )
       .map(([key, value]) => [
         key,
-        (key === 'middleName' || key === 'partnerId') && value === ''
+        (key === 'middleName' ||
+          key === 'partnerId' ||
+          key === 'licenseIssuedOn') &&
+        value === ''
           ? null
           : value,
       ]),
@@ -364,7 +367,7 @@ function LicenseFields({
       <div className="grid gap-4 sm:grid-cols-2">
         {(
           [
-            ['licenseIssuedOn', 'Issued on'],
+            ['licenseIssuedOn', 'Issued on (optional)'],
             ['licenseExpiresOn', 'Expires on'],
           ] as const
         ).map(([name, label]) => (

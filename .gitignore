@@ -4,3 +4,4 @@
 **/.turbo/
 /uploads/
 .playwright-cli
+migration-workspace

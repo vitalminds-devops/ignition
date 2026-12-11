@@ -3,7 +3,7 @@
 > Status: Approved · Version 0.5 · Updated 2026-12-08 · Owner: nodexmon · Based on PRD v1.0
 
 ## 1. Summary
-Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds all data. Uploaded files sit on a private Docker volume and are served only through the API, after a permission check. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
+Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
 
 ## 2. Architecture
 ```mermaid
@@ -14,7 +14,7 @@ flowchart LR
   proxy -->|"/api"| api[NestJS API]
   web -->|server-side calls, internal URL| api
   api --> db[(PostgreSQL)]
-  api --> files[(Uploads volume)]
+  api --> files[(Private upload storage)]
   api -->|SMTP| mail[Email provider]
   backup[Nightly backup job] --> db
   backup --> files
@@ -25,7 +25,7 @@ flowchart LR
 - **Next.js frontend:** server-rendered pages for the office (desktop-first) and driver pages for phones (mobile-first). Server Components load initial data through the internal API URL, forwarding the session cookie. Client components use TanStack Query for interactive data and all changes. It has no business logic and no secrets. The driver pages under `/m` are an installable PWA (F15, ADR-0010): a web manifest and a small service worker cache the app shell, and the phone forms load their context on the client so they work offline. Entries filed without signal wait in an IndexedDB outbox. (Changed by CR 2026-12-08.)
 - **NestJS API:** all business rules, validation, permissions, audit, file access, exports, PDFs, email, and the scheduled reminder job.
 - **PostgreSQL:** all records, sessions, the audit log, counters for generated numbers, and the job run log.
-- **Uploads volume:** license images, registration and insurance documents, receipts, odometer and car wash photos. Files are stored under random names and never served by Caddy directly.
+- **Upload storage:** license images, registration and insurance documents, receipts, odometer and car wash photos. The API uses either the local filesystem or a private MinIO bucket. Both use the existing storage keys and serve files only through the API. See [ADR-0011](adr/0011-minio-upload-storage.md).
 
 ## 3. Stack
 - Core (every project): TypeScript · pnpm · PostgreSQL + Prisma · REST · Zod · CASL · Tailwind · Vitest · Playwright · Docker Compose on Ubuntu.
@@ -43,6 +43,7 @@ flowchart LR
 | Daily reminder job (F4) | `@nestjs/schedule` | NestJS pack | [ADR-0006](adr/0006-in-process-jobs.md) |
 | Sign-in rate limit (AC-01.5) | `@nestjs/throttler` | NestJS pack | – |
 | File uploads (F3, F6, F7, F8, F9) | Multer through `FileInterceptor` | NestJS pack | [ADR-0004](adr/0004-private-file-storage.md) |
+| MinIO object storage | `@aws-sdk/client-s3` | Approved list | [ADR-0011](adr/0011-minio-upload-storage.md) |
 | Real file type check, "isn't really a PDF" (AC-09.4) | `file-type` (reads magic bytes; MIT) | New pick, approved by the dev 2026-11-24 | – |
 | Thumbnails of photos and documents for lists (F8, F9) | `sharp` (install script needs `allowBuilds` approval) | Approved list | – |
 | Photo resizing on the phone before upload (NFR-02) | Built-in `createImageBitmap` + canvas `toBlob` | Platform | – |
@@ -300,7 +301,7 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 |---|---|
 | NFR-01 Performance | Indexes on every foreign key and list filter; paginated lists (20 by default, at most 100); Prisma `select` of needed fields only; dashboard aggregates in grouped SQL; reports streamed with the exceljs writer. Checked with a seeded dataset of 300 vehicles and 5 years of data before go-live. |
 | NFR-02 Mobile performance | Driver pages are small client components. Odometer and car-wash photos are resized on the phone to JPEG at most 1600 px on the longest side and 400,000 bytes before upload. Driver pages omit charts, and Caddy caches static assets. |
-| NFR-03 Privacy | Uploads on a private volume, served only through `GET /files/{id}` after a CASL check on the owning record; field rules hide license numbers, birthdates, and contact numbers from roles that don't need them; pino `redact` on cookies, headers, and personal fields; masked values in audit diffs and exports. |
+| NFR-03 Privacy | The API serves private uploads through `GET /files/{id}` after a CASL check on the owning record. Field rules hide license numbers, birthdates, and contact numbers from roles that don't need them. Pino redacts cookies, headers, and personal fields. Audit diffs and exports mask sensitive values. |
 | NFR-04 Security | Global auth guard plus `PoliciesGuard` (routes without a declared permission fail closed); CSRF token; sign-in rate limit; `helmet`; body size limit of 1 MB for JSON and 12 MB for multipart; HTTPS with HSTS at Caddy. |
 | NFR-05 Availability | Docker `restart: unless-stopped` with health checks; Uptime Kuma checks `/api/health/ready` and the web URL every minute with alerts to the team channel; deploys outside business hours. |
 | NFR-06 Backup and recovery | Host cron runs `deploy/backup.sh` nightly at 02:00 Manila: a `pg_dump` and a tar of the uploads volume, verified and checksummed, kept 7 days on the server and copied with rclone to an off-site remote (S3-compatible bucket or another host, behind an encrypting `crypt` remote) where they're kept 30 days (ADR-0009). Each successful run pings an Uptime Kuma push monitor, so a missed backup alerts the team. Restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
@@ -336,7 +337,11 @@ Env vars (names only):
 | `SESSION_IDLE_HOURS` | api | Office idle timeout (default 12) |
 | `SESSION_MAX_DAYS` | api | Absolute session lifetime (default 7) |
 | `TRUST_PROXY_HOPS` | api | Use 1 when the private API sits directly behind Caddy. Direct API processes default to 0 |
-| `UPLOADS_DIR` | api | Mount path of the uploads volume |
+| `FILE_STORAGE_DRIVER` | api | `filesystem` by default or `s3` for MinIO |
+| `UPLOADS_DIR` | api | Absolute upload path when using the filesystem |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION` | api, file copy command | MinIO S3 API origin, private bucket, and signing region (defaults to `us-east-1`) |
+| `S3_PREFIX` | api, file copy command | Optional path inside the bucket, such as `uploads-staging` |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api, file copy command | Scoped MinIO credentials from server secret configuration |
 | `MAIL_TRANSPORT` | api | `smtp` (only implementation today); selects the `MailSender` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | api | SMTP connection |
 | `MAIL_FROM` | api | Sender address for reminders |
@@ -359,7 +364,7 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 
 ## 11. Observability
 - Business events at `info`: `auth.login_succeeded`, `auth.login_failed`, `job_order.transitioned`, `stock.moved`, `reminder.digest_sent`, `reminder.email_failed`, `vehicle.status_drift`, `report.exported`. IDs only, no personal data.
-- Health: `/api/health/live` and `/api/health/ready` (database and uploads volume writable); the frontend has `/healthz`.
+- Health: `/api/health/live` and `/api/health/ready` (database and configured upload storage reachable); the frontend has `/healthz`.
 - Development uses manual health checks. The production availability plan calls for uptime monitoring and team alerts.
 - The Admin settings page shows the last reminder run and its outcome.
 

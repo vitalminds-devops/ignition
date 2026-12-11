@@ -82,7 +82,11 @@ it('sends an accepted contact number without spaces', async () => {
 });
 
 it('refuses an expiry date on or before the issue date and opens the License tab (AC-25.3)', async () => {
-  show({ ...fullDriver, licenseExpiresOn: fullDriver.licenseIssuedOn });
+  show({
+    ...fullDriver,
+    licenseIssuedOn: '2024-01-10',
+    licenseExpiresOn: '2024-01-10',
+  });
   expect(screen.getByRole('tab', { name: 'Person' })).toHaveAttribute(
     'aria-selected',
     'true',
@@ -143,15 +147,33 @@ it('shows a license number already in use on its field (AC-25.2)', async () => {
   );
 });
 
-it('sends only changed fields on edit, with an emptied middle name as null', () => {
+it('sends only changed fields on edit and clears blank nullable fields', () => {
   const values = {
     ...fullDriver,
     middleName: '',
     partnerId: '',
+    licenseIssuedOn: '',
     licenseFrontFileId: 'file-front',
     licenseBackFileId: 'file-back',
   };
   expect(
-    driverPayload(values as never, { middleName: true, partnerId: true }),
-  ).toEqual({ middleName: null, partnerId: null });
+    driverPayload(values as never, {
+      middleName: true,
+      partnerId: true,
+      licenseIssuedOn: true,
+    }),
+  ).toEqual({ middleName: null, partnerId: null, licenseIssuedOn: null });
+});
+
+it('saves an edit when a driver has no license issue date', async () => {
+  const driver = { ...fullDriver, licenseIssuedOn: null };
+  request.mockResolvedValueOnce(driver);
+  show(driver);
+  await userEvent.type(screen.getByLabelText('License number'), '0');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledWith('/drivers/driver-1', {
+    method: 'PATCH',
+    json: { licenseNumber: driver.licenseNumber + '0' },
+    csrfToken: 'csrf',
+  });
 });

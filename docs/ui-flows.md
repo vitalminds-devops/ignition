@@ -529,7 +529,8 @@ Two tabs: **Person** (names, birthdate, contact, partner) and **License** (numbe
 | Partner | Select | optional | PARTNER |
 | License number | Input | required, 4–30 | CONFLICT → "License number already used by {driver}" |
 | License type | RadioGroup | required | |
-| Issued on, expires on | Date | required; expiry after issue | |
+| Issued on | Date | Optional | |
+| Expires on | Date | Required. Must follow the issue date when supplied. | |
 | License front, back | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on create | LICENSE_IMAGE |
 
 ### 4.8 Assign or transfer driver (Dialog)

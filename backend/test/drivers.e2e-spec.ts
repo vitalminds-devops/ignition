@@ -371,6 +371,23 @@ it('checks the partner is an active PARTNER lookup and files are unused license 
     .expect(400);
 });
 
+it('accepts an omitted issue date and lets an editor clear a stored issue date', async () => {
+  const fleet = await sessionFor('FLEET_OFFICER');
+  const driver = await createViaApi(fleet, { licenseIssuedOn: undefined });
+  expect(driver.licenseIssuedOn).toBeNull();
+
+  const dated = await createViaApi(fleet);
+  const cleared = await http()
+    .patch(`${drivers}/${dated.id}`)
+    .set(fleet)
+    .send({ licenseIssuedOn: null, licenseExpiresOn: '2024-01-09' })
+    .expect(200);
+  expect(dataOf(cleared.body)).toMatchObject({
+    licenseIssuedOn: null,
+    licenseExpiresOn: '2024-01-09',
+  });
+});
+
 it('serves license images only to Admins and Fleet Officers (TC-25.4)', async () => {
   const fleet = await sessionFor('FLEET_OFFICER');
   const driver = await createViaApi(fleet);

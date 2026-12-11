@@ -150,6 +150,7 @@ it('switches to the Personal tab through the URL and hides Company filters', asy
   );
   show();
   expect(await screen.findByText('Example Owner')).toBeInTheDocument();
+  expect(screen.getByText('1 total record')).toBeVisible();
   expect(vehicles).toHaveBeenCalledWith('/vehicles?ownership=PERSONAL');
   expect(
     screen.queryByRole('button', { name: /Status/ }),
@@ -167,6 +168,7 @@ it('searches and resets the page, then shows the filtered empty state with Clear
   expect(
     await screen.findByText('No vehicles match these filters'),
   ).toBeInTheDocument();
+  expect(screen.getByText('0 total records')).toBeVisible();
   const search = screen.getByRole('textbox', { name: 'Search vehicles' });
   await userEvent.clear(search);
   await userEvent.type(search, 'L300{Enter}');

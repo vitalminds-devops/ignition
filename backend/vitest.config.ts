@@ -7,5 +7,7 @@ export default defineConfig({
   resolve: {
     alias: { '#src': fileURLToPath(new URL('./src', import.meta.url)) },
   },
-  test: { include: ['src/**/*.spec.ts', 'prisma/**/*.spec.ts'] },
+  test: {
+    include: ['src/**/*.spec.ts', 'prisma/**/*.spec.ts', 'test/migration/**/*.spec.ts'],
+  },
 });

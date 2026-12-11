@@ -294,8 +294,8 @@ Edge cases and errors
 **US-25** As a Fleet Officer, I want to keep driver records with their licenses so that only licensed drivers are assigned.
 - **AC-25.1** Given the driver form, when the officer saves names, birthdate, contact number (09XXXXXXXXX or +639XXXXXXXXX), partner, license number, license type (Professional or Non-professional), license issue and expiry dates, and license images front and back (PDF, JPG, or PNG, at most 5 MB each), then the driver is created as Active.
 - **AC-25.2** Given a license number already used by another driver (ignoring case and spaces), when the officer creates or edits a driver with it, then the save is refused.
-- **AC-25.3** Given a license expiry date on or before the issue date, when saved, then the save is refused.
-- **AC-25.4** Given license images, Admins and Fleet Officers can preview the front and back inside the driver record or download each original separately. Both actions enforce the license image's existing access rules.
+- **AC-25.3** The license issue date is optional. If supplied, the expiry date must be after it. The expiry date is required.
+- **AC-25.4** Only Admins and Fleet Officers can preview the front and back inside the driver record or download each original separately. Both actions enforce the license image's access rules.
 - **AC-25.5** Given a driver, when the officer deactivates them, then their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in.
 - **AC-25.6** Given a driver record, Admins and Fleet Officers see whether the driver has a login. When the driver has none, an Admin can choose **Create login**, which opens Add user with the Driver role and that driver already picked. (Added by CR 2026-12-08.)
 

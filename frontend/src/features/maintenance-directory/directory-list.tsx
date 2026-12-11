@@ -5,6 +5,7 @@ import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { Ellipsis, Pencil, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
+import { RecordListHeading } from '@/components/record-list-heading';
 import { DataTable } from '@/components/data-table';
 import { DataTableColumnHeader } from '@/components/data-table-column-header';
 import { DataTableFacetedFilter } from '@/components/data-table-faceted-filter';
@@ -161,8 +162,15 @@ export function DirectoryList({
 
   return (
     <section className="min-w-0 space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <RecordListHeading
+        title={title}
+        total={results.data?.meta.totalItems}
+        description={
+          directory === 'vendors'
+            ? 'Manage suppliers and their contact details.'
+            : 'Manage mechanics and their contact details.'
+        }
+      >
         {canManage && (
           <Button
             ref={createButton}
@@ -174,7 +182,7 @@ export function DirectoryList({
             <Plus aria-hidden /> New {singular}
           </Button>
         )}
-      </header>
+      </RecordListHeading>
       <div className="flex flex-wrap items-center gap-2">
         <ListSearch
           value={query.get('q') ?? ''}

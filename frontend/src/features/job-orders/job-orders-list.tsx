@@ -5,6 +5,7 @@ import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { RecordListHeading } from '@/components/record-list-heading';
 import { DataTable } from '@/components/data-table';
 import { DataTableColumnHeader } from '@/components/data-table-column-header';
 import { DataTableFacetedFilter } from '@/components/data-table-faceted-filter';
@@ -240,13 +241,11 @@ export function JobOrdersList({
 
   return (
     <section className="min-w-0 space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Job orders</h1>
-          <p className="text-muted-foreground">
-            Repair and maintenance requests and their approval.
-          </p>
-        </div>
+      <RecordListHeading
+        title="Job orders"
+        total={orders.data?.meta.totalItems}
+        description="Repair and maintenance requests and their approval."
+      >
         {canCreate && (
           <Button asChild>
             <Link href={jobOrdersPath + '/new'}>
@@ -254,7 +253,7 @@ export function JobOrdersList({
             </Link>
           </Button>
         )}
-      </header>
+      </RecordListHeading>
       {canApprove && (
         <Tabs
           value={isAwaiting ? 'awaiting' : 'all'}

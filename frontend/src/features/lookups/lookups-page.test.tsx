@@ -69,6 +69,7 @@ it('lists every value of the selected type, active and inactive, and switches ta
   list.mockResolvedValue(page([first, second]));
   show();
   expect(await screen.findByText('Pinamalayan')).toBeInTheDocument();
+  expect(screen.getByText('2 total records')).toBeVisible();
   expect(list).toHaveBeenCalledWith(
     '/lookups?type=SITE_AREA&pageSize=100&page=1',
     expect.anything(),

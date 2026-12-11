@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo } from 'react';
+import { RecordListHeading } from '@/components/record-list-heading';
 import { DataTable } from '@/components/data-table';
 import { DataTableFacetedFilter } from '@/components/data-table-faceted-filter';
 import { DataTablePagination } from '@/components/data-table-pagination';
@@ -127,12 +128,11 @@ export function ChecklistsList({
 
   return (
     <section className="min-w-0 space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Checklists</h1>
-        <p className="text-muted-foreground">
-          Review trip inspections and follow up on reported issues.
-        </p>
-      </header>
+      <RecordListHeading
+        title="Checklists"
+        total={page?.totalItems}
+        description="Review trip inspections and follow up on reported issues."
+      />
       <div
         role="group"
         aria-label="Checklist filters"

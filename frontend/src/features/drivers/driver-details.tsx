@@ -259,7 +259,9 @@ export function DriverView({
                 {licenseTypeLabels[driver.licenseType]}
               </DetailRow>
               <DetailRow label="Issued on">
-                {formatManilaDate(driver.licenseIssuedOn)}
+                {driver.licenseIssuedOn
+                  ? formatManilaDate(driver.licenseIssuedOn)
+                  : '—'}
               </DetailRow>
               <DetailRow label="Expires on">
                 {formatManilaDate(driver.licenseExpiresOn)}

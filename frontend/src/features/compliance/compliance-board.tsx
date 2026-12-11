@@ -6,6 +6,7 @@ import { Ellipsis } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { RecordListHeading } from '@/components/record-list-heading';
 import { DataTable } from '@/components/data-table';
 import { DataTablePagination } from '@/components/data-table-pagination';
 import {
@@ -171,13 +172,11 @@ export function ComplianceBoard({
 
   return (
     <section className="min-w-0 space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Compliance</h1>
-        <p className="text-muted-foreground">
-          Registration and insurance of every active Company vehicle, most
-          urgent first.
-        </p>
-      </header>
+      <RecordListHeading
+        title="Compliance"
+        total={board.data?.meta.totalItems}
+        description="Registration and insurance of every active Company vehicle, most urgent first."
+      />
       <Tabs
         value={params.get('overall') ?? 'ALL'}
         onValueChange={(value) =>
