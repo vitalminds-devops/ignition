@@ -158,6 +158,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.postgres.yml
       DOMAIN: localhost
       APP_ORIGIN: https://localhost
       IMAGE_TAG: ci-${{ github.sha }}
@@ -186,7 +187,9 @@ jobs:
           COMPOSE_PROFILES: tools
         with:
           source: .
-          files: docker-compose.yml
+          files: |
+            docker-compose.yml
+            docker-compose.postgres.yml
           targets: api,web,migrate
           load: true
           set: |
