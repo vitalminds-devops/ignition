@@ -57,13 +57,20 @@ services:
       target: runtime
     environment:
       NODE_ENV: ${NODE_ENV:-production}
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the ignition_app role}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the restricted runtime role}
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN}
       SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-ignition_session}
       SESSION_IDLE_HOURS: ${SESSION_IDLE_HOURS:-12}
       SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-7}
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
       UPLOADS_DIR: /app/uploads
+      FILE_STORAGE_DRIVER: ${FILE_STORAGE_DRIVER:-filesystem}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_PREFIX: ${S3_PREFIX:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       MAIL_TRANSPORT: ${MAIL_TRANSPORT:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -76,27 +83,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
       - uploads:/app/uploads
-    depends_on:
-      postgres:
-        condition: service_healthy
     healthcheck: *health
     mem_limit: 512m
-
-  postgres:
-    <<: *service
-    image: postgres:17
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-ignition_owner}
-      POSTGRES_DB: ${POSTGRES_DB:-ignition}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD}
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-      - ./deploy/postgres/init-app-role.sql:/docker-entrypoint-initdb.d/10-ignition-app.sql:ro
-    healthcheck:
-      <<: *health
-      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
-    mem_limit: 768m
 
   migrate:
     <<: *service
@@ -109,12 +97,9 @@ services:
       target: migrate
     environment:
       MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-}
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the ignition_app role}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the restricted runtime role}
       SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
-    depends_on:
-      postgres:
-        condition: service_healthy
     mem_limit: 512m
 
   mailpit:
@@ -127,7 +112,6 @@ services:
     mem_limit: 128m
 
 volumes:
-  postgres-data:
   uploads:
   caddy-data:
   caddy-config:

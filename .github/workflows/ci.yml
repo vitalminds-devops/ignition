@@ -158,6 +158,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.postgres.yml
       DOMAIN: localhost
       APP_ORIGIN: https://localhost
       IMAGE_TAG: ci-${{ github.sha }}
@@ -168,11 +169,20 @@ jobs:
       - name: Configure the isolated Compose stack
         shell: bash
         run: |
+          smoke_override="$RUNNER_TEMP/ignition-smoke.compose.yml"
+          cat > "$smoke_override" <<'YAML'
+          services:
+            caddy:
+              ports: !override
+                - target: 443
+                  host_ip: 127.0.0.1
+          YAML
           owner_password="$(openssl rand -hex 24)"
           runtime_password="$(openssl rand -hex 24)"
           echo "::add-mask::$owner_password"
           echo "::add-mask::$runtime_password"
           {
+            echo "COMPOSE_FILE=$COMPOSE_FILE:$smoke_override"
             echo "POSTGRES_PASSWORD=$owner_password"
             echo "POSTGRES_APP_PASSWORD=$runtime_password"
             echo "DATABASE_URL=postgresql://ignition_app:$runtime_password@postgres:5432/ignition"
@@ -186,7 +196,9 @@ jobs:
           COMPOSE_PROFILES: tools
         with:
           source: .
-          files: docker-compose.yml
+          files: |
+            docker-compose.yml
+            docker-compose.postgres.yml
           targets: api,web,migrate
           load: true
           set: |
@@ -203,11 +215,13 @@ jobs:
         run: |
           root_ca="$RUNNER_TEMP/ignition-caddy-root.crt"
           docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$root_ca"
+          binding="$(docker compose port caddy 443)"
+          smoke_origin="https://localhost:${binding##*:}"
           curl_flags=(--fail --silent --show-error --cacert "$root_ca")
-          curl "${curl_flags[@]}" --location https://localhost/ -o "$RUNNER_TEMP/ignition-home.html"
+          curl "${curl_flags[@]}" --location "$smoke_origin/" -o "$RUNNER_TEMP/ignition-home.html"
           grep -qi '<html' "$RUNNER_TEMP/ignition-home.html"
           for path in /healthz /api/health/live /api/health/ready; do
-            curl "${curl_flags[@]}" -D "$RUNNER_TEMP/ignition-headers" "https://localhost$path" |
+            curl "${curl_flags[@]}" -D "$RUNNER_TEMP/ignition-headers" "$smoke_origin$path" |
               jq -e '.status == "ok"'
             grep -iq '^strict-transport-security: max-age=31536000' "$RUNNER_TEMP/ignition-headers"
           done

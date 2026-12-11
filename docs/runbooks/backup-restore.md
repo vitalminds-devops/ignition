@@ -6,6 +6,8 @@ Meets NFR-06: daily database and file backups kept 30 days, at most 24 hours of 
 
 These commands cover filesystem-backed uploads. Before relying on nightly backups for production, agree with the server owner on how to pause attachment writes and cleanup during capture or take a coordinated snapshot. The script dumps the database before archiving the live uploads volume. If a file is deleted between those steps, the dump can still reference it even when both archive checks pass. The [pre-deploy backup](deploy.md#2-back-up-an-existing-deployment) stops the API during capture. With MinIO, include the private bucket or environment prefix in the coordinated backup and drill.
 
+For external PostgreSQL, follow [external backup and restore](external-postgres.md#backup-and-restore). The same retention and restore drill apply. The dedicated restore commands below use `COMPOSE_FILE=docker-compose.yml:docker-compose.postgres.yml` and database URLs at `postgres:5432` in their private root `.env`.
+
 | What | Where | Kept |
 |---|---|---|
 | `ignition-{stamp}.dump` | PostgreSQL custom-format dump | 7 days on the server, 30 days off-site |
@@ -61,6 +63,7 @@ Use the real checkout path and push URL. Keep the push URL out of the repo. The 
 |---|---|
 | `BACKUP_REMOTE` | Required. rclone destination |
 | `BACKUP_DIR` | Local folder, default `$HOME/ignition-backups` |
+| `BACKUP_PGSERVICE` | Set for external PostgreSQL. Named libpq connection for the environment-specific database backup login |
 | `BACKUP_PING_URL` | Optional Uptime Kuma push URL, called only after a successful run |
 
 Disk use: each set is roughly the database size plus the uploads size, kept 7 days. If the disk passes 80 %, see [incidents](incidents.md#disk-full).
