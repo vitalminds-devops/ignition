@@ -21,15 +21,26 @@ incoming="$BACKUP_DIR/.incoming-$stamp"
 mkdir "$incoming"
 trap 'rm -rf "$incoming"' EXIT
 
-# Database first: an uploads archive taken later can only hold extra files, never miss referenced ones.
+# Pause attachment writes and cleanup for a consistent database and uploads pair.
 log "dumping database"
-docker compose exec -T postgres sh -ec \
-  'pg_dump --format=custom --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' \
-  > "$incoming/ignition-$stamp.dump"
-docker compose exec -T postgres pg_restore --list < "$incoming/ignition-$stamp.dump" > /dev/null
+if [[ -n "${BACKUP_PGSERVICE:-}" ]]; then
+  PGSERVICE="$BACKUP_PGSERVICE" pg_dump --no-password --format=custom > "$incoming/ignition-$stamp.dump"
+  pg_restore --list "$incoming/ignition-$stamp.dump" > /dev/null
+else
+  docker compose exec -T postgres sh -ec \
+    'pg_dump --format=custom --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' \
+    > "$incoming/ignition-$stamp.dump"
+  docker compose exec -T postgres pg_restore --list < "$incoming/ignition-$stamp.dump" > /dev/null
+fi
 
 log "archiving uploads"
-docker compose exec -T api tar -C /app/uploads -cf - . > "$incoming/ignition-$stamp-uploads.tar"
+docker compose run --rm --no-deps --no-build -T --entrypoint sh api -ec '
+  if [ "$FILE_STORAGE_DRIVER" != filesystem ]; then
+    echo "Use the coordinated object-storage backup procedure" >&2
+    exit 1
+  fi
+  tar -C "$UPLOADS_DIR" -cf - .
+' > "$incoming/ignition-$stamp-uploads.tar"
 tar -tf "$incoming/ignition-$stamp-uploads.tar" > /dev/null
 
 (cd "$incoming" && sha256sum "ignition-$stamp.dump" "ignition-$stamp-uploads.tar" > "ignition-$stamp.sha256")

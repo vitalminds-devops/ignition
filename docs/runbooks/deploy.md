@@ -25,6 +25,8 @@ Open `http://localhost:3000` in Chrome or Edge. Sign in as the seeded Admin, cha
 
 ## Docker deployment for staging and production
 
+Use the [external PostgreSQL procedure](external-postgres.md) for `ignition-staging.myfi.com.ph` and `ignition.myfi.com.ph`. It covers the database and storage checks, exact staging rollout, and rollback. The database steps below are for the dedicated PostgreSQL option.
+
 The deploy operator runs the server commands from the Ignition checkout. Use a staging commit with a passing **Ignition CI** check and complete UAT before promoting to `main`. Use the approved release tag for production and the same API, web, and migration images tested on staging. Record the staging image tag and image IDs so the production host can verify it has the same images before migrating.
 
 ### 1. Provision the host
@@ -46,6 +48,8 @@ free -h
 2. If Nginx Proxy Manager or another service owns 80 or 443, leave it running. The server owner needs to confirm which service owns public HTTPS and certificates, what private address it can forward to, and how the request host, scheme, and client IP will reach the API. The direct-Caddy configuration uses one trusted proxy hop. Resolve and test the ingress arrangement before starting the stack on that host.
 3. Create the checkout and its private root `.env` using [the deployment template](../../deploy/.env.example). Restrict file permissions to the deploy operator (`chmod 600 .env`). Set a unique Compose project name for each environment.
 
+For a dedicated PostgreSQL deployment, set `COMPOSE_FILE=docker-compose.yml:docker-compose.postgres.yml` in the root `.env`, enable the `POSTGRES_*` settings, and point both database URLs at `postgres:5432` with their respective credentials. Set `DOMAIN`, `APP_ORIGIN`, and the project name for that deployment. Keep this Compose file selection for backup, restore, and rollback commands.
+
 For an existing deployment, keep its current `COMPOSE_PROJECT_NAME`, `POSTGRES_USER`, `POSTGRES_DB`, and connection strings. If the deployment used the former default project name, set `COMPOSE_PROJECT_NAME=vms` explicitly before deploying Ignition. This keeps Compose attached to the existing database and uploads volumes. Keep any existing `SESSION_COOKIE_NAME` override to preserve active sign-ins.
 
 | Settings | Server values |
@@ -63,7 +67,7 @@ From the checkout, run `docker compose config --quiet` to validate interpolation
 
 PostgreSQL creates the runtime role on the first start of an empty volume. Changing the bootstrap passwords later requires a database credential rotation. Confirm the effective project name and attached volumes against the existing deployment before starting PostgreSQL.
 
-The default Compose stack stores attachments in the private uploads volume. [ADR-0011](../adr/0011-minio-upload-storage.md) defines the MinIO option. A MinIO cutover needs API container configuration for `FILE_STORAGE_DRIVER` and `S3_*`, and coordinated object-store backup and restore. The default Compose file passes only filesystem storage configuration. Review the [legacy migration handoff](legacy-migration-handoff.md) separately if production requires historical business data.
+The default Compose stack stores attachments in the private uploads volume. [ADR-0011](../adr/0011-minio-upload-storage.md) defines the MinIO option. To use existing MinIO, configure `FILE_STORAGE_DRIVER=s3` and `S3_*` and follow the [attachment reconciliation and recovery procedure](external-postgres.md#reconcile-attachments). Review the [legacy migration handoff](legacy-migration-handoff.md) separately if production requires historical business data.
 
 ### 2. Back up an existing deployment
 
