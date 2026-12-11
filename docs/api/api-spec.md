@@ -1,6 +1,6 @@
 # API specification: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.1 · Updated 2026-11-26 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v0.1, tech design v0.2, data model v0.1
+> Status: Approved · Version 0.2 · Updated 2026-12-11 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
 
 ## 1. Conventions
 - Base URL `/api/v1`. JSON with camelCase fields, UUID ids, ISO 8601 UTC timestamps, date-only values as `YYYY-MM-DD` (Asia/Manila calendar dates), money as `{ "amount": "1250.00", "currency": "PHP" }`. Other decimals (liters, odometer, stock quantities) are decimal strings, e.g. `"38.250"`.
@@ -5133,3 +5133,32 @@ None.
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
+| 0.2 | 2026-12-11 | Health endpoints use the /api base path (#3). |
+| 0.2 | 2026-12-11 | Record the login Origin check, session cookie rotation on password change, and trusted proxy setting (#9). |
+| 0.2 | 2026-12-11 | Document user validation, password reset limits, and the Users module and its dependencies (#16). |
+| 0.2 | 2026-12-11 | Document lookup uniqueness, ordering, settings validation, and shared lookup reference checks (#18). |
+| 0.2 | 2026-12-11 | Document vehicle list filters, ownership, plate conflicts, history permission, and database constraints (#20). |
+| 0.2 | 2026-12-11 | Define compliance status priority, period overlap and constraints, list behavior, and initial periods (#22). |
+| 0.2 | 2026-12-11 | Document user email and eligibility for the reminder digest, with the reminder API, mail module, and schedule (#24). |
+| 0.2 | 2026-12-11 | Document driver search and masking, license anonymization, and the driver link constraints (#26). |
+| 0.2 | 2026-12-11 | Document assignment concurrency, transfer and release notes, and database constraints (#28). |
+| 0.2 | 2026-12-11 | Document fuel odometer rules, idempotency and retry responses, and fuel entry constraints (#30). |
+| 0.2 | 2026-12-11 | Document the office vehicle summary, Manila date range defaults, and monthly fuel chart (#32). |
+| 0.2 | 2026-12-11 | Document malformed UUID responses for vendor and mechanic details (#33). |
+| 0.2 | 2026-12-11 | Document stock movement validation and the job order reference (#35). |
+| 0.2 | 2026-12-11 | Document job order draft rules, checklist and stock links, odometer warnings, and linked issuance coverage (#37). |
+| 0.2 | 2026-12-11 | Document job order transitions, approver counts, timeline, and paginated audit history (#38). |
+| 0.2 | 2026-12-11 | Document receipt relations and actions, print overflow, and maintenance totals and coverage (#39). |
+| 0.2 | 2026-12-11 | Document driver-link validation and the database constraint, plus the seeded sign-in and office redirect journey (#42). |
+| 0.2 | 2026-12-11 | Document the checklist creation context, eligible vehicles, odometer comparison, and duplicate open trips (#43). |
+| 0.2 | 2026-12-11 | Document checklist corrections, end trip validation, and flagged and overdue filters (#44). |
+| 0.2 | 2026-12-11 | Document the checklist link on a job order, its foreign key and validation, and office checklist filters and actions (#46). |
+| 0.2 | 2026-12-11 | Document car wash driver and photo rules and the Company vehicle rule for checklists (#47). |
+| 0.2 | 2026-12-11 | Document searchable car wash vehicle options, My vehicle, and the driver car wash journey (#48). |
+| 0.2 | 2026-12-11 | Document role-aware dashboard results, partial failures, Manila fuel dates, and upcoming expiries (#49). |
+| 0.2 | 2026-12-11 | Document fleet workbook exports, date and vehicle filters, masking, and row limits (#51). |
+| 0.2 | 2026-12-11 | Deliver six maintenance workbook exports with the permissions defined in the contract (#52). |
+| 0.2 | 2026-12-11 | Document inclusive Manila audit log dates and the driver and spare part History tabs (#54). |
+| 0.2 | 2026-12-11 | Document the report worksheet preview endpoint and test its samples and permissions (#159). |
+| 0.2 | 2026-12-11 | Document capture-time validation and clock drift, end trip idempotency, the eight-day replay window, and coverage (#198). |
+| 0.2 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |

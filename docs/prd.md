@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 1.0 · Updated 2026-12-08 · Owner: nodexmon
+> Status: Approved · Version 1.1 · Updated 2026-12-11 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -538,3 +538,9 @@ Edge cases and errors
 | 0.3 | 2026-12-05 | Add worksheet previews and quick date ranges to Reports. The dev approved the [change request](README.md#change-requests) in the Reports discussion on 2026-12-05. |
 | 0.4 | 2026-12-08 | Make linking a Driver user to a driver record clearer: AC-03.7, AC-03.8, AC-25.6. The dev approved the [change request](README.md#change-requests) on 2026-12-08. |
 | 1.0 | 2026-12-08 | Scope change: move offline mode for drivers from Later into the first release as F15 (US-41 to US-43, BR-36 to BR-39), and update the F8 lost-signal edge case, NFR-09, and the driver-signal risk. The dev approved the [change request](README.md#change-requests) on 2026-12-08. |
+| 1.1 | 2026-12-11 | Clarify which registration and insurance period statuses determine overall compliance (BR-08, #22). |
+| 1.1 | 2026-12-11 | Allow a unique email per user and send the digest to active Admins and Fleet Officers with an email address (AC-03.1, AC-13.2, #24). |
+| 1.1 | 2026-12-11 | Add header plate search (AC-08.3, #184). |
+| 1.1 | 2026-12-11 | Allow five minutes of phone clock drift when validating offline capture times (BR-39, #198). |
+| 1.1 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |
+| 1.1 | 2026-12-11 | Add in-app driver license and job order receipt previews and original downloads (AC-25.4, AC-22.2). |

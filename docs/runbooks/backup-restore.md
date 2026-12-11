@@ -1,6 +1,6 @@
 # Back up and restore Ignition
 
-> Status: Draft · Version 0.1 · Updated 2026-12-08 · Owner: DevOps
+> Status: Draft · Version 0.2 · Updated 2026-12-11 · Owner: DevOps
 
 Meets NFR-06: daily database and file backups kept 30 days, at most 24 hours of data lost (RPO), and at most 4 hours to restore (RTO). The design is in [ADR-0009](../adr/0009-offsite-backups-rclone.md) and [tech design §9](../tech-design.md#9-non-functional-requirements).
 
@@ -181,3 +181,9 @@ Checklist:
 | | | | | | | |
 
 See also [deploy](deploy.md) and [incidents](incidents.md).
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.2 | 2026-12-11 | Document nightly off-site backups, restore drills, and incident response. See ADR-0009 (#59). |

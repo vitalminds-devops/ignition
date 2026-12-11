@@ -1,6 +1,6 @@
 # Test plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.2 · Updated 2026-11-27 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.1
+> Status: Approved · Version 0.3 · Updated 2026-12-11 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0), UI flows v0.5
 
 ## 1. Strategy
 | Level | Tool | Scope | When it runs |
@@ -181,7 +181,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-43.3 | US-43 | sending pauses, the driver is asked to sign in, and the entries are kept | TC-43.3 | FE unit |
 | AC-43.4 | US-43 | the home shows how many are Waiting to send and Need attention, each opening the Outbox | TC-43.4 | FE unit |
 
-141 acceptance criteria, 141 covered.
+159 acceptance criteria, 159 covered.
 
 ## 3. Test cases
 ### 3.1 Acceptance test cases
@@ -599,3 +599,41 @@ Review `Ignition CI` on PRs to `development`, `staging`, and `main` before mergi
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
 | 0.2 | 2026-11-27 | Record the Windows smoke checks and manual GitHub CI review. |
+| 0.3 | 2026-12-11 | Document the Compose stack, image tags, Caddy routing, volumes, and Docker smoke checks (#6). |
+| 0.3 | 2026-12-11 | Record required CI and standard and weekly browser coverage (#7). |
+| 0.3 | 2026-12-11 | Document the authenticated shell test accounts and same-origin HTTPS runner (#13). |
+| 0.3 | 2026-12-11 | Define compliance status priority, period overlap and constraints, list behavior, and initial periods (#22). |
+| 0.3 | 2026-12-11 | Document the vehicle profile, compliance tab and board, and the renewal browser journey (#23). |
+| 0.3 | 2026-12-11 | Add the assignment journey and accessibility coverage (#29). |
+| 0.3 | 2026-12-11 | Document directory form redirects and vendor and mechanic workflow coverage (#34). |
+| 0.3 | 2026-12-11 | Cover spare parts form redirects, the job order picker, and the stock movement journey (#36). |
+| 0.3 | 2026-12-11 | Document job order draft rules, checklist and stock links, odometer warnings, and linked issuance coverage (#37). |
+| 0.3 | 2026-12-11 | Document receipt relations and actions, print overflow, and maintenance totals and coverage (#39). |
+| 0.3 | 2026-12-11 | Document the job order status filter, approvals link, and list and form tests (#40). |
+| 0.3 | 2026-12-11 | Document job order actions, receipts, approval and completion workflows, and their browser and component coverage (#41). |
+| 0.3 | 2026-12-11 | Document driver-link validation and the database constraint, plus the seeded sign-in and office redirect journey (#42). |
+| 0.3 | 2026-12-11 | Document driver trips, trip forms and edits, and API setup for the trip browser journey (#45). |
+| 0.3 | 2026-12-11 | Document searchable car wash vehicle options, My vehicle, and the driver car wash journey (#48). |
+| 0.3 | 2026-12-11 | Document inline dashboard retries and the dashboard-to-renewal browser journey (#50). |
+| 0.3 | 2026-12-11 | Deliver the Reports page and cover workbook downloads across office roles (#53). |
+| 0.3 | 2026-12-11 | Document the nightly vehicle status repair, system audit entry, and drift verification (#55). |
+| 0.3 | 2026-12-11 | Cover desktop and phone browsers, Pixel 7 performance, and the 400,000-byte client photo budget (#56). |
+| 0.3 | 2026-12-11 | Document the checklist list-order index, volume dataset, and k6 load test and results (#57). |
+| 0.3 | 2026-12-11 | Document the shared design system and Users redesign, including controls, dialogs, list styles, and UI coverage (#87). |
+| 0.3 | 2026-12-11 | Document PDF.js (ADR-0008), compliance document previews and downloads, and their test coverage (#151). |
+| 0.3 | 2026-12-11 | Document the report worksheet preview endpoint and test its samples and permissions (#159). |
+| 0.3 | 2026-12-11 | Document report worksheet navigation, Manila date presets, and download coverage (#160). |
+| 0.3 | 2026-12-11 | Document the checklist export-order index, batched export responsiveness and row integrity checks, and load test results (#171). |
+| 0.3 | 2026-12-11 | Document driver-first login linking, login status on driver records, and the admin browser journey (#179). |
+| 0.3 | 2026-12-11 | Add header plate search (AC-08.3) and document its keyboard shortcut, recent vehicles, and coverage (#184). |
+| 0.3 | 2026-12-11 | Document the split of the Admin browser journey into serial tests (#188). |
+| 0.3 | 2026-12-11 | Document Admin session reuse within the sign-in limit (#192). |
+| 0.3 | 2026-12-11 | Document the Playwright sign-in budget and reuse of saved role sessions (#194). |
+| 0.3 | 2026-12-11 | Document home-screen installation, offline page and shell caching, and the install browser journey (#197). |
+| 0.3 | 2026-12-11 | Document capture-time validation and clock drift, end trip idempotency, the eight-day replay window, and coverage (#198). |
+| 0.3 | 2026-12-11 | Document outbox send order, retry and sign-in behavior, retained photo IDs, and coverage (#199). |
+| 0.3 | 2026-12-11 | Document offline forms and saved context, outbox review and sign-out behavior, and the offline driver journey (#200). |
+| 0.3 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |
+| 0.3 | 2026-12-11 | Add in-app driver license and job order receipt previews, original downloads, and coverage. |
+| 0.3 | 2026-12-11 | Document the private MinIO driver, cutover, environment prefixes, and storage verification. See ADR-0011. |
+| 0.3 | 2026-12-11 | Document the office navigation, phone drawer, shared shadcn conventions, and browser coverage. |

@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.5 · Updated 2026-12-08 · Owner: nodexmon · Based on PRD v1.0
+> Status: Approved · Version 0.6 · Updated 2026-12-11 · Owner: nodexmon · Based on PRD v1.1
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -404,3 +404,23 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.3 | 2026-11-26 | Approvers also get read access to job orders and receipts, as in the legacy system (found in the UI flows step) |
 | 0.4 | 2026-11-27 | Record native Windows development and manual local health checks. |
 | 0.5 | 2026-12-08 | Installable, offline-capable driver pages (PRD v1.0 F15, ADR-0010): manifest and service worker, IndexedDB outbox, offline filing flow, capture time, idempotency replay extended to 8 days. |
+| 0.6 | 2026-12-11 | Document runtime and migration database roles, seed settings, and separate test URLs (#4). |
+| 0.6 | 2026-12-11 | Document the Compose stack, image tags, Caddy routing, volumes, and Docker smoke checks (#6). |
+| 0.6 | 2026-12-11 | Record the login Origin check, session cookie rotation on password change, and trusted proxy setting (#9). |
+| 0.6 | 2026-12-11 | Document user validation, password reset limits, and the Users module and its dependencies (#16). |
+| 0.6 | 2026-12-11 | Document lookup uniqueness, ordering, settings validation, and shared lookup reference checks (#18). |
+| 0.6 | 2026-12-11 | Document vehicle list filters, ownership, plate conflicts, history permission, and database constraints (#20). |
+| 0.6 | 2026-12-11 | Define compliance status priority, period overlap and constraints, list behavior, and initial periods (#22). |
+| 0.6 | 2026-12-11 | Document user email and eligibility for the reminder digest, with the reminder API, mail module, and schedule (#24). |
+| 0.6 | 2026-12-11 | Document fuel odometer rules, idempotency and retry responses, and fuel entry constraints (#30). |
+| 0.6 | 2026-12-11 | Document the nightly vehicle status repair, system audit entry, and drift verification (#55). |
+| 0.6 | 2026-12-11 | Cover desktop and phone browsers, Pixel 7 performance, and the 400,000-byte client photo budget (#56). |
+| 0.6 | 2026-12-11 | Document nightly off-site backups, restore drills, and incident response. See ADR-0009 (#59). |
+| 0.6 | 2026-12-11 | Document job order material reordering and cost layout, the form breadcrumbs, and dnd-kit (ADR-0007) (#125). |
+| 0.6 | 2026-12-11 | Document PDF.js (ADR-0008), compliance document previews and downloads, and their test coverage (#151). |
+| 0.6 | 2026-12-11 | Document home-screen installation, offline page and shell caching, and the install browser journey (#197). |
+| 0.6 | 2026-12-11 | Document capture-time validation and clock drift, end trip idempotency, the eight-day replay window, and coverage (#198). |
+| 0.6 | 2026-12-11 | Document outbox send order, retry and sign-in behavior, retained photo IDs, and coverage (#199). |
+| 0.6 | 2026-12-11 | Document offline forms and saved context, outbox review and sign-out behavior, and the offline driver journey (#200). |
+| 0.6 | 2026-12-11 | Document the private MinIO driver, cutover, environment prefixes, and storage verification. See ADR-0011. |
+| 0.6 | 2026-12-11 | Document the optional API port and its default of 3001. |

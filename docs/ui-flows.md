@@ -1,6 +1,6 @@
 # UI pages and flows: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.4 · Updated 2026-11-30 · Based on PRD v0.1, API spec v0.1 (contract 1.0.0)
+> Status: Approved · Version 0.5 · Updated 2026-12-11 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
@@ -938,3 +938,42 @@ None.
 | 0.2 | 2026-11-26 | Record the approved light monochrome design, status cues, and reference layouts. |
 | 0.4 | 2026-11-30 | Office create and edit forms open in Dialogs: Driver, Fuel entry, Spare part, and office Car wash join User and Vehicle; their `/new` and `/edit` routes redirect. Long Dialog forms use tabs with a steady height. Job order stays a page; driver phone forms stay pages. |
 | 0.3 | 2026-11-29 | Replace the design notes with the soft monochrome direction: shadcn/ui Maia style, plate chip, exceptions-only status tones, motion rules, and copy rules. Details in `DESIGN.md`. |
+| 0.5 | 2026-12-11 | Document the office user directory, account forms, action dialogs, and shared controls (#17). |
+| 0.5 | 2026-12-11 | Describe lookup rename and reorder behavior and the last reminder run in Settings (#19). |
+| 0.5 | 2026-12-11 | Document the vehicle list filters and Personal tab columns (#21). |
+| 0.5 | 2026-12-11 | Document the vehicle profile, compliance tab and board, and the renewal browser journey (#23). |
+| 0.5 | 2026-12-11 | Document the expiring list, reminder bell, and reminder status and failure feedback (#25). |
+| 0.5 | 2026-12-11 | Deliver the driver list, profile, license dialogs, and shared history list as specified (#27). |
+| 0.5 | 2026-12-11 | Document the fuel edit redirect and detail workflow (#31). |
+| 0.5 | 2026-12-11 | Document the office vehicle summary, Manila date range defaults, and monthly fuel chart (#32). |
+| 0.5 | 2026-12-11 | Document directory form redirects and vendor and mechanic workflow coverage (#34). |
+| 0.5 | 2026-12-11 | Cover spare parts form redirects, the job order picker, and the stock movement journey (#36). |
+| 0.5 | 2026-12-11 | Document job order draft rules, checklist and stock links, odometer warnings, and linked issuance coverage (#37). |
+| 0.5 | 2026-12-11 | Document the job order status filter, approvals link, and list and form tests (#40). |
+| 0.5 | 2026-12-11 | Document job order actions, receipts, approval and completion workflows, and their browser and component coverage (#41). |
+| 0.5 | 2026-12-11 | Document driver trips, trip forms and edits, and API setup for the trip browser journey (#45). |
+| 0.5 | 2026-12-11 | Document the checklist link on a job order, its foreign key and validation, and office checklist filters and actions (#46). |
+| 0.5 | 2026-12-11 | Document searchable car wash vehicle options, My vehicle, and the driver car wash journey (#48). |
+| 0.5 | 2026-12-11 | Document inline dashboard retries and the dashboard-to-renewal browser journey (#50). |
+| 0.5 | 2026-12-11 | Deliver the Reports page and cover workbook downloads across office roles (#53). |
+| 0.5 | 2026-12-11 | Document inclusive Manila audit log dates and the driver and spare part History tabs (#54). |
+| 0.5 | 2026-12-11 | Cover desktop and phone browsers, Pixel 7 performance, and the 400,000-byte client photo budget (#56). |
+| 0.5 | 2026-12-11 | Document the shared design system and Users redesign, including controls, dialogs, list styles, and UI coverage (#87). |
+| 0.5 | 2026-12-11 | Document job order material reordering and cost layout, the form breadcrumbs, and dnd-kit (ADR-0007) (#125). |
+| 0.5 | 2026-12-11 | Document the sign-in and change-password cards and their supporting information (#132). |
+| 0.5 | 2026-12-11 | Document sample placeholders, file drop zones, upload validation hints, and progress (#133). |
+| 0.5 | 2026-12-11 | Document the shared shadcn containers, empty states, and form controls (#134). |
+| 0.5 | 2026-12-11 | Document PDF.js (ADR-0008), compliance document previews and downloads, and their test coverage (#151). |
+| 0.5 | 2026-12-11 | Document report worksheet navigation, Manila date presets, and download coverage (#160). |
+| 0.5 | 2026-12-11 | Document driver-first login linking, login status on driver records, and the admin browser journey (#179). |
+| 0.5 | 2026-12-11 | Document the Profile layout and shared detail cards (#182). |
+| 0.5 | 2026-12-11 | Add header plate search (AC-08.3) and document its keyboard shortcut, recent vehicles, and coverage (#184). |
+| 0.5 | 2026-12-11 | Document list search after a 300 ms pause and immediate search on Enter (#185). |
+| 0.5 | 2026-12-11 | Document home-screen installation, offline page and shell caching, and the install browser journey (#197). |
+| 0.5 | 2026-12-11 | Document offline forms and saved context, outbox review and sign-out behavior, and the offline driver journey (#200). |
+| 0.5 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |
+| 0.5 | 2026-12-11 | Add in-app driver license and job order receipt previews, original downloads, and coverage. |
+| 0.5 | 2026-12-11 | Document drag ordering and A–Z sorting for lookups and the toast styles. |
+| 0.5 | 2026-12-11 | Document the office navigation, phone drawer, shared shadcn conventions, and browser coverage. |
+| 0.5 | 2026-12-11 | Document the Users search and filter controls, clearing behavior, and styling guidance. |
+| 0.5 | 2026-12-11 | Document the vehicle create and edit dialogs, first-period tabs, list actions, and redirects. |

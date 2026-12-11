@@ -1,6 +1,6 @@
 # Data model: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.1 · Updated 2026-11-26 · Based on PRD v0.1, tech design v0.1
+> Status: Approved · Version 0.2 · Updated 2026-12-11 · Based on PRD v1.1, tech design v0.6
 
 ## 1. Overview
 The **vehicle** is the center. Company vehicles have **compliance periods** (registration and insurance), **assignments** to **drivers**, **job orders** with **materials**, **receipts** and **events**, trip **checklists** with **tools**, **car washes**, **fuel entries**, and parts issued through **stock movements**. Personal vehicles have only fuel entries (BR-07a). **Users** sign in through **sessions**. A Driver user links to one driver record. Admin-managed lists (departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations) share one **lookup values** table. Every upload is a row in **files**. Every change is written to the append-only **audit logs**. **Document counters** and **job runs** support numbering and the scheduled jobs.
@@ -1475,3 +1475,17 @@ model JobRun {
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
+| 0.2 | 2026-12-11 | Record vehicle CHECK constraints and the no-delete grant (#20). |
+| 0.2 | 2026-12-11 | Document period CHECKs, the no-delete grant, and the overlap constraint that allows adjacent periods (#22). |
+| 0.2 | 2026-12-11 | Add optional user email (#24). |
+| 0.2 | 2026-12-11 | Widen the license key for anonymized driver identifiers and document the role constraint on driver links (#26). |
+| 0.2 | 2026-12-11 | Require assignment end fields together and prevent end dates before start dates (#28). |
+| 0.2 | 2026-12-11 | Document fuel entry CHECK constraints and the idempotency key model (#30). |
+| 0.2 | 2026-12-11 | Document the stock movement job order reference, initially pending a foreign key (#35). |
+| 0.2 | 2026-12-11 | Add the stock movement foreign key to job orders (#37). |
+| 0.2 | 2026-12-11 | Document the job order receipt table and align its relation names with Prisma (#39). |
+| 0.2 | 2026-12-11 | Require Driver users to link to a driver record through the user CHECK constraint (#42). |
+| 0.2 | 2026-12-11 | Add a foreign key from a job order to its source checklist (#46). |
+| 0.2 | 2026-12-11 | Add the checklist list-order index on `(startedAt, id)` (#57). |
+| 0.2 | 2026-12-11 | Add the checklist export-order index on `(startedAt DESC, id)` (#171). |
+| 0.2 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |

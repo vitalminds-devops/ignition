@@ -1,6 +1,6 @@
 # VMS legacy migration handoff
 
-> Status: Draft · Version 0.1 · Updated 2026-12-04 · Owner: VMS engineering
+> Status: Draft · Version 0.2 · Updated 2026-12-11 · Owner: VMS engineering
 
 The owner accepted the local UI rehearsal. A fresh disposable rehearsal verified the timestamp fix against all 38 workbook vehicles, and repeat verification passed. The next engineering task is to prepare the development-capable loader. Development and production imports are pending. The execution command accepts only the disposable rehearsal database.
 
@@ -154,3 +154,9 @@ pnpm.cmd run migration development-plan --as-of 2026-12-03
 2. If the tracking row committed, verify records and files before any action. Leave pre-existing or referenced files in place.
 3. If it did not commit, verify that any published artifact belongs to that run and that the database does not reference it. Use only the approved recovery procedure or safe retry.
 4. If committed data differs or subsequent application writes occurred, stop and escalate to the database operator. Work out targeted correction or coordinated recovery before restoring a backup.
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.2 | 2026-12-11 | Document reuse of destination records, exact-plan approval, snapshot checks, and remaining preservation and retry verification. |

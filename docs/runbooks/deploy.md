@@ -1,6 +1,6 @@
 # Run and deploy Ignition
 
-> Status: Draft · Version 0.1 · Updated 2026-11-27 · Owner: DevOps
+> Status: Draft · Version 0.2 · Updated 2026-12-11 · Owner: DevOps
 
 ## Windows development
 
@@ -161,3 +161,10 @@ docker compose ps
 If a migration prevents the old application from running, keep application writes stopped. Have the database owner restore the verified pre-deploy database dump and matching uploads backup into isolated volumes first. Verify the previous app against the restored pair before switching traffic. Preserve the failed deployment volumes for diagnosis. For a failed first deployment, keep the volumes, inspect the failing service with `docker compose ps` and `docker compose logs`, and rerun only after correcting the cause.
 
 See [Environments and deployment](../tech-design.md#10-environments-and-deployment), [Observability](../tech-design.md#11-observability), and [Milestone 0](../build-plan.md#m0-foundation).
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.2 | 2026-12-11 | Document development deployment and smoke checks, including VPS, DNS, backups, monitoring, and rollback (#15). |
+| 0.2 | 2026-12-11 | Document nightly off-site backups, restore drills, and incident response. See ADR-0009 (#59). |
