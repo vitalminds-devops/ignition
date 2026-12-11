@@ -1,0 +1,545 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import type { FieldErrors, UseFormReturn } from 'react-hook-form';
+import { toast } from 'sonner';
+import { Combobox } from '@/components/forms/combobox';
+import { showFormError } from '@/components/forms/form-errors';
+import {
+  describedBy,
+  FormField,
+  FormSection,
+  SwitchField,
+} from '@/components/forms/form-field';
+import { Button } from '@/components/ui/button';
+import { DialogBody, DialogFooter } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Label } from '@/components/ui/label';
+import { useLookupOptions } from '@/features/lookups/use-lookup-options';
+import { getBrowserApi } from '@/lib/api-client';
+import { vehicleKeys, vehicleUrl } from './api';
+import type { Vehicle } from './api';
+import { FirstPeriodSection } from './first-period-section';
+import { renewalDates } from '@/features/compliance/period-dialog';
+import {
+  COMPANY_FORM_FIELDS,
+  FIRST_PERIOD_TYPES,
+  OWNER_FORM_FIELDS,
+  vehicleFormSchema,
+} from './schemas';
+import type { PeriodDraft, VehicleFormValues } from './schemas';
+
+type Form = UseFormReturn<VehicleFormValues>;
+type TextName =
+  | 'plateNumber'
+  | 'brand'
+  | 'model'
+  | 'mvNumber'
+  | 'orNumber'
+  | 'ownerFirstName'
+  | 'ownerMiddleName'
+  | 'ownerLastName';
+
+const PLACEHOLDERS: Record<TextName, string> = {
+  plateNumber: 'ABC 1234',
+  brand: 'Toyota',
+  model: 'Hilux',
+  mvNumber: '1301-00000123456',
+  orNumber: '123456789',
+  ownerFirstName: 'Juan',
+  ownerMiddleName: 'Santos',
+  ownerLastName: 'Dela Cruz',
+};
+
+const FIELDS = Object.keys(
+  vehicleFormSchema.shape,
+) as (keyof VehicleFormValues)[];
+const OPTIONAL_TO_NULL = new Set([
+  'partnerId',
+  'mvNumber',
+  'orNumber',
+  'ownerMiddleName',
+]);
+const NO_PARTNER = 'none';
+
+function defaults(vehicle?: Vehicle): VehicleFormValues {
+  return {
+    ownership: vehicle?.ownership ?? 'COMPANY',
+    plateNumber: vehicle?.plateNumber ?? '',
+    brand: vehicle?.brand ?? '',
+    model: vehicle?.model ?? '',
+    companyId: vehicle?.company?.id ?? '',
+    categoryId: vehicle?.category?.id ?? '',
+    partnerId: vehicle?.partner?.id ?? '',
+    mvNumber: vehicle?.mvNumber ?? '',
+    orNumber: vehicle?.orNumber ?? '',
+    hasTopLoad: vehicle?.hasTopLoad ?? false,
+    ownerFirstName: vehicle?.owner?.firstName ?? '',
+    ownerMiddleName: vehicle?.owner?.middleName ?? '',
+    ownerLastName: vehicle?.owner?.lastName ?? '',
+    ownerDepartmentId: vehicle?.owner?.department.id ?? '',
+    firstPeriods: {
+      REGISTRATION: emptyDraft('REGISTRATION'),
+      INSURANCE: emptyDraft('INSURANCE'),
+    },
+  };
+}
+
+function emptyDraft(type: (typeof FIRST_PERIOD_TYPES)[number]): PeriodDraft {
+  return {
+    include: false,
+    referenceNumber: '',
+    documentFileId: '',
+    ...renewalDates([], type),
+  };
+}
+
+/** The request body: only the active ownership's fields, and on edit only the changed ones. */
+export function vehiclePayload(
+  values: VehicleFormValues,
+  dirtyFields?: Partial<Record<keyof VehicleFormValues, unknown>>,
+): Record<string, unknown> {
+  const skipped = new Set<string>(
+    values.ownership === 'COMPANY' ? OWNER_FORM_FIELDS : COMPANY_FORM_FIELDS,
+  );
+  skipped.add('firstPeriods');
+  if (dirtyFields) skipped.add('ownership');
+  const initialPeriods =
+    !dirtyFields && values.ownership === 'COMPANY'
+      ? FIRST_PERIOD_TYPES.filter(
+          (type) => values.firstPeriods[type].include,
+        ).map((type) => {
+          const { referenceNumber, startDate, endDate, documentFileId } =
+            values.firstPeriods[type];
+          return { type, referenceNumber, startDate, endDate, documentFileId };
+        })
+      : [];
+  const body = Object.fromEntries(
+    Object.entries(values)
+      .filter(([key]) => !skipped.has(key))
+      .filter(
+        ([key]) => !dirtyFields || dirtyFields[key as keyof VehicleFormValues],
+      )
+      .map(([key, value]) => [
+        key,
+        OPTIONAL_TO_NULL.has(key) && value === '' ? null : value,
+      ]),
+  );
+  return initialPeriods.length ? { ...body, initialPeriods } : body;
+}
+
+type FormTab = 'vehicle' | (typeof FIRST_PERIOD_TYPES)[number];
+const TAB_LABELS: Record<FormTab, string> = {
+  vehicle: 'Vehicle',
+  REGISTRATION: 'Registration',
+  INSURANCE: 'Insurance',
+};
+
+/** The tab holding the first invalid field, so a failed submit shows its error. */
+export function tabWithError(errors: FieldErrors<VehicleFormValues>): FormTab {
+  const { firstPeriods, ...vehicleErrors } = errors;
+  if (Object.keys(vehicleErrors).length || !firstPeriods) return 'vehicle';
+  return FIRST_PERIOD_TYPES.find((type) => firstPeriods[type]) ?? 'vehicle';
+}
+
+/**
+ * §4.3: one form for the Add and Edit vehicle Dialogs; ownership switches the
+ * fields and is locked on edit. A new Company vehicle puts its first periods
+ * on their own tabs. It renders DialogBody and DialogFooter itself; the parent
+ * owns what happens after a save (`onSaved`) and on `onCancel`.
+ */
+export function VehicleForm({
+  vehicle,
+  csrfToken,
+  onSaved,
+  onCancel,
+}: {
+  vehicle?: Vehicle;
+  csrfToken: string;
+  onSaved: (saved: Vehicle) => void;
+  onCancel: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<FormTab>('vehicle');
+  const form = useForm<VehicleFormValues>({
+    resolver: zodResolver(vehicleFormSchema),
+    defaultValues: defaults(vehicle),
+  });
+  const ownership = useWatch({ control: form.control, name: 'ownership' });
+  const { isSubmitting, dirtyFields } = form.formState;
+  const hasPeriodTabs = !vehicle && ownership === 'COMPANY';
+
+  async function submit(values: VehicleFormValues): Promise<void> {
+    const json = vehiclePayload(values, vehicle ? dirtyFields : undefined);
+    if (vehicle && !Object.keys(json).length) {
+      onCancel();
+      return;
+    }
+    try {
+      const saved = await getBrowserApi().request<Vehicle>(
+        vehicle ? vehicleUrl(vehicle.id) : '/vehicles',
+        { method: vehicle ? 'PATCH' : 'POST', json, csrfToken },
+      );
+      queryClient.setQueryData(vehicleKeys.detail(saved.id), saved);
+      void queryClient.invalidateQueries({ queryKey: vehicleKeys.lists });
+      toast.success(
+        vehicle ? 'Vehicle saved' : saved.plateNumber + ' registered',
+      );
+      onSaved(saved);
+    } catch (error) {
+      setTab('vehicle');
+      showFormError(error, FIELDS, form.setError);
+    }
+  }
+
+  const vehicleFields = <VehicleFields form={form} vehicle={vehicle} />;
+  return (
+    <form
+      noValidate
+      onSubmit={(event) =>
+        void form.handleSubmit(submit, (errors) =>
+          setTab(tabWithError(errors)),
+        )(event)
+      }
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      {hasPeriodTabs ? (
+        <Tabs
+          value={tab}
+          onValueChange={(value) => setTab(value as FormTab)}
+          className="min-h-0 flex-1 gap-0"
+        >
+          <TabsList className="mx-6 mb-6 shrink-0">
+            {(Object.keys(TAB_LABELS) as FormTab[]).map((value) => (
+              <TabsTrigger key={value} value={value}>
+                {TAB_LABELS[value]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <DialogBody className="grid">
+            <TabContent value="vehicle">{vehicleFields}</TabContent>
+            {FIRST_PERIOD_TYPES.map((type) => (
+              <TabContent key={type} value={type}>
+                <FirstPeriodSection
+                  form={form}
+                  type={type}
+                  csrfToken={csrfToken}
+                />
+              </TabContent>
+            ))}
+          </DialogBody>
+        </Tabs>
+      ) : (
+        <DialogBody className="gap-8">{vehicleFields}</DialogBody>
+      )}
+      <DialogFooter>
+        <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" isPending={isSubmitting}>
+          {vehicle ? 'Save changes' : 'Register vehicle'}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/**
+ * Hidden tabs stay mounted so their uploads, values, and errors survive. All
+ * tabs share one grid cell, so the body keeps the tallest tab's height and the
+ * Dialog doesn't resize when switching; `invisible` also drops the hidden ones
+ * from focus and the accessibility tree.
+ */
+function TabContent({
+  value,
+  children,
+}: {
+  value: FormTab;
+  children: ReactNode;
+}) {
+  return (
+    <TabsContent
+      value={value}
+      forceMount
+      className="col-start-1 row-start-1 grid content-start gap-8 data-[state=inactive]:invisible"
+    >
+      {children}
+    </TabsContent>
+  );
+}
+
+function VehicleFields({ form, vehicle }: { form: Form; vehicle?: Vehicle }) {
+  const ownership = useWatch({ control: form.control, name: 'ownership' });
+  return (
+    <>
+      <OwnershipField form={form} isLocked={Boolean(vehicle)} />
+      <FormSection title="Vehicle">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <TextField
+            form={form}
+            name="plateNumber"
+            label="Plate number"
+            className="font-mono uppercase"
+            uppercase
+          />
+          <TextField form={form} name="brand" label="Brand" />
+          <TextField form={form} name="model" label="Model" />
+        </div>
+        <Controller
+          name="hasTopLoad"
+          control={form.control}
+          render={({ field }) => (
+            <SwitchField
+              id="hasTopLoad"
+              label="Has top load"
+              description="The vehicle carries a top load rack."
+            >
+              <Switch
+                id="hasTopLoad"
+                checked={field.value}
+                onCheckedChange={field.onChange}
+                aria-describedby="hasTopLoad-description"
+              />
+            </SwitchField>
+          )}
+        />
+      </FormSection>
+      {ownership === 'COMPANY' ? (
+        <CompanySection form={form} vehicle={vehicle} />
+      ) : (
+        <OwnerSection form={form} vehicle={vehicle} />
+      )}
+    </>
+  );
+}
+
+function OwnershipField({ form, isLocked }: { form: Form; isLocked: boolean }) {
+  return (
+    <FormSection
+      title="Ownership"
+      description={
+        isLocked
+          ? "Ownership can't change after a vehicle is registered."
+          : 'Personal vehicles are staff-owned and appear only in fuel and reports.'
+      }
+    >
+      <Controller
+        name="ownership"
+        control={form.control}
+        render={({ field }) => (
+          <RadioGroup
+            aria-label="Ownership"
+            value={field.value}
+            onValueChange={field.onChange}
+            disabled={isLocked}
+            className="flex gap-6"
+          >
+            {(['COMPANY', 'PERSONAL'] as const).map((value) => (
+              <div key={value} className="flex items-center gap-2">
+                <RadioGroupItem value={value} id={'ownership-' + value} />
+                <Label htmlFor={'ownership-' + value}>
+                  {value === 'COMPANY' ? 'Company' : 'Personal'}
+                </Label>
+              </div>
+            ))}
+          </RadioGroup>
+        )}
+      />
+    </FormSection>
+  );
+}
+
+function TextField({
+  form,
+  name,
+  label,
+  optional,
+  className,
+  uppercase,
+}: {
+  form: Form;
+  name: TextName;
+  label: string;
+  optional?: boolean;
+  className?: string;
+  uppercase?: boolean;
+}) {
+  const error = form.formState.errors[name]?.message;
+  return (
+    <FormField id={name} label={label} optional={optional} error={error}>
+      <Input
+        id={name}
+        aria-invalid={Boolean(error)}
+        aria-describedby={describedBy(name, { error })}
+        className={className}
+        placeholder={PLACEHOLDERS[name]}
+        {...form.register(name, {
+          setValueAs: (value: string) =>
+            uppercase ? value.toUpperCase() : value,
+        })}
+      />
+    </FormField>
+  );
+}
+
+function CompanySection({ form, vehicle }: { form: Form; vehicle?: Vehicle }) {
+  const companies = useLookupOptions('VEHICLE_COMPANY', vehicle?.company);
+  const categories = useLookupOptions('VEHICLE_CATEGORY', vehicle?.category);
+  const partners = useLookupOptions('PARTNER', vehicle?.partner);
+  return (
+    <FormSection title="Company vehicle">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Controller
+          name="companyId"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Combobox
+              label="Company"
+              options={companies.options}
+              value={field.value}
+              onChange={field.onChange}
+              disabled={companies.isPending}
+              error={fieldState.error?.message}
+              hint={companies.hint}
+            />
+          )}
+        />
+        <LookupSelect
+          form={form}
+          name="categoryId"
+          label="Category"
+          lookup={categories}
+        />
+        <LookupSelect
+          form={form}
+          name="partnerId"
+          label="Partner"
+          lookup={partners}
+          optional
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField form={form} name="mvNumber" label="MV number" optional />
+        <TextField form={form} name="orNumber" label="OR number" optional />
+      </div>
+    </FormSection>
+  );
+}
+
+function LookupSelect({
+  form,
+  name,
+  label,
+  lookup,
+  optional,
+}: {
+  form: Form;
+  name: 'categoryId' | 'partnerId';
+  label: string;
+  lookup: ReturnType<typeof useLookupOptions>;
+  optional?: boolean;
+}) {
+  return (
+    <Controller
+      name={name}
+      control={form.control}
+      render={({ field, fieldState }) => {
+        const error = fieldState.error?.message;
+        return (
+          <FormField
+            id={name}
+            label={label}
+            optional={optional}
+            error={error}
+            hint={lookup.hint}
+          >
+            <Select
+              value={field.value || (optional ? NO_PARTNER : '')}
+              onValueChange={(value) =>
+                field.onChange(value === NO_PARTNER ? '' : value)
+              }
+              disabled={lookup.isPending}
+            >
+              <SelectTrigger
+                id={name}
+                ref={field.ref}
+                className="w-full"
+                aria-invalid={Boolean(error)}
+                aria-describedby={describedBy(name, {
+                  error,
+                  hint: lookup.hint,
+                })}
+              >
+                <SelectValue placeholder={'Choose a ' + label.toLowerCase()} />
+              </SelectTrigger>
+              <SelectContent>
+                {optional && (
+                  <SelectItem value={NO_PARTNER}>
+                    No {label.toLowerCase()}
+                  </SelectItem>
+                )}
+                {lookup.options.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormField>
+        );
+      }}
+    />
+  );
+}
+
+function OwnerSection({ form, vehicle }: { form: Form; vehicle?: Vehicle }) {
+  const departments = useLookupOptions(
+    'DEPARTMENT',
+    vehicle?.owner?.department,
+  );
+  return (
+    <FormSection title="Owner">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <TextField form={form} name="ownerFirstName" label="First name" />
+        <TextField
+          form={form}
+          name="ownerMiddleName"
+          label="Middle name"
+          optional
+        />
+        <TextField form={form} name="ownerLastName" label="Last name" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Controller
+          name="ownerDepartmentId"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Combobox
+              label="Department"
+              options={departments.options}
+              value={field.value}
+              onChange={field.onChange}
+              disabled={departments.isPending}
+              error={fieldState.error?.message}
+              hint={departments.hint}
+            />
+          )}
+        />
+      </div>
+    </FormSection>
+  );
+}

@@ -1,0 +1,133 @@
+name: ${COMPOSE_PROJECT_NAME:-ignition}
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '5' }
+
+x-health: &health
+  interval: 10s
+  timeout: 5s
+  retries: 8
+  start_period: 10s
+
+services:
+  caddy:
+    <<: *service
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN}
+    ports: ['80:80', '443:443', '443:443/udp']
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:2019/config/']
+    mem_limit: 128m
+
+  web:
+    <<: *service
+    image: ignition-web:${IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      API_INTERNAL_URL: ${API_INTERNAL_URL:-http://api:3001/api/v1}
+      TZ_DISPLAY: ${TZ_DISPLAY:-Asia/Manila}
+    healthcheck: *health
+    mem_limit: 512m
+
+  api:
+    <<: *service
+    image: ignition-api:${IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the ignition_app role}
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-ignition_session}
+      SESSION_IDLE_HOURS: ${SESSION_IDLE_HOURS:-12}
+      SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-7}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      UPLOADS_DIR: /app/uploads
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_REDIRECT_TO: ${MAIL_REDIRECT_TO:-}
+      TZ_DISPLAY: ${TZ_DISPLAY:-Asia/Manila}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck: *health
+    mem_limit: 512m
+
+  postgres:
+    <<: *service
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ignition_owner}
+      POSTGRES_DB: ${POSTGRES_DB:-ignition}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/postgres/init-app-role.sql:/docker-entrypoint-initdb.d/10-ignition-app.sql:ro
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+    mem_limit: 768m
+
+  migrate:
+    <<: *service
+    profiles: [tools]
+    restart: 'no'
+    image: ignition-migrate:${IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: migrate
+    environment:
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the ignition_app role}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 512m
+
+  mailpit:
+    <<: *service
+    profiles: [dev]
+    image: axllent/mailpit:v1.27.4
+    healthcheck:
+      <<: *health
+      test: ['CMD', '/mailpit', 'readyz']
+    mem_limit: 128m
+
+volumes:
+  postgres-data:
+  uploads:
+  caddy-data:
+  caddy-config:

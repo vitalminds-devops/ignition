@@ -1,0 +1,83 @@
+import { getBrowserApi } from '@/lib/api-client';
+import { getPublicEnv } from '@/lib/env';
+
+export type ComplianceType = 'REGISTRATION' | 'INSURANCE';
+export type ComplianceStatus =
+  'MISSING' | 'UPCOMING' | 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED';
+export type OverallCompliance =
+  'COMPLIANT' | 'EXPIRING_SOON' | 'EXPIRED' | 'MISSING';
+
+export interface ComplianceState {
+  status: ComplianceStatus;
+  endDate: string | null;
+  daysLeft: number | null;
+}
+
+export interface VehicleCompliance {
+  overall: OverallCompliance;
+  registration: ComplianceState;
+  insurance: ComplianceState;
+}
+
+export interface ComplianceRow extends VehicleCompliance {
+  vehicle: { id: string; plateNumber: string; brand: string; model: string };
+}
+
+export interface CompliancePeriod {
+  id: string;
+  vehicleId: string;
+  type: ComplianceType;
+  referenceNumber: string;
+  startDate: string;
+  endDate: string;
+  status: 'ACTIVE' | 'VOIDED';
+  coverage: Exclude<ComplianceStatus, 'MISSING'> | null;
+  document: {
+    id: string;
+    originalName: string;
+    mimeType: string;
+    sizeBytes: number;
+  };
+  voidReason: string | null;
+  voidedAt: string | null;
+  voidedBy: { id: string; name: string } | null;
+}
+
+export const complianceTypeLabels: Record<ComplianceType, string> = {
+  REGISTRATION: 'Registration',
+  INSURANCE: 'Insurance',
+};
+
+export const complianceKeys = {
+  board: (query: string) => ['compliance', 'board', query] as const,
+  boards: ['compliance', 'board'] as const,
+  periods: (vehicleId: string) => ['compliance', 'periods', vehicleId] as const,
+};
+
+export const PERIODS_PAGE_SIZE = 100;
+
+export function listComplianceBoard(query: string, signal?: AbortSignal) {
+  return getBrowserApi().list<ComplianceRow>(
+    query ? '/compliance?' + query : '/compliance',
+    { signal },
+  );
+}
+
+export function listPeriods(vehicleId: string, signal?: AbortSignal) {
+  return getBrowserApi().list<CompliancePeriod>(
+    `/vehicles/${encodeURIComponent(vehicleId)}/compliance-periods?pageSize=${PERIODS_PAGE_SIZE}`,
+    { signal },
+  );
+}
+
+/** Original file attachment. The API checks access on the owning record. */
+export function fileUrl(fileId: string): string {
+  return (
+    getPublicEnv().NEXT_PUBLIC_API_URL + '/files/' + encodeURIComponent(fileId)
+  );
+}
+
+/** Inline image response for previews when the file has no generated thumbnail. */
+export function filePreviewUrl(fileId: string): string {
+  return fileUrl(fileId) + '/preview';
+}

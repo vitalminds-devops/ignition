@@ -1,4 +1,4 @@
-<!-- Team standard · v1.6 · 2026-11 -->
+<!-- Team standard · v1.7 · 2026-11 -->
 
 # Git conventions
 
@@ -62,7 +62,9 @@ Claude sets up the branch before changing any file, the way `start-task` does fo
 
 ## Pull requests
 - Title in Conventional Commit format.
-- Description: what and why, `Closes #{issue}`, how it was tested, screenshots for UI changes, and deploy notes (new env vars, migrations, manual steps).
+- Description: what and why, `Closes #{issue}`, how it was tested, and deploy notes (new env vars, migrations, manual steps).
+- For UI changes, capture the changed interface with test data and attach screenshots directly to the PR description under **Screenshots**. Show desktop and mobile when the layout changes by screen size. Commit images only when they also serve as a lasting design reference.
+- Drag images into the PR description in GitHub, or pass `--attach '<screenshot-path>#<short description>'` to `gh pr create` or `gh pr edit`. Check that the screenshots render in the PR. [GitHub CLI attachment guide](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli)
 - One task per PR, ideally under ~400 changed lines excluding generated files.
 - The author reviews their own diff first; a teammate approves; CI passes.
 

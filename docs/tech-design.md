@@ -1,9 +1,9 @@
-# Technical design: VMS (Vehicle Management System)
+# Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.3 · Updated 2026-11-26 · Owner: nodexmon · Based on PRD v0.1
+> Status: Approved · Version 0.6 · Updated 2026-12-11 · Owner: nodexmon · Based on PRD v1.1
 
 ## 1. Summary
-VMS is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds all data. Uploaded files sit on a private Docker volume and are served only through the API, after a permission check. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
+Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
 
 ## 2. Architecture
 ```mermaid
@@ -14,18 +14,18 @@ flowchart LR
   proxy -->|"/api"| api[NestJS API]
   web -->|server-side calls, internal URL| api
   api --> db[(PostgreSQL)]
-  api --> files[(Uploads volume)]
+  api --> files[(Private upload storage)]
   api -->|SMTP| mail[Email provider]
   backup[Nightly backup job] --> db
   backup --> files
   backup -->|off-server copy| offsite[(Off-site storage)]
 ```
 
-- **Caddy:** the only public service. It handles TLS with Let's Encrypt and HSTS, routes `/api/*` to the API and everything else to the frontend, and sets `X-Request-Id`. Browser and API share one origin, so the session cookie is first-party and CORS isn't needed in production.
-- **Next.js frontend:** server-rendered pages for the office (desktop-first) and driver pages for phones (mobile-first). Server Components load initial data through the internal API URL, forwarding the session cookie. Client components use TanStack Query for interactive data and all changes. It has no business logic and no secrets.
+- **Caddy:** the only public service. It handles automatic HTTPS and HSTS and routes `/api` and `/api/*` to the API. It routes everything else to the frontend. The API sets `X-Request-Id` on responses. Browser and API share one origin, so the session cookie is first-party and CORS isn't needed in production.
+- **Next.js frontend:** server-rendered pages for the office (desktop-first) and driver pages for phones (mobile-first). Server Components load initial data through the internal API URL, forwarding the session cookie. Client components use TanStack Query for interactive data and all changes. It has no business logic and no secrets. The driver pages under `/m` are an installable PWA (F15, ADR-0010): a web manifest and a small service worker cache the app shell, and the phone forms load their context on the client so they work offline. Entries filed without signal wait in an IndexedDB outbox. (Changed by CR 2026-12-08.)
 - **NestJS API:** all business rules, validation, permissions, audit, file access, exports, PDFs, email, and the scheduled reminder job.
 - **PostgreSQL:** all records, sessions, the audit log, counters for generated numbers, and the job run log.
-- **Uploads volume:** license images, registration and insurance documents, receipts, odometer and car wash photos. Files are stored under random names and never served by Caddy directly.
+- **Upload storage:** license images, registration and insurance documents, receipts, odometer and car wash photos. The API uses either the local filesystem or a private MinIO bucket. Both use the existing storage keys and serve files only through the API. See [ADR-0011](adr/0011-minio-upload-storage.md).
 
 ## 3. Stack
 - Core (every project): TypeScript · pnpm · PostgreSQL + Prisma · REST · Zod · CASL · Tailwind · Vitest · Playwright · Docker Compose on Ubuntu.
@@ -43,6 +43,7 @@ flowchart LR
 | Daily reminder job (F4) | `@nestjs/schedule` | NestJS pack | [ADR-0006](adr/0006-in-process-jobs.md) |
 | Sign-in rate limit (AC-01.5) | `@nestjs/throttler` | NestJS pack | – |
 | File uploads (F3, F6, F7, F8, F9) | Multer through `FileInterceptor` | NestJS pack | [ADR-0004](adr/0004-private-file-storage.md) |
+| MinIO object storage | `@aws-sdk/client-s3` | Approved list | [ADR-0011](adr/0011-minio-upload-storage.md) |
 | Real file type check, "isn't really a PDF" (AC-09.4) | `file-type` (reads magic bytes; MIT) | New pick, approved by the dev 2026-11-24 | – |
 | Thumbnails of photos and documents for lists (F8, F9) | `sharp` (install script needs `allowBuilds` approval) | Approved list | – |
 | Photo resizing on the phone before upload (NFR-02) | Built-in `createImageBitmap` + canvas `toBlob` | Platform | – |
@@ -53,6 +54,10 @@ flowchart LR
 | Dashboard charts (F12) | shadcn/ui charts (Recharts) | Next.js pack | – |
 | Forms, server-state cache, UI permissions | React Hook Form + Zod, TanStack Query, `@casl/react` | Next.js pack | – |
 | Icons | `lucide-react` | Approved list | – |
+| Reordering job order material lines (§4.10) | `@dnd-kit/core` + `@dnd-kit/sortable` | New pick, approved by the dev 2026-11-30 | [ADR-0007](adr/0007-dnd-kit-sortable-lists.md) |
+| Compliance PDF preview (F3) | `pdfjs-dist` | Approved by the dev 2026-12-05 | [ADR-0008](adr/0008-pdfjs-compliance-preview.md) |
+| Installable driver app (F15, US-41) | Next.js `app/manifest.ts` + hand-written `public/sw.js` | Platform, approved by the dev 2026-12-08 | [ADR-0010](adr/0010-offline-driver-pwa.md) |
+| Offline outbox for driver entries and photos (F15, US-42) | Built-in IndexedDB, behind one outbox module | Platform, approved by the dev 2026-12-08 | [ADR-0010](adr/0010-offline-driver-pwa.md) |
 
 ## 4. Backend modules
 One Nest module per capability under `backend/src/modules/`. A module owns its tables. Other modules call its exported service instead of querying them.
@@ -61,14 +66,14 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 |---|---|---|---|
 | `auth` (in `src/auth/`) | Sign-in, sign-out, sessions, `/auth/me`, password change, forced change after reset, CSRF token, sign-in rate limit | F1 | users, audit |
 | `authz` (in `src/authz/`) | CASL `AbilityFactory`, role rules, `PoliciesGuard`, `@Can` | F1, all | – |
-| `users` | Users, roles, approval permission, deactivation, password reset, link to driver | F1 | drivers, audit |
-| `settings` | System settings: reminder window (BR-09), reminder email time | F3, F4 | audit |
-| `lookups` | Departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations | F11 | audit |
+| `users` (in `src/users/`) | Account administration, roles, approval permission, activation, deactivation, and password reset in T-1.1. Driver linking follows in T-4.1. | F1 | auth, lookups, audit |
+| `settings` (in `src/settings/`) | System settings: reminder window (BR-09), reminder email time | F3, F4 | audit |
+| `lookups` (in `src/lookups/`) | Departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations; the shared lookup-reference check (type match, active) other modules call | F11 | audit |
 | `vendors` | Vendors with generated codes | F11 | audit |
 | `mechanics` | Mechanics | F11 | audit |
 | `files` | Store, read, and thumbnail uploads; type and size checks; the private volume | F3, F6, F7, F8, F9 | – |
-| `vehicles` | Company and personal vehicles, plate uniqueness, manual status, derived status (BR-07), vehicle profile summary | F2 | lookups, audit |
-| `compliance` | Registration and insurance periods, overlap and void rules, compliance status (BR-08) | F3 | vehicles, files, settings, audit |
+| `vehicles` (in `src/vehicles/`) | Company and personal vehicles, plate uniqueness, manual status, derived status (BR-07), vehicle profile summary. Assignments and job orders report a vehicle's current driver and open job orders through `VehicleActivityRegistry`, so vehicles never imports them. | F2 | lookups, audit |
+| `compliance` (in `src/compliance/`) | Registration and insurance periods, overlap and void rules, compliance status (BR-08). Feeds vehicle responses, the vehicle `compliance` filter, and `initialPeriods` through `VehicleComplianceRegistry`, so vehicles never imports it. | F3 | vehicles, files, settings, audit |
 | `drivers` | Driver records, licenses, deactivation | F7 | lookups, files, assignments, audit |
 | `assignments` | Assign, transfer, release, history, one current per driver and per vehicle | F7 | drivers, vehicles, audit |
 | `fuel` | Fuel entries, odometer order, price per liter, km per liter (BR-15) | F5 | vehicles, lookups, drivers, audit |
@@ -76,8 +81,8 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 | `checklists` | Trip checklists, odometer rules, inspection flags, create job order from checklist | F8 | vehicles, drivers, assignments, files, job-orders, audit |
 | `car-washes` | Car wash records | F9 | vehicles, drivers, files, audit |
 | `spare-parts` | Parts catalog, stock ledger (received, issued, returned, adjusted), low stock | F10 | vendors, vehicles, audit |
-| `reminders` | Expiring items list, header counts, daily email digest job | F4 | compliance, drivers, users, settings, mail |
-| `mail` | `MailSender` interface, SMTP implementation, MJML templates | F4 | – |
+| `reminders` (in `src/reminders/`) | Expiring items list, header counts, daily email digest job | F4 | compliance, drivers, users, settings, mail |
+| `mail` (in `src/mail/`) | `MailSender` interface, SMTP implementation, MJML templates | F4 | – |
 | `dashboard` | Read-only aggregates for the dashboard widgets | F12 | vehicles, compliance, job-orders, checklists, fuel, spare-parts, audit |
 | `reports` | Excel exports, one builder per report, streamed | F13 | every domain module's read services, audit |
 | `audit` | Append-only audit log, before/after diffs with masking, audit log queries, per-record history | F14 | – |
@@ -99,11 +104,13 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Assignments (BR-24):**
   - Partial unique indexes on `(driver_id) WHERE ended_at IS NULL` and `(vehicle_id) WHERE ended_at IS NULL` guarantee one current assignment per driver and per vehicle.
   - The form sends the version it saw. A mismatch returns 409 `ASSIGNMENT_CHANGED` (AC-26.4).
+- **Idempotency keys:** routes marked `@Idempotent()` (fuel, checklist, car wash, and stock movement creates, plus end trip) go through one interceptor. It claims `(user, key)` in `idempotency_keys` before the handler runs, stores the status and body after a success, and replays them for 8 days, longer than the 7-day offline capture window (BR-39), so a late retry of an offline entry never creates a duplicate (changed by CR 2026-12-08). A repeat while the first is running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a failure releases the key. The nightly cleanup job purges expired keys.
+- **Fuel odometer order (AC-14.3):** a vehicle's entries are ordered by purchase date, then by when they were entered. A reading must be at least the previous entry's and, when back-dated, at most the next entry's. More than 2,000 km over the previous one asks for confirmation (ODOMETER_JUMP).
 - **Open checklist (BR-27):** a partial unique index on `(vehicle_id) WHERE status = 'OPEN'`.
-- **Period overlap (AC-09.3):** a PostgreSQL exclusion constraint on `(vehicle_id, type, daterange(start, end, '[]'))` for non-voided periods, plus a service check that returns a friendly message.
+- **Period overlap (AC-09.3):** a PostgreSQL exclusion constraint on `(vehicle_id, type, daterange(start, end, '[)'))` for non-voided periods (a renewal may start on the previous end date), plus a service check that returns a friendly message.
 
 ## 5. Authentication and authorization
-- **Authentication:** username and password, verified with argon2id. On success, the API creates a random 32-byte session token, stores its SHA-256 hash in `sessions`, and sets the token in a cookie `vms_session`: HttpOnly, Secure, SameSite=Lax, Path=/. See [ADR-0002](adr/0002-auth-server-sessions.md).
+- **Authentication:** username and password, verified with argon2id. On success, the API creates a random 32-byte session token, stores its SHA-256 hash in `sessions`, and sets the token in a cookie `ignition_session`: HttpOnly, Secure, SameSite=Lax, Path=/. See [ADR-0002](adr/0002-auth-server-sessions.md).
 - **Every request:**
   - The auth guard hashes the cookie and loads the session with the user.
   - It refuses missing, expired, or revoked sessions and inactive users.
@@ -134,6 +141,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 | manage Vendor, Mechanic | ✓ | – | ✓ | read | – |
 | read/create/update Checklist, CarWash | ✓ | read | ✓ | read | own (see below) |
 | read Dashboard | ✓ | ✓ | ✓ | ✓ | – |
+| read History (change history of vehicles, drivers, job orders, spare parts) | ✓ | ✓ | ✓ | ✓ | – |
 | export Report | all | all | JO, parts, checklists, car wash (AC-39.4) | all | – |
 | read license images and full license numbers | ✓ | ✓ | – | – | – |
 
@@ -218,6 +226,43 @@ sequenceDiagram
   Note over W: On failure the form keeps values and the uploaded file id for retry; unused uploads are removed by the nightly cleanup
 ```
 
+### Driver files a trip or car wash offline (US-42, US-43, ADR-0010)
+Added by CR 2026-12-08. The online flow above stays the same; offline entries replay it later.
+```mermaid
+sequenceDiagram
+  actor Dr as Driver (installed app)
+  participant W as Frontend (/m)
+  participant O as Outbox (IndexedDB)
+  participant API as API
+  Dr->>W: Fill checklist, end trip, or car wash (no signal)
+  W->>W: Same Zod checks as online; confirm > 1,000 km on the phone
+  W->>O: Save entry {userId, kind, payload, photo Blobs, capturedAt, idempotencyKey, localId}
+  Note over W,O: Trip context (vehicle, site areas, last odometer out) comes from the copy saved on the last online visit
+  W-->>Dr: Waiting to send
+  Note over W: Later: online event, app opened, or Send now
+  W->>API: GET /auth/me (session check, fresh CSRF token)
+  alt 401
+    W-->>Dr: Sign in to send; entries kept
+  else signed in as the same user
+    loop each entry, oldest first
+      W->>API: POST /files (each photo)
+      W->>API: POST record with capturedAt, confirmWarnings, Idempotency-Key
+      alt 2xx or idempotent replay
+        W->>O: Delete entry; map localId to server id for a queued end trip
+      else 422 rule refused
+        W->>O: Mark Needs attention with the error code
+      else network error
+        W->>W: Stop; retry later
+      end
+    end
+  end
+```
+- The outbox is first in, first out. An end trip queued after an offline start refers to the start's `localId` and is sent after it, with the server id it got.
+- An entry stays on the phone until the server confirms it. Rule failures (BR-37) go to Needs attention and are never retried automatically. A 400, 403, or 404 does too, so one bad entry never blocks the queue. A 401, or a 403 `CSRF_TOKEN_INVALID` or `PASSWORD_CHANGE_REQUIRED` (the session, not the entry), pauses sending until sign-in; network errors, timeouts, 5xx, and 409 `IDEMPOTENCY_IN_PROGRESS` stop it until the next trigger.
+- Each uploaded photo's id is saved on the entry before the record is sent, so a retry reuses it and sends the same body with the same `Idempotency-Key`.
+- The offline forms' context (new-context, site areas, car wash vehicle options, the open trip) is kept per user in a separate IndexedDB database, `ignition-context`, so the outbox database never needs a schema upgrade for it. Signing out deletes that user's copy. The service worker also pre-caches the offline form pages (`/m`, `/m/trips/new`, `/m/trips/end`, `/m/wash/new`, `/m/outbox`) and the `/_next/static` files they reference.
+- Edit and resend from Needs attention uses a new `Idempotency-Key` and uploads the photos again, because unused uploads are deleted after a day.
+
 ### Daily expiry reminder (US-13)
 ```mermaid
 sequenceDiagram
@@ -246,8 +291,8 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 
 | Job | Trigger or schedule | What it does | Idempotency |
 |---|---|---|---|
-| Reminder digest | 07:00 Asia/Manila, then every 30 min until 18:00 if not yet sent | Builds and emails the expiry digest (F4) | One `job_runs` row per (job, date); skips once SENT or NOTHING_TO_SEND |
-| Vehicle status check | 02:00 daily | Recalculates every vehicle's derived status; logs `vehicle.status_drift` for any change | Pure recalculation |
+| Reminder digest | The reminder send time from settings (default 07:00 Asia/Manila), then every 30 min until 18:00 if not yet sent | Builds and emails the expiry digest (F4) | One `job_runs` row per (job, date); skips once SENT or NOTHING_TO_SEND |
+| Vehicle status check | 02:00 daily | Recalculates every vehicle's derived status. Changes add a system audit entry and log `vehicle.status_drift` | Pure recalculation |
 | Session cleanup | 03:00 daily | Deletes sessions expired more than 7 days ago | Delete by date |
 | Orphan upload cleanup | 03:30 daily | Deletes files on the volume older than 24 h that no record references (left by failed saves) | Delete by reference check |
 
@@ -255,14 +300,14 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | NFR | How we meet it |
 |---|---|
 | NFR-01 Performance | Indexes on every foreign key and list filter; paginated lists (20 by default, at most 100); Prisma `select` of needed fields only; dashboard aggregates in grouped SQL; reports streamed with the exceljs writer. Checked with a seeded dataset of 300 vehicles and 5 years of data before go-live. |
-| NFR-02 Mobile performance | Driver pages are small client components; photos resized on the phone to at most 1600 px JPEG (~300 KB) before upload; no charts on driver pages; static assets cached by Caddy. |
-| NFR-03 Privacy | Uploads on a private volume, served only through `GET /files/{id}` after a CASL check on the owning record; field rules hide license numbers, birthdates, and contact numbers from roles that don't need them; pino `redact` on cookies, headers, and personal fields; masked values in audit diffs and exports. |
+| NFR-02 Mobile performance | Driver pages are small client components. Odometer and car-wash photos are resized on the phone to JPEG at most 1600 px on the longest side and 400,000 bytes before upload. Driver pages omit charts. Next.js supplies browser cache headers for build assets and Caddy compresses proxied responses. |
+| NFR-03 Privacy | The API serves private uploads through `GET /files/{id}` after a CASL check on the owning record. Field rules hide license numbers, birthdates, and contact numbers from roles that don't need them. Pino redacts cookies, headers, and personal fields. Audit diffs and exports mask sensitive values. |
 | NFR-04 Security | Global auth guard plus `PoliciesGuard` (routes without a declared permission fail closed); CSRF token; sign-in rate limit; `helmet`; body size limit of 1 MB for JSON and 12 MB for multipart; HTTPS with HSTS at Caddy. |
 | NFR-05 Availability | Docker `restart: unless-stopped` with health checks; Uptime Kuma checks `/api/health/ready` and the web URL every minute with alerts to the team channel; deploys outside business hours. |
-| NFR-06 Backup and recovery | Nightly `pg_dump` and a tar of the uploads volume, kept 30 days and copied off the server (S3-compatible bucket or another host); restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
+| NFR-06 Backup and recovery | Host cron runs `deploy/backup.sh` nightly at 02:00 Manila: a `pg_dump` and a tar of the uploads volume, verified and checksummed, kept 7 days on the server and copied with rclone to an off-site remote (S3-compatible bucket or another host, behind an encrypting `crypt` remote) where they're kept 30 days (ADR-0009). Each successful run pings an Uptime Kuma push monitor, so a missed backup alerts the team. Restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
 | NFR-07 Audit | `audit_logs` table, append-only (no update or delete grants for the app's database role on it); written in the same transaction as the change by `AuditService.record(tx, …)` with a field-level before/after diff; masking of personal fields at write time. |
 | NFR-08 Retention | Records kept indefinitely within the 5-year minimum. An Admin report lists drivers inactive for more than 5 years; anonymizing a driver replaces personal fields and deletes their license images, audited. |
-| NFR-09 Compatibility | Next.js supported browsers; Playwright runs on Chromium, Firefox, and WebKit, with a mobile viewport (Pixel 7, iPhone 14) for driver flows. |
+| NFR-09 Compatibility | Next.js supported browsers; Playwright runs on Chromium, Firefox, and WebKit, with a mobile viewport (Pixel 7, iPhone 14) for driver flows. The driver pages install from Chrome on Android and from Safari on iOS (Add to Home Screen); offline flows are tested with Playwright `context.setOffline` (F15). |
 | NFR-10 Accessibility | shadcn/ui (Radix) components with labels and focus states; Playwright with `@axe-core/playwright` on the five key flows. |
 | NFR-11 Usability | Forms keep values on failed saves; API validation details shown on fields; one-screen driver checklist with large tap targets; plain error messages from `api-spec.md` codes. |
 | NFR-12 Localization | Dates stored as `timestamptz` (UTC) or `date` for date-only fields; all "today" logic (compliance, reminders, numbering year) uses Asia/Manila via `@date-fns/tz`; display via `Intl` with `en-PH`. |
@@ -271,24 +316,32 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 ## 10. Environments and deployment
 | Environment | Branch | Host or URL | Notes |
 |---|---|---|---|
-| Local | – | `localhost` | `docker-compose.dev.yml` for PostgreSQL and Mailpit; apps run with pnpm |
-| Development | `development` | `dev.vms.{company-domain}` (to confirm) | Small VPS shared with staging; Mailpit, no real email |
-| Staging | `staging` | `staging.vms.{company-domain}` (to confirm) | UAT; real SMTP to an allowlisted test address only |
-| Production | `main` | `vms.{company-domain}` (to confirm) | Own VPS (2 vCPU, 4 GB RAM, 80 GB disk is ample), nightly off-site backups |
+| Development | `development` | `localhost` | Native Windows apps and PostgreSQL, administered with pgAdmin. Manual smoke checks. |
+| Staging | `staging` | `staging.ignition.{company-domain}` (to confirm) | UAT; real SMTP to an allowlisted test address only |
+| Production | `main` | `ignition.{company-domain}` (to confirm) | Own VPS (2 vCPU, 4 GB RAM, 80 GB disk is ample), nightly off-site backups |
 
-Compose services per server: `caddy`, `web`, `api`, `postgres`, plus `mailpit` on development. A one-off `migrate` container runs `prisma migrate deploy` during deploys (`docker-deployment.md`).
+Staging and production use the `caddy`, `web`, `api`, and `postgres` Compose services. A one-off `migrate` container runs `prisma migrate deploy` during deploys. See the [runbook](runbooks/deploy.md) for both workflows.
 
 Env vars (names only):
 
 | Name | App | Purpose |
 |---|---|---|
 | `NODE_ENV` | both | Runtime mode |
-| `DATABASE_URL` | api | PostgreSQL connection |
+| `PORT` | api | Optional listen port (default 3001) |
+| `DATABASE_URL` | api, seed | PostgreSQL connection as the restricted runtime role |
+| `MIGRATION_DATABASE_URL` | migrate | PostgreSQL connection as the schema owner |
+| `POSTGRES_APP_PASSWORD` | postgres | Bootstrap password for the `ignition_app` role |
+| `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` | seed | Username and temporary password for the first Admin |
 | `APP_ORIGIN` | api | Public origin, for the sign-in Origin check and email links |
-| `SESSION_COOKIE_NAME` | api | Session cookie name (default `vms_session`) |
+| `SESSION_COOKIE_NAME` | api | Session cookie name (default `ignition_session`) |
 | `SESSION_IDLE_HOURS` | api | Office idle timeout (default 12) |
 | `SESSION_MAX_DAYS` | api | Absolute session lifetime (default 7) |
-| `UPLOADS_DIR` | api | Mount path of the uploads volume |
+| `TRUST_PROXY_HOPS` | api | Use 1 when the private API sits directly behind Caddy. Direct API processes default to 0 |
+| `FILE_STORAGE_DRIVER` | api | `filesystem` by default or `s3` for MinIO |
+| `UPLOADS_DIR` | api | Absolute upload path when using the filesystem |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION` | api, file copy command | MinIO S3 API origin, private bucket, and signing region (defaults to `us-east-1`) |
+| `S3_PREFIX` | api, file copy command | Optional path inside the bucket, such as `uploads-staging` |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api, file copy command | Scoped MinIO credentials from server secret configuration |
 | `MAIL_TRANSPORT` | api | `smtp` (only implementation today); selects the `MailSender` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` | api | SMTP connection |
 | `MAIL_FROM` | api | Sender address for reminders |
@@ -299,11 +352,20 @@ Env vars (names only):
 | `NEXT_PUBLIC_API_URL` | web | Browser API base (`/api/v1`) |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | postgres | Database container setup |
 | `DOMAIN` | caddy | Site domain for TLS |
+| `IMAGE_TAG` | Compose | App and migration image tag. Use the release tag or the commit SHA when deploying |
+| `COMPOSE_PROJECT_NAME` | Compose | Environment-specific project name for container and volume isolation |
+| `BACKUP_REMOTE` | backup cron | rclone destination for off-site copies, e.g. `ignition-offsite:production` |
+| `BACKUP_DIR` | backup cron | Local backup folder (default `$HOME/ignition-backups`) |
+| `BACKUP_PING_URL` | backup cron | Optional Uptime Kuma push URL called after a successful backup |
+
+The PostgreSQL schema owner applies migrations. The API and seed connect as `ignition_app`, which can insert and read audit rows. Local and CI API tests connect to an isolated PostgreSQL instance using `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`.
+
+Caddy is the public entry point. It terminates TLS, routes `/api` to the backend, and routes all other requests to the standalone frontend. The app and migration images run as the Node user. PostgreSQL data, uploads, and Caddy certificates use named volumes. The Compose API container mounts uploads at `/app/uploads`.
 
 ## 11. Observability
 - Business events at `info`: `auth.login_succeeded`, `auth.login_failed`, `job_order.transitioned`, `stock.moved`, `reminder.digest_sent`, `reminder.email_failed`, `vehicle.status_drift`, `report.exported`. IDs only, no personal data.
-- Health: `/api/health/live` and `/api/health/ready` (database and uploads volume writable); the frontend has `/healthz`.
-- Uptime Kuma (self-hosted on the dev/staging VPS) watches all environments and alerts the team channel.
+- Health: `/api/health/live` and `/api/health/ready` (database and configured upload storage reachable); the frontend has `/healthz`.
+- Development uses manual health checks. The production availability plan calls for uptime monitoring and team alerts.
 - The Admin settings page shows the last reminder run and its outcome.
 
 ## 12. Security and privacy
@@ -319,15 +381,20 @@ Env vars (names only):
 - **Account takeover:** argon2id, rate-limited sign-in, a generic error message, session revocation on password change, and forced change of Admin-set passwords.
 - **Financial data:** fuel and job order amounts stored as `Decimal(18,2)` in PHP; every change audited with before/after values.
 - **Secrets:** only in server `.env` files; `.env.example` lists names.
+- **Offline driver app (F15):**
+  - The service worker caches only the app shell and static assets, never API responses or files. The cached `/m` page shells hold only the signed-in driver's own name and role; signing out deletes them (#197), and so does signing in, since an expired session never signs out (#200). The saved trip context in `ignition-context` is keyed by user id and deleted on sign-out. `sw.js` is served with `Cache-Control: no-cache`, and the CSP allows `worker-src 'self'`.
+  - Outbox entries (checklist and car wash fields with odometer and wash photos) stay in IndexedDB on the driver's own phone until the server confirms them. Each entry carries its user id, and only that user's session sends it (BR-38).
+  - Sending checks the session with `GET /auth/me` first and uses its fresh CSRF token.
 
 ## 13. Risks and open questions
-- [x] Domain: subdomains of the company domain (`vms.`, `staging.vms.`, `dev.vms.`); exact domain to fill in at deployment setup. (Answered 2026-11-24)
-- [ ] Off-site backup target: decided at deployment setup (an S3-compatible bucket or another company server). Requirement fixed now: a copy of the database and uploads leaves the server every night (NFR-06). (Dev)
+- [x] Domain: subdomains of the company domain (`ignition.`, `staging.ignition.`, `dev.ignition.`); exact domain to fill in at deployment setup. (Answered 2026-11-24)
+- [ ] Off-site backup target: decided at deployment setup (an S3-compatible bucket or another company server). The mechanism is fixed: an rclone remote named by `BACKUP_REMOTE` (ADR-0009), so either target works without code changes. Requirement fixed now: a copy of the database and uploads leaves the server every night (NFR-06). (Dev)
 - [x] SMTP: Brevo free tier for staging and production, with SPF/DKIM on the company domain. (Answered 2026-11-24)
 - [x] `file-type` approved. `sharp`'s install script is approved when it's installed. (Answered 2026-11-24)
 - Risk: a single VPS is a single point of failure. Mitigated by nightly off-site backups, a 4-hour restore target, and an Uptime Kuma alert. Acceptable for an internal tool at this scale.
 - Risk: in-process jobs stop if the API container is down at 07:00. Mitigated by the 30-minute retry ticks until 18:00.
-- Risk: phone photo uploads over weak signal. Mitigated by resizing before upload, keeping form data on failure, and a 12 MB upload cap.
+- Risk: phone photo uploads over weak signal. Mitigated by resizing before upload, keeping form data on failure, a 12 MB upload cap, and the offline outbox (F15).
+- Risk: Safari can clear IndexedDB for a site that isn't added to the home screen, losing waiting entries. Mitigated by `navigator.storage.persist()`, the install prompt for drivers (AC-41.2), and showing waiting counts on the driver home (AC-43.4).
 
 ## Change log
 | Version | Date | Change |
@@ -335,3 +402,25 @@ Env vars (names only):
 | 0.1 | 2026-11-24 | First draft |
 | 0.2 | 2026-11-26 | Checklist flow uses two-step uploads (POST /files, then JSON with the file id), as decided in the API spec |
 | 0.3 | 2026-11-26 | Approvers also get read access to job orders and receipts, as in the legacy system (found in the UI flows step) |
+| 0.4 | 2026-11-27 | Record native Windows development and manual local health checks. |
+| 0.5 | 2026-12-08 | Installable, offline-capable driver pages (PRD v1.0 F15, ADR-0010): manifest and service worker, IndexedDB outbox, offline filing flow, capture time, idempotency replay extended to 8 days. |
+| 0.6 | 2026-12-11 | Document runtime and migration database roles, seed settings, and separate test URLs (#4). |
+| 0.6 | 2026-12-11 | Document the Compose stack, image tags, Caddy routing, volumes, and Docker smoke checks (#6). |
+| 0.6 | 2026-12-11 | Record the login Origin check, session cookie rotation on password change, and trusted proxy setting (#9). |
+| 0.6 | 2026-12-11 | Document user validation, password reset limits, and the Users module and its dependencies (#16). |
+| 0.6 | 2026-12-11 | Document lookup uniqueness, ordering, settings validation, and shared lookup reference checks (#18). |
+| 0.6 | 2026-12-11 | Document vehicle list filters, ownership, plate conflicts, history permission, and database constraints (#20). |
+| 0.6 | 2026-12-11 | Define compliance status priority, period overlap and constraints, list behavior, and initial periods (#22). |
+| 0.6 | 2026-12-11 | Document user email and eligibility for the reminder digest, with the reminder API, mail module, and schedule (#24). |
+| 0.6 | 2026-12-11 | Document fuel odometer rules, idempotency and retry responses, and fuel entry constraints (#30). |
+| 0.6 | 2026-12-11 | Document the nightly vehicle status repair, system audit entry, and drift verification (#55). |
+| 0.6 | 2026-12-11 | Cover desktop and phone browsers, Pixel 7 performance, and the 400,000-byte client photo budget (#56). |
+| 0.6 | 2026-12-11 | Document nightly off-site backups, restore drills, and incident response. See ADR-0009 (#59). |
+| 0.6 | 2026-12-11 | Document job order material reordering and cost layout, the form breadcrumbs, and dnd-kit (ADR-0007) (#125). |
+| 0.6 | 2026-12-11 | Document PDF.js (ADR-0008), compliance document previews and downloads, and their test coverage (#151). |
+| 0.6 | 2026-12-11 | Document home-screen installation, offline page and shell caching, and the install browser journey (#197). |
+| 0.6 | 2026-12-11 | Document capture-time validation and clock drift, end trip idempotency, the eight-day replay window, and coverage (#198). |
+| 0.6 | 2026-12-11 | Document outbox send order, retry and sign-in behavior, retained photo IDs, and coverage (#199). |
+| 0.6 | 2026-12-11 | Document offline forms and saved context, outbox review and sign-out behavior, and the offline driver journey (#200). |
+| 0.6 | 2026-12-11 | Document the private MinIO driver, cutover, environment prefixes, and storage verification. See ADR-0011. |
+| 0.6 | 2026-12-11 | Document the optional API port and its default of 3001. |

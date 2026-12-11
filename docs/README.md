@@ -1,4 +1,4 @@
-# VMS (Vehicle Management System): project docs
+# Ignition (Vehicle Management System): project docs
 
 A rebuild of the company's fleet management system in Oriental Mindoro, on a new stack with a new data model and a new interface. It tracks vehicles and their registration and insurance compliance, fuel usage, job orders (repairs and maintenance), drivers and their assignments, daily trip checklists, car washes, and spare parts, with a dashboard and Excel reports. The legacy PHP/CodeIgniter system is the behavioral reference, not the spec: its known quirks are fixed instead of copied.
 
@@ -35,17 +35,31 @@ A rebuild of the company's fleet management system in Oriental Mindoro, on a new
 - **Sources:** [inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md), the legacy system reference
 
 ## Documents
+
+These document versions form the `0.1.0` release baseline dated 2026-12-11.
+
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
-| PRD | [prd.md](prd.md) | Approved | 0.1 | 2026-11-24 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.3 | 2026-11-26 |
-| Data model | [data-model.md](data-model.md) | Approved | 0.1 | 2026-11-26 |
-| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.1 | 2026-11-26 |
-| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.1 | 2026-11-26 |
-| Test plan | [test-plan.md](test-plan.md) | Approved | 0.1 | 2026-11-26 |
-| Build plan | [build-plan.md](build-plan.md) | Approved | 0.1 | 2026-11-26 |
+| PRD | [prd.md](prd.md) | Approved | 1.1 | 2026-12-11 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.6 | 2026-12-11 |
+| Data model | [data-model.md](data-model.md) | Approved | 0.2 | 2026-12-11 |
+| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.2 | 2026-12-11 |
+| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.5 | 2026-12-11 |
+| Test plan | [test-plan.md](test-plan.md) | Approved | 0.3 | 2026-12-11 |
+| Build plan | [build-plan.md](build-plan.md) | Approved | 0.11 | 2026-12-08 |
 
-Statuses: Not started → Draft → Approved. Changing an Approved doc bumps its version and sets it back to Draft until it's approved again.
+Statuses progress from Not started to Draft to Approved. Standalone edits to an Approved document return it to Draft for review. Release entries retain the status of the document because the task PRs approved the changes.
+
+## Runbooks and references
+
+| Document | Path | Status | Version | Updated |
+|---|---|---|---|---|
+| Deployment | [deploy.md](runbooks/deploy.md) | Draft | 0.2 | 2026-12-11 |
+| Backup and restore | [backup-restore.md](runbooks/backup-restore.md) | Draft | 0.2 | 2026-12-11 |
+| Incident response | [incidents.md](runbooks/incidents.md) | Draft | 0.2 | 2026-12-11 |
+| Legacy migration handoff | [legacy-migration-handoff.md](runbooks/legacy-migration-handoff.md) | Draft | 0.2 | 2026-12-11 |
+| Design system | [DESIGN.md](../DESIGN.md) | Approved | 0.1 | 2026-12-11 |
+| Backend setup | [README.md](../backend/README.md) | Reference | 0.1 | 2026-12-11 |
 
 ## Decisions (ADRs)
 | ADR | Title | Status |
@@ -56,9 +70,24 @@ Statuses: Not started → Draft → Approved. Changing an Approved doc bumps its
 | [0004](adr/0004-private-file-storage.md) | File storage: private Docker volume served through the API | Accepted |
 | [0005](adr/0005-email-swappable-sender.md) | Email: nodemailer over SMTP behind a swappable MailSender interface | Accepted |
 | [0006](adr/0006-in-process-jobs.md) | Background jobs: in-process scheduler with a run log, no Redis | Accepted |
+| [0007](adr/0007-dnd-kit-sortable-lists.md) | Drag-to-reorder lists with dnd-kit | Accepted |
+| [0008](adr/0008-pdfjs-compliance-preview.md) | PDF.js for compliance document previews | Accepted |
+| [0009](adr/0009-offsite-backups-rclone.md) | Off-site backups with a host cron script and an rclone remote | Accepted |
+| [0010](adr/0010-offline-driver-pwa.md) | Offline driver app: manifest, hand-written service worker, and an IndexedDB outbox | Accepted |
+| [0011](adr/0011-minio-upload-storage.md) | Private upload storage in MinIO | Accepted |
+| [0012](adr/0012-mariadb-snapshot-reader.md) | MariaDB snapshot reader for the legacy migration CLI | Accepted |
 
 ## Change requests
 Client requests made after planning, one row each, logged by `/change-request`. Decisions: Already covered, Accepted, Later, Declined, Ask the client.
 
 | Date | Request | Decision | IDs | Tasks |
 |---|---|---|---|---|
+| 2026-11-27 | Use Windows and local PostgreSQL for development, with manual health checks | Accepted | M0 | T-0.14 (#15) |
+| 2026-11-27 | Waive branch protection for the private repository | Accepted | M0 | T-0.1 (#2), T-0.6 (#7) |
+| 2026-12-05 | Compliance document preview and download. Client wording relayed by the dev: “Client wants the view document to be viewable in the system with a spearate download button.” | Accepted | AC-12.2 to AC-12.4 | T-1.12 (M1) |
+| 2026-12-05 | Replace the placeholder logo with the Ignition brand assets. | Already covered | Brand (PRD §10) | — |
+| 2026-12-05 | Reports page enhancement. Request from the dev: “lets improve our reports page by adding previews and more.” Approved scope: a sample of real rows per worksheet, worksheet tabs, and quick date ranges. | Accepted | AC-39.5 to AC-39.7 | T-5.8, T-5.9 (M5) |
+| 2026-12-08 | Driver picker in the user form: mark drivers who already have a login and explain an empty list. Request from the dev: “In creating a user specifically a driver, linking is quite confusing.” | Accepted | AC-03.7 | T-6.8 (M6) |
+| 2026-12-08 | Pick the driver record first for a Driver user and fill in their name from it (editable). | Accepted | AC-03.8 | T-6.8 (M6) |
+| 2026-12-08 | Show login status on the driver record and add an Admin-only **Create login** action. | Accepted | AC-25.6 | T-6.8 (M6) |
+| 2026-12-08 | Installable driver app with offline filing (PWA). Request from the dev: “I want to make this as pwa also so that the drivers can just download a pwa version.” Approved scope: install on Android and iOS, plus offline checklists, end trip, and car washes through an Outbox. Moves the Later item “Offline mode” into the first release. | Accepted | F15: US-41 to US-43, BR-36 to BR-39; NFR-09; ADR-0010 | T-6.9 to T-6.12 (M6) |

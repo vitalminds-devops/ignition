@@ -1,0 +1,7 @@
+/.env*
+!/.env.example
+/node_modules/
+**/.turbo/
+/uploads/
+.playwright-cli
+migration-workspace

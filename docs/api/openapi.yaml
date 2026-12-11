@@ -1,11 +1,11 @@
-# VMS API contract (OpenAPI 3.1). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md
+# Ignition API contract (OpenAPI 3.1). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md
 openapi: "3.1.0"
 info:
-  title: "VMS API"
+  title: "Ignition API"
   version: "1.0.0"
   license:
     name: "Proprietary"
-  description: "REST API for VMS (Vehicle Management System). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md."
+  description: "REST API for Ignition (Vehicle Management System). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md."
 servers:
   - url: "/api/v1"
     description: "Relative to each environment's host"
@@ -61,7 +61,7 @@ paths:
       summary: "Sign in"
       tags:
         - "Auth"
-      description: "**Permission:** public. **Stories:** US-01.\n\nSets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Same message for unknown user and wrong password (INVALID_CREDENTIALS); ACCOUNT_INACTIVE for inactive users. 5 attempts per 15 minutes per username, 20 per IP."
+      description: "**Permission:** public. **Stories:** US-01.\n\nSets the `ignition_session` cookie (HttpOnly, Secure, SameSite=Lax). Checks Origin. Unknown username and wrong password return INVALID_CREDENTIALS. An inactive account with a correct password returns ACCOUNT_INACTIVE. A Driver whose linked driver record is inactive counts as inactive (AC-25.5). Limits are 5 attempts per 15 minutes per username and 20 per IP."
       x-permission: "public"
       security: []
       requestBody:
@@ -86,6 +86,8 @@ paths:
           "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
         "429":
           "$ref": "#/components/responses/RateLimited"
   "/auth/logout":
@@ -103,6 +105,8 @@ paths:
           description: "No content"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
   "/auth/me":
     get:
       operationId: "getMe"
@@ -157,13 +161,15 @@ paths:
           "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
   "/auth/password":
     post:
       operationId: "changePassword"
       summary: "Change own password"
       tags:
         - "Auth"
-      description: "**Permission:** any signed-in user. **Stories:** US-02, AC-02.3.\n\nRevokes the user's other sessions and clears mustChangePassword. WRONG_CURRENT_PASSWORD on a wrong current password."
+      description: "**Permission:** any signed-in user. **Stories:** US-02, AC-02.3.\n\nClears mustChangePassword, revokes all prior sessions, and sets a fresh session cookie. Fetch GET /auth/me for the new CSRF token. A wrong current password returns WRONG_CURRENT_PASSWORD."
       x-permission: "any signed-in user"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -176,10 +182,17 @@ paths:
       responses:
         "204":
           description: "No content"
+          headers:
+            Set-Cookie:
+              description: "The fresh HttpOnly, Secure, SameSite=Lax session cookie"
+              schema:
+                type: "string"
         "400":
           "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
   "/users":
@@ -188,7 +201,7 @@ paths:
       summary: "List users"
       tags:
         - "Users"
-      description: "**Permission:** manage User. **Stories:** US-03.\n\nSort: lastName, username, createdAt."
+      description: "**Permission:** manage User. **Stories:** US-03.\n\nSort by lastName, username, or createdAt. The default is lastName ascending. Search matches usernames and names case-insensitively."
       x-permission: "manage User"
       parameters:
         - "$ref": "#/components/parameters/Page"
@@ -235,7 +248,7 @@ paths:
       summary: "Create a user"
       tags:
         - "Users"
-      description: "**Permission:** manage User. **Stories:** US-03.\n\n409 CONFLICT for a taken username. 422 DRIVER_LINK_REQUIRED, DRIVER_ALREADY_LINKED, APPROVER_NOT_ALLOWED_FOR_DRIVER."
+      description: "**Permission:** manage User. **Stories:** US-03.\n\n409 CONFLICT for a taken username or email. email is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A user with role DRIVER must link a driver record: 422 DRIVER_LINK_REQUIRED without one, 422 DRIVER_ALREADY_LINKED when another user has it, 400 when it does not exist, and 422 INACTIVE_REFERENCE when it is inactive unless it is the current link. Any other role clears the link (AC-03.3). A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department."
       x-permission: "manage User"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -293,6 +306,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/User"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -304,7 +319,7 @@ paths:
       summary: "Edit a user"
       tags:
         - "Users"
-      description: "**Permission:** manage User. **Stories:** US-03, AC-03.5.\n\n422 LAST_ADMIN when demoting the last active Admin."
+      description: "**Permission:** manage User. **Stories:** US-03, AC-03.5.\n\n422 LAST_ADMIN when demoting the last active Admin. The same username, department, approval, and driver link rules apply as on create, using the user's current role and link for fields not sent."
       x-permission: "manage User"
       parameters:
         - name: "userId"
@@ -370,6 +385,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/User"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -405,6 +422,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/User"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -417,7 +436,7 @@ paths:
       summary: "Set a temporary password"
       tags:
         - "Users"
-      description: "**Permission:** manage User. **Stories:** AC-03.6, BR-03.\n\nSets mustChangePassword and revokes the user's sessions."
+      description: "**Permission:** manage User. **Stories:** AC-03.6, BR-03.\n\nSets mustChangePassword and revokes the user's sessions. Limited to 20 requests per 15 minutes per Admin."
       x-permission: "manage User"
       parameters:
         - name: "userId"
@@ -443,13 +462,15 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         "404":
           "$ref": "#/components/responses/NotFound"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
   "/settings":
     get:
       operationId: "getSettings"
       summary: "Get system settings"
       tags:
         - "Settings"
-      description: "**Permission:** manage Setting. **Stories:** BR-09, AC-13.4."
+      description: "**Permission:** manage Setting. **Stories:** BR-09, AC-13.4.\n\nlastReminderRun is today's or the latest reminder digest run; null before the first run."
       x-permission: "manage Setting"
       responses:
         "200":
@@ -472,7 +493,7 @@ paths:
       summary: "Update system settings"
       tags:
         - "Settings"
-      description: "**Permission:** manage Setting. **Stories:** BR-09."
+      description: "**Permission:** manage Setting. **Stories:** BR-09.\n\nreminderSendTime is HH:MM in 30-minute steps (Asia/Manila)."
       x-permission: "manage Setting"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -548,7 +569,7 @@ paths:
       summary: "Add a lookup value"
       tags:
         - "Lookups"
-      description: "**Permission:** manage Lookup. **Stories:** US-37."
+      description: "**Permission:** manage Lookup. **Stories:** US-37.\n\nThe name is unique within its type, ignoring case and surrounding spaces: 409 CONFLICT with a `name` field detail. sortOrder defaults to the highest in the type plus 1."
       x-permission: "manage Lookup"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -584,7 +605,7 @@ paths:
       summary: "Rename, reorder, or deactivate a lookup value"
       tags:
         - "Lookups"
-      description: "**Permission:** manage Lookup. **Stories:** US-37."
+      description: "**Permission:** manage Lookup. **Stories:** US-37.\n\nThe type can't change and values are never deleted (BR-33). A rename to a name taken in the same type returns 409 CONFLICT with a `name` field detail."
       x-permission: "manage Lookup"
       parameters:
         - name: "lookupId"
@@ -722,6 +743,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/Vendor"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -869,6 +892,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/Mechanic"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -1009,7 +1034,7 @@ paths:
       summary: "List vehicles"
       tags:
         - "Vehicles"
-      description: "**Permission:** read Vehicle. **Stories:** US-08.\n\nSort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle."
+      description: "**Permission:** read Vehicle. **Stories:** US-08.\n\nSort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle. `status` matches the effective status (manual first). `q` matches brand, model, and the plate ignoring case, spaces, and dashes."
       x-permission: "read Vehicle"
       parameters:
         - "$ref": "#/components/parameters/Page"
@@ -1041,6 +1066,11 @@ paths:
           in: "query"
           schema:
             "$ref": "#/components/schemas/OverallCompliance"
+        - name: "isDisposed"
+          in: "query"
+          schema:
+            type: "boolean"
+          description: "Pickers pass false to leave out Disposed vehicles (AC-07.5)"
       responses:
         "200":
           description: "A page of results"
@@ -1258,8 +1288,8 @@ paths:
       summary: "Fuel and maintenance totals for a range"
       tags:
         - "Vehicles"
-      description: "**Permission:** read Vehicle. **Stories:** AC-06.2, AC-06.3.\n\nDefault range: current month."
-      x-permission: "read Vehicle"
+      description: "**Permission:** read Vehicle (office roles). **Stories:** AC-06.2, AC-06.3.\n\nDefault range: current month (Asia/Manila). 400 when from is after to. Drivers get 403, like /history. Distance and kmPerLiter follow BR-15 and are null with fewer than two odometer readings. Maintenance totals count and sum non-cancelled job orders by requested date within the inclusive range."
+      x-permission: "read Vehicle (office roles)"
       parameters:
         - name: "vehicleId"
           in: "path"
@@ -1294,8 +1324,8 @@ paths:
       summary: "Change history"
       tags:
         - "Vehicles"
-      description: "**Permission:** read Vehicle (office roles). **Stories:** AC-40.3."
-      x-permission: "read Vehicle (office roles)"
+      description: "**Permission:** read History (office roles). **Stories:** AC-40.3."
+      x-permission: "read History (office roles)"
       parameters:
         - name: "vehicleId"
           in: "path"
@@ -1333,7 +1363,7 @@ paths:
       summary: "Compliance status per company vehicle"
       tags:
         - "Compliance"
-      description: "**Permission:** read CompliancePeriod. **Stories:** US-12.\n\nDefault sort: most urgent first (daysLeft:asc). Disposed vehicles excluded."
+      description: "**Permission:** read CompliancePeriod. **Stories:** US-12.\n\nDefault sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; sort=plateNumber:asc also works. Disposed vehicles excluded. daysLeft counts to the end of continuous coverage and is negative once Expired; it is null when Missing or Upcoming. status filters one type and needs type."
       x-permission: "read CompliancePeriod"
       parameters:
         - "$ref": "#/components/parameters/Page"
@@ -1630,7 +1660,7 @@ paths:
       summary: "List drivers"
       tags:
         - "Drivers"
-      description: "**Permission:** read Driver. **Stories:** US-25.\n\nSort: lastName (default), licenseExpiresOn. Field rules apply."
+      description: "**Permission:** read Driver. **Stories:** US-25.\n\nSort: lastName (default), licenseExpiresOn. Field rules apply. q matches names, and the license number only for roles that can read it."
       x-permission: "read Driver"
       parameters:
         - "$ref": "#/components/parameters/Page"
@@ -1681,7 +1711,7 @@ paths:
       summary: "Create a driver"
       tags:
         - "Drivers"
-      description: "**Permission:** create Driver. **Stories:** US-25.\n\n409 CONFLICT for a license number in use (AC-25.2). 400 when licenseExpiresOn ≤ licenseIssuedOn."
+      description: "**Permission:** create Driver. **Stories:** US-25.\n\n409 CONFLICT for a license number in use (AC-25.2). The issue date may be omitted or null. The expiry date is required and must follow a supplied issue date."
       x-permission: "create Driver"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -1863,7 +1893,7 @@ paths:
       summary: "Anonymize an inactive driver"
       tags:
         - "Drivers"
-      description: "**Permission:** manage Driver (Admin). **Stories:** NFR-08.\n\n422 DRIVER_ACTIVE unless inactive; deletes license images."
+      description: "**Permission:** manage Driver (Admin). **Stories:** NFR-08.\n\n422 DRIVER_ACTIVE unless inactive; deletes license images. Names become \"Anonymized\", birthdate 1900-01-01, contact +639000000000, license number \"ANONYMIZED\", and licenseKey ANON-{id}."
       x-permission: "manage Driver (Admin)"
       parameters:
         - name: "driverId"
@@ -1985,7 +2015,7 @@ paths:
       summary: "Assign or transfer a driver"
       tags:
         - "Assignments"
-      description: "**Permission:** create Assignment. **Stories:** AC-26.1, AC-26.2, AC-26.4, AC-26.5.\n\n409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED)."
+      description: "**Permission:** create Assignment. **Stories:** AC-26.1, AC-26.2, AC-26.4, AC-26.5.\n\n409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED). Two requests racing for the same driver or vehicle: one wins, the other gets 409 ASSIGNMENT_CHANGED. On a transfer, the old assignment ends with reason \"Transferred to {plate}\" followed by the note; on a plain assign, the note is kept in the audit entry."
       x-permission: "create Assignment"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2023,7 +2053,7 @@ paths:
       summary: "Release a driver"
       tags:
         - "Assignments"
-      description: "**Permission:** update Assignment. **Stories:** AC-26.3.\n\n409 ASSIGNMENT_CHANGED when already ended."
+      description: "**Permission:** update Assignment. **Stories:** AC-26.3.\n\n409 ASSIGNMENT_CHANGED when already ended. The note becomes the assignment's endReason."
       x-permission: "update Assignment"
       parameters:
         - name: "assignmentId"
@@ -2135,7 +2165,7 @@ paths:
       summary: "Record a fuel purchase"
       tags:
         - "Fuel"
-      description: "**Permission:** create FuelEntry. **Stories:** US-14.\n\n422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH."
+      description: "**Permission:** create FuelEntry. **Stories:** US-14.\n\n422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), ODOMETER_ABOVE_NEXT (a back-dated reading above the next entry's; shows that reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH. 409 IDEMPOTENCY_IN_PROGRESS while a request with the same key is still running; 422 IDEMPOTENCY_KEY_REUSED for a key used on another endpoint."
       x-permission: "create FuelEntry"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2203,7 +2233,7 @@ paths:
       summary: "Edit a fuel entry or add its invoice"
       tags:
         - "Fuel"
-      description: "**Permission:** update FuelEntry. **Stories:** US-15.\n\nSame odometer rules as create, against both neighbors."
+      description: "**Permission:** update FuelEntry. **Stories:** US-15.\n\nSame odometer rules as create, against both neighbors. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered."
       x-permission: "update FuelEntry"
       parameters:
         - name: "fuelEntryId"
@@ -2306,7 +2336,7 @@ paths:
       summary: "Create a job order (Draft)"
       tags:
         - "JobOrders"
-      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2.\n\nNumber assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST)."
+      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2.\n\nNumber assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create."
       x-permission: "create JobOrder"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2362,6 +2392,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/JobOrder"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -2373,7 +2405,7 @@ paths:
       summary: "Edit a job order"
       tags:
         - "JobOrders"
-      description: "**Permission:** update JobOrder. **Stories:** US-18, AC-21.5, AC-21.6.\n\n422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL."
+      description: "**Permission:** update JobOrder. **Stories:** US-18, AC-21.5, AC-21.6.\n\n422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL. Editing dateRequested preserves the allocated number."
       x-permission: "update JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -2833,7 +2865,7 @@ paths:
       summary: "Printable A4 job order"
       tags:
         - "JobOrders"
-      description: "**Permission:** read JobOrder. **Stories:** US-23."
+      description: "**Permission:** read JobOrder. **Stories:** US-23.\n\nThe PDF fits one A4 page. Long details may be shortened, with an overflow note and totals for the full order."
       x-permission: "read JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -2994,7 +3026,7 @@ paths:
       summary: "List checklists"
       tags:
         - "Checklists"
-      description: "**Permission:** read Checklist. **Stories:** AC-29.1, AC-30.2.\n\nDrivers see only their own. from/to filter startedAt. Sort: startedAt:desc (default)."
+      description: "**Permission:** read Checklist. **Stories:** AC-29.1, AC-30.2.\n\nDrivers see only their own. from/to filter startedAt. hasIssues filters flagged checklists (AC-29.1). overdue=true means Open and started more than 24 hours ago. Sort: startedAt:desc (default)."
       x-permission: "read Checklist"
       parameters:
         - "$ref": "#/components/parameters/Page"
@@ -3050,7 +3082,7 @@ paths:
       summary: "File a pre-trip checklist"
       tags:
         - "Checklists"
-      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 CHECKLIST_OPEN_EXISTS (with the open checklist id), ODOMETER_BELOW_PREVIOUS, VEHICLE_NOT_ALLOWED_FOR_DRIVER, FILE_CATEGORY_MISMATCH."
+      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
       x-permission: "create Checklist"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -3118,7 +3150,7 @@ paths:
       summary: "Edit a checklist"
       tags:
         - "Checklists"
-      description: "**Permission:** update Checklist. **Stories:** AC-30.1, AC-30.3.\n\n403 for a Driver on a Completed checklist. 422 PHOTO_REQUIRED_FOR_READING, ODOMETER_BELOW_PREVIOUS, CONFIRMATION_REQUIRED."
+      description: "**Permission:** update Checklist. **Stories:** AC-30.1, AC-30.3.\n\n403 for a Driver on a Completed checklist. 422 PHOTO_REQUIRED_FOR_READING (a changed reading needs a new photo id), ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list."
       x-permission: "update Checklist"
       parameters:
         - name: "checklistId"
@@ -3161,7 +3193,7 @@ paths:
       summary: "Record odometer out"
       tags:
         - "Checklists"
-      description: "**Permission:** update Checklist. **Stories:** US-28.\n\n422 CHECKLIST_COMPLETED, ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km)."
+      description: "**Permission:** update Checklist. **Stories:** US-28.\n\n422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt (capturedAt when sent). 422 CAPTURED_AT_OUT_OF_RANGE for a capturedAt in the future (over 5 minutes), more than 7 days old, or before startedAt (BR-39). Idempotency-Key: a repeat returns the first response (AC-42.5)."
       x-permission: "update Checklist"
       parameters:
         - name: "checklistId"
@@ -3170,6 +3202,7 @@ paths:
           schema:
             "$ref": "#/components/schemas/Uuid"
         - "$ref": "#/components/parameters/CsrfToken"
+        - "$ref": "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -3248,7 +3281,7 @@ paths:
       summary: "Record a car wash"
       tags:
         - "CarWashes"
-      description: "**Permission:** create CarWash. **Stories:** US-31, US-32.\n\n422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, DRIVER_INACTIVE, FILE_CATEGORY_MISMATCH."
+      description: "**Permission:** create CarWash. **Stories:** US-31, US-32.\n\n422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, DRIVER_INACTIVE, FILE_CATEGORY_MISMATCH. Drivers always record for themselves (a sent driverId is ignored); office roles must send driverId (400 without it). The vehicle is any Company vehicle that is not Disposed. The photo is an unused CAR_WASH_PHOTO the caller uploaded. capturedAt, when sent, sets washDate to its Asia/Manila date; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
       x-permission: "create CarWash"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -3279,6 +3312,39 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
+  "/car-washes/vehicle-options":
+    get:
+      operationId: "listCarWashVehicleOptions"
+      summary: "List eligible vehicle choices for a car wash"
+      tags:
+        - "CarWashes"
+      description: "**Permission:** create CarWash. **Stories:** AC-31.1, AC-32.1.\n\nReturns only the ID, plate number, brand, and model of Company vehicles eligible for a wash. Excludes Disposed vehicles. Search by plate, brand, or model. Ordered by plate number, then ID."
+      x-permission: "create CarWash"
+      parameters:
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/PageSize"
+        - "$ref": "#/components/parameters/Q"
+      responses:
+        "200":
+          description: "A page of vehicle choices"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required: ["data", "meta"]
+                properties:
+                  data:
+                    type: "array"
+                    items:
+                      "$ref": "#/components/schemas/VehicleRef"
+                  meta:
+                    "$ref": "#/components/schemas/PaginationMeta"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
   "/car-washes/{carWashId}":
     get:
       operationId: "getCarWash"
@@ -3316,7 +3382,7 @@ paths:
       summary: "Edit a car wash"
       tags:
         - "CarWashes"
-      description: "**Permission:** update CarWash. **Stories:** AC-32.1, BR-30."
+      description: "**Permission:** update CarWash. **Stories:** AC-32.1, BR-30.\n\nThe same rules as create apply to a changed vehicle, driver, or photo; the current driver may stay after being deactivated. Drivers edit only their own records, and a sent driverId is ignored for them. No delete (BR-30)."
       x-permission: "update CarWash"
       parameters:
         - name: "carWashId"
@@ -3462,6 +3528,8 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/SparePart"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -3543,6 +3611,8 @@ paths:
                       "$ref": "#/components/schemas/HistoryEntry"
                   meta:
                     "$ref": "#/components/schemas/PaginationMeta"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -3607,7 +3677,7 @@ paths:
       summary: "Record stock received, issued, returned, or adjusted"
       tags:
         - "SpareParts"
-      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6)."
+      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle."
       x-permission: "create StockMovement"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -3638,6 +3708,8 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         "404":
           "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
   "/dashboard":
@@ -3646,7 +3718,7 @@ paths:
       summary: "Dashboard widgets"
       tags:
         - "Dashboard"
-      description: "**Permission:** read Dashboard. **Stories:** US-38.\n\nDefault range: current month."
+      description: "**Permission:** read Dashboard. **Stories:** US-38.\n\nWithout dates, the range is the current Manila month. If one date is supplied, the other defaults to the corresponding boundary of that date's month."
       x-permission: "read Dashboard"
       parameters:
         - "$ref": "#/components/parameters/From"
@@ -3675,7 +3747,7 @@ paths:
       summary: "Export a report as .xlsx"
       tags:
         - "Reports"
-      description: "**Permission:** export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes). **Stories:** US-39.\n\nStreamed. Filters are printed at the top of the sheet. Personal fields masked except for Admin and Fleet Officer. 422 REPORT_TOO_LARGE above 50,000 rows: narrow the range."
+      description: "**Permission:** export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes). **Stories:** US-39.\n\nStreamed. Filters are printed at the top of each sheet. Dates are inclusive Manila days. Personal fields masked except for Admin and Fleet Officer. 422 REPORT_TOO_LARGE above 50,000 data rows across all worksheets: narrow the range."
       x-permission: "export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)"
       parameters:
         - name: "reportType"
@@ -3704,15 +3776,87 @@ paths:
           "$ref": "#/components/responses/Unauthenticated"
         "403":
           "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
+  "/reports/{reportType}/preview":
+    get:
+      operationId: "previewReport"
+      summary: "Preview report worksheets"
+      tags: ["Reports"]
+      description: "Returns the first 20 matching rows per worksheet in workbook order, using the same fields, filters, and masking as the Excel export. Does not create an export audit entry."
+      x-permission: "export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)"
+      parameters:
+        - name: "reportType"
+          in: "path"
+          required: true
+          schema:
+            "$ref": "#/components/schemas/ReportType"
+        - "$ref": "#/components/parameters/From"
+        - "$ref": "#/components/parameters/To"
+        - name: "vehicleId"
+          in: "query"
+          description: "Required for vehicle-summary"
+          schema:
+            "$ref": "#/components/schemas/Uuid"
+      responses:
+        "200":
+          description: "Worksheet preview"
+          headers:
+            Cache-Control:
+              schema:
+                const: "no-store"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [filters, sheets]
+                    properties:
+                      filters:
+                        type: object
+                        required: [from, to, vehicleId, plateNumber]
+                        properties:
+                          from: { type: [string, "null"], format: date }
+                          to: { type: [string, "null"], format: date }
+                          vehicleId: { type: [string, "null"], format: uuid }
+                          plateNumber: { type: [string, "null"] }
+                      sheets:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, headers, rows, hasMore]
+                          properties:
+                            name: { type: string }
+                            headers:
+                              type: array
+                              items: { type: string }
+                            rows:
+                              type: array
+                              maxItems: 20
+                              items:
+                                type: array
+                                items: { type: [string, number, boolean, "null"] }
+                            hasMore: { type: boolean }
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
   "/audit-logs":
     get:
       operationId: "listAuditLogs"
       summary: "Audit log"
       tags:
         - "Audit"
-      description: "**Permission:** read AuditLog. **Stories:** US-40.\n\nSort: createdAt:desc (fixed)."
+      description: "**Permission:** read AuditLog. **Stories:** US-40.\n\nSort: createdAt:desc (fixed). Date filters are inclusive Manila days."
       x-permission: "read AuditLog"
       parameters:
         - "$ref": "#/components/parameters/Page"
@@ -3762,6 +3906,8 @@ paths:
         "403":
           "$ref": "#/components/responses/Forbidden"
   "/health/live":
+    servers:
+      - url: "/api"
     get:
       operationId: "getHealthLive"
       summary: "Liveness"
@@ -3778,6 +3924,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Health"
   "/health/ready":
+    servers:
+      - url: "/api"
     get:
       operationId: "getHealthReady"
       summary: "Readiness (database and uploads volume)"
@@ -3800,7 +3948,7 @@ components:
     cookieAuth:
       type: "apiKey"
       in: "cookie"
-      name: "vms_session"
+      name: "ignition_session"
       description: "Opaque session token set by POST /auth/login (ADR-0002). State-changing requests also need X-CSRF-Token."
   parameters:
     Page:
@@ -3835,7 +3983,7 @@ components:
       name: "Idempotency-Key"
       in: "header"
       required: false
-      description: "Client-generated UUID. Repeating a request with the same key within 24 hours returns the first result."
+      description: "Client-generated UUID. Repeating a request with the same key within 8 days returns the first result."
       schema:
         "$ref": "#/components/schemas/Uuid"
     CsrfToken:
@@ -4415,6 +4563,7 @@ components:
         - "middleName"
         - "lastName"
         - "jobTitle"
+        - "email"
         - "department"
         - "role"
         - "isActive"
@@ -4453,6 +4602,12 @@ components:
             - "string"
             - "null"
           maxLength: 100
+        email:
+          type:
+            - "string"
+            - "null"
+          format: "email"
+          maxLength: 254
         department:
           oneOf:
             - "$ref": "#/components/schemas/NamedRef"
@@ -4466,6 +4621,7 @@ components:
         mustChangePassword:
           type: "boolean"
         driver:
+          description: "The linked driver record; set only for Driver users (AC-03.3)."
           oneOf:
             - "$ref": "#/components/schemas/PersonRef"
             - type: "null"
@@ -4513,6 +4669,12 @@ components:
             - "string"
             - "null"
           maxLength: 100
+        email:
+          type:
+            - "string"
+            - "null"
+          format: "email"
+          maxLength: 254
         departmentId:
           oneOf:
             - "$ref": "#/components/schemas/Uuid"
@@ -4522,6 +4684,7 @@ components:
         canApproveJobOrders:
           type: "boolean"
         driverId:
+          description: "Required for role DRIVER; ignored and cleared for other roles (AC-03.3)."
           oneOf:
             - "$ref": "#/components/schemas/Uuid"
             - type: "null"
@@ -4559,6 +4722,12 @@ components:
             - "string"
             - "null"
           maxLength: 100
+        email:
+          type:
+            - "string"
+            - "null"
+          format: "email"
+          maxLength: 254
         departmentId:
           oneOf:
             - "$ref": "#/components/schemas/Uuid"
@@ -4568,6 +4737,7 @@ components:
         canApproveJobOrders:
           type: "boolean"
         driverId:
+          description: "Required for role DRIVER; ignored and cleared for other roles (AC-03.3)."
           oneOf:
             - "$ref": "#/components/schemas/Uuid"
             - type: "null"
@@ -4597,7 +4767,7 @@ components:
         reminderSendTime:
           type: "string"
           maxLength: 5
-          pattern: "^\\d{2}:\\d{2}$"
+          pattern: "^([01]\\d|2[0-3]):(00|30)$"
           examples:
             - "07:00"
         lastReminderRun:
@@ -4641,7 +4811,7 @@ components:
         reminderSendTime:
           type: "string"
           maxLength: 5
-          pattern: "^\\d{2}:\\d{2}$"
+          pattern: "^([01]\\d|2[0-3]):(00|30)$"
     LookupValue:
       type: "object"
       required:
@@ -4679,6 +4849,7 @@ components:
           minLength: 1
         sortOrder:
           type: "integer"
+          minimum: 0
     UpdateLookupRequest:
       type: "object"
       additionalProperties: false
@@ -4689,6 +4860,7 @@ components:
           minLength: 1
         sortOrder:
           type: "integer"
+          minimum: 0
         isActive:
           type: "boolean"
     Vendor:
@@ -5464,6 +5636,31 @@ components:
             - type: "null"
         recordId:
           "$ref": "#/components/schemas/Uuid"
+    DashboardExpiry:
+      type: "object"
+      description: "A future renewal or license expiry, including dates beyond the reminder window."
+      required: ["kind", "status", "dueDate", "daysLeft", "vehicle", "driver", "recordId"]
+      properties:
+        kind:
+          "$ref": "#/components/schemas/ReminderKind"
+        status:
+          type: "string"
+          enum: ["EXPIRING_SOON", "UPCOMING"]
+        dueDate:
+          "$ref": "#/components/schemas/Date"
+        daysLeft:
+          type: "integer"
+          minimum: 0
+        vehicle:
+          oneOf:
+            - "$ref": "#/components/schemas/VehicleRef"
+            - type: "null"
+        driver:
+          oneOf:
+            - "$ref": "#/components/schemas/PersonRef"
+            - type: "null"
+        recordId:
+          "$ref": "#/components/schemas/Uuid"
     ReminderSummary:
       type: "object"
       required:
@@ -5541,7 +5738,9 @@ components:
         licenseType:
           "$ref": "#/components/schemas/LicenseType"
         licenseIssuedOn:
-          "$ref": "#/components/schemas/Date"
+          oneOf:
+            - "$ref": "#/components/schemas/Date"
+            - type: "null"
         licenseExpiresOn:
           "$ref": "#/components/schemas/Date"
         licenseStatus:
@@ -5581,7 +5780,6 @@ components:
         - "contactNumber"
         - "licenseNumber"
         - "licenseType"
-        - "licenseIssuedOn"
         - "licenseExpiresOn"
         - "licenseFrontFileId"
         - "licenseBackFileId"
@@ -5624,7 +5822,9 @@ components:
         licenseType:
           "$ref": "#/components/schemas/LicenseType"
         licenseIssuedOn:
-          "$ref": "#/components/schemas/Date"
+          oneOf:
+            - "$ref": "#/components/schemas/Date"
+            - type: "null"
         licenseExpiresOn:
           "$ref": "#/components/schemas/Date"
         licenseFrontFileId:
@@ -5672,7 +5872,10 @@ components:
         licenseType:
           "$ref": "#/components/schemas/LicenseType"
         licenseIssuedOn:
-          "$ref": "#/components/schemas/Date"
+          description: "Send null to clear the issue date. Omit to keep the stored value."
+          oneOf:
+            - "$ref": "#/components/schemas/Date"
+            - type: "null"
         licenseExpiresOn:
           "$ref": "#/components/schemas/Date"
         licenseFrontFileId:
@@ -6309,7 +6512,7 @@ components:
               - "cancel"
               - "attachReceipt"
               - "removeReceipt"
-          description: "Worked out on the server for the current user"
+          description: "Worked out on the server for the current user. Lifecycle actions reflect the current state and user permission. Receipt actions follow BR-21 and the current user's update permission."
         createdAt:
           "$ref": "#/components/schemas/Timestamp"
         updatedAt:
@@ -6861,7 +7064,7 @@ components:
             - "48231.5"
     NewChecklistContext:
       type: "object"
-      description: "Driver with an assigned vehicle: assignedVehicle set, availableVehicles empty (AC-27.1). Without one: availableVehicles lists Company vehicles not disposed, out of service, or under an open job order (AC-27.1a). Office roles get every eligible vehicle."
+      description: "Driver with an assigned vehicle: assignedVehicle set, availableVehicles empty (AC-27.1). Without one: availableVehicles lists Company vehicles not disposed, out of service, or under an open job order (AC-27.1a). Office roles get every eligible vehicle. A vehicle is under an open job order while one is Approved, In progress, or On hold (it shows Under repair or Under maintenance). lastOdometerOut is the highest reading on the vehicle's checklists, the value a new odometer in may not go below (AC-27.4). openChecklist is the Driver's own Open checklist; null for office roles."
       required:
         - "assignedVehicle"
         - "availableVehicles"
@@ -6910,6 +7113,9 @@ components:
           "$ref": "#/components/schemas/Uuid"
         startedAt:
           "$ref": "#/components/schemas/Timestamp"
+        capturedAt:
+          "$ref": "#/components/schemas/Timestamp"
+          description: "Capture time on the phone (offline filing). When sent, it is the trip start and replaces startedAt. Not after now plus 5 minutes, not more than 7 days old (BR-39); otherwise 422 CAPTURED_AT_OUT_OF_RANGE."
         originSiteId:
           "$ref": "#/components/schemas/Uuid"
         destinationSiteId:
@@ -7000,6 +7206,9 @@ components:
           "$ref": "#/components/schemas/Uuid"
         confirmWarnings:
           "$ref": "#/components/schemas/ConfirmWarnings"
+        capturedAt:
+          "$ref": "#/components/schemas/Timestamp"
+          description: "Capture time on the phone (offline filing). When sent, it is the trip end (completedAt); it can't be before startedAt. Not after now plus 5 minutes, not more than 7 days old (BR-39); otherwise 422 CAPTURED_AT_OUT_OF_RANGE."
     CarWash:
       type: "object"
       required:
@@ -7067,6 +7276,9 @@ components:
           maxLength: 2000
         photoFileId:
           "$ref": "#/components/schemas/Uuid"
+        capturedAt:
+          "$ref": "#/components/schemas/Timestamp"
+          description: "Capture time on the phone (offline filing). When sent, washDate is its Asia/Manila date. Not after now plus 5 minutes, not more than 7 days old (BR-39); otherwise 422 CAPTURED_AT_OUT_OF_RANGE."
     UpdateCarWashRequest:
       type: "object"
       additionalProperties: false
@@ -7447,7 +7659,7 @@ components:
         propertyName: "type"
     Dashboard:
       type: "object"
-      description: "A section is null when the user can't read it (AC-38.x). Fuel figures use the date range; the rest are current."
+      description: "A section is null when the user can't read it (AC-38.x). A failed section is null and listed in sectionErrors. Fuel figures use the date range; the rest are current."
       required:
         - "from"
         - "to"
@@ -7463,6 +7675,12 @@ components:
           "$ref": "#/components/schemas/Date"
         to:
           "$ref": "#/components/schemas/Date"
+        sectionErrors:
+          type: "array"
+          description: "Authorized sections that failed to load. Omitted when all authorized sections loaded."
+          items:
+            type: "string"
+            enum: ["fleet", "compliance", "jobOrders", "checklists", "fuel", "lowStockParts", "recentActivity"]
         fleet:
           type:
             - "object"
@@ -7537,7 +7755,7 @@ components:
             upcoming:
               type: "array"
               items:
-                "$ref": "#/components/schemas/ReminderItem"
+                "$ref": "#/components/schemas/DashboardExpiry"
               maxItems: 10
         jobOrders:
           type:
