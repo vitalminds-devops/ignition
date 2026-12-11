@@ -294,3 +294,12 @@ Motion explains a change of state; nothing animates on page load or scroll.
 - No uppercase tracked labels or eyebrows above headings.
 - No default answers on inspection items or anything else a person must check.
 - No square corners on controls except the plate chip.
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-12-11 | Document the shared design system and Users redesign, including controls, dialogs, list styles, and UI coverage (#87). |
+| 0.1 | 2026-12-11 | Document sample placeholders, file drop zones, upload validation hints, and progress (#133). |
+| 0.1 | 2026-12-11 | Document the shared shadcn containers, empty states, and form controls (#134). |
+| 0.1 | 2026-12-11 | Document drag ordering and A–Z sorting for lookups and the toast styles. |

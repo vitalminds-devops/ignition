@@ -73,3 +73,10 @@ pnpm run test:e2e:local
 The test runner applies the checked-in SQL to a separate temporary schema for each test file and removes that schema afterward. It prepares its own data, so the test database needs no manual migration or Admin seed.
 
 See the [API contract](../docs/api/api-spec.md) and [technical design](../docs/tech-design.md).
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-12-11 | Document how the Prisma CLI loads its local environment and runs database commands (#88). |
+| 0.1 | 2026-12-11 | Document the optional API port and its default of 3001. |

@@ -1,6 +1,6 @@
 # Legacy migration foundation and source audit
 
-> Status: Draft · Version 0.1 · Updated 2026-12-02 · Owner: VMS engineering
+> Status: Draft · Version 0.2 · Updated 2026-12-11 · Owner: VMS engineering
 
 ## Scope and delivery
 
@@ -147,3 +147,9 @@ Uploads use the app's category and UUID storage keys in private `rehearsal-uploa
 This command is authorized only for the disposable rehearsal. Production still needs approved historical actor mappings, confirmed timezone semantics, the production grants and backup procedure, and separate execution authorization.
 
 Docs impact: this spec describes the audit and test scope. The application contract and data model do not change.
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.2 | 2026-12-11 | Document reuse of destination records, exact-plan approval, snapshot checks, and remaining preservation and retry verification. |

@@ -35,17 +35,31 @@ A rebuild of the company's fleet management system in Oriental Mindoro, on a new
 - **Sources:** [inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md), the legacy system reference
 
 ## Documents
+
+These document versions form the `0.1.0` release baseline dated 2026-12-11.
+
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
-| PRD | [prd.md](prd.md) | Approved | 1.0 | 2026-12-08 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.5 | 2026-12-08 |
-| Data model | [data-model.md](data-model.md) | Approved | 0.1 | 2026-11-26 |
-| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.1 | 2026-11-26 |
-| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.4 | 2026-11-30 |
-| Test plan | [test-plan.md](test-plan.md) | Approved | 0.2 | 2026-11-27 |
+| PRD | [prd.md](prd.md) | Approved | 1.1 | 2026-12-11 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.6 | 2026-12-11 |
+| Data model | [data-model.md](data-model.md) | Approved | 0.2 | 2026-12-11 |
+| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.2 | 2026-12-11 |
+| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.5 | 2026-12-11 |
+| Test plan | [test-plan.md](test-plan.md) | Approved | 0.3 | 2026-12-11 |
 | Build plan | [build-plan.md](build-plan.md) | Approved | 0.11 | 2026-12-08 |
 
-Statuses: Not started → Draft → Approved. Changing an Approved doc bumps its version and sets it back to Draft until it's approved again.
+Statuses progress from Not started to Draft to Approved. Standalone edits to an Approved document return it to Draft for review. Release entries retain the status of the document because the task PRs approved the changes.
+
+## Runbooks and references
+
+| Document | Path | Status | Version | Updated |
+|---|---|---|---|---|
+| Deployment | [deploy.md](runbooks/deploy.md) | Draft | 0.2 | 2026-12-11 |
+| Backup and restore | [backup-restore.md](runbooks/backup-restore.md) | Draft | 0.2 | 2026-12-11 |
+| Incident response | [incidents.md](runbooks/incidents.md) | Draft | 0.2 | 2026-12-11 |
+| Legacy migration handoff | [legacy-migration-handoff.md](runbooks/legacy-migration-handoff.md) | Draft | 0.2 | 2026-12-11 |
+| Design system | [DESIGN.md](../DESIGN.md) | Approved | 0.1 | 2026-12-11 |
+| Backend setup | [README.md](../backend/README.md) | Reference | 0.1 | 2026-12-11 |
 
 ## Decisions (ADRs)
 | ADR | Title | Status |
@@ -56,7 +70,12 @@ Statuses: Not started → Draft → Approved. Changing an Approved doc bumps its
 | [0004](adr/0004-private-file-storage.md) | File storage: private Docker volume served through the API | Accepted |
 | [0005](adr/0005-email-swappable-sender.md) | Email: nodemailer over SMTP behind a swappable MailSender interface | Accepted |
 | [0006](adr/0006-in-process-jobs.md) | Background jobs: in-process scheduler with a run log, no Redis | Accepted |
+| [0007](adr/0007-dnd-kit-sortable-lists.md) | Drag-to-reorder lists with dnd-kit | Accepted |
+| [0008](adr/0008-pdfjs-compliance-preview.md) | PDF.js for compliance document previews | Accepted |
+| [0009](adr/0009-offsite-backups-rclone.md) | Off-site backups with a host cron script and an rclone remote | Accepted |
 | [0010](adr/0010-offline-driver-pwa.md) | Offline driver app: manifest, hand-written service worker, and an IndexedDB outbox | Accepted |
+| [0011](adr/0011-minio-upload-storage.md) | Private upload storage in MinIO | Accepted |
+| [0012](adr/0012-mariadb-snapshot-reader.md) | MariaDB snapshot reader for the legacy migration CLI | Accepted |
 
 ## Change requests
 Client requests made after planning, one row each, logged by `/change-request`. Decisions: Already covered, Accepted, Later, Declined, Ask the client.
