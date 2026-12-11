@@ -317,10 +317,10 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | Environment | Branch | Host or URL | Notes |
 |---|---|---|---|
 | Development | `development` | `localhost` | Native Windows apps and PostgreSQL, administered with pgAdmin. Manual smoke checks. |
-| Staging | `staging` | `staging.ignition.{company-domain}` (to confirm) | UAT; real SMTP to an allowlisted test address only |
-| Production | `main` | `ignition.{company-domain}` (to confirm) | Own VPS (2 vCPU, 4 GB RAM, 80 GB disk is ample), nightly off-site backups |
+| Staging | Approved `staging` commit | `ignition-staging.myfi.com.ph` | UAT with `ignition_staging` and SMTP to an allowlisted test address |
+| Production | Approved release tag | `ignition.myfi.com.ph` | `ignition_prod`, staging-tested images, nightly off-site backups |
 
-Staging and production use the `caddy`, `web`, `api`, and `postgres` Compose services. A one-off `migrate` container runs `prisma migrate deploy` during deploys. See the [runbook](runbooks/deploy.md) for both workflows.
+Staging and production use Docker Compose and Caddy on Ubuntu with separate databases on the central PostgreSQL 15 server. A one-off `migrate` container runs `prisma migrate deploy` during deploys. The dedicated database option adds the `postgres` service using `docker-compose.postgres.yml`. See the [external](runbooks/external-postgres.md) and [dedicated](runbooks/deploy.md) procedures.
 
 Env vars (names only):
 
@@ -354,13 +354,15 @@ Env vars (names only):
 | `DOMAIN` | caddy | Site domain for TLS |
 | `IMAGE_TAG` | Compose | App and migration image tag. Use the release tag or the commit SHA when deploying |
 | `COMPOSE_PROJECT_NAME` | Compose | Environment-specific project name for container and volume isolation |
+| `COMPOSE_FILE` | Compose | Dedicated mode selects the base and PostgreSQL override files |
 | `BACKUP_REMOTE` | backup cron | rclone destination for off-site copies, e.g. `ignition-offsite:production` |
 | `BACKUP_DIR` | backup cron | Local backup folder (default `$HOME/ignition-backups`) |
+| `BACKUP_PGSERVICE` | backup cron | External database backup connection from the libpq service file |
 | `BACKUP_PING_URL` | backup cron | Optional Uptime Kuma push URL called after a successful backup |
 
-The PostgreSQL schema owner applies migrations. The API and seed connect as `ignition_app`, which can insert and read audit rows. Local and CI API tests connect to an isolated PostgreSQL instance using `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`.
+The PostgreSQL schema owner applies migrations. The API and seed use the environment's restricted runtime login, which can insert and read audit rows. External runtime grants are scoped to the environment's database. Local and CI API tests connect to an isolated PostgreSQL instance using `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`.
 
-Caddy is the public entry point. It terminates TLS, routes `/api` to the backend, and routes all other requests to the standalone frontend. The app and migration images run as the Node user. PostgreSQL data, uploads, and Caddy certificates use named volumes. The Compose API container mounts uploads at `/app/uploads`.
+Caddy is the public entry point. It terminates TLS, routes `/api` to the backend, and routes all other requests to the standalone frontend. The app and migration images run as the Node user. Dedicated PostgreSQL data and Compose-managed Caddy certificates use named volumes. Filesystem uploads use the named volume at `/app/uploads`. MinIO is also supported with a private bucket or prefix.
 
 ## 11. Observability
 - Business events at `info`: `auth.login_succeeded`, `auth.login_failed`, `job_order.transitioned`, `stock.moved`, `reminder.digest_sent`, `reminder.email_failed`, `vehicle.status_drift`, `report.exported`. IDs only, no personal data.
