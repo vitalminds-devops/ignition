@@ -1,0 +1,68 @@
+import { expect, test } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
+import { checkAccessibility } from './accessibility';
+import { MAINTENANCE_SESSION } from './driver-fixtures';
+
+const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
+// Signed in once by role-sessions.setup.ts, to stay under the API's sign-in limits.
+test.use({ storageState: MAINTENANCE_SESSION });
+
+test('creates a job order with materials, edits it, and finds it in the list', async ({
+  page,
+}) => {
+  // The workflow seeds TEST STOCK; using it keeps fleet.test under its login limit.
+  const listing = await page.request.get(API + '/vehicles?pageSize=100');
+  const { data } = (await listing.json()) as {
+    data: { id: string; plateNumber: string }[];
+  };
+  const vehicle = data.find(({ plateNumber }) => plateNumber === 'TEST STOCK');
+  if (!vehicle)
+    throw new Error('The TEST STOCK vehicle is seeded by the workflow.');
+  const complaint = 'Brake noise ' + randomBytes(4).toString('hex');
+
+  await page.goto(`/job-orders/new?vehicleId=${vehicle.id}`);
+  await expect(page.getByRole('button', { name: /^Vehicle/ })).toContainText(
+    vehicle.plateNumber,
+  );
+  await page.getByLabel('Complaint').fill(complaint);
+  await page.getByRole('button', { name: 'Add material' }).click();
+  const line = page.getByRole('group', { name: 'Material line 1' });
+  await line.getByLabel('Material').fill('Brake pads');
+  await line.getByLabel('Quantity').fill('2');
+  await line.getByLabel('Unit', { exact: true }).fill('Set');
+  await line.getByLabel('Unit price (PHP)').fill('1250.50');
+  await expect(line.getByLabel('Line 1 total')).toHaveText('₱2,501.00');
+  await checkAccessibility(page);
+  const created = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname.endsWith('/job-orders'),
+  );
+  await page.getByRole('button', { name: 'Create job order' }).click();
+  expect((await created).status()).toBe(201);
+  await expect(page).toHaveURL(/\/job-orders\/[0-9a-f-]{36}$/);
+  await expect(page.locator('[aria-current="step"]')).toHaveText('Draft');
+  const number =
+    (await page.getByRole('heading', { level: 1 }).textContent()) ?? '';
+  expect(number).toMatch(/^JO-\d{4}-\d{4}$/);
+
+  await page.getByRole('link', { name: 'Edit' }).click();
+  const otherCost = page.getByLabel(/^Other cost/);
+  await otherCost.fill('100');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page).toHaveURL(/\/job-orders\/[0-9a-f-]{36}$/);
+  await expect(page.getByText('₱2,601.00').first()).toBeVisible();
+
+  await page.goto('/job-orders');
+  await page.getByLabel('Search number or complaint').fill(number);
+  await page.getByLabel('Search number or complaint').press('Enter');
+  const row = page.getByRole('row').filter({ hasText: number });
+  await expect(row).toContainText(vehicle.plateNumber);
+  await expect(row).toContainText('₱2,601.00');
+  await page.getByRole('button', { name: 'Draft', exact: true }).click();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get('status') === 'DRAFT',
+  );
+  await expect(row).toBeVisible();
+  await checkAccessibility(page);
+});

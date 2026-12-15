@@ -1,6 +1,6 @@
-# Data model: VMS (Vehicle Management System)
+# Data model: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.1 · Updated 2026-11-26 · Based on PRD v0.1, tech design v0.1
+> Status: Approved · Version 0.2 · Updated 2026-12-11 · Based on PRD v1.1, tech design v0.6
 
 ## 1. Overview
 The **vehicle** is the center. Company vehicles have **compliance periods** (registration and insurance), **assignments** to **drivers**, **job orders** with **materials**, **receipts** and **events**, trip **checklists** with **tools**, **car washes**, **fuel entries**, and parts issued through **stock movements**. Personal vehicles have only fuel entries (BR-07a). **Users** sign in through **sessions**. A Driver user links to one driver record. Admin-managed lists (departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations) share one **lookup values** table. Every upload is a row in **files**. Every change is written to the append-only **audit logs**. **Document counters** and **job runs** support numbering and the scheduled jobs.
@@ -67,6 +67,7 @@ Sign-in accounts. Serves: US-01, US-02, US-03
 | firstName, lastName | varchar(100) | required | |
 | middleName | varchar(100) | optional | |
 | jobTitle | varchar(100) | optional | |
+| email | varchar(254) | unique, optional | Stored lowercase and trimmed; where reminder digests go (AC-13.2) |
 | departmentId | UUID | FK lookup_values, optional | Type DEPARTMENT (BR-34) |
 | role | UserRole | required | |
 | isActive | boolean | default true | BR-01: never deleted |
@@ -127,10 +128,10 @@ Driver records and licenses. Serves: US-25, US-26, US-13
 | contactNumber | varchar(16) | required | E.164 (`+639…`); field rule restricted |
 | partnerId | UUID | FK lookup_values, optional | Type PARTNER (BR-35) |
 | licenseNumber | varchar(30) | required | Field rule restricted; masked elsewhere |
-| licenseKey | varchar(30) | unique | Uppercase, no spaces (AC-25.2) |
+| licenseKey | varchar(50) | unique | Uppercase, no spaces (AC-25.2) |
 | licenseType | LicenseType | required | |
-| licenseIssuedOn | date | required | |
-| licenseExpiresOn | date | required | CHECK > licenseIssuedOn (AC-25.3) |
+| licenseIssuedOn | date | nullable | |
+| licenseExpiresOn | date | required | CHECK > licenseIssuedOn when known (AC-25.3) |
 | licenseFrontFileId | UUID | FK files, unique, optional | Required on create in the service; null after anonymizing |
 | licenseBackFileId | UUID | FK files, unique, optional | Same |
 | isActive | boolean | default true | BR-25 |
@@ -162,7 +163,8 @@ Company and personal vehicles. Serves: US-04 to US-08
 | manualStatusReason | varchar(500) | optional | Required with manualStatus |
 | manualStatusSetAt | timestamptz | optional | |
 
-- CHECK: company fields set only when `ownership = COMPANY`, owner fields only when `PERSONAL`.
+- CHECK: company fields set only when `ownership = COMPANY` (company and category required), owner fields only when `PERSONAL` (first name, last name, and department required); personal vehicles have no manual status; `manualStatusReason` is set exactly when `manualStatus` is. `hasTopLoad` is allowed on both.
+- Grant: `ignition_app` may select, insert, and update vehicles, never delete (BR-06).
 - Relations: all lookups → Restrict.
 - Indexes: `plateKey` (unique), `(ownership, manualStatus, derivedStatus)` for lists and dashboard counts, `companyId`, `categoryId`, `partnerId`, `ownerDepartmentId`, `(brand, model)` for search.
 
@@ -182,7 +184,10 @@ Registration and insurance periods. Serves: US-09 to US-12, US-13
 | voidedAt | timestamptz | optional | |
 | voidedById | UUID | FK users, optional | |
 
-- Exclusion constraint (raw SQL): no overlapping `daterange(startDate, endDate, '[]')` per `(vehicleId, type)` among ACTIVE rows (AC-09.3).
+- Exclusion constraint (raw SQL): no overlapping `daterange(startDate, endDate, '[)')` per `(vehicleId, type)` among ACTIVE rows (AC-09.3). The upper bound is open so a renewal may start on the previous end date (AC-10.1); coverage still includes the end date (BR-08).
+- CHECK: `endDate > startDate`; `status = 'VOIDED'` exactly when `voidReason`, `voidedAt`, and `voidedById` are set.
+- Grant: `ignition_app` may select, insert, and update periods, never delete (BR-10).
+- `btree_gist` is installed `WITH SCHEMA public`, and the constraint names its operator classes with the schema (`public.gist_uuid_ops`, `public.gist_enum_ops`).
 - Relations: vehicle → Restrict; document → Restrict; voidedBy → Restrict.
 - Indexes: `(vehicleId, type, status, endDate)` for compliance status, `(type, status, endDate)` for reminders, `documentFileId`, `voidedById`.
 
@@ -200,6 +205,7 @@ Driver–vehicle assignment history. Serves: US-26, AC-25.5
 | endReason | varchar(500) | optional | e.g. "Driver deactivated", transfer, release note |
 
 - Partial unique indexes (raw SQL): `(driverId) WHERE endedAt IS NULL` and `(vehicleId) WHERE endedAt IS NULL` (BR-24).
+- CHECKs: `endedAt` and `endedById` are set together, and `endedAt` is not before `startedAt`.
 - Relations: driver, vehicle, users → Restrict. History is never deleted (BR-25).
 - Indexes: `(driverId, startedAt)`, `(vehicleId, startedAt)`, `startedById`, `endedById`.
 
@@ -224,6 +230,7 @@ One fuel purchase. Serves: US-14 to US-16, AC-06.2, AC-38.4
 | driverId | UUID | FK drivers, optional | |
 | note | text | optional | |
 
+- CHECKs: VEHICLE entries have `vehicleId` and `odometer` and no `containerId`; CONTAINER entries have `containerId` and no `vehicleId` or `odometer`; `poAmount`, `actualAmount`, and `liters` are above zero.
 - Price per liter is computed on read (actualAmount ÷ liters), not stored.
 - Relations: all → Restrict. Entries are never deleted (BR-16).
 - Indexes: `purchaseDate`, `(vehicleId, purchaseDate, createdAt)` for odometer order and km/L, `(containerId, purchaseDate)`, `departmentId`, `siteAreaId`, `fuelStationId`, `driverId`, `poNumber`, `salesInvoice`.
@@ -266,7 +273,7 @@ Serves: US-17 to US-24, US-29, AC-06.3, AC-07.1
 | vehicleId | UUID | FK vehicles, required | Company, not Disposed (BR-18) |
 | driverId | UUID | FK drivers, optional | |
 | mechanicId | UUID | FK mechanics, optional | |
-| sourceChecklistId | UUID | FK checklists, optional | AC-29.2 |
+| sourceChecklistId | UUID | FK checklists, optional | AC-29.2. Set on create only |
 | dateRequested | date | required | |
 | dateStarted | date | optional | AC-21.1 |
 | dateCompleted | date | optional | AC-21.3 |
@@ -371,7 +378,7 @@ One per trip. Serves: US-27 to US-30, AC-38.3
 - Partial unique index (raw SQL): `(vehicleId) WHERE status = 'OPEN'` (BR-27).
 - CHECK: `status = 'COMPLETED'` exactly when odometerOut, odometerOutPhotoId, and completedAt are set.
 - Relations: all → Restrict.
-- Indexes: `(vehicleId, startedAt)`, `(driverId, startedAt)`, `(status, startedAt)` for Overdue, `(hasIssues, startedAt)`, `originSiteId`, `destinationSiteId`, `createdById`.
+- Indexes: `(vehicleId, startedAt)`, `(driverId, startedAt)`, `(startedAt, id)` for the default list order, `(startedAt DESC, id)` for the report export order, `(status, startedAt)` for Overdue, `(hasIssues, startedAt)`, `originSiteId`, `destinationSiteId`, `createdById`.
 
 ### ChecklistTool (`checklist_tools`)
 Tools carried on a trip. Serves: AC-27.2
@@ -437,7 +444,7 @@ The stock ledger. Serves: US-34, US-35, BR-22, AC-35.3
 | unitPrice | decimal(18,2) | optional | RECEIVED |
 | vendorId | UUID | FK vendors, optional | RECEIVED |
 | vehicleId | UUID | FK vehicles, optional | Required for ISSUED and RETURNED |
-| jobOrderId | UUID | FK job_orders, optional | ISSUED for a job order |
+| jobOrderId | UUID | FK job_orders, optional | ISSUED for a job order. |
 | reference | varchar(100) | optional | e.g. receipt number |
 | reason | varchar(500) | optional | Required for ADJUSTED (AC-34.5) |
 | createdById | UUID | FK users, required | |
@@ -478,6 +485,22 @@ Append-only audit trail (F14). Serves: US-40, AC-38.5, NFR-07
 - The app's database role has INSERT and SELECT only on this table (raw SQL grant, AC-40.5).
 - Relations: actor → Restrict.
 - Indexes: `(entityType, entityId, createdAt)` for history tabs, `(actorId, createdAt)`, `(action, createdAt)`, `createdAt`.
+
+### IdempotencyKey (`idempotency_keys`)
+Replays of create requests sent with an `Idempotency-Key` header (API conventions). Serves: TC-IDEM-01
+
+| Field | Type | Constraints | Notes |
+|---|---|---|---|
+| userId | UUID | FK users, required; unique with key | Keys are per user |
+| key | UUID | required | The client's `Idempotency-Key` |
+| method | varchar(10) | required | |
+| path | varchar(200) | required | A key reused on another path is refused |
+| statusCode | integer | optional | Null while the first request is still running |
+| responseBody | jsonb | optional | The first response, replayed on repeats |
+| expiresAt | timestamptz | required | 24 hours after the first request |
+
+- Relations: user → Cascade (keys are disposable).
+- Indexes: `(userId, key)` (unique), `expiresAt` for the nightly purge.
 
 ### JobRun (`job_runs`)
 Scheduled job log (ADR-0006). Serves: US-13
@@ -547,7 +570,7 @@ Compliance status (MISSING, UPCOMING, ACTIVE, EXPIRING_SOON, EXPIRED) and the ef
 - **Tenant isolation:** single tenant. No `tenantId`.
 - **Retention:**
   - Records are kept for at least 5 years and never purged automatically (NFR-08).
-  - Anonymizing a driver replaces names, birthdate, contact number, and license number with placeholders, clears the license file ids (the files are deleted), and sets `anonymizedAt`. It's audited, and the `licenseKey` becomes `ANON-{id}` to keep uniqueness.
+  - Anonymizing a driver replaces names, birthdate, contact number, and license number with placeholders ("Anonymized", 1900-01-01, +639000000000, "ANONYMIZED"), clears the license file ids (the files are deleted), and sets `anonymizedAt`. It's audited, and the `licenseKey` becomes `ANON-{id}` to keep uniqueness.
   - Sessions are purged 7 days after expiry. Job runs are kept for one year.
 
 ## 6. Prisma schema draft
@@ -778,7 +801,7 @@ model User {
   jobOrdersApproved   JobOrder[]         @relation("JobOrderApprovedBy")
   jobOrdersCompleted  JobOrder[]         @relation("JobOrderCompletedBy")
   jobOrderEvents      JobOrderEvent[]
-  receiptsUploaded    JobOrderReceipt[]
+  jobOrderReceipts    JobOrderReceipt[]
   checklistsCreated   Checklist[]
   carWashesCreated    CarWash[]
   stockMovements      StockMovement[]
@@ -891,9 +914,9 @@ model Driver {
   contactNumber      String      @map("contact_number") @db.VarChar(16)
   partnerId          String?     @map("partner_id") @db.Uuid
   licenseNumber      String      @map("license_number") @db.VarChar(30)
-  licenseKey         String      @unique @map("license_key") @db.VarChar(30)
+  licenseKey         String      @unique @map("license_key") @db.VarChar(50)
   licenseType        LicenseType @map("license_type")
-  licenseIssuedOn    DateTime    @map("license_issued_on") @db.Date
+  licenseIssuedOn    DateTime?   @map("license_issued_on") @db.Date
   licenseExpiresOn   DateTime    @map("license_expires_on") @db.Date
   licenseFrontFileId String?     @unique @map("license_front_file_id") @db.Uuid
   licenseBackFileId  String?     @unique @map("license_back_file_id") @db.Uuid
@@ -1235,6 +1258,8 @@ model Checklist {
 
   @@index([vehicleId, startedAt])
   @@index([driverId, startedAt])
+  @@index([startedAt, id])
+  @@index([startedAt(sort: Desc), id], map: "checklists_report_order_idx")
   @@index([status, startedAt])
   @@index([hasIssues, startedAt])
   @@index([originSiteId])
@@ -1362,7 +1387,7 @@ model File {
   driverLicenseFront Driver?           @relation("DriverLicenseFront")
   driverLicenseBack  Driver?           @relation("DriverLicenseBack")
   periodDocuments    CompliancePeriod[] @relation("PeriodDocument")
-  receipt            JobOrderReceipt?  @relation("ReceiptFile")
+  jobOrderReceipt    JobOrderReceipt?  @relation("ReceiptFile")
   checklistOdoIn     Checklist?        @relation("ChecklistOdometerIn")
   checklistOdoOut    Checklist?        @relation("ChecklistOdometerOut")
   carWash            CarWash?          @relation("CarWashPhoto")
@@ -1391,6 +1416,25 @@ model AuditLog {
   @@index([action, createdAt])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model IdempotencyKey {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  key          String    @db.Uuid
+  method       String    @db.VarChar(10)
+  path         String    @db.VarChar(200)
+  statusCode   Int?      @map("status_code")
+  responseBody Json?     @map("response_body")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
 }
 
 model JobRun {
@@ -1431,3 +1475,17 @@ model JobRun {
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
+| 0.2 | 2026-12-11 | Record vehicle CHECK constraints and the no-delete grant (#20). |
+| 0.2 | 2026-12-11 | Document period CHECKs, the no-delete grant, and the overlap constraint that allows adjacent periods (#22). |
+| 0.2 | 2026-12-11 | Add optional user email (#24). |
+| 0.2 | 2026-12-11 | Widen the license key for anonymized driver identifiers and document the role constraint on driver links (#26). |
+| 0.2 | 2026-12-11 | Require assignment end fields together and prevent end dates before start dates (#28). |
+| 0.2 | 2026-12-11 | Document fuel entry CHECK constraints and the idempotency key model (#30). |
+| 0.2 | 2026-12-11 | Document the stock movement job order reference, initially pending a foreign key (#35). |
+| 0.2 | 2026-12-11 | Add the stock movement foreign key to job orders (#37). |
+| 0.2 | 2026-12-11 | Document the job order receipt table and align its relation names with Prisma (#39). |
+| 0.2 | 2026-12-11 | Require Driver users to link to a driver record through the user CHECK constraint (#42). |
+| 0.2 | 2026-12-11 | Add a foreign key from a job order to its source checklist (#46). |
+| 0.2 | 2026-12-11 | Add the checklist list-order index on `(startedAt, id)` (#57). |
+| 0.2 | 2026-12-11 | Add the checklist export-order index on `(startedAt DESC, id)` (#171). |
+| 0.2 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |

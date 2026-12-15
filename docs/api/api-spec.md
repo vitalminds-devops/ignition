@@ -1,17 +1,17 @@
-# API specification: VMS (Vehicle Management System)
+# API specification: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.1 · Updated 2026-11-26 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v0.1, tech design v0.2, data model v0.1
+> Status: Approved · Version 0.2 · Updated 2026-12-11 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
 
 ## 1. Conventions
 - Base URL `/api/v1`. JSON with camelCase fields, UUID ids, ISO 8601 UTC timestamps, date-only values as `YYYY-MM-DD` (Asia/Manila calendar dates), money as `{ "amount": "1250.00", "currency": "PHP" }`. Other decimals (liters, odometer, stock quantities) are decimal strings, e.g. `"38.250"`.
 - One item: `{ "data": { … } }`. Lists: `{ "data": [ … ], "meta": { "page", "pageSize", "totalItems", "totalPages" } }`. Every list is paginated (`page` from 1, `pageSize` 20 by default and at most 100) and sorted only on the fields listed for it. Two small child lists (job order events and receipts) return `{ "data": [ … ] }` without paging.
 - Errors: `{ "error": { "code", "message", "details", "requestId" } }`. `message` is safe to show users.
-- **Auth:** server-side session in the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax), set by `POST /auth/login` ([ADR-0002](../adr/0002-auth-server-sessions.md)). Every POST, PATCH, PUT, and DELETE except sign-in sends `X-CSRF-Token` from `GET /auth/me`. A user with `mustChangePassword` gets 403 `PASSWORD_CHANGE_REQUIRED` on everything except `/auth/me`, `/auth/password`, and `/auth/logout`.
+- **Auth:** server-side session in the `ignition_session` cookie (HttpOnly, Secure, SameSite=Lax), set by `POST /auth/login` ([ADR-0002](../adr/0002-auth-server-sessions.md)). Every POST, PATCH, PUT, and DELETE except sign-in sends `X-CSRF-Token` from `GET /auth/me`. A user with `mustChangePassword` gets 403 `PASSWORD_CHANGE_REQUIRED` on everything except `/auth/me`, `/auth/password`, and `/auth/logout`.
 - **Permissions:** CASL ([ADR-0003](../adr/0003-permissions-in-code.md)). Each endpoint lists its action and subject. `GET /auth/me` returns the packed rules for show/hide; records that need per-record decisions (job orders, checklists) include `allowedActions`. A record the caller can't see returns 404.
 - **Field-level permissions:** on `Driver`, `birthdate`, `contactNumber`, `licenseFront`, and `licenseBack` are present only for Admin and Fleet Officer, and `licenseNumber` is masked (`••••6789`) for other roles. Reports mask the same fields.
 - **Uploads:** two steps. `POST /files` (multipart, with a `category`) returns a file id; the record's JSON request then references that id. Unreferenced uploads are deleted after 24 hours. A record only accepts files of its own category (`FILE_CATEGORY_MISMATCH`).
 - **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order).
-- **Idempotency:** `POST /fuel-entries`, `/checklists`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 24 hours returns the first response instead of creating a duplicate. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
+- **Idempotency:** `POST /fuel-entries`, `/checklists`, `/checklists/{checklistId}/complete`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 8 days returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a key reused on another endpoint gets 422 `IDEMPOTENCY_KEY_REUSED`; a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
 - **Rate limits:** `POST /auth/login`: 5 attempts per 15 minutes per username and 20 per IP, then 429 `RATE_LIMITED`.
 - **Request ids:** send `X-Request-Id` or one is generated; it's echoed on every response and in error bodies.
 
@@ -53,8 +53,8 @@
 | PATCH | `/vehicles/{vehicleId}` | Edit a vehicle | `update Vehicle` | US-05 |
 | PUT | `/vehicles/{vehicleId}/manual-status` | Set a manual status | `update Vehicle` | AC-07.4, AC-07.5 |
 | DELETE | `/vehicles/{vehicleId}/manual-status` | Clear the manual status | `update Vehicle` | AC-07.4 |
-| GET | `/vehicles/{vehicleId}/summary` | Fuel and maintenance totals for a range | `read Vehicle` | AC-06.2, AC-06.3 |
-| GET | `/vehicles/{vehicleId}/history` | Change history | `read Vehicle (office roles)` | AC-40.3 |
+| GET | `/vehicles/{vehicleId}/summary` | Fuel and maintenance totals for a range | `read Vehicle (office roles)` | AC-06.2, AC-06.3 |
+| GET | `/vehicles/{vehicleId}/history` | Change history | `read History (office roles)` | AC-40.3 |
 | GET | `/compliance` | Compliance status per company vehicle | `read CompliancePeriod` | US-12 |
 | GET | `/vehicles/{vehicleId}/compliance-periods` | List a vehicle's periods | `read CompliancePeriod` | US-09, US-11 |
 | POST | `/vehicles/{vehicleId}/compliance-periods` | Add a period or renewal | `create CompliancePeriod` | US-09, US-10 |
@@ -102,6 +102,7 @@
 | PATCH | `/checklists/{checklistId}` | Edit a checklist | `update Checklist` | AC-30.1, AC-30.3 |
 | POST | `/checklists/{checklistId}/complete` | Record odometer out | `update Checklist` | US-28 |
 | GET | `/car-washes` | List car washes | `read CarWash` | AC-31.2, AC-32.1 |
+| GET | `/car-washes/vehicle-options` | List vehicle choices for a wash | `create CarWash` | AC-31.1, AC-32.1 |
 | POST | `/car-washes` | Record a car wash | `create CarWash` | US-31, US-32 |
 | GET | `/car-washes/{carWashId}` | Get a car wash | `read CarWash` | US-31 |
 | PATCH | `/car-washes/{carWashId}` | Edit a car wash | `update CarWash` | AC-32.1, BR-30 |
@@ -114,6 +115,7 @@
 | POST | `/stock-movements` | Record stock received, issued, returned, or adjusted | `create StockMovement` | US-34 |
 | GET | `/dashboard` | Dashboard widgets | `read Dashboard` | US-38 |
 | GET | `/reports/{reportType}` | Export a report as .xlsx | `export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)` | US-39 |
+| GET | `/reports/{reportType}/preview` | Preview a sample of each report worksheet | Same as Excel export | US-39 |
 | GET | `/audit-logs` | Audit log | `read AuditLog` | US-40 |
 | GET | `/health/live` | Liveness | `public` | NFR-05 |
 | GET | `/health/ready` | Readiness (database and uploads volume) | `public` | NFR-05 |
@@ -127,7 +129,7 @@ Sign-in, sessions, own profile (F1).
 
 #### `POST /auth/login`: Sign in
 - Permission: `public`
-- Notes: Sets the `vms_session` cookie (HttpOnly, Secure, SameSite=Lax). Same message for unknown user and wrong password (INVALID_CREDENTIALS); ACCOUNT_INACTIVE for inactive users. 5 attempts per 15 minutes per username, 20 per IP.
+- Notes: Sets the `ignition_session` cookie (HttpOnly, Secure, SameSite=Lax). Sign-in checks `Origin` against the configured app origin. Unknown users and wrong passwords both return INVALID_CREDENTIALS. An inactive account with the correct password returns ACCOUNT_INACTIVE. A Driver whose linked driver record is inactive counts as inactive (AC-25.5). Limits are 5 attempts per 15 minutes per username and 20 per IP.
 - Request:
 ```json
 {
@@ -167,16 +169,17 @@ Sign-in, sessions, own profile (F1).
   }
 }
 ```
-- Errors: 400, 401, 429
+- Errors: 400, 401, 403 for an invalid Origin, 429
 - Stories: US-01
 
 #### `POST /auth/logout`: Sign out
 - Permission: `any signed-in user`
 - Response 204: no body
-- Errors: 401
+- Errors: 401, 403
 - Stories: US-01
 
 #### `GET /auth/me`: Current user, rules, CSRF token, and header counts
+- The approval count uses the same eligibility and self-approval rules as the awaiting-my-approval list.
 - Permission: `any signed-in user`
 - Response 200:
 ```json
@@ -246,12 +249,12 @@ Sign-in, sessions, own profile (F1).
   }
 }
 ```
-- Errors: 400, 401
+- Errors: 400, 401, 403
 - Stories: US-02
 
 #### `POST /auth/password`: Change own password
 - Permission: `any signed-in user`
-- Notes: Revokes the user's other sessions and clears mustChangePassword. WRONG_CURRENT_PASSWORD on a wrong current password.
+- Notes: Clears `mustChangePassword`, revokes all prior sessions, and sets a fresh session cookie for this browser. Fetch `GET /auth/me` for the new CSRF token. A wrong current password returns WRONG_CURRENT_PASSWORD.
 - Request:
 ```json
 {
@@ -260,16 +263,16 @@ Sign-in, sessions, own profile (F1).
 }
 ```
 - Response 204: no body
-- Errors: 400, 401, 422
+- Errors: 400, 401, 403, 422
 - Stories: US-02, AC-02.3
 
 ### Users
-User administration (F1).
+User administration (F1). Driver users link exactly one driver record through `driverId`; responses show it as `driver` (AC-03.3).
 
 #### `GET /users`: List users
 - Permission: `manage User`
 - Query: `role`, `isActive`, `canApproveJobOrders`, `page`, `pageSize`, `sort`, `q`
-- Notes: Sort: lastName, username, createdAt.
+- Notes: Sort by lastName, username, or createdAt. The default is lastName ascending. Search matches usernames and names case-insensitively.
 - Response 200:
 ```json
 {
@@ -289,10 +292,7 @@ User administration (F1).
       "isActive": true,
       "canApproveJobOrders": true,
       "mustChangePassword": false,
-      "driver": {
-        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-        "name": "Juan D. Cruz"
-      },
+      "driver": null,
       "lastLoginAt": null,
       "createdAt": "2026-11-24T01:30:00.000Z",
       "updatedAt": "2026-11-24T01:30:00.000Z"
@@ -311,7 +311,7 @@ User administration (F1).
 
 #### `POST /users`: Create a user
 - Permission: `manage User`
-- Notes: 409 CONFLICT for a taken username. 422 DRIVER_LINK_REQUIRED, DRIVER_ALREADY_LINKED, APPROVER_NOT_ALLOWED_FOR_DRIVER.
+- Notes: 409 CONFLICT for a taken username or email. `email` is optional, stored lowercased, and unique. 422 APPROVER_NOT_ALLOWED_FOR_DRIVER. A user with role DRIVER must link a driver record: 422 DRIVER_LINK_REQUIRED without one, 422 DRIVER_ALREADY_LINKED when another user has it, 400 when it does not exist, and 422 INACTIVE_REFERENCE when it is inactive unless it is the current link. Any other role clears the link (AC-03.3). A supplied department must exist (400), be a DEPARTMENT lookup (422 LOOKUP_TYPE_MISMATCH), and be active (422 INACTIVE_REFERENCE) unless it is the user's current department.
 - Request:
 ```json
 {
@@ -323,7 +323,7 @@ User administration (F1).
   "departmentId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
   "role": "ADMIN",
   "canApproveJobOrders": true,
-  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "driverId": null,
   "temporaryPassword": "…"
 }
 ```
@@ -345,10 +345,7 @@ User administration (F1).
     "isActive": true,
     "canApproveJobOrders": true,
     "mustChangePassword": false,
-    "driver": {
-      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-      "name": "Juan D. Cruz"
-    },
+    "driver": null,
     "lastLoginAt": null,
     "createdAt": "2026-11-24T01:30:00.000Z",
     "updatedAt": "2026-11-24T01:30:00.000Z"
@@ -378,22 +375,19 @@ User administration (F1).
     "isActive": true,
     "canApproveJobOrders": true,
     "mustChangePassword": false,
-    "driver": {
-      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-      "name": "Juan D. Cruz"
-    },
+    "driver": null,
     "lastLoginAt": null,
     "createdAt": "2026-11-24T01:30:00.000Z",
     "updatedAt": "2026-11-24T01:30:00.000Z"
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400, 401, 403, 404
 - Stories: US-03
 
 #### `PATCH /users/{userId}`: Edit a user
 - Permission: `manage User`
-- Notes: 422 LAST_ADMIN when demoting the last active Admin.
+- Notes: 422 LAST_ADMIN when demoting the last active Admin. The same username, department, approval, and driver link rules apply as on create, using the user's current role and link for fields not sent.
 - Request:
 ```json
 {
@@ -405,7 +399,7 @@ User administration (F1).
   "departmentId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
   "role": "ADMIN",
   "canApproveJobOrders": true,
-  "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+  "driverId": null
 }
 ```
 - Response 200:
@@ -426,10 +420,7 @@ User administration (F1).
     "isActive": true,
     "canApproveJobOrders": true,
     "mustChangePassword": false,
-    "driver": {
-      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-      "name": "Juan D. Cruz"
-    },
+    "driver": null,
     "lastLoginAt": null,
     "createdAt": "2026-11-24T01:30:00.000Z",
     "updatedAt": "2026-11-24T01:30:00.000Z"
@@ -460,17 +451,14 @@ User administration (F1).
     "isActive": true,
     "canApproveJobOrders": true,
     "mustChangePassword": false,
-    "driver": {
-      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-      "name": "Juan D. Cruz"
-    },
+    "driver": null,
     "lastLoginAt": null,
     "createdAt": "2026-11-24T01:30:00.000Z",
     "updatedAt": "2026-11-24T01:30:00.000Z"
   }
 }
 ```
-- Errors: 401, 403, 404, 422
+- Errors: 400, 401, 403, 404, 422
 - Stories: AC-03.4
 
 #### `POST /users/{userId}/activate`: Reactivate a user
@@ -493,22 +481,19 @@ User administration (F1).
     "isActive": true,
     "canApproveJobOrders": true,
     "mustChangePassword": false,
-    "driver": {
-      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-      "name": "Juan D. Cruz"
-    },
+    "driver": null,
     "lastLoginAt": null,
     "createdAt": "2026-11-24T01:30:00.000Z",
     "updatedAt": "2026-11-24T01:30:00.000Z"
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400, 401, 403, 404
 - Stories: AC-03.4
 
 #### `POST /users/{userId}/reset-password`: Set a temporary password
 - Permission: `manage User`
-- Notes: Sets mustChangePassword and revokes the user's sessions.
+- Notes: Sets mustChangePassword and revokes the user's sessions. Limited to 20 requests per 15 minutes per Admin.
 - Request:
 ```json
 {
@@ -516,7 +501,7 @@ User administration (F1).
 }
 ```
 - Response 204: no body
-- Errors: 400, 401, 403, 404
+- Errors: 400, 401, 403, 404, 429
 - Stories: AC-03.6, BR-03
 
 ### Settings
@@ -524,6 +509,7 @@ System settings (F3, F4).
 
 #### `GET /settings`: Get system settings
 - Permission: `manage Setting`
+- Notes: `lastReminderRun` is today's or the latest reminder digest run; null before the first run.
 - Response 200:
 ```json
 {
@@ -545,6 +531,7 @@ System settings (F3, F4).
 
 #### `PATCH /settings`: Update system settings
 - Permission: `manage Setting`
+- Notes: reminderWindowDays 1–180; reminderSendTime HH:MM in 30-minute steps (Asia/Manila).
 - Request:
 ```json
 {
@@ -603,6 +590,7 @@ Admin-managed lists (F11).
 
 #### `POST /lookups`: Add a lookup value
 - Permission: `manage Lookup`
+- Notes: The name is unique within its type, ignoring case and surrounding spaces: 409 CONFLICT with a `name` field detail. sortOrder defaults to the highest in the type plus 1.
 - Request:
 ```json
 {
@@ -628,6 +616,7 @@ Admin-managed lists (F11).
 
 #### `PATCH /lookups/{lookupId}`: Rename, reorder, or deactivate a lookup value
 - Permission: `manage Lookup`
+- Notes: The type can't change and values are never deleted (BR-33). A rename to a name taken in the same type returns 409 CONFLICT with a `name` field detail.
 - Request:
 ```json
 {
@@ -729,7 +718,7 @@ Vendors (F11).
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400 (malformed UUID), 401, 403, 404
 - Stories: US-36
 
 #### `PATCH /vendors/{vendorId}`: Edit or deactivate a vendor
@@ -844,7 +833,7 @@ Mechanics (F11).
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400 (malformed UUID), 401, 403, 404
 - Stories: US-36
 
 #### `PATCH /mechanics/{mechanicId}`: Edit or deactivate a mechanic
@@ -920,8 +909,8 @@ Vehicles and the vehicle profile (F2).
 
 #### `GET /vehicles`: List vehicles
 - Permission: `read Vehicle`
-- Query: `ownership`, `status`, `categoryId`, `companyId`, `partnerId`, `compliance`, `page`, `pageSize`, `sort`, `q`
-- Notes: Sort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle.
+- Query: `ownership`, `status`, `categoryId`, `companyId`, `partnerId`, `compliance`, `isDisposed`, `page`, `pageSize`, `sort`, `q`
+- Notes: Sort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle. `ownership` defaults to COMPANY. `status` matches the effective status (manual first). `isDisposed=false` leaves out Disposed vehicles; pickers send it (AC-07.5). `q` matches brand, model, and the plate ignoring case, spaces, and dashes.
 - Response 200:
 ```json
 {
@@ -985,7 +974,7 @@ Vehicles and the vehicle profile (F2).
 
 #### `POST /vehicles`: Register a vehicle
 - Permission: `create Vehicle`
-- Notes: 409 CONFLICT when the plate is taken (BR-05). 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together.
+- Notes: 409 CONFLICT when the plate is taken (BR-05), with the message "Plate number already registered to {plate} ({brand} {model})" and a `plateNumber` field detail. 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together (at most one per type, Company only).
 - Request:
 ```json
 {
@@ -1120,6 +1109,7 @@ Vehicles and the vehicle profile (F2).
 
 #### `PATCH /vehicles/{vehicleId}`: Edit a vehicle
 - Permission: `update Vehicle`
+- Notes: `ownership` can't be sent (AC-05.2); fields of the other ownership are refused with 400. A taken plate returns the same 409 as on create.
 - Request:
 ```json
 {
@@ -1311,9 +1301,9 @@ Vehicles and the vehicle profile (F2).
 - Stories: AC-07.4
 
 #### `GET /vehicles/{vehicleId}/summary`: Fuel and maintenance totals for a range
-- Permission: `read Vehicle`
+- Permission: `read Vehicle (office roles)`
 - Query: `from`, `to`
-- Notes: Default range: current month.
+- Notes: Default range: current month (Asia/Manila). 400 when `from` is after `to`. Drivers get 403, like `/history`. Distance and km per liter follow BR-15 and are null with fewer than two odometer readings. Maintenance totals count and sum non-cancelled job orders by requested date within the inclusive range.
 - Response 200:
 ```json
 {
@@ -1344,7 +1334,7 @@ Vehicles and the vehicle profile (F2).
 - Stories: AC-06.2, AC-06.3
 
 #### `GET /vehicles/{vehicleId}/history`: Change history
-- Permission: `read Vehicle (office roles)`
+- Permission: `read History (office roles)`
 - Query: `page`, `pageSize`
 - Response 200:
 ```json
@@ -1385,7 +1375,7 @@ Registration and insurance (F3).
 #### `GET /compliance`: Compliance status per company vehicle
 - Permission: `read CompliancePeriod`
 - Query: `overall`, `type`, `status`, `page`, `pageSize`, `sort`, `q`
-- Notes: Default sort: most urgent first (daysLeft:asc). Disposed vehicles excluded.
+- Notes: Default sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; `sort=plateNumber:asc` also works. Disposed vehicles excluded. `daysLeft` counts to the end of continuous coverage and is negative once Expired; it is null when Missing or Upcoming. `status` filters one type and needs `type`.
 - Response 200:
 ```json
 {
@@ -1597,7 +1587,7 @@ Expiry reminders (F4).
 #### `GET /reminders`: Expiring and expired items
 - Permission: `read Reminder (office roles)`
 - Query: `kind`, `status`, `page`, `pageSize`, `sort`
-- Notes: Sort: dueDate:asc (default).
+- Notes: Sort: dueDate:asc (default). Registration and insurance of active, non-Disposed Company vehicles that are Expiring soon or Expired (BR-12); licenses join with T-2.1. `recordId` is the vehicle.
 - Response 200:
 ```json
 {
@@ -1652,7 +1642,7 @@ Drivers and licenses (F7).
 #### `GET /drivers`: List drivers
 - Permission: `read Driver`
 - Query: `isActive`, `partnerId`, `licenseStatus`, `hasVehicle`, `page`, `pageSize`, `sort`, `q`
-- Notes: Sort: lastName (default), licenseExpiresOn. Field rules apply.
+- Notes: Sort: lastName (default), licenseExpiresOn. Field rules apply. `q` matches names, and the license number only for roles that can read it.
 - Response 200:
 ```json
 {
@@ -1715,7 +1705,7 @@ Drivers and licenses (F7).
 
 #### `POST /drivers`: Create a driver
 - Permission: `create Driver`
-- Notes: 409 CONFLICT for a license number in use (AC-25.2). 400 when licenseExpiresOn ≤ licenseIssuedOn.
+- Returns 409 CONFLICT when the license number is already in use (AC-25.2). Omit `licenseIssuedOn` or send `null` when it is unknown. The expiry date is required and must follow any supplied issue date.
 - Request:
 ```json
 {
@@ -1841,6 +1831,7 @@ Drivers and licenses (F7).
 
 #### `PATCH /drivers/{driverId}`: Edit a driver
 - Permission: `update Driver`
+- Send `licenseIssuedOn: null` to clear the issue date. Omit the field to keep its current value.
 - Request:
 ```json
 {
@@ -2022,7 +2013,7 @@ Drivers and licenses (F7).
 
 #### `POST /drivers/{driverId}/anonymize`: Anonymize an inactive driver
 - Permission: `manage Driver (Admin)`
-- Notes: 422 DRIVER_ACTIVE unless inactive; deletes license images.
+- Notes: 422 DRIVER_ACTIVE unless inactive; deletes license images. Names become "Anonymized", birthdate 1900-01-01, contact +639000000000, license number "ANONYMIZED", and `licenseKey` `ANON-{id}`.
 - Response 200:
 ```json
 {
@@ -2157,7 +2148,7 @@ Driver–vehicle assignments (F7).
 
 #### `POST /assignments`: Assign or transfer a driver
 - Permission: `create Assignment`
-- Notes: 409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED).
+- Notes: 409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED). Two requests racing for the same driver or vehicle: one wins, the other gets 409 ASSIGNMENT_CHANGED. On a transfer, the old assignment ends with reason "Transferred to {plate}" followed by the `note`; on a plain assign, the `note` is kept in the audit entry.
 - Request:
 ```json
 {
@@ -2202,7 +2193,7 @@ Driver–vehicle assignments (F7).
 
 #### `POST /assignments/{assignmentId}/end`: Release a driver
 - Permission: `update Assignment`
-- Notes: 409 ASSIGNMENT_CHANGED when already ended.
+- Notes: 409 ASSIGNMENT_CHANGED when already ended. The `note` becomes the assignment's `endReason`.
 - Request:
 ```json
 {
@@ -2321,7 +2312,7 @@ Fuel usage (F5).
 
 #### `POST /fuel-entries`: Record a fuel purchase
 - Permission: `create FuelEntry` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH.
+- Notes: 422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), ODOMETER_ABOVE_NEXT (a back-dated reading above the next entry's; shows that reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH.
 - Request:
 ```json
 {
@@ -2459,7 +2450,7 @@ Fuel usage (F5).
 
 #### `PATCH /fuel-entries/{fuelEntryId}`: Edit a fuel entry or add its invoice
 - Permission: `update FuelEntry`
-- Notes: Same odometer rules as create, against both neighbors.
+- Notes: Same odometer rules as create, against both neighbors. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered.
 - Request:
 ```json
 {
@@ -2587,7 +2578,7 @@ Job orders (F6).
 
 #### `POST /job-orders`: Create a job order (Draft)
 - Permission: `create JobOrder`
-- Notes: Number assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST).
+- Notes: Number assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create.
 - Request:
 ```json
 {
@@ -2614,7 +2605,7 @@ Job orders (F6).
     }
   ],
   "confirmWarnings": [
-    "ODOMETER_JUMP"
+    "ODOMETER_BELOW_LATEST"
   ]
 }
 ```
@@ -2797,12 +2788,12 @@ Job orders (F6).
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400, 401, 403, 404
 - Stories: US-18, US-24
 
 #### `PATCH /job-orders/{jobOrderId}`: Edit a job order
 - Permission: `update JobOrder`
-- Notes: 422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL.
+- Notes: 422 JOB_ORDER_LOCKED (Completed or Cancelled), CONFIRMATION_REQUIRED (APPROVAL_WILL_RESET, ODOMETER_BELOW_LATEST). On reset: APPROVED→DRAFT, IN_PROGRESS/ON_HOLD→FOR_APPROVAL. Editing dateRequested preserves the allocated number.
 - Request:
 ```json
 {
@@ -2828,7 +2819,7 @@ Job orders (F6).
     }
   ],
   "confirmWarnings": [
-    "ODOMETER_JUMP"
+    "ODOMETER_BELOW_LATEST"
   ],
   "dateStarted": null,
   "dateCompleted": null
@@ -2934,7 +2925,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "FOR_APPROVAL",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3126,7 +3117,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "APPROVED",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3225,7 +3216,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "IN_PROGRESS",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3324,7 +3315,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "ON_HOLD",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3417,7 +3408,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "IN_PROGRESS",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3516,7 +3507,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "COMPLETED",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3615,7 +3606,7 @@ Job orders (F6).
     "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
     "number": "JO-2026-0042",
     "serviceType": "REPAIR",
-    "status": "DRAFT",
+    "status": "CANCELLED",
     "vehicle": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "plateNumber": "NBC 1234",
@@ -3708,7 +3699,7 @@ Job orders (F6).
     {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "action": "CREATE",
-      "fromStatus": "DRAFT",
+      "fromStatus": null,
       "toStatus": "DRAFT",
       "note": "Full tank before the Bongabong trip",
       "actor": {
@@ -3761,6 +3752,7 @@ Job orders (F6).
 
 #### `GET /job-orders/{jobOrderId}/pdf`: Printable A4 job order
 - Permission: `read JobOrder`
+- Notes: The PDF fits one A4 page. Long details may be shortened, with an overflow note and totals for the full order.
 - Response 200: file stream (`application/pdf`)
 - Errors: 401, 403, 404
 - Stories: US-23
@@ -3776,7 +3768,7 @@ Job orders (F6).
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "file": {
         "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-        "category": "LICENSE_IMAGE",
+        "category": "JOB_ORDER_RECEIPT",
         "originalName": "or-cr-2026.pdf",
         "mimeType": "application/pdf",
         "sizeBytes": 482133,
@@ -3813,7 +3805,7 @@ Job orders (F6).
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "file": {
         "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-        "category": "LICENSE_IMAGE",
+        "category": "JOB_ORDER_RECEIPT",
         "originalName": "or-cr-2026.pdf",
         "mimeType": "application/pdf",
         "sizeBytes": 482133,
@@ -3843,6 +3835,7 @@ Daily trip checklists (F8).
 
 #### `GET /checklists/new-context`: Vehicle choices and blockers for a new checklist
 - Permission: `create Checklist`
+- Notes: Driver with an assigned vehicle: assignedVehicle set, availableVehicles empty (AC-27.1). Without one: availableVehicles lists Company vehicles not disposed, out of service, or under an open job order (AC-27.1a). Office roles get every eligible vehicle. A vehicle is under an open job order while one is Approved, In progress, or On hold (it shows Under repair or Under maintenance). lastOdometerOut is the highest reading on the vehicle's checklists, the value a new odometer in may not go below (AC-27.4). openChecklist is the Driver's own Open checklist; null for office roles.
 - Response 200:
 ```json
 {
@@ -3873,7 +3866,7 @@ Daily trip checklists (F8).
 #### `GET /checklists`: List checklists
 - Permission: `read Checklist`
 - Query: `vehicleId`, `driverId`, `status`, `hasIssues`, `overdue`, `page`, `pageSize`, `sort`, `from`, `to`
-- Notes: Drivers see only their own. from/to filter startedAt. Sort: startedAt:desc (default).
+- Notes: Drivers see only their own. from/to filter startedAt. hasIssues filters flagged checklists (AC-29.1). overdue=true means Open and started more than 24 hours ago. Sort: startedAt:desc (default).
 - Response 200:
 ```json
 {
@@ -3920,7 +3913,7 @@ Daily trip checklists (F8).
 
 #### `POST /checklists`: File a pre-trip checklist
 - Permission: `create Checklist` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 CHECKLIST_OPEN_EXISTS (with the open checklist id), ODOMETER_BELOW_PREVIOUS, VEHICLE_NOT_ALLOWED_FOR_DRIVER, FILE_CATEGORY_MISMATCH.
+- Notes: 422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39).
 - Request:
 ```json
 {
@@ -4124,7 +4117,7 @@ Daily trip checklists (F8).
 
 #### `PATCH /checklists/{checklistId}`: Edit a checklist
 - Permission: `update Checklist`
-- Notes: 403 for a Driver on a Completed checklist. 422 PHOTO_REQUIRED_FOR_READING, ODOMETER_BELOW_PREVIOUS, CONFIRMATION_REQUIRED.
+- Notes: 403 for a Driver on a Completed checklist. 422 PHOTO_REQUIRED_FOR_READING (a changed reading needs a new photo id), ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list.
 - Request:
 ```json
 {
@@ -4246,8 +4239,8 @@ Daily trip checklists (F8).
 - Stories: AC-30.1, AC-30.3
 
 #### `POST /checklists/{checklistId}/complete`: Record odometer out
-- Permission: `update Checklist`
-- Notes: 422 CHECKLIST_COMPLETED, ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km).
+- Permission: `update Checklist` · Headers: `Idempotency-Key` (optional)
+- Notes: 422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt (capturedAt when sent). 422 CAPTURED_AT_OUT_OF_RANGE for a capturedAt in the future (over 5 minutes), more than 7 days old, or before startedAt (BR-39). Idempotency-Key: a repeat returns the first response (AC-42.5).
 - Request:
 ```json
 {
@@ -4341,6 +4334,30 @@ Daily trip checklists (F8).
 - Stories: US-28
 
 ### CarWashes
+
+#### `GET /car-washes/vehicle-options`
+
+- Permission `create CarWash`
+- Query parameters `q`, `page`, and `pageSize`. Search by plate, brand, or model. Results are ordered by plate number, then ID.
+- Returns Company vehicles eligible for a wash, excluding Disposed vehicles. Each option contains only the vehicle ID, plate number, brand, and model.
+- Response 200
+
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "plateNumber": "NBC 1234",
+      "brand": "Mitsubishi",
+      "model": "L300"
+    }
+  ],
+  "meta": { "page": 1, "pageSize": 20, "totalItems": 1, "totalPages": 1 }
+}
+```
+
+- Errors 400, 401, 403
+- Covers AC-31.1 and AC-32.1.
 Car washes (F9).
 
 #### `GET /car-washes`: List car washes
@@ -4395,7 +4412,7 @@ Car washes (F9).
 
 #### `POST /car-washes`: Record a car wash
 - Permission: `create CarWash` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, DRIVER_INACTIVE, FILE_CATEGORY_MISMATCH.
+- Notes: 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, DRIVER_INACTIVE, FILE_CATEGORY_MISMATCH. Drivers always record for themselves (a sent driverId is ignored); office roles must send driverId (400 without it). The vehicle is any Company vehicle that is not Disposed. The photo is an unused CAR_WASH_PHOTO the caller uploaded. capturedAt, when sent, sets washDate to its Asia/Manila date; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39).
 - Request:
 ```json
 {
@@ -4487,6 +4504,7 @@ Car washes (F9).
 
 #### `PATCH /car-washes/{carWashId}`: Edit a car wash
 - Permission: `update CarWash`
+- Notes: The same rules as create apply to a changed vehicle, driver, or photo; the current driver may stay after being deactivated. Drivers edit only their own records, and a sent driverId is ignored for them. No delete (BR-30).
 - Request:
 ```json
 {
@@ -4657,7 +4675,7 @@ Spare parts and the stock ledger (F10).
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400, 401, 403, 404
 - Stories: US-33, US-35
 
 #### `PATCH /spare-parts/{sparePartId}`: Edit a part
@@ -4739,7 +4757,7 @@ Spare parts and the stock ledger (F10).
   }
 }
 ```
-- Errors: 401, 403, 404
+- Errors: 400, 401, 403, 404
 - Stories: AC-40.3
 
 #### `GET /stock-movements`: Stock ledger
@@ -4792,7 +4810,7 @@ Spare parts and the stock ledger (F10).
 
 #### `POST /stock-movements`: Record stock received, issued, returned, or adjusted
 - Permission: `create StockMovement` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6).
+- Notes: 422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle.
 - Request:
 ```json
 {
@@ -4838,7 +4856,7 @@ Spare parts and the stock ledger (F10).
   }
 }
 ```
-- Errors: 400, 401, 403, 404, 422
+- Errors: 400, 401, 403, 404, 409 (idempotency request in progress), 422
 - Stories: US-34
 
 ### Dashboard
@@ -4847,7 +4865,9 @@ Dashboard (F12).
 #### `GET /dashboard`: Dashboard widgets
 - Permission: `read Dashboard`
 - Query: `from`, `to`
-- Notes: Default range: current month.
+- Notes: Without dates, the range is the current Manila month. If one date is supplied, the other defaults to the corresponding boundary of that date's month. Fuel uses this date range. The other sections show current data.
+- Partial failures: `sectionErrors` lists the keys for authorized sections that failed to load. Their values are null and the other sections remain available.
+- Upcoming renewals and license expiries are ordered by due date. Items beyond the configured reminder window have status `UPCOMING`. Recent activity for non-Admins includes only records their role can read.
 - Response 200:
 ```json
 {
@@ -4979,10 +4999,21 @@ Excel exports (F13).
 #### `GET /reports/{reportType}`: Export a report as .xlsx
 - Permission: `export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)`
 - Query: `vehicleId`, `from`, `to`
-- Notes: Streamed. Filters are printed at the top of the sheet. Personal fields masked except for Admin and Fleet Officer. 422 REPORT_TOO_LARGE above 50,000 rows: narrow the range.
+- Notes: Streamed. Filters are printed at the top of every sheet. Personal fields are masked except for Admin and Fleet Officer. A vehicle is required for the vehicle summary.
+- Dates are inclusive Manila days. Operational records use the date of the purchase, request, stock movement, wash, assignment start, or trip start. Master lists use creation date. The compliance report filters by the displayed registration or insurance expiry. The vehicle summary keeps the selected vehicle and its current compliance as context and applies dates to its activity sheets.
+- Returns 422 `REPORT_TOO_LARGE` when the workbook would exceed 50,000 data rows across its sheets.
 - Response 200: file stream (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`)
-- Errors: 400, 401, 403, 422
+- Errors: 400, 401, 403, 404, 422
 - Stories: US-39
+
+#### `GET /reports/{reportType}/preview`
+
+- Permission and query: same as `GET /reports/{reportType}`, including field masking and the vehicle requirement for a vehicle summary.
+- Response 200: `{ "data": { "filters": { "from": null, "to": null, "vehicleId": null, "plateNumber": null }, "sheets": [{ "name": "Vehicles", "headers": ["Plate number"], "rows": [], "hasMore": false }] } }`. The sheet example illustrates the response shape.
+- Worksheet order, headings, and row order follow Excel. Each worksheet includes up to 20 matching rows and sets `hasMore` if more rows match. Cell values are strings, numbers, booleans, or null.
+- Cache: `Cache-Control: no-store`. Preview requests do not create export audit entries.
+- Errors: 400, 401, 403, 404.
+- Stories: US-39 (AC-39.5 and AC-39.6).
 
 ### Audit
 Audit trail (F14).
@@ -4990,7 +5021,7 @@ Audit trail (F14).
 #### `GET /audit-logs`: Audit log
 - Permission: `read AuditLog`
 - Query: `actorId`, `entityType`, `entityId`, `action`, `page`, `pageSize`, `sort`, `from`, `to`
-- Notes: Sort: createdAt:desc (fixed).
+- Notes: Sort: createdAt:desc (fixed). Date filters include the whole Manila day.
 - Response 200:
 ```json
 {
@@ -5023,6 +5054,8 @@ Audit trail (F14).
 
 ### Health
 Health checks.
+
+The health routes use the `/api` base URL.
 
 #### `GET /health/live`: Liveness
 - Permission: `public`
@@ -5070,6 +5103,9 @@ Health checks.
 | `DRIVER_ANONYMIZED` | 422 | An anonymized driver can't be reactivated |
 | `VEHICLE_ALREADY_ASSIGNED` | 422 | The vehicle has another current driver |
 | `ODOMETER_BELOW_PREVIOUS` | 422 | Reading is below the previous reading for that vehicle (AC-14.3, AC-27.4) |
+| `ODOMETER_ABOVE_NEXT` | 422 | A back-dated fuel reading is above the next entry's reading for that vehicle |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | A request with the same Idempotency-Key is still running |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | The Idempotency-Key was already used for another endpoint |
 | `ODOMETER_OUT_BELOW_IN` | 422 | Odometer out is below odometer in (AC-28.2) |
 | `PHOTO_REQUIRED_FOR_READING` | 422 | A changed odometer reading needs a new photo (BR-28) |
 | `INVALID_TRANSITION` | 422 | The lifecycle doesn't allow that move (AC-21.4) |
@@ -5080,6 +5116,7 @@ Health checks.
 | `PART_INACTIVE` | 422 | The part is inactive |
 | `CHECKLIST_OPEN_EXISTS` | 422 | The vehicle already has an open checklist (BR-27) |
 | `CHECKLIST_COMPLETED` | 422 | The checklist is already completed |
+| `CAPTURED_AT_OUT_OF_RANGE` | 422 | capturedAt is in the future (over 5 minutes), more than 7 days old, or before the trip start (BR-39) |
 | `VEHICLE_NOT_ALLOWED_FOR_DRIVER` | 422 | The driver may not file for that vehicle (AC-27.1, AC-27.1a) |
 | `REPORT_TOO_LARGE` | 422 | Over 50,000 rows; narrow the date range (AC-39.3) |
 | `RATE_LIMITED` | 429 | Too many requests |
@@ -5096,3 +5133,32 @@ None.
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
+| 0.2 | 2026-12-11 | Health endpoints use the /api base path (#3). |
+| 0.2 | 2026-12-11 | Record the login Origin check, session cookie rotation on password change, and trusted proxy setting (#9). |
+| 0.2 | 2026-12-11 | Document user validation, password reset limits, and the Users module and its dependencies (#16). |
+| 0.2 | 2026-12-11 | Document lookup uniqueness, ordering, settings validation, and shared lookup reference checks (#18). |
+| 0.2 | 2026-12-11 | Document vehicle list filters, ownership, plate conflicts, history permission, and database constraints (#20). |
+| 0.2 | 2026-12-11 | Define compliance status priority, period overlap and constraints, list behavior, and initial periods (#22). |
+| 0.2 | 2026-12-11 | Document user email and eligibility for the reminder digest, with the reminder API, mail module, and schedule (#24). |
+| 0.2 | 2026-12-11 | Document driver search and masking, license anonymization, and the driver link constraints (#26). |
+| 0.2 | 2026-12-11 | Document assignment concurrency, transfer and release notes, and database constraints (#28). |
+| 0.2 | 2026-12-11 | Document fuel odometer rules, idempotency and retry responses, and fuel entry constraints (#30). |
+| 0.2 | 2026-12-11 | Document the office vehicle summary, Manila date range defaults, and monthly fuel chart (#32). |
+| 0.2 | 2026-12-11 | Document malformed UUID responses for vendor and mechanic details (#33). |
+| 0.2 | 2026-12-11 | Document stock movement validation and the job order reference (#35). |
+| 0.2 | 2026-12-11 | Document job order draft rules, checklist and stock links, odometer warnings, and linked issuance coverage (#37). |
+| 0.2 | 2026-12-11 | Document job order transitions, approver counts, timeline, and paginated audit history (#38). |
+| 0.2 | 2026-12-11 | Document receipt relations and actions, print overflow, and maintenance totals and coverage (#39). |
+| 0.2 | 2026-12-11 | Document driver-link validation and the database constraint, plus the seeded sign-in and office redirect journey (#42). |
+| 0.2 | 2026-12-11 | Document the checklist creation context, eligible vehicles, odometer comparison, and duplicate open trips (#43). |
+| 0.2 | 2026-12-11 | Document checklist corrections, end trip validation, and flagged and overdue filters (#44). |
+| 0.2 | 2026-12-11 | Document the checklist link on a job order, its foreign key and validation, and office checklist filters and actions (#46). |
+| 0.2 | 2026-12-11 | Document car wash driver and photo rules and the Company vehicle rule for checklists (#47). |
+| 0.2 | 2026-12-11 | Document searchable car wash vehicle options, My vehicle, and the driver car wash journey (#48). |
+| 0.2 | 2026-12-11 | Document role-aware dashboard results, partial failures, Manila fuel dates, and upcoming expiries (#49). |
+| 0.2 | 2026-12-11 | Document fleet workbook exports, date and vehicle filters, masking, and row limits (#51). |
+| 0.2 | 2026-12-11 | Deliver six maintenance workbook exports with the permissions defined in the contract (#52). |
+| 0.2 | 2026-12-11 | Document inclusive Manila audit log dates and the driver and spare part History tabs (#54). |
+| 0.2 | 2026-12-11 | Document the report worksheet preview endpoint and test its samples and permissions (#159). |
+| 0.2 | 2026-12-11 | Document capture-time validation and clock drift, end trip idempotency, the eight-day replay window, and coverage (#198). |
+| 0.2 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |

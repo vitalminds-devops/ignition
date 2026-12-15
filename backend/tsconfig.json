@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "paths": { "#src/*": ["./src/*"] },
+    "target": "ES2023",
+    "strict": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "verbatimModuleSyntax": true,
+    "sourceMap": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node", "multer"]
+  },
+  "include": ["src", "test", "prisma", "scripts", "*.ts"]
+}

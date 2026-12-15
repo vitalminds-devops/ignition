@@ -4,7 +4,7 @@
 - **Date:** 2026-11-24
 
 ## Context
-VMS replaces a PHP/CodeIgniter app that has become hard to maintain. The team's core rules already fix TypeScript, pnpm, PostgreSQL with Prisma, REST, Zod, CASL, Tailwind, Vitest, Playwright, and Docker Compose. The backend and frontend frameworks are chosen per project. The PRD needs server-side business rules (job order lifecycle, stock ledger, compliance), file uploads, Excel and PDF output, a scheduled email job, desktop office pages, and phone-first driver pages.
+Ignition replaces a PHP/CodeIgniter app that has become hard to maintain. The team's core rules already fix TypeScript, pnpm, PostgreSQL with Prisma, REST, Zod, CASL, Tailwind, Vitest, Playwright, and Docker Compose. The backend and frontend frameworks are chosen per project. The PRD needs server-side business rules (job order lifecycle, stock ledger, compliance), file uploads, Excel and PDF output, a scheduled email job, desktop office pages, and phone-first driver pages.
 
 ## Decision
 - **Backend:** NestJS 12 (ESM) with the kit's `nestjs` pack (Ready): global auth and CASL guards, `StandardSchemaValidationPipe` with Zod, `nestjs-cls`, `nestjs-pino`, `@nestjs/schedule`, `@nestjs/throttler`, `@nestjs/terminus`, `@nestjs/swagger`, Multer uploads.

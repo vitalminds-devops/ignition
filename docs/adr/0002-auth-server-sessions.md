@@ -8,7 +8,7 @@ Users sign in with username and password (PRD F1). Deactivation and role or perm
 
 ## Decision
 - Passwords are hashed with argon2id.
-- On sign-in, the API generates a random 32-byte token (Node `crypto`), stores its SHA-256 hash in a `sessions` table with user id, CSRF token, created, last seen, and expiry, and sets the raw token in the `vms_session` cookie: HttpOnly, Secure, SameSite=Lax, Path=/.
+- On sign-in, the API generates a random 32-byte token (Node `crypto`), stores its SHA-256 hash in a `sessions` table with user id, CSRF token, created, last seen, and expiry, and sets the raw token in the `ignition_session` cookie: HttpOnly, Secure, SameSite=Lax, Path=/.
 - Every request looks up the session and reloads the user. Expired, revoked, or inactive results return 401.
 - Lifetimes:
   - Office roles: 12 hours idle, 7 days at most.

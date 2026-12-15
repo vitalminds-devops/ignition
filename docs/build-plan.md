@@ -1,11 +1,11 @@
-# Build plan: VMS (Vehicle Management System)
+# Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.1 · Updated 2026-11-26 · Based on PRD v0.1, tech design v0.3, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.1, test plan v0.1
+> Status: Approved · Version 0.11 · Updated 2026-12-08 · Based on PRD v1.0, tech design v0.5, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
 
 ## 1. Approach
 - **Slicing:** priority modules first.
   - M0 lays the foundation.
-  - M1 to M5 each deliver a usable vertical slice (backend, frontend, tests) that deploys to the dev server and can be shown on staging: vehicles and papers, then drivers and fuel, then maintenance, then the drivers' phone flows, then dashboard and reports.
+  - M1 to M5 each deliver a usable vertical slice (backend, frontend, tests) that runs in local development and can be shown on staging: vehicles and papers, then drivers and fuel, then maintenance, then the drivers' phone flows, then dashboard and reports.
   - M6 hardens and releases. Go-live comes after M6. The legacy system keeps running until then, and stays read-only afterwards.
 - **Team:** one to three developers, varying over time. Tasks are listed in a workable order for one person. The "Depends on" column shows what can run in parallel when more people join; after M0, the backend and frontend tasks of a milestone can usually be split between people.
 - **Cadence:** no sprints and no fixed dates. Work goes milestone by milestone, and target dates are set at sprint planning if needed.
@@ -18,12 +18,12 @@
 ## 2. Milestones
 | ID | Milestone | Goal | Target date | Exit criteria |
 |---|---|---|---|---|
-| M0 | Foundation | Running, secured skeleton on the dev server: sign-in, permissions, files, shell UI | TBD | CI green; health checks green on the dev server; an Admin can sign in, change password, and see the empty shell; J1 passes |
-| M1 | Vehicles and papers | Users and lookups managed; vehicles registered; registration and insurance tracked with reminders | TBD | US-03 to US-13 and US-37 accepted on the dev server; J5 passes; reminder email arrives in Mailpit |
+| M0 | Foundation | Running, secured skeleton on Windows with local PostgreSQL | TBD | CI green on `development`, three local health checks green, seeded Admin changes their temporary password and reaches the empty dashboard, and J1 passes with axe |
+| M1 | Vehicles and papers | Users and lookups managed; vehicles registered; registration and insurance tracked with reminders | TBD | The acceptance criteria of T-1.1 to T-1.11 accepted in development (US-03 to US-13 and US-37, except those scheduled later: AC-03.3 in T-4.1; AC-06.1 to AC-06.4 with the profile tabs in M2 and later; AC-07.1 to AC-07.3 and AC-07.5 with assignments, job orders, fuel, checklists, and car washes; license reminders in US-13 with T-2.1); J5 passes; reminder email arrives in Mailpit |
 | M2 | Drivers and fuel | Drivers with licenses, assignments, fuel usage with km/L | TBD | US-14 to US-16, US-25, US-26 accepted; J4 and J7 pass |
 | M3 | Maintenance | Vendors, mechanics, spare parts with ledger, job orders with full lifecycle, receipts, PDF | TBD | US-17 to US-24, US-33 to US-36 accepted; J3 passes |
 | M4 | Drivers' phone flows | Driver logins, trip checklists, car washes, flagged checklist to job order | TBD | US-27 to US-32 and AC-03.3 accepted; J2, J6, J9 pass on phone profiles |
-| M5 | Insight | Dashboard, Excel reports, audit log, nightly consistency check | TBD | US-38 to US-40 accepted; J8 passes |
+| M5 | Insight | Dashboard, report previews and Excel exports, audit log, nightly consistency check | TBD | US-38 to US-40 accepted; J8 passes |
 | M6 | Hardening and release | NFRs verified, UAT signed off, production live | TBD | Test plan §6 targets met; UAT signed off by the dev; production smoke tests pass; go-live checklist done |
 
 ## 3. Tasks
@@ -44,13 +44,14 @@
 | T-0.11 | File uploads and protected downloads | backend | T-0.7, T-0.9, T-0.10 | ADR-0004 | #12 |
 | T-0.12 | App shell: sign-in, layouts, navigation, route protection | frontend | T-0.4, T-0.8 | US-01, US-02, UI flows §1–3 | #13 |
 | T-0.13 | Shared form kit: uploads, confirmations, money and date inputs | frontend | T-0.11, T-0.12 | UI flows §4 | #14 |
-| T-0.14 | First deploy to the dev server and deploy runbook | infra | T-0.5, T-0.6, T-0.12 | Docker standards | #15 |
+| T-0.14 | Native Windows development setup and smoke checks | infra | T-0.5, T-0.6, T-0.12 | Local runbook | #15 |
+| T-0.15 | Let the Prisma CLI read `.env.local` | infra | T-0.3, T-0.14 | backend README | #88 |
 
 #### T-0.1: Set up branches, protection rules, and `development` as default
-- **What:** Create `development` and `staging` from `main`; protect all three (1 approval, passing CI, no force-push or deletion; `development` requires up-to-date branches); make `development` the default branch; add labels used by the issues.
+- **What:** Create `development` and `staging` from `main`, make `development` the default, and add labels for the planned issues.
 - **Acceptance criteria:**
-  - [ ] Three protected branches exist and `development` is the default.
-  - [ ] A test PR shows the required checks and approval.
+  - [x] `development`, `staging`, and `main` exist, with `development` as the default.
+  - The developer waived branch protection and the test PR demonstrating enforced approval for this private repository.
 - **Refs:** `.claude/rules/git-conventions.md`
 
 #### T-0.2: Scaffold the backend with its cross-cutting pieces
@@ -85,7 +86,7 @@
 #### T-0.4: Scaffold the frontend with theme and API client
 - **What:**
   - `frontend/` with Next.js App Router per the pack: pnpm, ESLint and Prettier, Tailwind.
-  - shadcn/ui init with the theme tokens from UI flows §6: slate background, deep blue primary, status colors, Inter.
+  - Initialize shadcn/ui with the light grayscale theme from UI flows §6, using Geist Sans and status cues conveyed through labels, icons, and visual weight.
   - API client in `src/lib`: base URL, credentials, `X-Request-Id`, CSRF header, envelope unwrapping, typed `ApiError`.
   - TanStack Query provider, `src/lib/env.ts` with Zod, `/healthz`.
   - Vitest with Testing Library and MSW, excluding `e2e/`.
@@ -110,8 +111,8 @@
   - `pnpm audit --prod`.
   - A weekly full-browser Playwright workflow.
 - **Acceptance criteria:**
-  - [ ] Required checks are wired into branch protection.
-  - [ ] A failing test blocks merge.
+  - [x] `Ignition CI` reports the required jobs. The developer checks CI before merging.
+  - The developer waived GitHub enforcement of required checks and the merge-blocking demonstration alongside branch protection.
 - **Refs:** test plan §1, §8. Editing CI workflows needs the dev's OK.
 
 #### T-0.7: CASL authorization: ability factory, guards, role rules
@@ -189,11 +190,22 @@
   - [ ] Component tests for each part, including a failed upload keeping the other form values (NFR-11) and the formatting cases from test plan §6 (NFR-12).
 - **Refs:** UI flows §4 (shared behaviors), API spec §1 (uploads, confirmations, idempotency)
 
-#### T-0.14: First deploy to the dev server and deploy runbook
-- **What:** Write `docs/runbooks/deploy.md` per the Docker standards (backup, tag, migrate, up, smoke, rollback). The dev provisions the dev/staging VPS, DNS, and `.env`, and deploys `development`. Uptime Kuma watches the dev health endpoints.
+#### T-0.14: Native Windows development setup and smoke checks
+- **What:** Run the apps and PostgreSQL directly on Windows, with pgAdmin for database administration. Follow [the runbook](runbooks/deploy.md) and check health manually. The developer waived the dev VPS and Uptime Kuma for this workflow. Docker is used for staging and production deployments.
 - **Acceptance criteria:**
-  - [ ] Health endpoints are green on the dev URL. The seeded Admin can sign in.
+  - [x] The local web health, API liveness, and API readiness endpoints return HTTP 200.
+  - [x] The seeded Admin signs in, changes the temporary password, and reaches the empty dashboard. The developer confirmed the full flow.
+- **Verification:** [Development CI](https://github.com/vitalminds-devops/ignition/actions/runs/45942255054) passed on commit `4c6c5d6`, including both J1 journeys with axe. All three Windows health endpoints returned HTTP 200 with `"status":"ok"`.
 - **Refs:** tech design §10, §11, Docker standards. Claude writes the runbook; the dev deploys.
+
+#### T-0.15: Let the Prisma CLI read `.env.local`
+- **What:** `backend/prisma.config.ts` loads `.env.local`, then `.env`, when they exist, so local Prisma commands run as `pnpm exec prisma migrate dev`, `pnpm exec prisma db seed`, and `pnpm exec prisma migrate reset --force`. Variables already set win, so servers, Docker, and CI are unchanged. The backend README uses these commands.
+- **Acceptance criteria:**
+  - [x] With `.env.local` present, `pnpm exec prisma migrate status` reaches the local database.
+  - [x] Without either file, only real env vars are read.
+  - [x] The README shows the pnpm commands for migrate, seed, and reset.
+- **Verification:** PR #90 merged with CI green (backend, frontend, Playwright, Docker smoke).
+- **Refs:** backend README, Prisma 7 configuration. Added at sprint planning 2026-11-30 from planning issue #88.
 
 ### M1. Vehicles and papers
 | ID | Task | Area | Depends on | Refs | Issue |
@@ -208,6 +220,8 @@
 | T-1.8 | Vehicle profile, compliance tab, and compliance board | frontend | T-1.6, T-1.7 | US-06, US-09 to US-12 | #23 |
 | T-1.9 | Reminders API, mail module, and daily digest | backend | T-1.7, T-0.10 | US-13 | #24 |
 | T-1.10 | Expiring page, reminder bell, and settings run status | frontend | T-1.9, T-1.8 | US-13 | #25 |
+| T-1.11 | Design system and Users redesign | frontend | T-1.2, T-0.13 | UI flows §3 `/admin/users*`, §4.2, §6, `DESIGN.md` | #87 |
+| T-1.12 | Preview and download compliance documents | frontend, backend | T-0.11, T-1.8 | AC-12.2 to AC-12.4, ADR-0004 | |
 
 #### T-1.1: Users API
 - **What:** `/users` list, create, get, update; deactivate and activate; reset password. Covers unique username (lowercased), the last-Admin guard, and the approval flag rules (BR-04). Session revocation on deactivation and reset. Audited. Driver linking (AC-03.3) comes in T-4.1.
@@ -296,6 +310,30 @@
   - [ ] Component test for the bell (TC-13.1). Empty state shows the reminder window.
 - **Refs:** US-13, UI flows `/expiring`, `/admin/settings`
 
+#### T-1.11: Design system and Users redesign
+- **What:** Apply the approved design direction (`DESIGN.md`, UI flows §6 v0.3) to the shared frontend:
+  - tokens (neutrals, status icon colors, radii, motion);
+  - shadcn components restyled to the Mixed shape, plus Field, Avatar, Breadcrumb, Spinner, Sonner, ButtonGroup, and Checkbox;
+  - `StatusBadge`, `PlateChip`, `AppLogoMark`, and the `DetailCard` rows;
+  - the dialog anatomy;
+  - the shadcn data-table pieces (sortable headers, faceted filters, `DataTablePagination`).
+
+  On top of that, the Users pages are redesigned: Add and Edit dialogs, row actions, and a read-only detail page. Sign-in, change password, profile, and the shell are restyled.
+- **Acceptance criteria:**
+  - [x] TC-UI-01 to TC-UI-04 pass.
+  - [x] J1 passes with axe.
+  - [x] `DESIGN.md` documents Forms, Dialogs, Data tables, Detail pages, Badges, and Buttons for later pages.
+- **Verification:** PR #89 merged with CI green (backend, frontend, Playwright, Docker smoke).
+- **Refs:** US-03, UI flows §3 `/admin/users*`, §4.2, §6, test plan TC-UI-01 to TC-UI-04, `DESIGN.md`. Added at sprint planning 2026-11-30 from planning issue #87.
+
+#### T-1.12: Preview and download compliance documents
+- **What:** Add a document preview and a separate download action to registration and insurance periods in the vehicle's Compliance tab. Serve both through the private file API with its existing owning-record access checks.
+- **Acceptance criteria:**
+  - [ ] **View document** previews PDF, JPG, and PNG attachments inside Ignition without starting a download. Cover registration and insurance, including documents on voided periods.
+  - [ ] **Download** saves the original file under its original filename independently of the preview.
+  - [ ] Unauthenticated users and users who cannot read the owning record cannot preview or download the file. Verify both actions with TC-12.2 and retain the protected-file and voided-period coverage in TC-FILE-02 and TC-BR-10.
+- **Refs:** AC-12.2 to AC-12.4, UI flows §3 `/vehicles/{id}` and §4.6, ADR-0004, `docs/nodexmon/manual-test-scenarios.md` (compliance document step). Added by CR 2026-12-05 as a follow-up to T-1.8 (#23).
+
 ### M2. Drivers and fuel
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
@@ -320,7 +358,7 @@
 - **Refs:** US-25, BR-25, NFR-08, `listDrivers`, `createDriver`, `getDriver`, `updateDriver`, `deactivateDriver`, `activateDriver`, `anonymizeDriver`, `getDriverHistory`
 
 #### T-2.2: Driver pages
-- **What:** `/drivers`, `/drivers/new`, `/drivers/{id}` (masked fields per role, license images for allowed roles, deactivate, activate, and anonymize dialogs), `/drivers/{id}/edit`, with the driver form (§4.7).
+- **What:** `/drivers` (row ⋯ menu with Edit and View details) and `/drivers/{id}` (masked fields per role, license images for allowed roles, deactivate, activate, and anonymize dialogs), with the New driver and Edit Dialogs (§4.7: Person and License tabs). `/drivers/new` and `/drivers/{id}/edit` redirect to the list and the driver.
 - **Acceptance criteria:**
   - [ ] Component tests: masked view for a Maintenance Officer, contact number format, license date order.
 - **Refs:** US-25, UI flows `/drivers*`, §4.7
@@ -356,7 +394,7 @@
 - **Refs:** US-14 to US-16, BR-14 to BR-17, `listFuelEntries`, `createFuelEntry`, `getFuelEntry`, `updateFuelEntry`. Schema change needs the dev's OK.
 
 #### T-2.6: Fuel pages
-- **What:** `/fuel` (filters, totals strip, Missing invoice badge and quick "Add invoice"), `/fuel/new`, and `/fuel/{id}` (view and edit), with the fuel form (§4.9: live price per liter, last odometer hint).
+- **What:** `/fuel` (filters, totals strip, Missing invoice badge, row ⋯ menu with Edit, View details, and quick "Add invoice") and `/fuel/{id}` (details), with the New fuel entry and Edit Dialogs (§4.9: one `lg` Dialog, live price per liter, last odometer hint), also opened from the vehicle profile's Record fuel with the vehicle prefilled. `/fuel/new` redirects to `/fuel`.
 - **Acceptance criteria:**
   - [ ] J4 (`e2e/fuel-entry.spec.ts`) passes with axe.
   - [ ] Component tests for consumer switching and decimal inputs.
@@ -405,7 +443,7 @@
 - **Refs:** US-33 to US-35, BR-31, BR-32, `listSpareParts`, `createSparePart`, `getSparePart`, `updateSparePart`, `getSparePartHistory`, `listStockMovements`, `createStockMovement`
 
 #### T-3.4: Spare parts pages and stock movement dialog
-- **What:** `/spare-parts` (low-stock toggle), `/spare-parts/new`, `/spare-parts/{id}` (part card, ledger, movement dialog with Receive, Issue, Return, Adjust tabs, §4.14), and the vehicle profile Parts tab.
+- **What:** `/spare-parts` (low-stock toggle, row ⋯ menu) and `/spare-parts/{id}` (part card, ledger, movement dialog with Receive, Issue, Return, Adjust tabs, §4.14), with the New spare part and Edit Dialogs (§4.13), and the vehicle profile Parts tab. `/spare-parts/new` redirects to `/spare-parts`.
 - **Acceptance criteria:**
   - [ ] Component tests for each movement type's validation and the INSUFFICIENT_STOCK message.
 - **Refs:** US-33 to US-35, UI flows `/spare-parts*`, §4.13, §4.14, flow 10
@@ -519,7 +557,7 @@
 - **Refs:** US-31, US-32, BR-30, `listCarWashes`, `createCarWash`, `getCarWash`, `updateCarWash`
 
 #### T-4.7: Car wash pages and My vehicle
-- **What:** `/m/wash` and `/m/wash/new` (camera photo), `/m/vehicle` (assigned vehicle details and compliance), office `/car-washes`, `/car-washes/new`, `/car-washes/{id}`, and the vehicle profile Car washes tab.
+- **What:** `/m/wash` and `/m/wash/new` (camera photo), `/m/vehicle` (assigned vehicle details and compliance), office `/car-washes` and `/car-washes/{id}` with the Car wash Dialog for New and Edit (§4.12; `/car-washes/new` redirects to `/car-washes`), and the vehicle profile Car washes tab.
 - **Acceptance criteria:**
   - [ ] J6 (`e2e/driver-car-wash.spec.ts`) passes on Pixel 7 and iPhone 14 with axe.
   - [ ] Component test for My vehicle (TC-06.4).
@@ -535,6 +573,8 @@
 | T-5.5 | Reports page | frontend | T-5.4 | US-39 | #53 |
 | T-5.6 | Audit log API and page | fullstack | T-0.9, T-1.2 | US-40 | #54 |
 | T-5.7 | Nightly vehicle status consistency check | backend | T-3.6, T-2.3 | tech design §8 | #55 |
+| T-5.8 | Report preview API | backend | T-5.4 | AC-39.5, AC-39.6 | #159 |
+| T-5.9 | Reports page previews and quick dates | frontend | T-5.5, T-5.8 | AC-39.5 to AC-39.7 | #160 |
 
 #### T-5.1: Dashboard API
 - **What:** `GET /dashboard` with grouped SQL: fleet by status, compliance counts and the next 10 expiries, job order counts (including awaiting my approval), flagged and overdue checklists, fuel for the range (vehicles vs containers, average price per liter, fleet km/L, top 10), low-stock parts, and recent activity. Sections the user can't read come back null.
@@ -578,6 +618,23 @@
   - [ ] TC-JOB-02 passes.
 - **Refs:** tech design §4, §8
 
+#### T-5.8: Report preview API
+- **What:** Add a JSON preview route to the existing Reports module. Reuse workbook worksheet definitions, filter validation, row ordering, and access rules. Return a bounded row sample and enough metadata to indicate when a worksheet has more rows.
+- **Acceptance criteria:**
+  - [ ] Single- and multi-worksheet previews return the expected names, columns, and bounded samples for the selected filters. Empty results are represented correctly.
+  - [ ] Verify per-report authorization, driver license masking, and the required vehicle for a vehicle summary. Existing workbook downloads and export audit entries continue to pass their regression tests.
+- **Refs:** AC-39.5, AC-39.6, TC-39.1 to TC-39.4, TC-RPT-01.
+- **Docs impact:** API spec, OpenAPI, and test plan via `sync-docs`.
+
+#### T-5.9: Reports page previews and quick dates
+- **What:** Add an in-page table preview with worksheet tabs for multi-sheet reports. Keep the applied filters and sample indicator visible alongside the preview and retain the Excel download. Add This month and Last month presets using Asia/Manila calendar dates, plus custom and clear-date controls.
+- **Acceptance criteria:**
+  - [ ] Office users can preview a report, switch worksheets, and download the full workbook with the same filters. Changing filters makes it clear when a preview needs refreshing.
+  - [ ] Quick ranges, custom dates, and clearing dates agree with preview and export filters. The page covers loading, empty, error, and missing required vehicle states and keeps inputs on failure.
+  - [ ] Verify the preview flow with keyboard navigation and extend J8 to cover preview and download together.
+- **Refs:** AC-39.5 to AC-39.7, UI flows `/reports`, flow 11, J8.
+- **Docs impact:** UI flows and test plan via `sync-docs`.
+
 ### M6. Hardening and release
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
@@ -585,7 +642,13 @@
 | T-6.2 | Load test with a volume dataset | infra | T-5.4, T-5.1 | NFR-01, NFR-13 | #57 |
 | T-6.3 | Security and privacy review pass | backend | T-5.6 | NFR-03, NFR-04 | #58 |
 | T-6.4 | Backups, restore drill, and runbooks | infra | T-0.14 | NFR-06 | #59 |
-| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4 | test plan §8 | #60 |
+| T-6.7 | Keep the API responsive during report exports | backend | T-6.2 | NFR-01, TC-RPT-01 | #171 |
+| T-6.8 | Clearer driver login linking | frontend | T-4.1 | AC-03.7, AC-03.8, AC-25.6 | #179 |
+| T-6.9 | Installable driver app | frontend | T-4.7 | US-41 | #197 |
+| T-6.10 | Capture time and longer idempotency replay | backend | T-4.3, T-4.6 | AC-42.3, AC-42.5, BR-39 | #198 |
+| T-6.11 | Phone outbox and sending | frontend | T-6.9, T-6.10 | AC-42.2, AC-42.4, AC-43.1, AC-43.3 | #199 |
+| T-6.12 | Offline driver pages and Outbox | frontend | T-6.11 | US-42, US-43, BR-36 | #200 |
+| T-6.5 | Staging setup and UAT | infra | T-6.1, T-6.2, T-6.3, T-6.4, T-6.7, T-6.8, T-6.12 | test plan §8 | #60 |
 | T-6.6 | Production go-live | infra | T-6.5 | tech design §10 | #61 |
 
 #### T-6.1: Cross-browser and mobile performance checks
@@ -618,6 +681,70 @@
   - [ ] Restore completed within 4 hours with data at most 24 hours old; drill notes recorded.
 - **Refs:** NFR-06, tech design §9, §13 (off-site target open)
 
+#### T-6.7: Keep the API responsive during report exports
+- **What:** The T-6.2 load test found that a one-year checklists export (about 39k rows) blocks the single Node process for about 5 s, so requests waiting for a database connection hit the pool's 2 s timeout and fail with 500 (#171). `ReportsService` already writes with exceljs's streaming `WorkbookWriter`, but it loads every row first and then encodes them in one loop that never yields. Load rows in batches (keyset pages on the report's stable order) and write each batch before loading the next, so the event loop keeps serving other requests. Keep the REPORT_TOO_LARGE limit, filters, masking, row order, and the export audit as they are. Raising the pool timeout does not count as a fix.
+- **Acceptance criteria:**
+  - [ ] The k6 load test (`loadtest/`, `Load test` workflow) passes with no 500s while every one-year report runs, and the NFR-01 thresholds still pass.
+  - [ ] Workbook contents for every report type are unchanged (TC-39.1 to TC-39.4 and TC-RPT-01 regression tests pass).
+- **Refs:** NFR-01, #171, T-5.3, T-5.4, test plan §6
+- **Docs impact:** test plan run notes via `sync-docs`.
+
+#### T-6.8: Clearer driver login linking
+- **What:** Admins found linking a Driver user to a driver record confusing: the picker shows every driver, a driver who already has a login fails only on save (DRIVER_ALREADY_LINKED), an empty list doesn't say why, and the name is typed twice.
+  - User form, Driver role: the driver record picker comes first in the form. Drivers linked to another user show "Has login" and are disabled (the driver list already returns `linkedUserId`). An empty list says to add the driver under Drivers first.
+  - New Driver user: picking the driver fills the first, middle, and last name, which stay editable.
+  - Driver details: show whether the driver has a login. For Admins, a driver without one gets **Create login**, which opens the Add user Dialog with the Driver role and that driver already picked.
+  - AC-03.3 and the API's DRIVER_ALREADY_LINKED check stay as they are.
+- **Acceptance criteria:**
+  - [ ] AC-03.7, AC-03.8, and AC-25.6 are covered by component tests, and J9 (`e2e/admin-driver-login.spec.ts`) is updated and passes on desktop and Pixel 7.
+  - [ ] Fleet Officers see the login status but not **Create login**.
+- **Refs:** AC-03.3, AC-03.7, AC-03.8, AC-25.6, BR-26, UI flows §4.2, flow 12. Added by CR 2026-12-08 as a follow-up to T-4.1 (#42).
+
+#### T-6.9: Installable driver app
+- **What:**
+  - Replace `public/site.webmanifest` (unlinked, wrong icon paths) with Next.js `app/manifest.ts`: Ignition name, `icon-192.png` and `icon-512.png`, `start_url` `/m`, `display: standalone`.
+  - A hand-written `public/sw.js`, registered from the driver layout, that caches the app shell and static assets only (no API responses or files) and versions its cache per deploy.
+  - Serve `sw.js` with `Cache-Control: no-cache` and allow `worker-src 'self'` in the CSP.
+  - iOS Safari: Add to Home Screen steps on the driver home when not installed.
+- **Acceptance criteria:**
+  - [ ] Chrome on Android offers to install, and the app opens full screen on `/m` (AC-41.1); iOS shows the install steps (AC-41.2).
+  - [ ] A new deploy reaches an installed app on its next online open (AC-41.3).
+  - [ ] With the network off, a previously opened `/m` loads; sign-in and office pages say signal is needed (AC-41.4).
+- **Refs:** US-41, NFR-09, tech design §2, §12, ADR-0010. Added by CR 2026-12-08.
+
+#### T-6.10: Capture time and longer idempotency replay
+- **What:**
+  - Checklist create, end trip, and car wash create accept an optional `capturedAt`: not in the future, at most 7 days old, otherwise 422. It sets the trip start, trip end, or wash time; the Overdue rule counts from it.
+  - Idempotency keys replay for 8 days instead of 24 hours; the nightly cleanup purges by the new window.
+  - Schema or migration changes, if any, need the dev's OK first.
+- **Acceptance criteria:**
+  - [ ] API tests: a valid `capturedAt` is stored, future and too-old values are refused, and online requests without it behave as before.
+  - [ ] Replaying the same key after 25 hours returns the stored response, with no duplicate.
+- **Refs:** AC-42.3, AC-42.5, BR-39, tech design §4 (idempotency), ADR-0010. Added by CR 2026-12-08.
+
+#### T-6.11: Phone outbox and sending
+- **What:**
+  - One outbox module on built-in IndexedDB: entries with kind, payload, photo Blobs, `capturedAt`, `Idempotency-Key`, local id, and user id. Ask for `navigator.storage.persist()`.
+  - Send first in, first out on the `online` event, on app open, and on Send now: check `GET /auth/me` (same user, fresh CSRF), upload photos with `POST /files`, then the record with `confirmWarnings`. An end trip waits for its offline start and uses its server id.
+  - A 422 marks the entry Needs attention with the error code; a network error stops and retries later; a 401 pauses until sign-in.
+  - Entries are sent only under their own user's session (BR-38).
+- **Acceptance criteria:**
+  - [ ] Unit tests for ordering, the local-to-server id mapping for end trip, Needs attention on 422, the stop on network errors, the pause on 401, and ignoring another user's entries.
+  - [ ] An entry whose response was lost is saved once (AC-42.5).
+- **Refs:** AC-42.2, AC-42.4, AC-42.5, AC-43.1, AC-43.3, BR-37, BR-38, tech design §7 (offline flow), ADR-0010. Added by CR 2026-12-08.
+
+#### T-6.12: Offline driver pages and Outbox
+- **What:**
+  - New trip, end trip, and car wash load their context on the client and keep the last copy for offline use (assigned vehicle or available list, site areas, last odometer out).
+  - Without signal, saving runs the same form checks (including the > 1,000 km confirmation) and queues the entry.
+  - An Outbox page lists Waiting to send and Needs attention with the reason, with Send now, edit and resend, and discard. The driver home shows both counts.
+  - Signing out with waiting entries warns with the count and keeps them.
+  - A Playwright journey on Pixel 7 with `context.setOffline`: start and end a trip offline, go online, and see one Completed checklist; plus a refused entry fixed from Needs attention.
+- **Acceptance criteria:**
+  - [ ] AC-42.1, AC-42.6, AC-43.1, AC-43.2, and AC-43.4 are covered by component tests and the offline journey, which passes on Pixel 7 and iPhone 14 profiles.
+  - [ ] Office pages and online driver flows (J2, J6) still pass.
+- **Refs:** US-42, US-43, BR-36, UI flows (driver pages), ADR-0010. Added by CR 2026-12-08.
+
 #### T-6.5: Staging setup and UAT
 - **What:**
   - Provision staging: env, Brevo SMTP with `MAIL_REDIRECT_TO`, seeded test accounts.
@@ -646,6 +773,7 @@
 - Permissions declared on every new route, with access tests for each role.
 - Docs updated if behavior or contracts changed (`sync-docs` check mode before the PR; change note in `docs/changes/`).
 - Schema changes, packages, Compose, CI, and `.env.example` edits approved by the dev first.
+- Frontend work follows `DESIGN.md` and builds from its shared pieces (shadcn components, `DataTable` and its toolbar, `FormField`, Dialog anatomy, `DetailCard`, `StatusBadge`), from T-1.11 on.
 - PR reviewed and squash-merged into `development`.
 
 ## 5. Critical path
@@ -665,7 +793,7 @@ flowchart LR
   t37 --> t54["T-5.4 Reports part 2"]
   t51 --> t62["T-6.2 Load test"]
   t54 --> t62
-  t62 --> t65["T-6.5 UAT"] --> t66["T-6.6 Go-live"]
+  t62 --> t67["T-6.7 Export responsiveness"] --> t65["T-6.5 UAT"] --> t66["T-6.6 Go-live"]
 ```
 The backend chain from T-0.2 to T-3.6 is the longest path. With more than one developer, the frontend tasks of each milestone (and M3's vendors and parts work, which only needs T-2.5) run alongside it.
 
@@ -683,3 +811,13 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-26 | First draft |
+| 0.2 | 2026-11-26 | Align T-0.4 with the approved monochrome theme in UI flows §6. |
+| 0.3 | 2026-11-27 | Record the Windows development workflow and the Milestone 0 monitoring and branch-protection waivers. |
+| 0.4 | 2026-11-30 | Sprint planning: add T-0.15 (#88, Prisma reads `.env.local`) and T-1.11 (#87, design system and Users redesign), both done; frontend tasks follow `DESIGN.md`. |
+| 0.6 | 2026-11-30 | T-2.2, T-2.6, T-3.4, and T-4.7 build their office create and edit forms as Dialogs (UI flows 0.4, `DESIGN.md` Dialogs); the `/new` and `/edit` routes redirect. |
+| 0.5 | 2026-11-30 | Sprint planning: M1's exit covers the criteria M1's tasks own; the parts of US-03, US-06, US-07, and US-13 scheduled in later tasks count there. |
+| 0.7 | 2026-12-05 | Add M1 task T-1.12 for in-system compliance document previews and separate downloads under PRD v0.2. |
+| 0.8 | 2026-12-05 | Add M5 tasks T-5.8 and T-5.9 for report previews and quick date ranges under PRD v0.3. |
+| 0.9 | 2026-12-08 | Sprint planning: add M6 task T-6.7 (#171) so report exports stop blocking the API under load; T-6.5 depends on it. |
+| 0.10 | 2026-12-08 | Add M6 task T-6.8 for clearer driver login linking under PRD v0.4; T-6.5 depends on it. |
+| 0.11 | 2026-12-08 | Add M6 tasks T-6.9 to T-6.12 for the installable, offline driver app under PRD v1.0 and tech design v0.5; T-6.5 depends on T-6.12. |

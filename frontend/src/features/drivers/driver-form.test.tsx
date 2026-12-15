@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { setupRadixDom } from '@/test/radix';
+import type { Driver } from './api';
+import { DriverForm, driverPayload } from './driver-form';
+import { fullDriver } from './test-fixtures';
+
+setupRadixDom();
+
+vi.mock('@/lib/api-client', async (load) => ({
+  ...(await load<typeof import('@/lib/api-client')>()),
+  getBrowserApi: vi.fn(),
+}));
+const onSaved = vi.fn();
+const request = vi.fn();
+const list = vi.fn().mockResolvedValue({
+  data: [],
+  meta: { page: 1, pageSize: 100, totalItems: 0, totalPages: 1 },
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function show(driver?: Driver): void {
+  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <DriverForm
+        driver={driver}
+        csrfToken="csrf"
+        onSaved={onSaved}
+        onCancel={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+it('shows the stored contact number in the local 09 format', () => {
+  show(fullDriver);
+  expect(screen.getByLabelText('Contact number')).toHaveValue('09171234567');
+});
+
+it.each(['9171234567', '0817 123 4567', '+63917123456'])(
+  'refuses the contact number %s (AC-25.1)',
+  async (contact) => {
+    show(fullDriver);
+    const input = screen.getByLabelText('Contact number');
+    await userEvent.clear(input);
+    await userEvent.type(input, contact);
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('Enter 09XXXXXXXXX or +639XXXXXXXXX.'),
+    ).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+  },
+);
+
+it('sends an accepted contact number without spaces', async () => {
+  request.mockResolvedValueOnce(fullDriver);
+  show(fullDriver);
+  const input = screen.getByLabelText('Contact number');
+  await userEvent.clear(input);
+  await userEvent.type(input, '0918 111 2222');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledWith('/drivers/driver-1', {
+    method: 'PATCH',
+    json: { contactNumber: '09181112222' },
+    csrfToken: 'csrf',
+  });
+  expect(onSaved).toHaveBeenCalledWith(fullDriver);
+});
+
+it('refuses an expiry date on or before the issue date and opens the License tab (AC-25.3)', async () => {
+  show({
+    ...fullDriver,
+    licenseIssuedOn: '2024-01-10',
+    licenseExpiresOn: '2024-01-10',
+  });
+  expect(screen.getByRole('tab', { name: 'Person' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(
+    await screen.findByText('The expiry date must be after the issue date.'),
+  ).toBeVisible();
+  expect(screen.getByRole('tab', { name: 'License' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('requires names, dates, license, and both images on a new driver', async () => {
+  show();
+  await userEvent.click(screen.getByRole('button', { name: 'Add driver' }));
+  expect(await screen.findByText('Enter the first name.')).toBeInTheDocument();
+  expect(screen.getByText('Choose the birthdate.')).toBeInTheDocument();
+  expect(screen.getByText('Choose the license type.')).toBeInTheDocument();
+  expect(
+    screen.getByText('Attach the front of the license.'),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText('Attach the back of the license.'),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Person' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+it('shows a license number already in use on its field (AC-25.2)', async () => {
+  request.mockRejectedValueOnce(
+    new ApiError(409, {
+      code: 'CONFLICT',
+      message: 'This license number is already used by another driver.',
+      details: [
+        {
+          field: 'licenseNumber',
+          message: 'This license number is already used by another driver.',
+        },
+      ],
+    }),
+  );
+  show(fullDriver);
+  await userEvent.type(screen.getByLabelText('License number'), '0');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(
+    await screen.findByText(
+      'This license number is already used by another driver.',
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole('tab', { name: 'License' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+it('sends only changed fields on edit and clears blank nullable fields', () => {
+  const values = {
+    ...fullDriver,
+    middleName: '',
+    partnerId: '',
+    licenseIssuedOn: '',
+    licenseFrontFileId: 'file-front',
+    licenseBackFileId: 'file-back',
+  };
+  expect(
+    driverPayload(values as never, {
+      middleName: true,
+      partnerId: true,
+      licenseIssuedOn: true,
+    }),
+  ).toEqual({ middleName: null, partnerId: null, licenseIssuedOn: null });
+});
+
+it('saves an edit when a driver has no license issue date', async () => {
+  const driver = { ...fullDriver, licenseIssuedOn: null };
+  request.mockResolvedValueOnce(driver);
+  show(driver);
+  await userEvent.type(screen.getByLabelText('License number'), '0');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledWith('/drivers/driver-1', {
+    method: 'PATCH',
+    json: { licenseNumber: driver.licenseNumber + '0' },
+    csrfToken: 'csrf',
+  });
+});

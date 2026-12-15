@@ -1,0 +1,873 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// The first migration adds CHECK constraints and limits writes to audit_logs.
+
+enum UserRole {
+  ADMIN
+  FLEET_OFFICER
+  MAINTENANCE_OFFICER
+  VIEWER
+  DRIVER
+
+  @@map("user_role")
+}
+
+enum LookupType {
+  DEPARTMENT
+  SITE_AREA
+  CONTAINER
+  VEHICLE_COMPANY
+  PARTNER
+  VEHICLE_CATEGORY
+  FUEL_STATION
+
+  @@map("lookup_type")
+}
+
+enum FileCategory {
+  LICENSE_IMAGE
+  COMPLIANCE_DOCUMENT
+  JOB_ORDER_RECEIPT
+  ODOMETER_PHOTO
+  CAR_WASH_PHOTO
+
+  @@map("file_category")
+}
+
+enum VehicleOwnership {
+  COMPANY
+  PERSONAL
+
+  @@map("vehicle_ownership")
+}
+
+enum DerivedVehicleStatus {
+  AVAILABLE
+  ASSIGNED
+  UNDER_REPAIR
+  UNDER_MAINTENANCE
+
+  @@map("derived_vehicle_status")
+}
+
+enum ManualVehicleStatus {
+  OUT_OF_SERVICE
+  FOR_DISPOSAL
+  DISPOSED
+
+  @@map("manual_vehicle_status")
+}
+
+enum ComplianceType {
+  REGISTRATION
+  INSURANCE
+
+  @@map("compliance_type")
+}
+
+enum PeriodStatus {
+  ACTIVE
+  VOIDED
+
+  @@map("period_status")
+}
+
+enum LicenseType {
+  PROFESSIONAL
+  NON_PROFESSIONAL
+
+  @@map("license_type")
+}
+
+enum FuelConsumerType {
+  VEHICLE
+  CONTAINER
+
+  @@map("fuel_consumer_type")
+}
+
+enum JobRunStatus {
+  RUNNING
+  SENT
+  NOTHING_TO_SEND
+  FAILED
+  DONE
+
+  @@map("job_run_status")
+}
+
+model User {
+  id                  String    @id @default(uuid()) @db.Uuid
+  username            String    @unique @db.VarChar(50)
+  passwordHash        String    @map("password_hash")
+  firstName           String    @map("first_name") @db.VarChar(100)
+  middleName          String?   @map("middle_name") @db.VarChar(100)
+  lastName            String    @map("last_name") @db.VarChar(100)
+  jobTitle            String?   @map("job_title") @db.VarChar(100)
+  email               String?   @unique @db.VarChar(254)
+  departmentId        String?   @map("department_id") @db.Uuid
+  role                UserRole
+  isActive            Boolean   @default(true) @map("is_active")
+  canApproveJobOrders Boolean   @default(false) @map("can_approve_job_orders")
+  mustChangePassword  Boolean   @default(false) @map("must_change_password")
+  driverId            String?   @unique @map("driver_id") @db.Uuid
+  lastLoginAt         DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  department LookupValue? @relation("UserDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  driver     Driver?      @relation(fields: [driverId], references: [id], onDelete: Restrict)
+
+  sessions           Session[]
+  auditLogs          AuditLog[]
+  uploadedFiles      File[]
+  periodsVoided      CompliancePeriod[] @relation("PeriodVoidedBy")
+  assignmentsStarted Assignment[]       @relation("AssignmentStartedBy")
+  assignmentsEnded   Assignment[]       @relation("AssignmentEndedBy")
+  idempotencyKeys    IdempotencyKey[]
+  stockMovements     StockMovement[]
+  jobOrdersCreated   JobOrder[]         @relation("JobOrderCreatedBy")
+  jobOrdersSubmitted JobOrder[]         @relation("JobOrderSubmittedBy")
+  jobOrdersApproved  JobOrder[]         @relation("JobOrderApprovedBy")
+  jobOrdersCompleted JobOrder[]         @relation("JobOrderCompletedBy")
+  jobOrderEvents     JobOrderEvent[]
+  jobOrderReceipts   JobOrderReceipt[]
+  checklistsCreated  Checklist[]
+  carWashesCreated   CarWash[]
+
+  @@index([departmentId])
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model Session {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  tokenHash     String    @unique @map("token_hash") @db.Char(64)
+  csrfToken     String    @map("csrf_token") @db.VarChar(64)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  idleExpiresAt DateTime? @map("idle_expires_at") @db.Timestamptz(3)
+  lastSeenAt    DateTime  @map("last_seen_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model LookupValue {
+  id        String     @id @default(uuid()) @db.Uuid
+  type      LookupType
+  name      String     @db.VarChar(100)
+  nameKey   String     @map("name_key") @db.VarChar(100)
+  isActive  Boolean    @default(true) @map("is_active")
+  sortOrder Int        @default(0) @map("sort_order")
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  usersInDepartment       User[]      @relation("UserDepartment")
+  vehicleCompanies        Vehicle[]   @relation("VehicleCompany")
+  vehicleCategories       Vehicle[]   @relation("VehicleCategory")
+  vehiclePartners         Vehicle[]   @relation("VehiclePartner")
+  vehicleOwnerDepartments Vehicle[]   @relation("VehicleOwnerDepartment")
+  driversAsPartner        Driver[]    @relation("DriverPartner")
+  fuelContainers          FuelEntry[] @relation("FuelContainer")
+  fuelStations            FuelEntry[] @relation("FuelStation")
+  fuelDepartments         FuelEntry[] @relation("FuelDepartment")
+  fuelSiteAreas           FuelEntry[] @relation("FuelSiteArea")
+  checklistsAsOrigin      Checklist[] @relation("ChecklistOrigin")
+  checklistsAsDest        Checklist[] @relation("ChecklistDestination")
+
+  @@unique([type, nameKey])
+  @@index([type, isActive, sortOrder])
+  @@map("lookup_values")
+}
+
+model SystemSettings {
+  id                 String   @id @default(uuid()) @db.Uuid
+  singleton          Boolean  @unique @default(true)
+  reminderWindowDays Int      @default(30) @map("reminder_window_days")
+  reminderSendTime   String   @default("07:00") @map("reminder_send_time") @db.VarChar(5)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("system_settings")
+}
+
+model File {
+  id           String       @id @default(uuid()) @db.Uuid
+  category     FileCategory
+  storageKey   String       @unique @map("storage_key") @db.VarChar(200)
+  thumbnailKey String?      @map("thumbnail_key") @db.VarChar(200)
+  originalName String       @map("original_name") @db.VarChar(255)
+  mimeType     String       @map("mime_type") @db.VarChar(100)
+  sizeBytes    Int          @map("size_bytes")
+  uploadedById String       @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  compliancePeriods  CompliancePeriod[] @relation("PeriodDocument")
+  driverLicenseFront Driver?            @relation("DriverLicenseFront")
+  driverLicenseBack  Driver?            @relation("DriverLicenseBack")
+  jobOrderReceipt    JobOrderReceipt?   @relation("ReceiptFile")
+  checklistOdoIn     Checklist?         @relation("ChecklistOdometerIn")
+  checklistOdoOut    Checklist?         @relation("ChecklistOdometerOut")
+  carWash            CarWash?           @relation("CarWashPhoto")
+
+  @@index([uploadedById])
+  @@index([createdAt])
+  @@map("files")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(60)
+  entityType String   @map("entity_type") @db.VarChar(40)
+  entityId   String?  @map("entity_id") @db.Uuid
+  changes    Json?
+  metadata   Json?
+  requestId  String?  @map("request_id") @db.VarChar(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model JobRun {
+  id         String       @id @default(uuid()) @db.Uuid
+  jobName    String       @map("job_name") @db.VarChar(50)
+  runDate    DateTime     @map("run_date") @db.Date
+  status     JobRunStatus
+  attempts   Int          @default(0)
+  lastError  String?      @map("last_error")
+  startedAt  DateTime     @map("started_at") @db.Timestamptz(3)
+  finishedAt DateTime?    @map("finished_at") @db.Timestamptz(3)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([jobName, runDate])
+  @@map("job_runs")
+}
+
+model Vehicle {
+  id                 String               @id @default(uuid()) @db.Uuid
+  ownership          VehicleOwnership
+  plateNumber        String               @map("plate_number") @db.VarChar(20)
+  plateKey           String               @unique @map("plate_key") @db.VarChar(20)
+  brand              String               @db.VarChar(60)
+  model              String               @db.VarChar(60)
+  companyId          String?              @map("company_id") @db.Uuid
+  categoryId         String?              @map("category_id") @db.Uuid
+  partnerId          String?              @map("partner_id") @db.Uuid
+  mvNumber           String?              @map("mv_number") @db.VarChar(30)
+  orNumber           String?              @map("or_number") @db.VarChar(30)
+  hasTopLoad         Boolean              @default(false) @map("has_top_load")
+  ownerFirstName     String?              @map("owner_first_name") @db.VarChar(100)
+  ownerMiddleName    String?              @map("owner_middle_name") @db.VarChar(100)
+  ownerLastName      String?              @map("owner_last_name") @db.VarChar(100)
+  ownerDepartmentId  String?              @map("owner_department_id") @db.Uuid
+  derivedStatus      DerivedVehicleStatus @default(AVAILABLE) @map("derived_status")
+  manualStatus       ManualVehicleStatus? @map("manual_status")
+  manualStatusReason String?              @map("manual_status_reason") @db.VarChar(500)
+  manualStatusSetAt  DateTime?            @map("manual_status_set_at") @db.Timestamptz(3)
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company         LookupValue? @relation("VehicleCompany", fields: [companyId], references: [id], onDelete: Restrict)
+  category        LookupValue? @relation("VehicleCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  partner         LookupValue? @relation("VehiclePartner", fields: [partnerId], references: [id], onDelete: Restrict)
+  ownerDepartment LookupValue? @relation("VehicleOwnerDepartment", fields: [ownerDepartmentId], references: [id], onDelete: Restrict)
+
+  compliancePeriods CompliancePeriod[]
+  assignments       Assignment[]
+  fuelEntries       FuelEntry[]
+  stockMovements    StockMovement[]
+  jobOrders         JobOrder[]
+  checklists        Checklist[]
+  carWashes         CarWash[]
+
+  @@index([ownership, manualStatus, derivedStatus])
+  @@index([companyId])
+  @@index([categoryId])
+  @@index([partnerId])
+  @@index([ownerDepartmentId])
+  @@index([brand, model])
+  @@map("vehicles")
+}
+
+model CompliancePeriod {
+  id              String         @id @default(uuid()) @db.Uuid
+  vehicleId       String         @map("vehicle_id") @db.Uuid
+  type            ComplianceType
+  referenceNumber String         @map("reference_number") @db.VarChar(50)
+  startDate       DateTime       @map("start_date") @db.Date
+  endDate         DateTime       @map("end_date") @db.Date
+  documentFileId  String         @map("document_file_id") @db.Uuid
+  status          PeriodStatus   @default(ACTIVE)
+  voidReason      String?        @map("void_reason") @db.VarChar(500)
+  voidedAt        DateTime?      @map("voided_at") @db.Timestamptz(3)
+  voidedById      String?        @map("voided_by_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle  Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  document File    @relation("PeriodDocument", fields: [documentFileId], references: [id], onDelete: Restrict)
+  voidedBy User?   @relation("PeriodVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, type, status, endDate])
+  @@index([type, status, endDate])
+  @@index([documentFileId])
+  @@index([voidedById])
+  @@map("compliance_periods")
+}
+
+model Driver {
+  id                 String      @id @default(uuid()) @db.Uuid
+  firstName          String      @map("first_name") @db.VarChar(100)
+  middleName         String?     @map("middle_name") @db.VarChar(100)
+  lastName           String      @map("last_name") @db.VarChar(100)
+  birthdate          DateTime    @db.Date
+  contactNumber      String      @map("contact_number") @db.VarChar(16)
+  partnerId          String?     @map("partner_id") @db.Uuid
+  licenseNumber      String      @map("license_number") @db.VarChar(30)
+  licenseKey         String      @unique @map("license_key") @db.VarChar(50)
+  licenseType        LicenseType @map("license_type")
+  licenseIssuedOn    DateTime?   @map("license_issued_on") @db.Date
+  licenseExpiresOn   DateTime    @map("license_expires_on") @db.Date
+  licenseFrontFileId String?     @unique @map("license_front_file_id") @db.Uuid
+  licenseBackFileId  String?     @unique @map("license_back_file_id") @db.Uuid
+  isActive           Boolean     @default(true) @map("is_active")
+  anonymizedAt       DateTime?   @map("anonymized_at") @db.Timestamptz(3)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  partner      LookupValue? @relation("DriverPartner", fields: [partnerId], references: [id], onDelete: Restrict)
+  licenseFront File?        @relation("DriverLicenseFront", fields: [licenseFrontFileId], references: [id], onDelete: Restrict)
+  licenseBack  File?        @relation("DriverLicenseBack", fields: [licenseBackFileId], references: [id], onDelete: Restrict)
+
+  user        User?
+  assignments Assignment[]
+  fuelEntries FuelEntry[]
+  jobOrders   JobOrder[]
+  checklists  Checklist[]
+  carWashes   CarWash[]
+
+  @@index([partnerId])
+  @@index([isActive, licenseExpiresOn])
+  @@index([lastName, firstName])
+  @@map("drivers")
+}
+
+model Assignment {
+  id          String    @id @default(uuid()) @db.Uuid
+  driverId    String    @map("driver_id") @db.Uuid
+  vehicleId   String    @map("vehicle_id") @db.Uuid
+  startedAt   DateTime  @map("started_at") @db.Timestamptz(3)
+  startedById String    @map("started_by_id") @db.Uuid
+  endedAt     DateTime? @map("ended_at") @db.Timestamptz(3)
+  endedById   String?   @map("ended_by_id") @db.Uuid
+  endReason   String?   @map("end_reason") @db.VarChar(500)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  driver    Driver  @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  startedBy User    @relation("AssignmentStartedBy", fields: [startedById], references: [id], onDelete: Restrict)
+  endedBy   User?   @relation("AssignmentEndedBy", fields: [endedById], references: [id], onDelete: Restrict)
+
+  @@index([driverId, startedAt])
+  @@index([vehicleId, startedAt])
+  @@index([startedById])
+  @@index([endedById])
+  @@map("assignments")
+}
+
+model FuelEntry {
+  id            String           @id @default(uuid()) @db.Uuid
+  purchaseDate  DateTime         @map("purchase_date") @db.Date
+  consumerType  FuelConsumerType @map("consumer_type")
+  vehicleId     String?          @map("vehicle_id") @db.Uuid
+  containerId   String?          @map("container_id") @db.Uuid
+  odometer      Decimal?         @db.Decimal(10, 1)
+  poNumber      String           @map("po_number") @db.VarChar(50)
+  poAmount      Decimal          @map("po_amount") @db.Decimal(18, 2)
+  actualAmount  Decimal          @map("actual_amount") @db.Decimal(18, 2)
+  liters        Decimal          @db.Decimal(10, 3)
+  salesInvoice  String?          @map("sales_invoice") @db.VarChar(50)
+  fuelStationId String           @map("fuel_station_id") @db.Uuid
+  departmentId  String           @map("department_id") @db.Uuid
+  siteAreaId    String           @map("site_area_id") @db.Uuid
+  driverId      String?          @map("driver_id") @db.Uuid
+  note          String?
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle     Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  container   LookupValue? @relation("FuelContainer", fields: [containerId], references: [id], onDelete: Restrict)
+  fuelStation LookupValue  @relation("FuelStation", fields: [fuelStationId], references: [id], onDelete: Restrict)
+  department  LookupValue  @relation("FuelDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  siteArea    LookupValue  @relation("FuelSiteArea", fields: [siteAreaId], references: [id], onDelete: Restrict)
+  driver      Driver?      @relation(fields: [driverId], references: [id], onDelete: Restrict)
+
+  @@index([purchaseDate])
+  @@index([vehicleId, purchaseDate, createdAt])
+  @@index([containerId, purchaseDate])
+  @@index([fuelStationId])
+  @@index([departmentId])
+  @@index([siteAreaId])
+  @@index([driverId])
+  @@index([poNumber])
+  @@index([salesInvoice])
+  @@map("fuel_entries")
+}
+
+model IdempotencyKey {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  key          String   @db.Uuid
+  method       String   @db.VarChar(10)
+  path         String   @db.VarChar(200)
+  statusCode   Int?     @map("status_code")
+  responseBody Json?    @map("response_body")
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+model Vendor {
+  id            String   @id @default(uuid()) @db.Uuid
+  code          String   @unique @default(dbgenerated()) @db.VarChar(10)
+  name          String   @db.VarChar(150)
+  nameKey       String   @unique @map("name_key") @db.VarChar(150)
+  contactNumber String?  @map("contact_number") @db.VarChar(16)
+  address       String?  @db.VarChar(255)
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  defaultForParts SparePart[]
+  stockMovements  StockMovement[]
+
+  @@map("vendors")
+}
+
+model Mechanic {
+  id            String     @id @default(uuid()) @db.Uuid
+  firstName     String     @map("first_name") @db.VarChar(100)
+  middleName    String?    @map("middle_name") @db.VarChar(100)
+  lastName      String     @map("last_name") @db.VarChar(100)
+  contactNumber String?    @map("contact_number") @db.VarChar(16)
+  address       String?    @db.VarChar(255)
+  isActive      Boolean    @default(true) @map("is_active")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  jobOrders     JobOrder[]
+
+  @@index([isActive, lastName])
+  @@map("mechanics")
+}
+
+enum PartUnit {
+  PIECES
+  SET
+  LITER
+
+  @@map("part_unit")
+}
+
+enum PartSource {
+  IN_HOUSE
+  PURCHASED
+
+  @@map("part_source")
+}
+
+enum PartCondition {
+  NEW
+  REFURBISHED
+  USED
+  DAMAGED
+
+  @@map("part_condition")
+}
+
+enum StockMovementType {
+  RECEIVED
+  ISSUED
+  RETURNED
+  ADJUSTED
+
+  @@map("stock_movement_type")
+}
+
+model SparePart {
+  id              String        @id @default(uuid()) @db.Uuid
+  code            String        @unique @default(dbgenerated()) @db.VarChar(10)
+  name            String        @db.VarChar(150)
+  unit            PartUnit
+  source          PartSource
+  condition       PartCondition
+  minimumStock    Decimal       @default(0) @map("minimum_stock") @db.Decimal(12, 2)
+  currentStock    Decimal       @default(0) @map("current_stock") @db.Decimal(12, 2)
+  lastUnitPrice   Decimal?      @map("last_unit_price") @db.Decimal(18, 2)
+  defaultVendorId String?       @map("default_vendor_id") @db.Uuid
+  remarks         String?
+  isActive        Boolean       @default(true) @map("is_active")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  defaultVendor     Vendor?            @relation(fields: [defaultVendorId], references: [id], onDelete: Restrict)
+  movements         StockMovement[]
+  jobOrderMaterials JobOrderMaterial[]
+
+  @@index([name])
+  @@index([defaultVendorId])
+  @@index([isActive, currentStock])
+  @@map("spare_parts")
+}
+
+model StockMovement {
+  id             String            @id @default(uuid()) @db.Uuid
+  sparePartId    String            @map("spare_part_id") @db.Uuid
+  type           StockMovementType
+  quantityChange Decimal           @map("quantity_change") @db.Decimal(12, 2)
+  stockAfter     Decimal           @map("stock_after") @db.Decimal(12, 2)
+  movementDate   DateTime          @map("movement_date") @db.Date
+  unitPrice      Decimal?          @map("unit_price") @db.Decimal(18, 2)
+  vendorId       String?           @map("vendor_id") @db.Uuid
+  vehicleId      String?           @map("vehicle_id") @db.Uuid
+  jobOrderId     String?           @map("job_order_id") @db.Uuid
+  reference      String?           @db.VarChar(100)
+  reason         String?           @db.VarChar(500)
+  createdById    String            @map("created_by_id") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sparePart SparePart @relation(fields: [sparePartId], references: [id], onDelete: Restrict)
+  vendor    Vendor?   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  vehicle   Vehicle?  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  createdBy User      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  jobOrder  JobOrder? @relation(fields: [jobOrderId], references: [id], onDelete: Restrict)
+
+  @@index([sparePartId, createdAt])
+  @@index([vehicleId, sparePartId])
+  @@index([jobOrderId])
+  @@index([vendorId])
+  @@index([createdById])
+  @@index([movementDate])
+  @@map("stock_movements")
+}
+
+enum ServiceType {
+  REPAIR
+  MAINTENANCE
+
+  @@map("service_type")
+}
+
+enum JobOrderStatus {
+  DRAFT
+  FOR_APPROVAL
+  APPROVED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+
+  @@map("job_order_status")
+}
+
+enum JobOrderAction {
+  CREATE
+  SUBMIT
+  RETURN
+  APPROVE
+  START
+  HOLD
+  RESUME
+  COMPLETE
+  CANCEL
+  REOPEN_FOR_CHANGE
+
+  @@map("job_order_action")
+}
+
+enum CounterType {
+  JOB_ORDER
+
+  @@map("counter_type")
+}
+
+model JobOrder {
+  id                String         @id @default(uuid()) @db.Uuid
+  number            String         @unique @db.VarChar(20)
+  numberYear        Int            @map("number_year")
+  numberSeq         Int            @map("number_seq")
+  serviceType       ServiceType    @map("service_type")
+  status            JobOrderStatus @default(DRAFT)
+  vehicleId         String         @map("vehicle_id") @db.Uuid
+  driverId          String?        @map("driver_id") @db.Uuid
+  mechanicId        String?        @map("mechanic_id") @db.Uuid
+  sourceChecklistId String?        @map("source_checklist_id") @db.Uuid
+  dateRequested     DateTime       @map("date_requested") @db.Date
+  dateStarted       DateTime?      @map("date_started") @db.Date
+  dateCompleted     DateTime?      @map("date_completed") @db.Date
+  odometer          Decimal?       @db.Decimal(10, 1)
+  complaint         String
+  diagnosis         String?
+  workDescription   String?        @map("work_description")
+  materialsCost     Decimal        @default(0) @map("materials_cost") @db.Decimal(18, 2)
+  otherCost         Decimal        @default(0) @map("other_cost") @db.Decimal(18, 2)
+  totalCost         Decimal        @default(0) @map("total_cost") @db.Decimal(18, 2)
+  remarks           String?
+  returnNote        String?        @map("return_note")
+  holdReason        String?        @map("hold_reason") @db.VarChar(500)
+  cancelReason      String?        @map("cancel_reason") @db.VarChar(500)
+  submittedById     String?        @map("submitted_by_id") @db.Uuid
+  submittedAt       DateTime?      @map("submitted_at") @db.Timestamptz(3)
+  approvedById      String?        @map("approved_by_id") @db.Uuid
+  approvedAt        DateTime?      @map("approved_at") @db.Timestamptz(3)
+  completedById     String?        @map("completed_by_id") @db.Uuid
+  completedAt       DateTime?      @map("completed_at") @db.Timestamptz(3)
+  createdById       String         @map("created_by_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle     Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver      Driver?   @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  mechanic    Mechanic? @relation(fields: [mechanicId], references: [id], onDelete: Restrict)
+  submittedBy User?     @relation("JobOrderSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  approvedBy  User?     @relation("JobOrderApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  completedBy User?     @relation("JobOrderCompletedBy", fields: [completedById], references: [id], onDelete: Restrict)
+  createdBy   User      @relation("JobOrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  materials       JobOrderMaterial[]
+  events          JobOrderEvent[]
+  receipts        JobOrderReceipt[]
+  stockMovements  StockMovement[]
+  sourceChecklist Checklist?         @relation(fields: [sourceChecklistId], references: [id], onDelete: Restrict)
+
+  @@unique([numberYear, numberSeq])
+  @@index([status, dateRequested])
+  @@index([vehicleId, status])
+  @@index([vehicleId, dateRequested])
+  @@index([serviceType])
+  @@index([driverId])
+  @@index([mechanicId])
+  @@index([sourceChecklistId])
+  @@index([submittedById])
+  @@index([approvedById])
+  @@index([completedById])
+  @@index([createdById])
+  @@map("job_orders")
+}
+
+model JobOrderMaterial {
+  id          String   @id @default(uuid()) @db.Uuid
+  jobOrderId  String   @map("job_order_id") @db.Uuid
+  lineNo      Int      @map("line_no")
+  description String   @db.VarChar(200)
+  quantity    Decimal  @db.Decimal(12, 2)
+  unit        String   @db.VarChar(20)
+  unitPrice   Decimal  @map("unit_price") @db.Decimal(18, 2)
+  lineTotal   Decimal  @map("line_total") @db.Decimal(18, 2)
+  sparePartId String?  @map("spare_part_id") @db.Uuid
+  remarks     String?  @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  jobOrder  JobOrder   @relation(fields: [jobOrderId], references: [id], onDelete: Cascade)
+  sparePart SparePart? @relation(fields: [sparePartId], references: [id], onDelete: Restrict)
+
+  @@unique([jobOrderId, lineNo])
+  @@index([sparePartId])
+  @@map("job_order_materials")
+}
+
+model JobOrderReceipt {
+  id           String   @id @default(uuid()) @db.Uuid
+  jobOrderId   String   @map("job_order_id") @db.Uuid
+  fileId       String   @unique @map("file_id") @db.Uuid
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  jobOrder   JobOrder @relation(fields: [jobOrderId], references: [id], onDelete: Cascade)
+  file       File     @relation("ReceiptFile", fields: [fileId], references: [id], onDelete: Restrict)
+  uploadedBy User     @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([jobOrderId])
+  @@index([uploadedById])
+  @@map("job_order_receipts")
+}
+
+model JobOrderEvent {
+  id         String          @id @default(uuid()) @db.Uuid
+  jobOrderId String          @map("job_order_id") @db.Uuid
+  action     JobOrderAction
+  fromStatus JobOrderStatus? @map("from_status")
+  toStatus   JobOrderStatus  @map("to_status")
+  note       String?
+  actorId    String          @map("actor_id") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  jobOrder JobOrder @relation(fields: [jobOrderId], references: [id], onDelete: Cascade)
+  actor    User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([jobOrderId, createdAt])
+  @@index([actorId])
+  @@map("job_order_events")
+}
+
+model DocumentCounter {
+  id        String      @id @default(uuid()) @db.Uuid
+  type      CounterType
+  year      Int
+  lastValue Int         @default(0) @map("last_value")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([type, year])
+  @@map("document_counters")
+}
+
+enum ChecklistStatus {
+  OPEN
+  COMPLETED
+
+  @@map("checklist_status")
+}
+
+enum InspectionResult {
+  GOOD
+  BAD
+  FOR_REPAIR
+
+  @@map("inspection_result")
+}
+
+model Checklist {
+  id                 String           @id @default(uuid()) @db.Uuid
+  vehicleId          String           @map("vehicle_id") @db.Uuid
+  driverId           String           @map("driver_id") @db.Uuid
+  startedAt          DateTime         @map("started_at") @db.Timestamptz(3)
+  originSiteId       String           @map("origin_site_id") @db.Uuid
+  destinationSiteId  String           @map("destination_site_id") @db.Uuid
+  status             ChecklistStatus  @default(OPEN)
+  odometerIn         Decimal          @map("odometer_in") @db.Decimal(10, 1)
+  odometerInPhotoId  String           @unique @map("odometer_in_photo_id") @db.Uuid
+  odometerOut        Decimal?         @map("odometer_out") @db.Decimal(10, 1)
+  odometerOutPhotoId String?          @unique @map("odometer_out_photo_id") @db.Uuid
+  distance           Decimal?         @db.Decimal(10, 1)
+  completedAt        DateTime?        @map("completed_at") @db.Timestamptz(3)
+  brakes             InspectionResult
+  lights             InspectionResult
+  oil                InspectionResult
+  water              InspectionResult
+  battery            InspectionResult
+  air                InspectionResult
+  gas                InspectionResult
+  engine             InspectionResult
+  tires              InspectionResult
+  tools              InspectionResult
+  self               InspectionResult
+  hasIssues          Boolean          @default(false) @map("has_issues")
+  remarks            String
+  comments           String?
+  createdById        String           @map("created_by_id") @db.Uuid
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle          Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver           Driver      @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  originSite       LookupValue @relation("ChecklistOrigin", fields: [originSiteId], references: [id], onDelete: Restrict)
+  destinationSite  LookupValue @relation("ChecklistDestination", fields: [destinationSiteId], references: [id], onDelete: Restrict)
+  odometerInPhoto  File        @relation("ChecklistOdometerIn", fields: [odometerInPhotoId], references: [id], onDelete: Restrict)
+  odometerOutPhoto File?       @relation("ChecklistOdometerOut", fields: [odometerOutPhotoId], references: [id], onDelete: Restrict)
+  createdBy        User        @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  toolLines ChecklistTool[]
+  jobOrders JobOrder[]
+
+  @@index([vehicleId, startedAt])
+  @@index([driverId, startedAt])
+  @@index([startedAt, id])
+  // The report export pages in this mixed order (#171).
+  @@index([startedAt(sort: Desc), id], map: "checklists_report_order_idx")
+  @@index([status, startedAt])
+  @@index([hasIssues, startedAt])
+  @@index([originSiteId])
+  @@index([destinationSiteId])
+  @@index([createdById])
+  @@map("checklists")
+}
+
+model ChecklistTool {
+  id          String           @id @default(uuid()) @db.Uuid
+  checklistId String           @map("checklist_id") @db.Uuid
+  lineNo      Int              @map("line_no")
+  name        String           @db.VarChar(100)
+  quantity    Int
+  condition   InspectionResult
+  notes       String?          @db.VarChar(500)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  checklist Checklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+
+  @@unique([checklistId, lineNo])
+  @@map("checklist_tools")
+}
+
+model CarWash {
+  id          String   @id @default(uuid()) @db.Uuid
+  vehicleId   String   @map("vehicle_id") @db.Uuid
+  driverId    String   @map("driver_id") @db.Uuid
+  washDate    DateTime @map("wash_date") @db.Date
+  location    String   @db.VarChar(100)
+  notes       String?  @db.VarChar(2000)
+  photoFileId String   @unique @map("photo_file_id") @db.Uuid
+  createdById String   @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver    Driver  @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  photo     File    @relation("CarWashPhoto", fields: [photoFileId], references: [id], onDelete: Restrict)
+  createdBy User    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId, washDate])
+  @@index([driverId, washDate])
+  @@index([washDate])
+  @@index([createdById])
+  @@map("car_washes")
+}

@@ -1,0 +1,241 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import type { JSX } from 'react';
+import { toast } from 'sonner';
+import { EmptyState } from '@/components/page-states';
+import { PlateChip } from '@/components/plate-chip';
+import { StatusBadge } from '@/components/status-badge';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { formatManilaDateTime } from '@/lib/formatters';
+import { discardOutboxEntries } from './outbox-store';
+import type { OutboxKind, QueuedEntry } from './outbox-store';
+import { sendOutbox } from './send-outbox';
+import { useOutboxEntries } from './use-outbox';
+
+const KIND_LABELS: Record<OutboxKind, string> = {
+  START_TRIP: 'Start trip',
+  END_TRIP: 'End trip',
+  CAR_WASH: 'Car wash',
+};
+
+const EDIT_PATHS: Record<OutboxKind, string> = {
+  START_TRIP: '/m/trips/new',
+  END_TRIP: '/m/trips/end',
+  CAR_WASH: '/m/wash/new',
+};
+
+export function editEntryUrl(entry: QueuedEntry): string {
+  return (
+    EDIT_PATHS[entry.kind] +
+    '?' +
+    new URLSearchParams({ entry: entry.localId }).toString()
+  );
+}
+
+/** `/m/outbox`: the driver's entries on this phone (US-43). Works offline (BR-36). */
+export function OutboxPage(): JSX.Element {
+  const { entries, isPending } = useOutboxEntries();
+  const [isSignInNeeded, setIsSignInNeeded] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+
+  async function sendNow(): Promise<void> {
+    setIsSending(true);
+    try {
+      const result = await sendOutbox();
+      setIsSignInNeeded(result === 'SIGN_IN_NEEDED');
+      if (result === 'RETRY_LATER')
+        toast.error('No signal. Your entries send when signal returns.');
+    } catch (error) {
+      toast.error('Sending failed. Your entries stay on this phone.');
+      console.warn('Outbox send failed', error);
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  const waiting = entries.filter(({ status }) => status === 'WAITING');
+  const needsAttention = entries.filter(
+    ({ status }) => status === 'NEEDS_ATTENTION',
+  );
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">Outbox</h1>
+        <Button
+          className="h-11"
+          disabled={!waiting.length}
+          isPending={isSending}
+          onClick={() => void sendNow()}
+        >
+          Send now
+        </Button>
+      </div>
+      {isSignInNeeded && (
+        <Alert>
+          <AlertTitle>Sign in to send.</AlertTitle>
+          <AlertDescription>
+            Your entries stay on this phone.{' '}
+            <Link className="font-medium underline" href="/login">
+              Sign in
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
+      {isPending && <Skeleton className="h-28 w-full rounded-xl" />}
+      {!isPending && !entries.length && (
+        <EmptyState
+          title="Nothing waiting"
+          description="Everything you filed has been sent."
+        />
+      )}
+      <EntryGroup
+        title="Needs attention"
+        entries={needsAttention}
+        all={entries}
+      />
+      <EntryGroup title="Waiting to send" entries={waiting} all={entries} />
+    </div>
+  );
+}
+
+function EntryGroup({
+  title,
+  entries,
+  all,
+}: {
+  title: string;
+  entries: QueuedEntry[];
+  all: QueuedEntry[];
+}): JSX.Element | null {
+  if (!entries.length) return null;
+  const id = title.toLowerCase().replaceAll(' ', '-');
+  return (
+    <section className="space-y-3" aria-labelledby={id}>
+      <h2 id={id} className="text-lg font-semibold">
+        {title} · {entries.length}
+      </h2>
+      <ul className="space-y-3">
+        {entries.map((entry) => (
+          <li key={entry.seq}>
+            <EntryCard entry={entry} all={all} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function EntryCard({
+  entry,
+  all,
+}: {
+  entry: QueuedEntry;
+  all: QueuedEntry[];
+}): JSX.Element {
+  const { error } = entry;
+  return (
+    <Card>
+      <CardContent className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold">{KIND_LABELS[entry.kind]}</span>
+          <PlateChip>{entry.summary.vehicle.plateNumber}</PlateChip>
+          {error ? (
+            <StatusBadge tone="danger">Needs attention</StatusBadge>
+          ) : (
+            <StatusBadge tone="neutral">Waiting to send</StatusBadge>
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Captured {formatManilaDateTime(entry.capturedAt)}
+        </p>
+        {error && (
+          <div role="note" className="space-y-1 text-sm">
+            <p className="font-medium">{error.message}</p>
+            {error.details.map((detail, index) => (
+              <p key={`${detail.field}-${index}`}>{detail.message}</p>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-3">
+          {error && (
+            <Button asChild variant="outline" className="h-11 flex-1">
+              <Link href={editEntryUrl(entry)}>Edit</Link>
+            </Button>
+          )}
+          <DiscardButton entry={entry} all={all} />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function DiscardButton({
+  entry,
+  all,
+}: {
+  entry: QueuedEntry;
+  all: QueuedEntry[];
+}): JSX.Element {
+  // A queued end trip can't be sent without its queued start (AC-42.4).
+  const dependents = all.filter(
+    ({ startLocalId }) => startLocalId === entry.localId,
+  );
+  async function discard(): Promise<void> {
+    try {
+      await discardOutboxEntries([
+        entry.seq,
+        ...dependents.map(({ seq }) => seq),
+      ]);
+      toast.success(
+        dependents.length ? 'Entries discarded' : 'Entry discarded',
+      );
+    } catch (error) {
+      toast.error('Could not discard. Try again.');
+      console.warn('Outbox discard failed', error);
+    }
+  }
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button variant="outline" className="h-11 flex-1">
+          Discard
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard this entry?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {dependents.length
+              ? 'It will not be sent. Its end trip, waiting in the Outbox, is discarded too.'
+              : 'It will not be sent.'}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={() => void discard()}
+          >
+            Discard
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

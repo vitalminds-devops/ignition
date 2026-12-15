@@ -1,0 +1,421 @@
+import { ForbiddenError, subject } from '@casl/ability';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
+import type { AuditedResult } from '#src/audit/audit.interceptor.js';
+import { AuditService, formatPersonName } from '#src/audit/audit.service.js';
+import type { HistoryEntry } from '#src/audit/history.js';
+import { REQUEST_SESSION } from '#src/auth/session.guards.js';
+import { SessionsService } from '#src/auth/sessions.service.js';
+import type { AuthSession } from '#src/auth/sessions.service.js';
+import { accessibleBy } from '#src/authz/casl-prisma.js';
+import type { AppAbility } from '#src/authz/casl-prisma.js';
+import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
+import { ApiException } from '#src/common/api-error.js';
+import { CLOCK } from '#src/common/clock.js';
+import type { Clock } from '#src/common/clock.js';
+import type { Paginated } from '#src/common/schemas.js';
+import { manilaDate } from '#src/compliance/compliance-status.js';
+import { fromDay, toDay } from '#src/compliance/compliance-view.js';
+import { FilesService } from '#src/files/files.service.js';
+import { PrismaClient } from '#src/generated/prisma/client.js';
+import type { Prisma } from '#src/generated/prisma/client.js';
+import { assertLookupReferences } from '#src/lookups/lookup-references.js';
+import type { ReminderItem } from '#src/reminders/reminder-digest.js';
+import { SettingsService } from '#src/settings/settings.service.js';
+import {
+  driverListOrder,
+  driverListWhere,
+  dueLicenseWhere,
+} from './driver-list.js';
+import { daysUntil, licenseStatus, toLicenseKey } from './driver-rules.js';
+import { DriverDeactivationRegistry } from './driver-deactivation.registry.js';
+import { driverSelect, toDriverSnapshot, toDriverView } from './driver-view.js';
+import type {
+  DriverRecord,
+  DriverView,
+  LicenseContext,
+} from './driver-view.js';
+import type {
+  CreateDriverInput,
+  ListDriversQuery,
+  UpdateDriverInput,
+} from './drivers.schemas.js';
+
+type Tx = Prisma.TransactionClient;
+
+const ANONYMIZED_NAME = 'Anonymized';
+const ANONYMIZED_BIRTHDATE = '1900-01-01';
+const ANONYMIZED_CONTACT = '+639000000000';
+const ANONYMIZED_LICENSE = 'ANONYMIZED';
+
+@Injectable()
+export class DriversService {
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    @Inject(CLOCK) private readonly clock: Clock,
+    private readonly cls: ClsService,
+    private readonly audit: AuditService,
+    private readonly files: FilesService,
+    private readonly sessions: SessionsService,
+    private readonly settings: SettingsService,
+    private readonly deactivation: DriverDeactivationRegistry,
+  ) {}
+
+  async list(query: ListDriversQuery): Promise<Paginated<DriverView>> {
+    const { page, pageSize } = query;
+    const context = await this.licenseContext(this.prisma);
+    const canSearchLicense = this.ability().can(
+      'read',
+      'Driver',
+      'licenseNumber',
+    );
+    const where = {
+      AND: [
+        this.readScope(),
+        driverListWhere(query, context, canSearchLicense),
+      ],
+    };
+    const [records, totalItems] = await Promise.all([
+      this.prisma.driver.findMany({
+        where,
+        orderBy: driverListOrder(query.sort),
+        select: driverSelect,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.driver.count({ where }),
+    ]);
+    return {
+      items: records.map((record) =>
+        toDriverView(record, this.ability(), context),
+      ),
+      meta: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages: Math.ceil(totalItems / pageSize),
+      },
+    };
+  }
+
+  async get(driverId: string): Promise<DriverView> {
+    const record = await this.findReadable(this.prisma, driverId);
+    return this.toView(record, this.prisma);
+  }
+
+  async history(
+    driverId: string,
+    query: { page: number; pageSize: number },
+  ): Promise<Paginated<HistoryEntry>> {
+    await this.findReadable(this.prisma, driverId);
+    return this.audit.listHistory('Driver', driverId, query);
+  }
+
+  async create(input: CreateDriverInput): Promise<AuditedResult<DriverView>> {
+    const tx = this.audit.getTransaction();
+    const licenseKey = toLicenseKey(input.licenseNumber);
+    await assertLicenseFree(tx, licenseKey);
+    await this.assertPartner(tx, input.partnerId);
+    await this.attachLicenseImages(tx, input);
+    const record = await tx.driver.create({
+      data: {
+        ...input,
+        birthdate: fromDay(input.birthdate),
+        licenseIssuedOn: input.licenseIssuedOn
+          ? fromDay(input.licenseIssuedOn)
+          : null,
+        licenseExpiresOn: fromDay(input.licenseExpiresOn),
+        licenseKey,
+      },
+      select: driverSelect,
+    });
+    return this.audited(tx, record);
+  }
+
+  async update(
+    driverId: string,
+    input: UpdateDriverInput,
+  ): Promise<AuditedResult<DriverView>> {
+    const tx = this.audit.getTransaction();
+    const before = await this.loadForChange(tx, driverId);
+    assertLicenseDates(before, input);
+    const licenseKey =
+      input.licenseNumber === undefined
+        ? undefined
+        : toLicenseKey(input.licenseNumber);
+    if (licenseKey) await assertLicenseFree(tx, licenseKey, driverId);
+    await this.assertPartner(tx, input.partnerId, before.partner?.id);
+    await this.attachLicenseImages(tx, input, before);
+    const after = await tx.driver.update({
+      where: { id: driverId },
+      data: { ...withDates(input), licenseKey },
+      select: driverSelect,
+    });
+    return this.audited(tx, after, before);
+  }
+
+  /** AC-25.5: the linked user is signed out and can't sign in while the driver is inactive. */
+  async deactivate(driverId: string): Promise<AuditedResult<DriverView>> {
+    const tx = this.audit.getTransaction();
+    const before = await this.loadForChange(tx, driverId);
+    await this.deactivation.run(driverId, this.userId(), tx);
+    const after = await tx.driver.update({
+      where: { id: driverId },
+      data: { isActive: false },
+      select: driverSelect,
+    });
+    if (after.user) await this.sessions.revokeUserSessions(tx, after.user.id);
+    return this.audited(tx, after, before);
+  }
+
+  async activate(driverId: string): Promise<AuditedResult<DriverView>> {
+    const tx = this.audit.getTransaction();
+    const before = await this.loadForChange(tx, driverId);
+    if (before.anonymizedAt) {
+      throw new ApiException(422, 'DRIVER_ANONYMIZED', {
+        message: "An anonymized driver can't be reactivated.",
+      });
+    }
+    const after = await tx.driver.update({
+      where: { id: driverId },
+      data: { isActive: true },
+      select: driverSelect,
+    });
+    return this.audited(tx, after, before);
+  }
+
+  /** NFR-08: replaces personal data with placeholders and deletes the license images. */
+  async anonymize(driverId: string): Promise<AuditedResult<DriverView>> {
+    const tx = this.audit.getTransaction();
+    const before = await this.loadForChange(tx, driverId);
+    if (before.isActive) {
+      throw new ApiException(422, 'DRIVER_ACTIVE', {
+        message: 'Only inactive drivers can be anonymized.',
+      });
+    }
+    const after = await tx.driver.update({
+      where: { id: driverId },
+      data: {
+        firstName: ANONYMIZED_NAME,
+        middleName: null,
+        lastName: ANONYMIZED_NAME,
+        birthdate: fromDay(ANONYMIZED_BIRTHDATE),
+        contactNumber: ANONYMIZED_CONTACT,
+        licenseNumber: ANONYMIZED_LICENSE,
+        licenseKey: `ANON-${driverId}`,
+        licenseFrontFileId: null,
+        licenseBackFileId: null,
+        anonymizedAt: this.clock(),
+      },
+      select: driverSelect,
+    });
+    for (const fileId of [before.licenseFrontFileId, before.licenseBackFileId])
+      if (fileId) await this.files.delete(tx, fileId);
+    // No "before": the audit entry must not keep what was just removed.
+    return this.audited(tx, after);
+  }
+
+  /**
+   * Locks a driver the user can see for an assignment change in `tx`; null
+   * when there is none.
+   */
+  async lockForAssignment(
+    tx: Tx,
+    driverId: string,
+  ): Promise<DriverView | null> {
+    await tx.$queryRaw`SELECT id FROM drivers WHERE id = ${driverId}::uuid FOR UPDATE`;
+    const record = await tx.driver.findFirst({
+      where: { AND: [this.readScope(), { id: driverId }] },
+      select: driverSelect,
+    });
+    return record && this.toView(record, tx);
+  }
+
+  /** License reminders for the digest, the header count, and `/reminders` (BR-12). */
+  async dueLicenses(): Promise<ReminderItem[]> {
+    const context = await this.licenseContext(this.prisma);
+    const drivers = await this.prisma.driver.findMany({
+      where: dueLicenseWhere(context),
+      select: {
+        id: true,
+        firstName: true,
+        middleName: true,
+        lastName: true,
+        licenseExpiresOn: true,
+      },
+    });
+    return drivers.map((driver) => {
+      const dueDate = toDay(driver.licenseExpiresOn);
+      const status = licenseStatus(dueDate, context.today, context.windowDays);
+      return {
+        kind: 'DRIVER_LICENSE',
+        status: status === 'EXPIRED' ? 'EXPIRED' : 'EXPIRING_SOON',
+        dueDate,
+        daysLeft: daysUntil(context.today, dueDate),
+        vehicle: null,
+        driver: { id: driver.id, name: formatPersonName(driver) },
+        recordId: driver.id,
+      };
+    });
+  }
+
+  private async attachLicenseImages(
+    tx: Tx,
+    input: Pick<UpdateDriverInput, 'licenseFrontFileId' | 'licenseBackFileId'>,
+    before?: DriverRecord,
+  ): Promise<void> {
+    const front = input.licenseFrontFileId;
+    const back = input.licenseBackFileId;
+    if (front && front === back) {
+      throw new ApiException(400, 'VALIDATION_FAILED', {
+        message: 'Some fields are invalid.',
+        details: [
+          {
+            field: 'licenseBackFileId',
+            message: 'Upload a different image for the back.',
+          },
+        ],
+      });
+    }
+    for (const [fileId, currentId] of [
+      [front, before?.licenseFrontFileId],
+      [back, before?.licenseBackFileId],
+    ] as const) {
+      if (fileId && fileId !== currentId)
+        await this.files.lockForAttachment(
+          tx,
+          fileId,
+          'LICENSE_IMAGE',
+          this.userId(),
+        );
+    }
+  }
+
+  private assertPartner(
+    tx: Tx,
+    partnerId: string | null | undefined,
+    currentId?: string,
+  ): Promise<void> {
+    return assertLookupReferences(tx, [
+      { field: 'partnerId', type: 'PARTNER', id: partnerId, currentId },
+    ]);
+  }
+
+  private async loadForChange(tx: Tx, driverId: string): Promise<DriverRecord> {
+    await tx.$queryRaw`SELECT id FROM drivers WHERE id = ${driverId}::uuid FOR UPDATE`;
+    const record = await this.findReadable(tx, driverId);
+    ForbiddenError.from(this.ability()).throwUnlessCan(
+      'update',
+      subject('Driver', record),
+    );
+    return record;
+  }
+
+  private async findReadable(
+    client: Tx,
+    driverId: string,
+  ): Promise<DriverRecord> {
+    const record = await client.driver.findFirst({
+      where: { AND: [this.readScope(), { id: driverId }] },
+      select: driverSelect,
+    });
+    if (!record) throw new NotFoundException();
+    return record;
+  }
+
+  private async toView(record: DriverRecord, client: Tx): Promise<DriverView> {
+    return toDriverView(
+      record,
+      this.ability(),
+      await this.licenseContext(client),
+    );
+  }
+
+  private async audited(
+    tx: Tx,
+    after: DriverRecord,
+    before?: DriverRecord,
+  ): Promise<AuditedResult<DriverView>> {
+    return {
+      value: await this.toView(after, tx),
+      audit: {
+        entityType: 'Driver',
+        entityId: after.id,
+        actorId: this.userId(),
+        before: before && toDriverSnapshot(before),
+        after: toDriverSnapshot(after),
+      },
+    };
+  }
+
+  private async licenseContext(client: Tx): Promise<LicenseContext> {
+    const { reminderWindowDays } = await this.settings.values(client);
+    return { today: manilaDate(this.clock()), windowDays: reminderWindowDays };
+  }
+
+  private readScope(): Prisma.DriverWhereInput {
+    return accessibleBy(this.ability(), 'read').ofType('Driver');
+  }
+
+  private userId(): string {
+    return this.cls.get<AuthSession>(REQUEST_SESSION).user.id;
+  }
+
+  private ability(): AppAbility {
+    return this.cls.get<AppAbility>(REQUEST_ABILITY);
+  }
+}
+
+function withDates(input: UpdateDriverInput) {
+  const { birthdate, licenseIssuedOn, licenseExpiresOn, ...rest } = input;
+  return {
+    ...rest,
+    birthdate: birthdate === undefined ? undefined : fromDay(birthdate),
+    licenseIssuedOn:
+      typeof licenseIssuedOn === 'string'
+        ? fromDay(licenseIssuedOn)
+        : licenseIssuedOn,
+    licenseExpiresOn:
+      licenseExpiresOn === undefined ? undefined : fromDay(licenseExpiresOn),
+  };
+}
+
+/** AC-25.3 on edits that change one date: compare with the stored other one. */
+function assertLicenseDates(
+  before: DriverRecord,
+  input: UpdateDriverInput,
+): void {
+  const issuedOn =
+    input.licenseIssuedOn === undefined && before.licenseIssuedOn
+      ? toDay(before.licenseIssuedOn)
+      : input.licenseIssuedOn;
+  const expiresOn = input.licenseExpiresOn ?? toDay(before.licenseExpiresOn);
+  if (!issuedOn || expiresOn > issuedOn) return;
+  throw new ApiException(400, 'VALIDATION_FAILED', {
+    message: 'Some fields are invalid.',
+    details: [
+      {
+        field: 'licenseExpiresOn',
+        message: 'The expiry date must be after the issue date.',
+      },
+    ],
+  });
+}
+
+/** AC-25.2; a concurrent save that races this check hits the unique index (409 too). */
+async function assertLicenseFree(
+  tx: Tx,
+  licenseKey: string,
+  exceptId?: string,
+): Promise<void> {
+  const taken = await tx.driver.findFirst({
+    where: { licenseKey, id: exceptId ? { not: exceptId } : undefined },
+    select: { id: true },
+  });
+  if (!taken) return;
+  const message = 'This license number is already used by another driver.';
+  throw new ApiException(409, 'CONFLICT', {
+    message,
+    details: [{ field: 'licenseNumber', message }],
+  });
+}

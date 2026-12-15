@@ -4,7 +4,9 @@ How we build this project. Claude Code follows the full standards in `.claude/ru
 
 ## Setup
 - Install Claude Code and always start it from the repo root, so every rule loads.
-- Install pnpm once: `curl -fsSL https://get.pnpm.io/install.sh | sh -` on Linux and macOS, or `npm install -g pnpm@latest` on Windows. Each app pins its pnpm version, and pnpm switches to it by itself. Inside `backend/` and `frontend/`, use pnpm only, never npm or yarn.
+- Install Node.js 24 and pnpm. The root `package.json` pins pnpm for both apps. From the root, run `pnpm install --frozen-lockfile` and follow the [backend setup](backend/README.md) for the shared local `.env`.
+- Run `pnpm dev` to start both apps. `pnpm check` runs typecheck, lint, and unit tests. `pnpm build` builds both apps. Pass `--filter=ignition-frontend` or `--filter=ignition-backend` to run one app's tasks.
+- Turborepo reuses successful checks and build outputs when the inputs match. GitHub Actions persists that cache across runs. For a fresh local build, run `pnpm build --force`.
 - The Superpowers plugin is enabled for this repo in `.claude/settings.json`. If Claude Code says it isn't installed, run this once: `claude plugin install superpowers@claude-plugins-official --scope project`.
 
 ## Just say it
@@ -64,7 +66,8 @@ Each of these commands works on its own `docs/` branch, which Claude creates fro
 ### Every task
 - Approve migrations, new packages, and Docker, CI, or env changes only when you understand them.
 - Checks before each commit: typecheck, lint, unit tests. Before each push: also build, backend API tests, and the Playwright specs for flows you changed. Claude runs these too.
-- PR: a Conventional Commit title, `Closes #{issue}`, how you tested it, screenshots for UI changes, and deploy notes.
+- PR: a Conventional Commit title, `Closes #{issue}`, how you tested it, and deploy notes.
+- For UI changes, attach screenshots directly to the PR description. Commit images only when they serve as a lasting design reference. [PR conventions](.claude/rules/git-conventions.md#pull-requests)
 - Read your whole diff before asking for review. You own every line, whoever typed it.
 - A teammate approves, the PR is squash-merged, and the branch is deleted.
 

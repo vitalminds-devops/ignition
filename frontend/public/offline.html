@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline · Ignition</title>
+    <style>
+      :root { color-scheme: light dark; --bg: #f5f6f6; --fg: #15181a; --muted: #5c6670; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #15181a; --fg: #f5f6f6; --muted: #a3acb4; } }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px;
+        background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+      main { max-width: 22rem; text-align: center; }
+      img { width: 64px; height: 64px; }
+      h1 { font-size: 1.5rem; margin: 1rem 0 0.5rem; }
+      p { color: var(--muted); margin: 0 0 1.5rem; }
+      a { display: inline-block; padding: 0.75rem 1.5rem; border-radius: 999px;
+        background: var(--fg); color: var(--bg); text-decoration: none; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icon-192.png" alt="" />
+      <h1>You're offline</h1>
+      <p>Signing in and office pages need signal. Driver pages you've opened before still work.</p>
+      <a href="/m">Go to driver home</a>
+    </main>
+  </body>
+</html>

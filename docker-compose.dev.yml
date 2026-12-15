@@ -1,0 +1,36 @@
+name: ignition-dev
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ignition_owner}
+      POSTGRES_DB: ${POSTGRES_DB:-ignition_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD}
+    ports: ['127.0.0.1:5432:5432']
+    volumes:
+      - dev-postgres:/var/lib/postgresql/data
+      - ./deploy/postgres/init-app-role.sql:/docker-entrypoint-initdb.d/10-ignition-app.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 768m
+    logging: &logging
+      driver: json-file
+      options: { max-size: '10m', max-file: '5' }
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    restart: unless-stopped
+    ports: ['127.0.0.1:1025:1025', '127.0.0.1:8025:8025']
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 128m
+    logging: *logging
+volumes:
+  dev-postgres:

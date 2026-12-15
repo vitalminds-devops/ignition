@@ -1,0 +1,204 @@
+name: Playwright browsers
+
+on:
+  workflow_call:
+    inputs:
+      reuse-ci-builds:
+        type: boolean
+        default: false
+  schedule:
+    - cron: '23 17 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  built-apps:
+    name: Test built apps (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.workflow == 'Playwright browsers')) && '["chromium", "firefox", "webkit", "performance"]' || '["standard"]') }}
+    env:
+      APP_ORIGIN: https://127.0.0.1:3443
+      API_INTERNAL_URL: http://127.0.0.1:3001/api/v1
+      NEXT_PUBLIC_API_URL: /api/v1
+      PLAYWRIGHT_BASE_URL: https://127.0.0.1:3443
+      TRUST_PROXY_HOPS: '1'
+      PLAYWRIGHT_SUITE: ${{ matrix.suite }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ignition_owner
+          POSTGRES_DB: ignition_test
+          POSTGRES_PASSWORD: ignition-ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - '127.0.0.1:55432:5432'
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ignition_owner -d ignition_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - id: ci-builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: ${{ inputs.reuse-ci-builds }}
+        continue-on-error: true
+        with:
+          name: ignition-builds
+          path: ${{ runner.temp }}
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: ${{ steps.ci-builds.outcome != 'success' }}
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ runner.arch }}-browser-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ runner.arch }}-build-
+            turbo-${{ runner.os }}-${{ runner.arch }}-browser-
+      - run: pnpm install --frozen-lockfile
+      - name: Extract the CI builds
+        if: ${{ steps.ci-builds.outcome == 'success' }}
+        run: tar --zstd -xf "$RUNNER_TEMP/ignition-builds.tar.zst"
+      - name: Build apps when the CI artifact is unavailable
+        if: ${{ steps.ci-builds.outcome != 'success' }}
+        run: pnpm run build
+      - name: Initialize the browser test database
+        shell: bash
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          export POSTGRES_APP_PASSWORD
+          POSTGRES_APP_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_APP_PASSWORD"
+          docker exec -i --env POSTGRES_APP_PASSWORD "$POSTGRES_CONTAINER" \
+            psql --username ignition_owner --dbname ignition_test --set ON_ERROR_STOP=1 \
+            < deploy/postgres/init-app-role.sql
+          for migration in backend/prisma/migrations/*/migration.sql; do
+            docker exec -i "$POSTGRES_CONTAINER" \
+              psql --username ignition_owner --dbname ignition_test --set ON_ERROR_STOP=1 --single-transaction --file - \
+              < "$migration"
+          done
+          export DATABASE_URL="postgresql://ignition_app:$POSTGRES_APP_PASSWORD@127.0.0.1:55432/ignition_test"
+          export SEED_ADMIN_USERNAME=admin.test
+          export SEED_ADMIN_PASSWORD
+          SEED_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$SEED_ADMIN_PASSWORD"
+          pnpm --dir backend run db:seed
+          docker exec -i "$POSTGRES_CONTAINER" \
+            psql --username ignition_owner --dbname ignition_test --set ON_ERROR_STOP=1 <<'SQL'
+          -- driver.test links to a real driver record (users.driver_id references drivers).
+          WITH driver AS (
+            INSERT INTO drivers (
+              id, first_name, last_name, birthdate, contact_number, license_number,
+              license_key, license_type, license_issued_on, license_expires_on, updated_at
+            )
+            VALUES (
+              gen_random_uuid(), 'Test', 'Driver', DATE '1990-01-15', '+639171234567',
+              'E2E-0000001', 'E2E-0000001', 'PROFESSIONAL', DATE '2024-01-01',
+              DATE '2034-01-01', CURRENT_TIMESTAMP
+            )
+            RETURNING id
+          )
+          INSERT INTO users (
+            id, username, password_hash, first_name, last_name, role, driver_id, updated_at
+          )
+          SELECT gen_random_uuid(), 'driver.test', password_hash, 'Test', 'Driver',
+            'DRIVER', (SELECT id FROM driver), CURRENT_TIMESTAMP
+          FROM users WHERE username = 'admin.test';
+          -- J5 signs in as a Fleet Officer; J1 changes admin.test's password in parallel.
+          INSERT INTO users (
+            id, username, password_hash, first_name, last_name, role, updated_at
+          )
+          SELECT gen_random_uuid(), 'fleet.test', password_hash, 'Test', 'Fleet',
+            'FLEET_OFFICER', CURRENT_TIMESTAMP
+          FROM users WHERE username = 'admin.test';
+          INSERT INTO users (
+            id, username, password_hash, first_name, last_name, role, updated_at
+          )
+          SELECT gen_random_uuid(), 'maintenance.test', password_hash, 'Test', 'Maintenance',
+            'MAINTENANCE_OFFICER', CURRENT_TIMESTAMP
+          FROM users WHERE username = 'admin.test';
+          -- J9 creates a Driver login as a second Admin, unaffected by J1's password change.
+          INSERT INTO users (
+            id, username, password_hash, first_name, last_name, role, updated_at
+          )
+          SELECT gen_random_uuid(), 'users.admin.test', password_hash, 'Test', 'Users',
+            'ADMIN', CURRENT_TIMESTAMP
+          FROM users WHERE username = 'admin.test';
+          -- J3 approves as a second user: maintenance.test submits, fleet.test approves.
+          UPDATE users SET can_approve_job_orders = true WHERE username = 'fleet.test';
+          -- The seed has no vehicle companies yet (client list pending); J5 needs one.
+          INSERT INTO lookup_values (id, type, name, name_key, sort_order, updated_at)
+          VALUES (gen_random_uuid(), 'VEHICLE_COMPANY', 'Test Company', 'test company', 0, CURRENT_TIMESTAMP);
+          INSERT INTO vehicles (id, ownership, plate_number, plate_key, brand, model, company_id, category_id, updated_at)
+          SELECT gen_random_uuid(), 'COMPANY', 'TEST STOCK', 'TESTSTOCK', 'Test', 'Workshop',
+            company.id, category.id, CURRENT_TIMESTAMP
+          FROM lookup_values AS company
+          CROSS JOIN LATERAL (
+            SELECT id FROM lookup_values WHERE type = 'VEHICLE_CATEGORY' ORDER BY sort_order, id LIMIT 1
+          ) AS category
+          WHERE company.type = 'VEHICLE_COMPANY' AND company.name_key = 'test company';
+          SQL
+          {
+            echo "DATABASE_URL=$DATABASE_URL"
+            echo "SEED_ADMIN_USERNAME=$SEED_ADMIN_USERNAME"
+            echo "SEED_ADMIN_PASSWORD=$SEED_ADMIN_PASSWORD"
+          } >> "$GITHUB_ENV"
+      - name: Install Playwright browsers
+        working-directory: frontend
+        shell: bash
+        run: |
+          case "$PLAYWRIGHT_SUITE" in
+            standard) browsers=(chromium webkit) ;;
+            performance) browsers=(chromium) ;;
+            *) browsers=("$PLAYWRIGHT_SUITE") ;;
+          esac
+          pnpm exec playwright install --with-deps "${browsers[@]}"
+      - name: Run Playwright against the built apps
+        shell: bash
+        run: |
+          export UPLOADS_DIR="$RUNNER_TEMP/ignition-uploads"
+          mkdir -p "$UPLOADS_DIR"
+          standalone=frontend/.next/standalone/frontend
+          cp -R frontend/.next/static "$standalone/.next/static"
+          if [[ -d frontend/public ]]; then
+            cp -R frontend/public "$standalone/public"
+          fi
+
+          NODE_ENV=production node backend/dist/main.js > "$RUNNER_TEMP/ignition-api.log" 2>&1 &
+          api_pid=$!
+          HOSTNAME=127.0.0.1 PORT=3000 node "$standalone/server.js" > "$RUNNER_TEMP/ignition-web.log" 2>&1 &
+          web_pid=$!
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
+            -addext subjectAltName=IP:127.0.0.1 \
+            -keyout "$RUNNER_TEMP/ignition-test.key" -out "$RUNNER_TEMP/ignition-test.crt"
+          node frontend/e2e/https-proxy.mjs "$RUNNER_TEMP/ignition-test.key" "$RUNNER_TEMP/ignition-test.crt" \
+            > "$RUNNER_TEMP/ignition-browser-proxy.log" 2>&1 &
+          proxy_pid=$!
+          cleanup() {
+            status=$?
+            kill "$api_pid" "$web_pid" "$proxy_pid" 2>/dev/null || true
+            if [[ "$status" != 0 ]]; then
+              tail -n 60 "$RUNNER_TEMP/ignition-api.log" "$RUNNER_TEMP/ignition-web.log" "$RUNNER_TEMP/ignition-browser-proxy.log"
+            fi
+          }
+          trap cleanup EXIT
+
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 \
+            http://127.0.0.1:3001/api/health/ready > /dev/null
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 \
+            --cacert "$RUNNER_TEMP/ignition-test.crt" "$PLAYWRIGHT_BASE_URL/healthz" > /dev/null
+          pnpm --dir frontend exec playwright test --workers=2

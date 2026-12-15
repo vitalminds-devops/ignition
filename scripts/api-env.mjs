@@ -1,0 +1,23 @@
+import { loadRootEnv } from './root-env.mjs';
+
+loadRootEnv([
+  'APP_ORIGIN',
+  'DATABASE_URL',
+  'LOG_LEVEL',
+  'MAIL_FROM',
+  'MAIL_REDIRECT_TO',
+  'MAIL_TRANSPORT',
+  'NODE_ENV',
+  'PORT',
+  'SESSION_COOKIE_NAME',
+  'SESSION_IDLE_HOURS',
+  'SESSION_MAX_DAYS',
+  'SMTP_HOST',
+  'SMTP_PASSWORD',
+  'SMTP_PORT',
+  'SMTP_SECURE',
+  'SMTP_USER',
+  'TRUST_PROXY_HOPS',
+  'TZ_DISPLAY',
+  'UPLOADS_DIR',
+]);

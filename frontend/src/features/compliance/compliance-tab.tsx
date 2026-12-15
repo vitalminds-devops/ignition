@@ -1,0 +1,254 @@
+'use client';
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { EmptyState, ErrorState } from '@/components/page-states';
+import { StatusBadge } from '@/components/status-badge';
+import { Button } from '@/components/ui/button';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item';
+import { Skeleton } from '@/components/ui/skeleton';
+import { vehicleKeys } from '@/features/vehicles/api';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { formatManilaDate } from '@/lib/formatters';
+import { complianceKeys, complianceTypeLabels, listPeriods } from './api';
+import type { CompliancePeriod, ComplianceType } from './api';
+import { PeriodDialog } from './period-dialog';
+import { ReasonDialog } from './reason-dialog';
+import { DocumentActions } from './document-actions';
+
+export interface CompliancePermissions {
+  canCreate: boolean;
+  canUpdate: boolean;
+  canVoid: boolean;
+}
+
+function CoverageText({ period }: { period: CompliancePeriod }) {
+  if (period.status === 'VOIDED')
+    return (
+      <StatusBadge tone="neutral" icon="off">
+        Voided
+      </StatusBadge>
+    );
+  if (period.coverage === 'UPCOMING')
+    return <StatusBadge tone="neutral">Upcoming</StatusBadge>;
+  if (period.coverage === 'EXPIRING_SOON')
+    return <StatusBadge tone="warning">Expiring soon</StatusBadge>;
+  // A past period that a renewal replaced is history, not an exception.
+  if (period.coverage === 'EXPIRED')
+    return (
+      <span className="text-muted-foreground">
+        Ended {formatManilaDate(period.endDate)}
+      </span>
+    );
+  return <span className="text-muted-foreground">Active</span>;
+}
+
+/** Registration and insurance timelines for one Company vehicle (US-09 to US-11). */
+export function ComplianceTab({
+  vehicleId,
+  csrfToken,
+  isDisposed,
+  permissions,
+}: {
+  vehicleId: string;
+  csrfToken: string;
+  isDisposed: boolean;
+  permissions: CompliancePermissions;
+}) {
+  const periods = useQuery({
+    queryKey: complianceKeys.periods(vehicleId),
+    queryFn: ({ signal }) => listPeriods(vehicleId, signal),
+    retry: false,
+  });
+  if (periods.isPending)
+    return <Skeleton aria-label="Loading periods" className="h-48" />;
+  if (periods.isError)
+    return (
+      <ErrorState
+        retry={() => void periods.refetch()}
+        requestId={
+          periods.error instanceof ApiError
+            ? periods.error.requestId
+            : undefined
+        }
+      />
+    );
+  return (
+    <div className="grid gap-8">
+      {(['REGISTRATION', 'INSURANCE'] as const).map((type) => (
+        <PeriodSection
+          key={type}
+          type={type}
+          vehicleId={vehicleId}
+          csrfToken={csrfToken}
+          periods={periods.data.data}
+          canAdd={permissions.canCreate && !isDisposed}
+          permissions={permissions}
+        />
+      ))}
+    </div>
+  );
+}
+
+function PeriodSection({
+  type,
+  vehicleId,
+  csrfToken,
+  periods,
+  canAdd,
+  permissions,
+}: {
+  type: ComplianceType;
+  vehicleId: string;
+  csrfToken: string;
+  periods: CompliancePeriod[];
+  canAdd: boolean;
+  permissions: CompliancePermissions;
+}) {
+  const label = complianceTypeLabels[type];
+  const rows = periods.filter((period) => period.type === type);
+  return (
+    <section aria-labelledby={'section-' + type} className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id={'section-' + type} className="text-base font-semibold">
+          {label}
+        </h2>
+        {canAdd && (
+          <PeriodDialog
+            vehicleId={vehicleId}
+            type={type}
+            periods={periods}
+            csrfToken={csrfToken}
+            trigger={
+              <Button variant="secondary" size="sm">
+                <Plus aria-hidden />
+                Add {label.toLowerCase()} period
+              </Button>
+            }
+          />
+        )}
+      </div>
+      {rows.length ? (
+        <ItemGroup className="divide-y rounded-lg border bg-card">
+          {rows.map((period) => (
+            <PeriodRow
+              key={period.id}
+              period={period}
+              periods={periods}
+              vehicleId={vehicleId}
+              csrfToken={csrfToken}
+              permissions={permissions}
+            />
+          ))}
+        </ItemGroup>
+      ) : (
+        <EmptyState title={`No ${label.toLowerCase()} periods yet.`} />
+      )}
+    </section>
+  );
+}
+
+function PeriodRow({
+  period,
+  periods,
+  vehicleId,
+  csrfToken,
+  permissions,
+}: {
+  period: CompliancePeriod;
+  periods: CompliancePeriod[];
+  vehicleId: string;
+  csrfToken: string;
+  permissions: CompliancePermissions;
+}) {
+  const queryClient = useQueryClient();
+  const [isVoiding, setIsVoiding] = useState(false);
+  const isVoided = period.status === 'VOIDED';
+
+  async function voidPeriod(reason: string): Promise<void> {
+    await getBrowserApi().request(
+      `/compliance-periods/${encodeURIComponent(period.id)}/void`,
+      {
+        method: 'POST',
+        csrfToken,
+        json: { reason },
+      },
+    );
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: complianceKeys.periods(vehicleId),
+      }),
+      queryClient.invalidateQueries({ queryKey: complianceKeys.boards }),
+      queryClient.invalidateQueries({
+        queryKey: vehicleKeys.detail(vehicleId),
+      }),
+    ]);
+    toast.success('Period voided');
+  }
+
+  return (
+    <Item role="listitem" size="sm" className="rounded-none">
+      <ItemContent className="min-w-0">
+        <ItemTitle
+          className={
+            isVoided ? 'font-normal text-muted-foreground line-through' : ''
+          }
+        >
+          {formatManilaDate(period.startDate)} –{' '}
+          {formatManilaDate(period.endDate)}
+        </ItemTitle>
+        <ItemDescription className="font-mono text-[13px]">
+          {period.referenceNumber}
+        </ItemDescription>
+        {isVoided && period.voidReason && (
+          <ItemDescription className="text-[13px]">
+            Voided: {period.voidReason}
+          </ItemDescription>
+        )}
+      </ItemContent>
+      <ItemActions className="flex-wrap">
+        <CoverageText period={period} />
+        <DocumentActions document={period.document} />
+        {!isVoided && permissions.canUpdate && (
+          <PeriodDialog
+            vehicleId={vehicleId}
+            type={period.type}
+            periods={periods}
+            period={period}
+            csrfToken={csrfToken}
+            trigger={
+              <Button variant="outline" size="sm">
+                Edit
+              </Button>
+            }
+          />
+        )}
+        {!isVoided && permissions.canVoid && (
+          <ReasonDialog
+            title="Void this period?"
+            description="The period stays in history as Voided and stops counting toward compliance."
+            confirmLabel="Void period"
+            destructive
+            open={isVoiding}
+            onOpenChange={setIsVoiding}
+            onConfirm={voidPeriod}
+            trigger={
+              <Button variant="outline" size="sm">
+                Void
+              </Button>
+            }
+          />
+        )}
+      </ItemActions>
+    </Item>
+  );
+}
