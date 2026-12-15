@@ -773,20 +773,20 @@
 
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
-| T-7.1 | Shared controls and tutorial preferences | frontend | T-0.12 | AC-44.1, AC-44.4, AC-44.5, US-45, ADR-0013 | |
-| T-7.2 | Office fleet and overview tutorials | frontend | T-7.1, T-1.6, T-1.10, T-2.4, T-5.2, T-5.9 | AC-44.2, UI flows §1 and §3 | |
-| T-7.3 | Driver records and navigation tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.9 | AC-44.3, UI flows §1 and §3 | |
-| T-7.4 | Vehicle action tutorials | frontend | T-7.1, T-1.6, T-1.8 | US-45, UI flows §4.3–4.4 | |
-| T-7.5 | Office activity and maintenance tutorials | frontend | T-7.1, T-2.6, T-3.8, T-3.9, T-4.5, T-4.7 | AC-44.2, UI flows §3 | |
-| T-7.6 | Stock and contacts tutorials | frontend | T-7.1, T-3.2, T-3.4 | AC-44.2, UI flows §3 | |
-| T-7.7 | Administration and account tutorials | frontend | T-7.1, T-0.12, T-1.2, T-1.4, T-5.6 | AC-44.2, AC-44.6, UI flows §3 | |
-| T-7.8 | Driver forms and Outbox tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.12 | AC-44.3, UI flows §3 | |
-| T-7.9 | Compliance, driver, and assignment action tutorials | frontend | T-7.1, T-1.10, T-2.4, T-6.8 | US-45, UI flows §4.6–4.8 | |
-| T-7.10 | Job order action tutorials | frontend | T-7.1, T-3.9, T-4.5 | US-45, UI flows §3, §4.10, §5 | |
-| T-7.11 | Fuel and office activity action tutorials | frontend | T-7.1, T-2.6, T-4.5, T-4.7 | US-45, UI flows §4.9, §4.11–4.12 | |
-| T-7.12 | Stock, contacts, and report action tutorials | frontend | T-7.1, T-3.2, T-3.4, T-5.9 | US-45, UI flows §3, §4.13–4.15 | |
-| T-7.13 | Administration and account action tutorials | frontend | T-7.1, T-1.2, T-1.4, T-5.6 | US-45, UI flows §3, §4.1–4.2 | |
-| T-7.14 | Driver form, install, and Outbox action tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.12 | US-45, UI flows §3, §4.11–4.12 | |
+| T-7.1 | Shared controls and tutorial preferences | frontend | T-0.12 | AC-44.1, AC-44.4, AC-44.5, US-45, ADR-0013 | #223 |
+| T-7.2 | Office fleet and overview tutorials | frontend | T-7.1, T-1.6, T-1.10, T-2.4, T-5.2, T-5.9 | AC-44.2, UI flows §1 and §3 | #224 |
+| T-7.3 | Driver records and navigation tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.9 | AC-44.3, UI flows §1 and §3 | #225 |
+| T-7.4 | Vehicle action tutorials | frontend | T-7.1, T-1.6, T-1.8 | US-45, UI flows §4.3–4.4 | #226 |
+| T-7.5 | Office activity and maintenance tutorials | frontend | T-7.1, T-2.6, T-3.8, T-3.9, T-4.5, T-4.7 | AC-44.2, UI flows §3 | #227 |
+| T-7.6 | Stock and contacts tutorials | frontend | T-7.1, T-3.2, T-3.4 | AC-44.2, UI flows §3 | #228 |
+| T-7.7 | Administration and account tutorials | frontend | T-7.1, T-0.12, T-1.2, T-1.4, T-5.6 | AC-44.2, AC-44.6, UI flows §3 | #229 |
+| T-7.8 | Driver forms and Outbox tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.12 | AC-44.3, UI flows §3 | #230 |
+| T-7.9 | Compliance, driver, and assignment action tutorials | frontend | T-7.1, T-1.10, T-2.4, T-6.8 | US-45, UI flows §4.6–4.8 | #231 |
+| T-7.10 | Job order action tutorials | frontend | T-7.1, T-3.9, T-4.5 | US-45, UI flows §3, §4.10, §5 | #232 |
+| T-7.11 | Fuel and office activity action tutorials | frontend | T-7.1, T-2.6, T-4.5, T-4.7 | US-45, UI flows §4.9, §4.11–4.12 | #233 |
+| T-7.12 | Stock, contacts, and report action tutorials | frontend | T-7.1, T-3.2, T-3.4, T-5.9 | US-45, UI flows §3, §4.13–4.15 | #234 |
+| T-7.13 | Administration and account action tutorials | frontend | T-7.1, T-1.2, T-1.4, T-5.6 | US-45, UI flows §3, §4.1–4.2 | #235 |
+| T-7.14 | Driver form, install, and Outbox action tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.12 | US-45, UI flows §3, §4.11–4.12 | #236 |
 
 #### T-7.1: Shared controls and tutorial preferences
 - **What:** Build shared shadcn/Radix cues, first-use state, in-context replay, blur, and CSS motion. Support existing forms, confirmations, and immediate actions through the same registration scheme.
