@@ -180,8 +180,15 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-43.2 | US-43 | they're warned with the count; the entries stay and are sent only after the same user signs in | TC-43.2 | FE unit |
 | AC-43.3 | US-43 | sending pauses, the driver is asked to sign in, and the entries are kept | TC-43.3 | FE unit |
 | AC-43.4 | US-43 | the home shows how many are Waiting to send and Need attention, each opening the Outbox | TC-43.4 | FE unit |
+| AC-44.1 | US-44 | the first cue appears and can be dismissed; revisiting the page type leaves it dismissed or completed | TC-44.1 | FE unit |
+| AC-44.4 | US-44 | replay starts at the first cue in the current context | TC-44.4 | FE unit |
+| AC-44.5 | US-44 | the current control and instruction stay sharp over blurred surroundings; subtle motion, none with reduced motion | TC-44.5 | FE unit, manual |
+| AC-45.1 | US-45 | guidance appears in the action's own context; page and action histories are independent; one tutorial at a time | TC-45.1 | FE unit |
+| AC-45.2 | US-45 | the workflow stays open with its values; only its own controls execute it | TC-45.2 | FE unit |
+| AC-45.3 | US-45 | the workflow proceeds normally and offers replay that preserves its state | TC-45.3 | FE unit |
+| AC-45.4 | US-45 | the tutorial explains the action first; it runs only on an explicit Continue, also on replay | TC-45.4 | FE unit |
 
-159 acceptance criteria, 159 covered.
+169 acceptance criteria, 166 covered. AC-44.2, AC-44.3, and AC-44.6 get their test cases with the M7 coverage tasks (T-7.2, T-7.3, T-7.7).
 
 ## 3. Test cases
 ### 3.1 Acceptance test cases
@@ -407,6 +414,19 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-43.2 | AC-43.2 | FE unit | a Driver with 2 waiting and 1 Needs attention entry (and another user's entry) | the unsent count is 3 (this driver only); the warning says "3 entries on this phone haven't been sent" and that they stay; Sign out confirms, Stay signed in cancels; sign-out never deletes outbox entries (it clears only cached pages and the saved context) |
 | TC-43.4 | AC-43.4 | FE unit | a Driver with waiting and Needs attention entries (and another user's entries) | the driver home shows both counts for this driver only, each linking to `/m/outbox`; hidden when both are zero |
 | TC-43.3 | AC-43.3 | FE unit | waiting entries and `GET /auth/me` (or a later request) returns 401, or 403 `CSRF_TOKEN_INVALID` | sending pauses with the sign-in status; every entry is kept as it was |
+
+#### F16. Guided tutorials
+Shared controls (T-7.1) are tested with sample page, form, confirmation, and immediate-action fixtures. The coverage tasks add cases for real pages and actions.
+
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-44.1 | AC-44.1 | FE unit | account u1 has not seen `page:demo` in this browser | the first tip appears on mount and the tutorial is marked shown; after a remount it doesn't start; account u2 and the installed-app context still get it; with `localStorage` throwing it shows once for the visit and the page keeps working |
+| TC-44.4 | AC-44.4 | FE unit | a seen page tutorial; then an open form with its own tutorial | Take a tour starts the page tutorial at step 1; with the form open it replays the form's tutorial; with immediate actions registered it opens a menu of "This page" and each action; focus returns to Take a tour on close |
+| TC-44.5 | AC-44.5 | FE unit, manual | an active tutorial whose second target is not rendered | the tip is a labelled dialog with "Step 1 of N", Back, Next or Done, and Close; missing targets are skipped and none left means no tutorial; blur panels surround the target, absorb clicks, and follow scroll; Esc closes only the tip. Manual: 1440 and 390 px, light and dark, and reduced motion show the same states without animation |
+| TC-45.1 | AC-45.1 | FE unit | a page tutorial active, then a form with `action:demo.create` opens | the action tutorial replaces the page tutorial; a page registering during an action never replaces it; `page:demo` and `action:demo.create` keep separate shown flags |
+| TC-45.2 | AC-45.2 | FE unit | a form Dialog with "ABC 1234" typed, and an AlertDialog | Next, Back, Close, and Done leave the Dialog and AlertDialog open with their values; submit and confirm run only from their own buttons |
+| TC-45.3 | AC-45.3 | FE unit | a seen form tutorial | opening the form again shows no tip; the dialog's Take a tour link replays it from step 1 and keeps typed values |
+| TC-45.4 | AC-45.4 | FE unit | an unseen guarded immediate action (Download PDF) | the first click shows the tutorial and doesn't run; Cancel never runs; a double-clicked Continue runs it once; later clicks run directly; a replay from the Take a tour menu runs it only on Continue |
 
 ### 3.2 Business-rule and constraint test cases
 | Test case | Covers | Level | Expected |
