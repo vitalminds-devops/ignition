@@ -138,8 +138,8 @@ export function Dashboard({
     const failed = query.isError || data?.sectionErrors?.includes(key);
     if (!pending && !failed && data?.[key] === null) return null;
     return (
-      <Card className="min-w-0" data-tour={`dashboard-${key}`}>
-        <CardHeader>
+      <Card className="min-w-0">
+        <CardHeader data-tour={`dashboard-${key}`}>
           <CardTitle role="heading" aria-level={2}>
             {labels[key]}
           </CardTitle>

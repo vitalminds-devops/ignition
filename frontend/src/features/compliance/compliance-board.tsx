@@ -78,7 +78,7 @@ function complianceTutorial(canCreate: boolean): TutorialStep[] {
       body: 'Show vehicles whose coverage is expired, expiring soon, or missing. The most urgent come first.',
     },
     {
-      target: 'compliance-list',
+      target: 'compliance-search',
       title: 'Find a vehicle',
       body: canCreate
         ? 'Search a plate, then open the vehicle. Use the ⋯ menu on a row to add a registration or insurance period.'
@@ -217,15 +217,16 @@ export function ComplianceBoard({
         <TabsContent
           value={params.get('overall') ?? 'ALL'}
           className="space-y-6"
-          data-tour="compliance-list"
         >
-          <ListSearch
-            value={params.get('q') ?? ''}
-            onSearch={(value) => change('q', value)}
-            label="Search vehicles"
-            placeholder="Search plate, brand, or model"
-            maxLength={100}
-          />
+          <div className="w-full sm:w-72" data-tour="compliance-search">
+            <ListSearch
+              value={params.get('q') ?? ''}
+              onSearch={(value) => change('q', value)}
+              label="Search vehicles"
+              placeholder="Search plate, brand, or model"
+              maxLength={100}
+            />
+          </div>
           {board.isError ? (
             <ErrorState
               retry={() => void board.refetch()}

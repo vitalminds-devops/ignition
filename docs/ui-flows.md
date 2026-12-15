@@ -882,10 +882,10 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Tutorials never submit, confirm, close a Dialog, or clear entered values. Esc closes only the tip. Focus returns to where it was, or to Take a tour.
   - Office fleet and overview page tutorials (T-7.2). Each step appears only when its control is shown to the user:
     - `page:dashboard`: navigation (the sidebar, or the menu button on narrow screens), plate search, and the Compliance and Job orders sections the role sees. Only this tutorial teaches navigation.
-    - `page:expiring`: reminder type tabs and the list.
+    - `page:expiring`: reminder type tabs.
     - `page:vehicles`: Add vehicle, the Company and Personal tabs, and search and filters.
     - `page:vehicle-profile`: the vehicle's actions, section tabs, and date range.
-    - `page:compliance`: status tabs, plate search, and adding or renewing coverage.
+    - `page:compliance`: status tabs, and plate search with the row menu for adding coverage.
     - `page:drivers`: Add driver, and search and filters.
     - `page:driver-detail`: Assign and login actions, and section tabs.
     - `page:assignments`: New assignment and the filters.

@@ -114,7 +114,7 @@ const VEHICLE_PROFILE_TUTORIAL = [
   {
     target: 'vehicle-actions',
     title: 'Act on this vehicle',
-    body: 'Start a job order, record fuel, assign a driver, edit the details, or set a manual status.',
+    body: 'Use the actions your role allows here, such as starting a job order, recording fuel, or assigning a driver.',
   },
   {
     target: 'vehicle-sections',

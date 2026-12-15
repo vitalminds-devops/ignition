@@ -124,12 +124,7 @@ const EXPIRING_TUTORIAL = [
   {
     target: 'expiring-type',
     title: 'Choose what to check',
-    body: 'Show registration, insurance, or driver licenses, or everything at once.',
-  },
-  {
-    target: 'expiring-list',
-    title: 'Open the most urgent item',
-    body: 'The list puts expired items first. Open a vehicle or driver to renew its record.',
+    body: 'Show registration, insurance, or driver licenses. Expired items come first; open one to renew it.',
   },
 ];
 
@@ -185,11 +180,7 @@ export function ExpiringPage() {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent
-          value={tab}
-          className="space-y-6"
-          data-tour="expiring-list"
-        >
+        <TabsContent value={tab} className="space-y-6">
           {reminders.isError ? (
             <ErrorState
               retry={() => void reminders.refetch()}
