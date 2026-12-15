@@ -20,6 +20,18 @@ const EXIT_MS = 160;
 const CUTOUT_PADDING = 6;
 // A control taller than this share of the window leaves no room above or below for the tip.
 const TALL_TARGET_SHARE = 0.5;
+const TIP_OFFSET = 12;
+// The tip's w-80 width plus its offset, needed to sit beside a control.
+const TIP_SIDE_ROOM = 320 + TIP_OFFSET;
+// A typical tip's height plus its offset, needed below a control.
+const TIP_BELOW_ROOM = 240;
+
+/** Beside a tall control when there is room for it there (Radix flips right to left), otherwise below. */
+function tipSide(box: Box): 'right' | 'bottom' {
+  if (box.height <= window.innerHeight * TALL_TARGET_SHARE) return 'bottom';
+  const room = Math.max(window.innerWidth - (box.left + box.width), box.left);
+  return room >= TIP_SIDE_ROOM ? 'right' : 'bottom';
+}
 
 interface Box {
   top: number;
@@ -56,7 +68,14 @@ function useTargetBox(target: HTMLElement | null): Box | null {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => setFrame((count) => count + 1));
     };
-    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+    // Centering splits the spare height above and below; when the half below can't hold a tip, the top goes under the header.
+    const fitsWithTip =
+      target.getBoundingClientRect().height + TIP_BELOW_ROOM * 2 <=
+      window.innerHeight;
+    target.scrollIntoView({
+      block: fitsWithTip ? 'center' : 'start',
+      inline: 'nearest',
+    });
     update();
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
@@ -140,9 +159,7 @@ export function TutorialLayer({
   if (!shown || !step || !target || !box) return null;
   const state = isOpen ? 'open' : 'closed';
   const isLast = shown.index === shown.steps.length - 1;
-  // Radix flips right to left when the right side has no room.
-  const side =
-    box.height > window.innerHeight * TALL_TARGET_SHARE ? 'right' : 'bottom';
+  const side = tipSide(box);
 
   function continueAction() {
     // Lingering exit frames and double clicks must not run the action twice.
@@ -196,7 +213,7 @@ export function TutorialLayer({
             data-tutorial
             side={side}
             align="start"
-            sideOffset={12}
+            sideOffset={TIP_OFFSET}
             collisionPadding={16}
             aria-labelledby={titleId}
             aria-describedby={bodyId}
