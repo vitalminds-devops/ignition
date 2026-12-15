@@ -82,6 +82,11 @@ const DASHBOARD_TUTORIAL = [
     body: 'Search a plate, brand, or model from any page. Ctrl+K opens it too.',
   },
   {
+    target: 'dashboard-fleet',
+    title: 'Check the fleet status',
+    body: 'Open a status to see the vehicles in it, such as those under maintenance.',
+  },
+  {
     target: 'dashboard-compliance',
     title: 'Check compliance',
     body: 'Open a status to see its vehicles, or the expiry board for upcoming renewals.',
@@ -90,6 +95,11 @@ const DASHBOARD_TUTORIAL = [
     target: 'dashboard-jobOrders',
     title: 'Follow job orders',
     body: 'See job orders by status, including those waiting for your approval.',
+  },
+  {
+    target: 'dashboard-fuel',
+    title: 'Review fuel use',
+    body: 'Set From and To dates, then apply them to see liters, spend, and the top vehicles for that period.',
   },
 ];
 
