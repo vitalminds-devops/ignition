@@ -130,7 +130,7 @@ function DriverBreadcrumb({ name }: { name?: string }) {
 const DRIVER_DETAIL_TUTORIAL = [
   {
     target: 'driver-assign',
-    title: 'Assign a vehicle',
+    title: 'Assign or transfer a vehicle',
     body: 'Make this driver the current driver of a company vehicle, or transfer them to another one.',
   },
   {

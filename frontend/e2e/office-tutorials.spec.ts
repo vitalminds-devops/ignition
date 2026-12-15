@@ -39,7 +39,7 @@ test('TC-44.2 Fleet Officer gets each page tutorial once and can replay it', asy
     [`/vehicles/${vehicleId}`, 'Act on this vehicle'],
     ['/compliance', 'Filter by status'],
     ['/drivers', 'Add a driver'],
-    [`/drivers/${driverId}`, 'Assign a vehicle'],
+    [`/drivers/${driverId}`, 'Assign or transfer a vehicle'],
     ['/assignments', 'Assign a driver'],
     ['/reports', 'Choose a report'],
   ] as const;
