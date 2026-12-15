@@ -1,6 +1,6 @@
 # External PostgreSQL deployment
 
-> Status: Draft · Version 0.1 · Updated 2026-12-11 · Owner: DevOps
+> Status: Draft · Version 0.2 · Updated 2026-12-15 · Owner: DevOps
 
 ## Infrastructure and readiness
 
@@ -214,3 +214,9 @@ On 2026-12-11, a disposable Windows PostgreSQL 15.14 cluster on loopback applied
 The runtime SQL test confirmed the synthetic user survived and `ignition_app` could append and read audit rows but could not update or delete them. The test also confirmed the restrictions on audit truncation, schema creation, and history reads, and access to both application sequences. A custom-format dump restored into a fresh scratch database with the synthetic user, 20 migration records, and append-only audit privileges intact.
 
 All 26 backend API test files passed, with 381 tests passing and one Mailpit integration test skipped. Compose 2.40.3 rendered both external and bundled configurations and passed `bash deploy/test-compose.sh`. Docker service startup, the off-site backup transport, shared-server authentication and TLS, and the existing attachment bytes still need operator verification.
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.2 | 2026-12-15 | Record the external PostgreSQL preflight, least-privilege remediation, attachment reconciliation, backup, verification, and rollback procedures (#211). |

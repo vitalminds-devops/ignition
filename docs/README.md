@@ -36,12 +36,12 @@ A rebuild of the company's fleet management system in Oriental Mindoro, on a new
 
 ## Documents
 
-These document versions form the `0.1.0` release baseline dated 2026-12-11.
+These document versions form the `1.0.0` release baseline dated 2026-12-15.
 
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
 | PRD | [prd.md](prd.md) | Approved | 1.1 | 2026-12-11 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.6 | 2026-12-11 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.7 | 2026-12-15 |
 | Data model | [data-model.md](data-model.md) | Approved | 0.2 | 2026-12-11 |
 | API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.2 | 2026-12-11 |
 | UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.5 | 2026-12-11 |
@@ -54,8 +54,9 @@ Statuses progress from Not started to Draft to Approved. Standalone edits to an 
 
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
-| Deployment | [deploy.md](runbooks/deploy.md) | Draft | 0.2 | 2026-12-11 |
-| Backup and restore | [backup-restore.md](runbooks/backup-restore.md) | Draft | 0.2 | 2026-12-11 |
+| Deployment | [deploy.md](runbooks/deploy.md) | Draft | 0.3 | 2026-12-15 |
+| External PostgreSQL | [external-postgres.md](runbooks/external-postgres.md) | Draft | 0.2 | 2026-12-15 |
+| Backup and restore | [backup-restore.md](runbooks/backup-restore.md) | Draft | 0.3 | 2026-12-15 |
 | Incident response | [incidents.md](runbooks/incidents.md) | Draft | 0.2 | 2026-12-11 |
 | Legacy migration handoff | [legacy-migration-handoff.md](runbooks/legacy-migration-handoff.md) | Draft | 0.2 | 2026-12-11 |
 | Design system | [DESIGN.md](../DESIGN.md) | Approved | 0.1 | 2026-12-11 |
