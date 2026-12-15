@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 1.2 · Updated 2026-12-15 · Owner: nodexmon
+> Status: Approved · Version 2.0 · Updated 2026-12-15 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -459,14 +459,15 @@ Edge cases and errors
 - The driver is reassigned or deactivated before entries are sent → the server refuses them and they go to Needs attention (AC-43.1).
 
 ### F16. Guided tutorials
-(Added by CR 2026-12-15.) Short tutorials point out controls on the current page or form. The first version covers Dashboard, Vehicles, Expiring, and Reports for office users with the relevant permissions, Home and Trips for Drivers, and the New vehicle form for users who can create vehicles.
+(Added and expanded by CR 2026-12-15.) Short tutorials point out controls on the current page or form. The first version covers every signed-in office, admin, driver, and account page type, including rendered detail and form pages. The [tour coverage inventory](superpowers/specs/2026-12-15-guided-tour-design.md#page-coverage) groups the page types. The New vehicle dialog also has its own first-time action tutorial for users who can create vehicles.
 
 **US-44** As an office user or Driver, I want guidance where I am working so that I can learn the controls available to me.
 - **AC-44.1** Given a signed-in user who has never seen a supported page's tutorial in their current browser or installed app, when they visit that page, then its first cue appears and they can dismiss it and continue. Revisiting the page type leaves the cue dismissed or completed.
-- **AC-44.2** Given an office user on a supported page, when its tutorial runs, then the cues cover that page's controls and follow the user's current permissions.
-- **AC-44.3** Given a Driver on Home or Trips, when the tutorial runs, then it shows controls available on that screen. The Home cue reflects whether the Driver can start a trip or end an open trip.
+- **AC-44.2** Given an office user on any signed-in office or admin page, when its tutorial runs, then the cues cover that page's controls and follow the user's current permissions. (Changed by CR 2026-12-15.)
+- **AC-44.3** Given a Driver on any driver page, when its tutorial runs, then it shows controls available on that screen. The Home cue reflects whether the Driver can start or end a trip. (Changed by CR 2026-12-15.)
 - **AC-44.4** Given a user on a supported page or in a supported form, when they choose to replay that tutorial, then it starts at the first cue in the current context.
 - **AC-44.5** Given a tutorial is active, when it opens or changes tips, then the current control and instruction remain sharp while the surroundings blur. Opening, changing tips, and closing use subtle motion. With reduced motion enabled, the same cues appear without animation.
+- **AC-44.6** Given a signed-in user opens Profile or Change password, when its tutorial runs, then it explains the controls on that page. The user can dismiss it and continue with the account action.
 
 **US-45** As a user who can create vehicle records, I want help the first time I open the New vehicle form so that I know what to fill in before saving.
 - **AC-45.1** Given an authorized user who has never seen the New vehicle tutorial in their current browser or installed app, when they open the form, then it offers guidance for ownership, vehicle details, and reviewing the record before saving. Its first-visit behavior is independent of the Vehicles page tutorial.
@@ -563,3 +564,4 @@ Edge cases and errors
 | 1.1 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |
 | 1.1 | 2026-12-11 | Add in-app driver license and job order receipt previews and original downloads (AC-25.4, AC-22.2). |
 | 1.2 | 2026-12-15 | Add F16, US-44, and US-45 for the page and New vehicle tutorials. The dev approved the design in the [change request discussion](README.md#change-requests) and requested subtle transitions. |
+| 2.0 | 2026-12-15 | Expand F16 to every signed-in page type, as approved by the dev in the [tour scope discussion](README.md#change-requests). |
