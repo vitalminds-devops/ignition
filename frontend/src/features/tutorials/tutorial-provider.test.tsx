@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setupRadixDom } from '@/test/radix';
@@ -170,6 +170,22 @@ describe('tutorial provider', () => {
 
     expect(active()).toHaveTextContent('none');
     expect(hasSeenTutorial(userId, 'page:demo')).toBe(false);
+  });
+
+  it('starts an unseen tutorial once its controls appear', async () => {
+    function Screen() {
+      const [hide, setHide] = useState(['one', 'two', 'three']);
+      return (
+        <>
+          <DemoPage hide={hide} />
+          <button onClick={() => setHide([])}>Load</button>
+        </>
+      );
+    }
+    renderInProvider(<Screen />);
+    act(() => screen.getByRole('button', { name: 'Load' }).click());
+
+    await waitFor(() => expect(active()).toHaveTextContent('page:demo#0/3'));
   });
 
   it('ends when the remaining controls disappear', () => {
