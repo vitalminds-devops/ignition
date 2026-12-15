@@ -5,3 +5,5 @@
 /uploads/
 .playwright-cli
 migration-workspace
+.env.prod
+.env.staging
