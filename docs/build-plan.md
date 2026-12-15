@@ -1,12 +1,13 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.11 · Updated 2026-12-08 · Based on PRD v1.0, tech design v0.5, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
+> Status: Approved · Version 0.12 · Updated 2026-12-15 · Based on PRD v1.2, tech design v0.8, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
 
 ## 1. Approach
 - **Slicing:** priority modules first.
   - M0 lays the foundation.
   - M1 to M5 each deliver a usable vertical slice (backend, frontend, tests) that runs in local development and can be shown on staging: vehicles and papers, then drivers and fuel, then maintenance, then the drivers' phone flows, then dashboard and reports.
   - M6 hardens and releases. Go-live comes after M6. The legacy system keeps running until then, and stays read-only afterwards.
+  - M7 adds guided tutorials after 1.0. One shared implementation supports separate office page, driver page, and New vehicle form tasks.
 - **Team:** one to three developers, varying over time. Tasks are listed in a workable order for one person. The "Depends on" column shows what can run in parallel when more people join; after M0, the backend and frontend tasks of a milestone can usually be split between people.
 - **Cadence:** no sprints and no fixed dates. Work goes milestone by milestone, and target dates are set at sprint planning if needed.
 - **Task size:** one PR each, half a day to two days. Every task:
@@ -25,6 +26,7 @@
 | M4 | Drivers' phone flows | Driver logins, trip checklists, car washes, flagged checklist to job order | TBD | US-27 to US-32 and AC-03.3 accepted; J2, J6, J9 pass on phone profiles |
 | M5 | Insight | Dashboard, report previews and Excel exports, audit log, nightly consistency check | TBD | US-38 to US-40 accepted; J8 passes |
 | M6 | Hardening and release | NFRs verified, UAT signed off, production live | TBD | Test plan §6 targets met; UAT signed off by the dev; production smoke tests pass; go-live checklist done |
+| M7 | Post-1.0 onboarding | First-visit tutorials for selected pages and the New vehicle form | TBD | US-44 and US-45 pass on office and driver layouts, including replay, reduced motion, and retention of entered vehicle data between tips |
 
 ## 3. Tasks
 
@@ -767,6 +769,42 @@
   - [ ] Production smoke tests pass, monitors are green, and the go-live checklist is done.
 - **Refs:** tech design §10, §11, PRD §9 risks, deploy runbook. The dev deploys; Claude never touches servers.
 
+### M7. Post-1.0 onboarding
+
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-7.1 | Shared controls and tutorial preferences | frontend | T-0.12 | AC-44.1, AC-44.4, AC-44.5, ADR-0013 | |
+| T-7.2 | Office page tutorials | frontend | T-7.1, T-1.6, T-1.10, T-5.2, T-5.9 | AC-44.2, UI flows §1 and §3 | |
+| T-7.3 | Driver Home and Trips tutorials | frontend | T-7.1, T-4.4, T-6.9 | AC-44.3, UI flows §1 and §3 | |
+| T-7.4 | First-time New vehicle form tutorial | frontend | T-7.1, T-1.6 | US-45, UI flows §4.3 | |
+
+#### T-7.1: Shared controls and tutorial preferences
+- **What:** Build shared shadcn/Radix cues and first-visit state for page and action tutorials. Manage the active target, page-scoped replay, blur, and CSS motion.
+- **Acceptance criteria:**
+  - [ ] First visit, revisit, and replay behave independently for each account and tutorial in the browser or installed app. Page and action IDs are distinct.
+  - [ ] The current target and instruction stay sharp. Opening, switching tips, and closing use subtle motion. Reduced motion presents the same states with no animation.
+  - [ ] Keyboard controls allow progression and dismissal, preserve usable focus, and handle unavailable targets and browser storage failures.
+- **Refs:** AC-44.1, AC-44.4, AC-44.5, ADR-0013.
+
+#### T-7.2: Office page tutorials
+- **What:** Add cues for Dashboard, Vehicles, Expiring, and Reports that follow current permissions and remain on the current page.
+- **Acceptance criteria:**
+  - [ ] Verify independent first visits and replay on the supported pages. Cover desktop sidebar and narrow-screen navigation, and skip controls unavailable to the signed-in role.
+- **Refs:** AC-44.2, UI flows §1 and §3.
+
+#### T-7.3: Driver Home and Trips tutorials
+- **What:** Add phone guidance for Home and Trips. Use the available Start trip or End trip control on Home.
+- **Acceptance criteria:**
+  - [ ] Verify both Home states and the Trips cue, phone touch and keyboard behavior, independent first visits, and replay in the browser and installed-app context.
+- **Refs:** AC-44.3, UI flows §1 and §3.
+
+#### T-7.4: First-time New vehicle form tutorial
+- **What:** Add guidance for ownership, vehicle details, and review before saving in the existing New vehicle dialog.
+- **Acceptance criteria:**
+  - [ ] The first authorized opening starts the form tutorial independently of the Vehicles page. Later openings offer manual replay.
+  - [ ] Back, Next, dismissal, and completion preserve entered values and leave the dialog open. Only the normal form submit saves a vehicle.
+- **Refs:** US-45, UI flows §4.3.
+
 ## 4. Definition of done (every task)
 - Code follows the team standards. Typecheck, lint, tests, and build pass.
 - New logic has tests, including the test plan cases listed in its Refs. Affected Playwright specs pass.
@@ -821,3 +859,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.9 | 2026-12-08 | Sprint planning: add M6 task T-6.7 (#171) so report exports stop blocking the API under load; T-6.5 depends on it. |
 | 0.10 | 2026-12-08 | Add M6 task T-6.8 for clearer driver login linking under PRD v0.4; T-6.5 depends on it. |
 | 0.11 | 2026-12-08 | Add M6 tasks T-6.9 to T-6.12 for the installable, offline driver app under PRD v1.0 and tech design v0.5; T-6.5 depends on T-6.12. |
+| 0.12 | 2026-12-15 | Add M7 and T-7.1 to T-7.4 for the page and New vehicle tutorials in PRD v1.2. Approved by the dev on 2026-12-15. |
