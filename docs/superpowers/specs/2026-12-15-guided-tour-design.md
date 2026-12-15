@@ -18,7 +18,8 @@ Help users learn where they are working. Give each supported page or action a sh
 
 - Cover every signed-in page type. The driver Home cue points to **Start trip** or **End trip** according to the real trip state.
 - A page tutorial begins only on that page. Its state belongs to the page type, so opening another record on an already-seen type does not trigger another tutorial. Replay from **Take a tour** covers the current page.
-- Opening **New vehicle** for the first time starts a separate tutorial in the existing dialog. The cues cover ownership, vehicle details, and review before saving. **Tour this form** replays it on a later visit. Moving between tips, skipping, or finishing keeps the dialog open with its values.
+- Starting any authorized workflow for the first time starts its own tutorial. Opening **New vehicle**, for example, explains ownership, vehicle details, and review before saving. The same pattern applies to edits, status changes, approvals, transactions, exports, and other actions.
+- Use the existing form or confirmation where possible. For an immediate action such as a download, explain the effect before running it and let the user explicitly continue or cancel. Page and action tutorials share one active surface. Replays and step changes preserve any form inputs and keep existing permissions and confirmations in effect.
 - Keep the shadcn styling. Start each instruction with the action the user can take. Leave the target and instruction sharp and blur the surrounding UI while the tutorial is active.
 - Give opening, moving forward or back, and closing a short transition. Use a small directional slide and fade for tips and a brief outline pulse for the target. Reduced motion keeps the cues and blur with immediate transitions.
 - Use existing permission rules and local anchors. A missing or unavailable control must leave the user able to continue or close the tutorial.
@@ -37,8 +38,20 @@ Each rendered page type gets one tutorial. Redirects and alternate presentations
 | Driver records and navigation | Home, Trips, Trip detail, Wash, My vehicle | 5 | T-7.3 |
 | Driver forms and offline work | New trip, Edit trip, End trip, New wash, Outbox | 5 | T-7.8 |
 
-The New vehicle dialog is an action tutorial under T-7.4, separate from the 40 page types.
+### Action coverage
+
+The first version covers all exposed signed-in workflows. This inventory groups actions by area and identifies the M7 task owning the coverage. Each task audits its actual action entry points with the UI flows and maps equivalent entry points to one tutorial. Navigation, tabs, and routine filtering are covered alongside the relevant page controls.
+
+| Area | Action workflows | M7 task |
+|---|---|---|
+| Vehicles | Create and edit a vehicle, set or clear manual status | T-7.4 |
+| Compliance, drivers, and assignments | Add, renew, edit, and void coverage periods. Preview or download documents and licenses. Create, edit, activate, deactivate, or anonymize a driver. Create a driver login. Assign, transfer, or release a driver. | T-7.9 |
+| Job orders | Create, edit, submit, approve, return, start, hold, resume, complete, cancel, and print. Attach, preview, download, and remove receipts. Include entry points from a vehicle and a flagged checklist. | T-7.10 |
+| Fuel and office activity | Add or edit fuel entries and add an invoice. Correct or complete a driver's checklist, view photos, and start a job order from a flagged checklist. Create or edit office car wash records and view their attachments. | T-7.11 |
+| Stock, contacts, and reports | Add or edit parts, receive, issue, return, or adjust stock. Create, edit, activate, or deactivate vendors and mechanics. Preview and export reports. | T-7.12 |
+| Administration and account | Add and edit users, grant or remove approval access, activate, deactivate, reset passwords, and copy a temporary password when shown. Add, rename, reorder, sort, activate, or deactivate lookup values. Save settings, inspect an audit entry, edit a profile, change a password, and sign out. | T-7.13 |
+| Driver workflows | Start, edit, or end a trip and file a wash, including photo capture and upload where the workflow uses them. Install the driver app. Send, edit or resend, and discard Outbox entries. | T-7.14 |
 
 ## Planning
 
-The [M7 milestone](../../build-plan.md#m7-post-10-onboarding) contains shared controls, page tutorials grouped by area, and the first-time New vehicle form tutorial. After the shared controls, the coverage tasks can proceed in parallel. [ADR-0013](../../adr/0013-browser-tour-preferences.md) records the browser preference design.
+The [M7 milestone](../../build-plan.md#m7-post-10-onboarding) contains shared controls and both page and action tutorials. The shared controls establish the behavior for forms, confirmation dialogs, and immediate actions. The coverage tasks then apply it by area. [ADR-0013](../../adr/0013-browser-tour-preferences.md) records the browser preference design.

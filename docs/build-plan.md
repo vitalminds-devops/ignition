@@ -1,13 +1,13 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.13 · Updated 2026-12-15 · Based on PRD v2.0, tech design v0.8, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
+> Status: Approved · Version 0.14 · Updated 2026-12-15 · Based on PRD v3.0, tech design v0.9, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
 
 ## 1. Approach
 - **Slicing:** priority modules first.
   - M0 lays the foundation.
   - M1 to M5 each deliver a usable vertical slice (backend, frontend, tests) that runs in local development and can be shown on staging: vehicles and papers, then drivers and fuel, then maintenance, then the drivers' phone flows, then dashboard and reports.
   - M6 hardens and releases. Go-live comes after M6. The legacy system keeps running until then, and stays read-only afterwards.
-  - M7 adds guided tutorials after 1.0. One shared implementation supports page coverage grouped by area and the New vehicle form tutorial.
+  - M7 adds guided tutorials after 1.0. One shared implementation supports page and action tutorials grouped by area.
 - **Team:** one to three developers, varying over time. Tasks are listed in a workable order for one person. The "Depends on" column shows what can run in parallel when more people join; after M0, the backend and frontend tasks of a milestone can usually be split between people.
 - **Cadence:** no sprints and no fixed dates. Work goes milestone by milestone, and target dates are set at sprint planning if needed.
 - **Task size:** one PR each, half a day to two days. Every task:
@@ -26,7 +26,7 @@
 | M4 | Drivers' phone flows | Driver logins, trip checklists, car washes, flagged checklist to job order | TBD | US-27 to US-32 and AC-03.3 accepted; J2, J6, J9 pass on phone profiles |
 | M5 | Insight | Dashboard, report previews and Excel exports, audit log, nightly consistency check | TBD | US-38 to US-40 accepted; J8 passes |
 | M6 | Hardening and release | NFRs verified, UAT signed off, production live | TBD | Test plan §6 targets met; UAT signed off by the dev; production smoke tests pass; go-live checklist done |
-| M7 | Post-1.0 onboarding | First-visit tutorials for all signed-in page types and the New vehicle form | TBD | The tour coverage inventory matches the signed-in pages. US-44 and US-45 pass, including replay, reduced motion, and retention of entered vehicle data between tips |
+| M7 | Post-1.0 onboarding | First-use tutorials for every signed-in page type and authorized action workflow | TBD | The coverage inventory matches the shipped pages and action workflows. US-44 and US-45 pass, including replay, reduced motion, input preservation, and no action execution without explicit user input |
 
 ## 3. Tasks
 
@@ -773,22 +773,29 @@
 
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
-| T-7.1 | Shared controls and tutorial preferences | frontend | T-0.12 | AC-44.1, AC-44.4, AC-44.5, ADR-0013 | |
+| T-7.1 | Shared controls and tutorial preferences | frontend | T-0.12 | AC-44.1, AC-44.4, AC-44.5, US-45, ADR-0013 | |
 | T-7.2 | Office fleet and overview tutorials | frontend | T-7.1, T-1.6, T-1.10, T-2.4, T-5.2, T-5.9 | AC-44.2, UI flows §1 and §3 | |
 | T-7.3 | Driver records and navigation tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.9 | AC-44.3, UI flows §1 and §3 | |
-| T-7.4 | First-time New vehicle form tutorial | frontend | T-7.1, T-1.6 | US-45, UI flows §4.3 | |
+| T-7.4 | Vehicle action tutorials | frontend | T-7.1, T-1.6, T-1.8 | US-45, UI flows §4.3–4.4 | |
 | T-7.5 | Office activity and maintenance tutorials | frontend | T-7.1, T-2.6, T-3.8, T-3.9, T-4.5, T-4.7 | AC-44.2, UI flows §3 | |
 | T-7.6 | Stock and contacts tutorials | frontend | T-7.1, T-3.2, T-3.4 | AC-44.2, UI flows §3 | |
 | T-7.7 | Administration and account tutorials | frontend | T-7.1, T-0.12, T-1.2, T-1.4, T-5.6 | AC-44.2, AC-44.6, UI flows §3 | |
 | T-7.8 | Driver forms and Outbox tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.12 | AC-44.3, UI flows §3 | |
+| T-7.9 | Compliance, driver, and assignment action tutorials | frontend | T-7.1, T-1.10, T-2.4, T-6.8 | US-45, UI flows §4.6–4.8 | |
+| T-7.10 | Job order action tutorials | frontend | T-7.1, T-3.9, T-4.5 | US-45, UI flows §3, §4.10, §5 | |
+| T-7.11 | Fuel and office activity action tutorials | frontend | T-7.1, T-2.6, T-4.5, T-4.7 | US-45, UI flows §4.9, §4.11–4.12 | |
+| T-7.12 | Stock, contacts, and report action tutorials | frontend | T-7.1, T-3.2, T-3.4, T-5.9 | US-45, UI flows §3, §4.13–4.15 | |
+| T-7.13 | Administration and account action tutorials | frontend | T-7.1, T-1.2, T-1.4, T-5.6 | US-45, UI flows §3, §4.1–4.2 | |
+| T-7.14 | Driver form, install, and Outbox action tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.12 | US-45, UI flows §3, §4.11–4.12 | |
 
 #### T-7.1: Shared controls and tutorial preferences
-- **What:** Build shared shadcn/Radix cues and first-visit state for page and action tutorials. Manage the active target, page-scoped replay, blur, and CSS motion.
+- **What:** Build shared shadcn/Radix cues, first-use state, in-context replay, blur, and CSS motion. Support existing forms, confirmations, and immediate actions through the same registration scheme.
 - **Acceptance criteria:**
   - [ ] First visit, revisit, and replay behave independently for each account and tutorial in the browser or installed app. Page and action IDs are distinct.
   - [ ] The current target and instruction stay sharp. Opening, switching tips, and closing use subtle motion. Reduced motion presents the same states with no animation.
   - [ ] Keyboard controls allow progression and dismissal, preserve usable focus, and handle unavailable targets and browser storage failures.
-- **Refs:** AC-44.1, AC-44.4, AC-44.5, ADR-0013.
+  - [ ] Test that opening, closing, and replaying an action tutorial preserve input and leave action execution to the user's explicit choice. Cover an immediate action, a form, and a confirmation.
+- **Refs:** AC-44.1, AC-44.4, AC-44.5, US-45, ADR-0013.
 
 #### T-7.2: Office fleet and overview tutorials
 - **What:** Cover Dashboard, Expiring, Vehicles, Vehicle profile, Compliance, Drivers, Driver detail, Assignments, and Reports.
@@ -802,11 +809,12 @@
   - [ ] Verify both Home states, all five page tutorials, phone touch and keyboard behavior, independent first visits, and replay in the browser and installed-app context.
 - **Refs:** AC-44.3, UI flows §1 and §3.
 
-#### T-7.4: First-time New vehicle form tutorial
-- **What:** Add guidance for ownership, vehicle details, and review before saving in the existing New vehicle dialog.
+#### T-7.4: Vehicle action tutorials
+- **What:** Add first-use tutorials for New vehicle, Edit vehicle, and setting or clearing manual status. New vehicle establishes the shared form example.
 - **Acceptance criteria:**
   - [ ] The first authorized opening starts the form tutorial independently of the Vehicles page. Later openings offer manual replay.
   - [ ] Back, Next, dismissal, and completion preserve entered values and leave the dialog open. Only the normal form submit saves a vehicle.
+  - [ ] Edit and status changes use separate action tutorials and leave the existing form and confirmation controls in charge.
 - **Refs:** US-45, UI flows §4.3.
 
 #### T-7.5: Office activity and maintenance tutorials
@@ -832,6 +840,13 @@
 - **Acceptance criteria:**
   - [ ] Verify separate first visits for the trip forms and Outbox. Verify tutorial steps preserve entered form values and work with the controls available in cached driver pages.
 - **Refs:** AC-44.3, UI flows §3.
+
+#### T-7.9 to T-7.14: Remaining action workflows
+- **What:** Use the [action coverage inventory](superpowers/specs/2026-12-15-guided-tour-design.md#action-coverage) and the actual UI entry points for the assigned area. Register each permitted workflow and reuse the tutorial ID from equivalent controls.
+- **Acceptance criteria:**
+  - [ ] Each signed-in workflow in the assigned area has first-use guidance and in-context replay. Permissions still decide which users can start it.
+  - [ ] Cover first use, repeat use, replay, cancellation, and retained form values where applicable. For immediate, destructive, or audited actions, verify that guidance advances the workflow only through explicit user input and its original controls.
+- **Refs:** US-45 and the UI flows sections listed in the task table.
 
 ## 4. Definition of done (every task)
 - Code follows the team standards. Typecheck, lint, tests, and build pass.
@@ -889,3 +904,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.11 | 2026-12-08 | Add M6 tasks T-6.9 to T-6.12 for the installable, offline driver app under PRD v1.0 and tech design v0.5; T-6.5 depends on T-6.12. |
 | 0.12 | 2026-12-15 | Add M7 and T-7.1 to T-7.4 for the page and New vehicle tutorials in PRD v1.2. Approved by the dev on 2026-12-15. |
 | 0.13 | 2026-12-15 | Expand M7 to all signed-in page types under PRD v2.0. Update T-7.2 and T-7.3, and add T-7.5 to T-7.8. Approved by the dev on 2026-12-15. |
+| 0.14 | 2026-12-15 | Expand the first version to all signed-in action workflows under PRD v3.0. Update T-7.1 and T-7.4 and add T-7.9 to T-7.14. Approved by the dev on 2026-12-15. |

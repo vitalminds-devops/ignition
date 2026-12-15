@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.8 · Updated 2026-12-15 · Owner: nodexmon · Based on PRD v1.2
+> Status: Approved · Version 0.9 · Updated 2026-12-15 · Owner: nodexmon · Based on PRD v3.0
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -58,7 +58,7 @@ flowchart LR
 | Compliance PDF preview (F3) | `pdfjs-dist` | Approved by the dev 2026-12-05 | [ADR-0008](adr/0008-pdfjs-compliance-preview.md) |
 | Installable driver app (F15, US-41) | Next.js `app/manifest.ts` + hand-written `public/sw.js` | Platform, approved by the dev 2026-12-08 | [ADR-0010](adr/0010-offline-driver-pwa.md) |
 | Offline outbox for driver entries and photos (F15, US-42) | Built-in IndexedDB, behind one outbox module | Platform, approved by the dev 2026-12-08 | [ADR-0010](adr/0010-offline-driver-pwa.md) |
-| Page and form tutorials (F16, US-44, US-45) | Existing shadcn/Radix controls, CSS transitions, and browser preferences | Next.js pack and platform | [ADR-0013](adr/0013-browser-tour-preferences.md) |
+| Page and action tutorials (F16, US-44, US-45) | Existing shadcn/Radix controls, CSS transitions, and browser preferences | Next.js pack and platform | [ADR-0013](adr/0013-browser-tour-preferences.md) |
 
 ## 4. Backend modules
 One Nest module per capability under `backend/src/modules/`. A module owns its tables. Other modules call its exported service instead of querying them.
@@ -287,11 +287,12 @@ sequenceDiagram
   end
 ```
 
-### Page and form tutorials (US-44, US-45)
-- The frontend registers tutorials by stable page or action ID. A page triggers its tutorial only when the user visits it. The New vehicle action triggers after an authorized user opens the existing dialog.
+### Page and action tutorials (US-44, US-45)
+- The frontend registers tutorials by stable page or action ID. A page offers its tutorial on first visit. An authorized action takes precedence when the user starts it. Multiple controls that start the same workflow use the same action ID.
 - Once a cue is shown, remember it for this account and browser or installed-app context. Replay starts the current tutorial without touching another page or action's preference. See [ADR-0013](adr/0013-browser-tour-preferences.md).
 - Use explicit local anchors and the same access checks as the host UI. If the target is absent, use the remaining available cues or end the tutorial so the user can continue.
-- Keep the active control and tutorial controls sharp over the blurred surroundings. Apply short transitions to opening, moving between tips, and closing. Respect reduced motion and restore focus to a usable control when the tutorial closes. The form tutorial keeps the same mounted form across steps.
+- Keep the active control and tutorial controls sharp over the blurred surroundings. Apply short transitions to opening, moving between tips, and closing. Respect reduced motion and restore focus to a usable control when the tutorial closes. Form tutorials keep the same mounted form across steps.
+- Reuse the workflow's form or confirmation surface when available. For an immediate action, show first-use guidance before invoking the original handler. Continue calls the same handler through explicit user input and preserves the workflow's permission checks, confirmation prompts, and audit behavior. Closing or replaying guidance by itself leaves the workflow untouched.
 
 ## 8. Background jobs
 All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr/0006-in-process-jobs.md)), log start, end, and outcome, and record runs in `job_runs`.
@@ -435,3 +436,4 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.6 | 2026-12-11 | Document the optional API port and its default of 3001. |
 | 0.7 | 2026-12-15 | Record the staging and production domains, external PostgreSQL as the default, and the dedicated PostgreSQL option (#211). |
 | 0.8 | 2026-12-15 | Describe client-side page and form tutorials and browser-local visibility preferences for F16. See ADR-0013, approved by the dev on 2026-12-15. |
+| 0.9 | 2026-12-15 | Extend tutorial entry points to all authorized action workflows, including those with immediate effects. Approved by the dev on 2026-12-15. |
