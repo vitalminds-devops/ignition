@@ -37,6 +37,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { StatusBadge } from '@/components/status-badge';
 import { vehicleStatusLabels, vehicleStatuses } from '@/features/vehicles/api';
 import { ApprovalNotice } from './approval-notice';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getBrowserApi } from '@/lib/api-client';
 import {
   formatLiters,
@@ -69,6 +70,29 @@ const labels: Record<keyof DashboardSections, string> = {
 
 type Range = { from?: string; to?: string };
 
+const DASHBOARD_TUTORIAL = [
+  {
+    target: 'navigation',
+    title: 'Move between pages',
+    body: 'Use the navigation to open vehicles, compliance, drivers, and the other pages your role allows.',
+  },
+  {
+    target: 'plate-search',
+    title: 'Find a vehicle by plate',
+    body: 'Search a plate, brand, or model from any page. Ctrl+K opens it too.',
+  },
+  {
+    target: 'dashboard-compliance',
+    title: 'Check compliance',
+    body: 'Open a status to see its vehicles, or the expiry board for upcoming renewals.',
+  },
+  {
+    target: 'dashboard-jobOrders',
+    title: 'Follow job orders',
+    body: 'See job orders by status, including those waiting for your approval.',
+  },
+];
+
 export function Dashboard({
   canApprove,
   sections,
@@ -76,6 +100,11 @@ export function Dashboard({
   canApprove: boolean;
   sections: Record<keyof DashboardSections, boolean>;
 }) {
+  useTutorial({
+    id: 'page:dashboard',
+    label: 'This page',
+    steps: DASHBOARD_TUTORIAL,
+  });
   const [range, setRange] = useState<Range>({});
   const [draft, setDraft] = useState<Range | null>(null);
   const query = useQuery({
@@ -109,7 +138,7 @@ export function Dashboard({
     const failed = query.isError || data?.sectionErrors?.includes(key);
     if (!pending && !failed && data?.[key] === null) return null;
     return (
-      <Card className="min-w-0">
+      <Card className="min-w-0" data-tour={`dashboard-${key}`}>
         <CardHeader>
           <CardTitle role="heading" aria-level={2}>
             {labels[key]}

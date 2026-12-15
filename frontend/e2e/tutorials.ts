@@ -1,0 +1,36 @@
+import type { Page } from '@playwright/test';
+
+/** Page tutorials that open on first visit and would cover other specs' clicks. Add new `page:` ids here. */
+export const PAGE_TUTORIALS = [
+  'page:dashboard',
+  'page:expiring',
+  'page:vehicles',
+  'page:vehicle-profile',
+  'page:compliance',
+  'page:drivers',
+  'page:driver-detail',
+  'page:assignments',
+  'page:reports',
+] as const;
+
+/** localStorage entries that mark every page tutorial as seen for one account (ADR-0013). */
+export function seenTutorialEntries(
+  userId: string,
+): { name: string; value: string }[] {
+  return PAGE_TUTORIALS.map((id) => ({
+    name: `ignition.tutorial.v1.browser.${userId}.${id}`,
+    value: '1',
+  }));
+}
+
+/** For specs that sign in through the form, before the account id is known. */
+export async function skipTutorials(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key: string) {
+      return key.startsWith('ignition.tutorial.v1.')
+        ? '1'
+        : getItem.call(this, key);
+    };
+  });
+}

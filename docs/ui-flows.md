@@ -881,7 +881,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Immediate actions (a download, a print) show their tutorial on first use instead of running. The last tip offers **Cancel** and **Continue**, and only Continue runs the action, after the tip has closed. Replay works the same way.
   - Tutorials never submit, confirm, close a Dialog, or clear entered values. Esc closes only the tip. Focus returns to where it was, or to Take a tour.
   - Office fleet and overview page tutorials (T-7.2). Each step appears only when its control is shown to the user:
-    - `page:dashboard`: navigation (the sidebar, or the menu button on narrow screens), plate search, job orders awaiting approval, and upcoming renewals. Only this tutorial teaches navigation.
+    - `page:dashboard`: navigation (the sidebar, or the menu button on narrow screens), plate search, and the Compliance and Job orders sections the role sees. Only this tutorial teaches navigation.
     - `page:expiring`: reminder type tabs and the list.
     - `page:vehicles`: Add vehicle, the Company and Personal tabs, and search and filters.
     - `page:vehicle-profile`: the vehicle's actions, section tabs, and date range.

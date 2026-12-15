@@ -28,6 +28,7 @@ import { ComplianceStateBadge } from '@/features/compliance/compliance-badge';
 import { ComplianceTab } from '@/features/compliance/compliance-tab';
 import type { CompliancePermissions } from '@/features/compliance/compliance-tab';
 import { ReasonDialog } from '@/features/compliance/reason-dialog';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getBrowserApi } from '@/lib/api-client';
 import { formatOdometer } from '@/lib/formatters';
 import {
@@ -109,6 +110,24 @@ function tabsFor(vehicle: Vehicle, permissions: ProfilePermissions): string[] {
   ].filter(Boolean);
 }
 
+const VEHICLE_PROFILE_TUTORIAL = [
+  {
+    target: 'vehicle-actions',
+    title: 'Act on this vehicle',
+    body: 'Start a job order, record fuel, assign a driver, edit the details, or set a manual status.',
+  },
+  {
+    target: 'vehicle-sections',
+    title: 'Open a section',
+    body: 'See job orders, trips, car washes, fuel, compliance, parts, and history for this vehicle.',
+  },
+  {
+    target: 'vehicle-range',
+    title: 'Change the period',
+    body: 'Pick From and To dates to change the period this section covers.',
+  },
+];
+
 /** `/vehicles/{id}`: the header, actions, and the tabs whose data exists (UI flows). */
 export function VehicleProfileView({
   vehicle,
@@ -119,6 +138,11 @@ export function VehicleProfileView({
   csrfToken: string;
   permissions: ProfilePermissions;
 }) {
+  useTutorial({
+    id: 'page:vehicle-profile',
+    label: 'This page',
+    steps: VEHICLE_PROFILE_TUTORIAL,
+  });
   const router = useRouter();
   const tabs = tabsFor(vehicle, permissions);
   const params = useSearchParams();
@@ -155,7 +179,7 @@ export function VehicleProfileView({
             });
           }}
         >
-          <TabsList aria-label="Vehicle sections">
+          <TabsList aria-label="Vehicle sections" data-tour="vehicle-sections">
             {tabs.map((value) => (
               <TabsTrigger key={value} value={value}>
                 {TAB_LABELS[value]}
@@ -294,7 +318,10 @@ function ProfileHeader({
         )}
       </div>
       {(canUpdate || canAssign || canRecordFuel || canStartJobOrder) && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          data-tour="vehicle-actions"
+        >
           {canStartJobOrder && (
             <Button asChild variant="outline">
               <Link href={`/job-orders/new?vehicleId=${vehicle.id}`}>
@@ -440,6 +467,7 @@ function RangePicker({
     <div
       role="group"
       aria-label="Date range"
+      data-tour="vehicle-range"
       className="flex flex-wrap items-end gap-2"
     >
       <div className="w-40">

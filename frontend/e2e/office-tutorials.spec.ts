@@ -1,0 +1,90 @@
+import { expect, test } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import {
+  FLEET_SESSION,
+  MAINTENANCE_SESSION,
+  seedDriver,
+} from './driver-fixtures';
+
+// TC-44.2: the office fleet and overview page tutorials (T-7.2).
+
+/** A page signed in with a role session whose tutorials are all unseen. */
+async function unseenPage(browser: Browser, session: string): Promise<Page> {
+  const { cookies } = JSON.parse(readFileSync(session, 'utf8')) as {
+    cookies: [];
+  };
+  const context = await browser.newContext({
+    storageState: { cookies, origins: [] },
+  });
+  return context.newPage();
+}
+
+const tip = (page: Page, title: string) =>
+  page.getByRole('dialog', { name: title });
+
+let vehicleId = '';
+let driverId = '';
+test.beforeAll(async ({ baseURL }) => {
+  ({ vehicleId, driverId } = await seedDriver(baseURL, 'T7'));
+});
+
+test('TC-44.2 Fleet Officer gets each page tutorial once and can replay it', async ({
+  browser,
+}) => {
+  const pages = [
+    ['/dashboard', 'Move between pages'],
+    ['/expiring', 'Choose what to check'],
+    ['/vehicles', 'Register a vehicle'],
+    [`/vehicles/${vehicleId}`, 'Act on this vehicle'],
+    ['/compliance', 'Filter by status'],
+    ['/drivers', 'Add a driver'],
+    [`/drivers/${driverId}`, 'Assign a vehicle'],
+    ['/assignments', 'Assign a driver'],
+    ['/reports', 'Choose a report'],
+  ] as const;
+  const page = await unseenPage(browser, FLEET_SESSION);
+  for (const [path, title] of pages) {
+    await test.step(path, async () => {
+      await page.goto(path);
+      await expect(tip(page, title)).toContainText('Step 1 of');
+      await page.keyboard.press('Escape');
+      await expect(tip(page, title)).toBeHidden();
+
+      await page.reload();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+
+      await page.getByRole('button', { name: 'Take a tour' }).click();
+      await expect(tip(page, title)).toContainText('Step 1 of');
+      await page.keyboard.press('Escape');
+    });
+  }
+  await page.context().close();
+});
+
+test('TC-44.2 Dashboard teaches the menu button on a narrow screen', async ({
+  browser,
+}) => {
+  const page = await unseenPage(browser, FLEET_SESSION);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dashboard');
+  await expect(tip(page, 'Move between pages')).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Office navigation' }),
+  ).toBeHidden();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(tip(page, 'Find a vehicle by plate')).toBeVisible();
+  await page.context().close();
+});
+
+test('TC-44.2 Maintenance Officer skips Register a vehicle', async ({
+  browser,
+}) => {
+  const page = await unseenPage(browser, MAINTENANCE_SESSION);
+  await page.goto('/vehicles');
+  await expect(tip(page, 'Switch between company and personal')).toContainText(
+    'Step 1 of 2',
+  );
+  await page.context().close();
+});

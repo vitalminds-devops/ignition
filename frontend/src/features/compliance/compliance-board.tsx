@@ -26,6 +26,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
+import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { ApiError } from '@/lib/api-client';
 import {
   complianceKeys,
@@ -68,6 +70,23 @@ function vehicleLink(row: ComplianceRow): string {
   return `/vehicles/${row.vehicle.id}?tab=compliance`;
 }
 
+function complianceTutorial(canCreate: boolean): TutorialStep[] {
+  return [
+    {
+      target: 'compliance-status',
+      title: 'Filter by status',
+      body: 'Show vehicles whose coverage is expired, expiring soon, or missing. The most urgent come first.',
+    },
+    {
+      target: 'compliance-list',
+      title: 'Find a vehicle',
+      body: canCreate
+        ? 'Search a plate, then open the vehicle. Use the ⋯ menu on a row to add a registration or insurance period.'
+        : 'Search a plate, then open the vehicle to see its coverage periods.',
+    },
+  ];
+}
+
 /** `/compliance`: every active Company vehicle, most urgent first (US-12). */
 export function ComplianceBoard({
   csrfToken,
@@ -76,6 +95,11 @@ export function ComplianceBoard({
   csrfToken: string;
   canCreate: boolean;
 }) {
+  useTutorial({
+    id: 'page:compliance',
+    label: 'This page',
+    steps: complianceTutorial(canCreate),
+  });
   const params = boardQuery(useSearchParams());
   const router = useRouter();
   const query = params.toString();
@@ -183,7 +207,7 @@ export function ComplianceBoard({
           change('overall', value === 'ALL' ? '' : value)
         }
       >
-        <TabsList aria-label="Compliance status">
+        <TabsList aria-label="Compliance status" data-tour="compliance-status">
           {TABS.map(({ value, label }) => (
             <TabsTrigger key={label} value={value}>
               {label}
@@ -193,6 +217,7 @@ export function ComplianceBoard({
         <TabsContent
           value={params.get('overall') ?? 'ALL'}
           className="space-y-6"
+          data-tour="compliance-list"
         >
           <ListSearch
             value={params.get('q') ?? ''}

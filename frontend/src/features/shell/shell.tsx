@@ -68,7 +68,7 @@ export function OfficeNavigation({
   const ability = useAbility<ReturnType<typeof createAbility>>();
   const { setOpenMobile } = useSidebar();
   return (
-    <nav aria-label="Office navigation">
+    <nav aria-label="Office navigation" data-tour="navigation">
       {officeNavigation.map(({ label, items }) => {
         const visible = items.filter((item) => canOpen(ability, item));
         if (!visible.length) return null;
@@ -279,6 +279,8 @@ function OfficeShell({
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 sm:px-5 md:rounded-t-xl">
           <SidebarTrigger
             ref={trigger}
+            // Same anchor as the sidebar nav: it wins only when the sidebar is a closed sheet.
+            data-tour="navigation"
             className="size-11 md:size-8"
             aria-label="Toggle office navigation"
             aria-expanded={isMobile ? openMobile : open}

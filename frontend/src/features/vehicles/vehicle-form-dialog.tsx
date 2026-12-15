@@ -25,7 +25,7 @@ export function AddVehicleDialog({ csrfToken }: { csrfToken: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
+        <Button data-tour="vehicle-create">
           <Plus aria-hidden />
           New vehicle
         </Button>
