@@ -181,6 +181,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-43.3 | US-43 | sending pauses, the driver is asked to sign in, and the entries are kept | TC-43.3 | FE unit |
 | AC-43.4 | US-43 | the home shows how many are Waiting to send and Need attention, each opening the Outbox | TC-43.4 | FE unit |
 | AC-44.1 | US-44 | the first cue appears and can be dismissed; revisiting the page type leaves it dismissed or completed | TC-44.1 | FE unit |
+| AC-44.2 | US-44 | office page cues cover that page's controls and follow the user's permissions | TC-44.2 | FE unit, E2E |
 | AC-44.4 | US-44 | replay starts at the first cue in the current context | TC-44.4 | FE unit |
 | AC-44.5 | US-44 | the current control and instruction stay sharp over blurred surroundings; subtle motion, none with reduced motion | TC-44.5 | FE unit, manual |
 | AC-45.1 | US-45 | guidance appears in the action's own context; page and action histories are independent; one tutorial at a time | TC-45.1 | FE unit |
@@ -188,7 +189,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-45.3 | US-45 | the workflow proceeds normally and offers replay that preserves its state | TC-45.3 | FE unit |
 | AC-45.4 | US-45 | the tutorial explains the action first; it runs only on an explicit Continue, also on replay | TC-45.4 | FE unit |
 
-169 acceptance criteria, 166 covered. AC-44.2, AC-44.3, and AC-44.6 get their test cases with the M7 coverage tasks (T-7.2, T-7.3, T-7.7).
+169 acceptance criteria, 167 covered. AC-44.3 and AC-44.6 get their test cases with the M7 coverage tasks (T-7.3, T-7.7).
 
 ## 3. Test cases
 ### 3.1 Acceptance test cases
@@ -421,6 +422,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
 | TC-44.1 | AC-44.1 | FE unit | account u1 has not seen `page:demo` in this browser | the first tip appears on mount and the tutorial is marked shown; after a remount it doesn't start; account u2 and the installed-app context still get it; with `localStorage` throwing it shows once for the visit and the page keeps working |
+| TC-44.2 | AC-44.2 | FE unit, E2E | seeded Fleet Officer and Maintenance Officer sessions that haven't seen the office fleet and overview tutorials | the first visit to Dashboard, Expiring, Vehicles, a vehicle profile, Compliance, Drivers, a driver, Assignments, and Reports shows step 1 of that page's tutorial; a revisit, or another record of the same type, shows none; Take a tour replays it from step 1. The Dashboard navigation step points at the sidebar at 1280 px and at the menu button at 390 px. Steps for controls the role lacks (Add vehicle for the Maintenance Officer) are skipped |
 | TC-44.4 | AC-44.4 | FE unit | a seen page tutorial; then an open form with its own tutorial | Take a tour starts the page tutorial at step 1; with the form open it replays the form's tutorial; with immediate actions registered it opens a menu of "This page" and each action; focus returns to Take a tour on close |
 | TC-44.5 | AC-44.5 | FE unit, manual | an active tutorial whose second target is not rendered | the tip is a labelled dialog with "Step 1 of N", Back, Next or Done, and Close; missing targets are skipped and none left means no tutorial; blur panels surround the target, absorb clicks, and follow scroll; Esc closes only the tip. Manual: 1440 and 390 px, light and dark, and reduced motion show the same states without animation |
 | TC-45.1 | AC-45.1 | FE unit | a page tutorial active, then a form with `action:demo.create` opens | the action tutorial replaces the page tutorial; a page registering during an action never replaces it; `page:demo` and `action:demo.create` keep separate shown flags |

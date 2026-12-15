@@ -880,6 +880,16 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - **Take a tour** (a help icon) sits in the office header before the reminder bell and in the driver header before the account menu. It shows only when the screen has a tutorial. It replays the open form's tutorial, otherwise the page's. With immediate actions on the page, it opens a menu: "This page" and one item per action. Form Dialogs also carry a **Take a tour** link in their header.
   - Immediate actions (a download, a print) show their tutorial on first use instead of running. The last tip offers **Cancel** and **Continue**, and only Continue runs the action, after the tip has closed. Replay works the same way.
   - Tutorials never submit, confirm, close a Dialog, or clear entered values. Esc closes only the tip. Focus returns to where it was, or to Take a tour.
+  - Office fleet and overview page tutorials (T-7.2). Each step appears only when its control is shown to the user:
+    - `page:dashboard`: navigation (the sidebar, or the menu button on narrow screens), plate search, job orders awaiting approval, and upcoming renewals. Only this tutorial teaches navigation.
+    - `page:expiring`: reminder type tabs and the list.
+    - `page:vehicles`: Add vehicle, the Company and Personal tabs, and search and filters.
+    - `page:vehicle-profile`: the vehicle's actions, section tabs, and date range.
+    - `page:compliance`: status tabs, plate search, and adding or renewing coverage.
+    - `page:drivers`: Add driver, and search and filters.
+    - `page:driver-detail`: Assign and login actions, and section tabs.
+    - `page:assignments`: New assignment and the filters.
+    - `page:reports`: report type, the period and presets, and Preview.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts
