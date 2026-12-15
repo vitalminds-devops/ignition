@@ -209,6 +209,24 @@ describe('tutorial layer', () => {
 
     await waitFor(() => expect(topPanel).toHaveStyle({ height: '294px' }));
   });
+
+  it('places the tip beside a control too tall to fit it above or below', async () => {
+    // A long sidebar on a laptop-height window (768 px in jsdom).
+    setAnchorRect('one', { x: 8, y: 72, width: 240, height: 562 });
+    renderWithTutorials(<DemoPage />);
+
+    await waitFor(() =>
+      expect(tip('Open the list')).toHaveAttribute('data-side', 'right'),
+    );
+  });
+
+  it('keeps the tip below a control of normal height', async () => {
+    renderWithTutorials(<DemoPage />);
+
+    await waitFor(() =>
+      expect(tip('Open the list')).toHaveAttribute('data-side', 'bottom'),
+    );
+  });
 });
 
 function ReplayFormButton() {

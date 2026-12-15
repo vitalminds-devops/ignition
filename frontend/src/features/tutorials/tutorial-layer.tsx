@@ -18,6 +18,8 @@ import type { ActiveTutorial } from './tutorial-model';
 // DESIGN.md Motion: overlays leave in 140 ms; keep the last step on screen until then.
 const EXIT_MS = 160;
 const CUTOUT_PADDING = 6;
+// A control taller than this share of the window leaves no room above or below for the tip.
+const TALL_TARGET_SHARE = 0.5;
 
 interface Box {
   top: number;
@@ -138,6 +140,9 @@ export function TutorialLayer({
   if (!shown || !step || !target || !box) return null;
   const state = isOpen ? 'open' : 'closed';
   const isLast = shown.index === shown.steps.length - 1;
+  // Radix flips right to left when the right side has no room.
+  const side =
+    box.height > window.innerHeight * TALL_TARGET_SHARE ? 'right' : 'bottom';
 
   function continueAction() {
     // Lingering exit frames and double clicks must not run the action twice.
@@ -189,7 +194,7 @@ export function TutorialLayer({
             key={shown.index}
             data-slot="popover-content"
             data-tutorial
-            side="bottom"
+            side={side}
             align="start"
             sideOffset={12}
             collisionPadding={16}
