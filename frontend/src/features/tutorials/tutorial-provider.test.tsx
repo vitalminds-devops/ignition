@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setupRadixDom } from '@/test/radix';
 import { setupTutorialLayout } from './test-utils';
 import { hasSeenTutorial, markTutorialSeen } from './tutorial-memory';
 import type { TutorialId } from './tutorial-memory';
@@ -11,8 +12,9 @@ import {
   useTutorial,
   useTutorials,
 } from './tutorial-provider';
-import type { TutorialStep } from './tutorial-provider';
+import type { TutorialStep } from './tutorial-model';
 
+setupRadixDom();
 setupTutorialLayout();
 afterEach(() => {
   cleanup();
@@ -42,7 +44,7 @@ function Probe() {
 }
 
 const press = (name: string) =>
-  act(() => screen.getByRole('button', { name }).click());
+  act(() => screen.getByRole('button', { name, hidden: true }).click());
 
 function Anchors({ hide = [] }: { hide?: string[] }) {
   return (
@@ -91,7 +93,9 @@ function renderInProvider(ui: React.ReactNode) {
   );
 }
 
-const active = () => screen.getByRole('status', { name: 'active' });
+// The modal tip hides the page from assistive tech, so the probe is found with hidden.
+const active = () =>
+  screen.getByRole('status', { name: 'active', hidden: true });
 
 describe('tutorial provider', () => {
   it('starts an unseen page tutorial on mount and marks it shown', () => {
@@ -129,7 +133,9 @@ describe('tutorial provider', () => {
       );
     }
     renderInProvider(<Screen />);
-    act(() => screen.getByRole('button', { name: 'Open form' }).click());
+    act(() =>
+      screen.getByRole('button', { name: 'Open form', hidden: true }).click(),
+    );
 
     expect(active()).toHaveTextContent('action:demo.create#0/3');
   });
@@ -146,7 +152,9 @@ describe('tutorial provider', () => {
       );
     }
     renderInProvider(<Screen />);
-    act(() => screen.getByRole('button', { name: 'Show page' }).click());
+    act(() =>
+      screen.getByRole('button', { name: 'Show page', hidden: true }).click(),
+    );
 
     expect(active()).toHaveTextContent('action:demo.create#0/3');
   });
@@ -175,7 +183,9 @@ describe('tutorial provider', () => {
       );
     }
     renderInProvider(<Screen />);
-    act(() => screen.getByRole('button', { name: 'Hide' }).click());
+    act(() =>
+      screen.getByRole('button', { name: 'Hide', hidden: true }).click(),
+    );
     press('Probe next');
 
     expect(active()).toHaveTextContent('none');
@@ -194,7 +204,7 @@ describe('tutorial provider', () => {
     }
     renderInProvider(<Screen />);
     await act(async () =>
-      screen.getByRole('button', { name: 'Close form' }).click(),
+      screen.getByRole('button', { name: 'Close form', hidden: true }).click(),
     );
 
     expect(active()).toHaveTextContent('none');

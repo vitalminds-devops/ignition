@@ -16,6 +16,17 @@
   --shadow-overlay:
     0 2px 4px rgb(20 25 27 / 0.08), 0 12px 28px rgb(20 25 27 / 0.18);
   --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Tutorial target: one soft halo per step (DESIGN.md, Motion). */
+  --animate-tutorial-pulse: tutorial-pulse 600ms var(--ease-smooth);
+  @keyframes tutorial-pulse {
+    from {
+      box-shadow: 0 0 0 0
+        color-mix(in oklab, var(--foreground) 30%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 10px transparent;
+    }
+  }
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);

@@ -1,0 +1,222 @@
+'use client';
+
+import { XIcon } from 'lucide-react';
+import { Popover as PopoverPrimitive } from 'radix-ui';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { CSSProperties } from 'react';
+import { Button } from '@/components/ui/button';
+import { isAnchorAvailable } from './tutorial-model';
+import type { ActiveTutorial } from './tutorial-model';
+
+// DESIGN.md Motion: overlays leave in 140 ms; keep the last step on screen until then.
+const EXIT_MS = 160;
+const CUTOUT_PADDING = 6;
+
+interface Box {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+function measure(target: HTMLElement): Box {
+  const rect = target.getBoundingClientRect();
+  return {
+    top: rect.top - CUTOUT_PADDING,
+    left: rect.left - CUTOUT_PADDING,
+    width: rect.width + CUTOUT_PADDING * 2,
+    height: rect.height + CUTOUT_PADDING * 2,
+  };
+}
+
+/** Measures the target on every render; scroll and resize trigger a re-render. */
+function useTargetBox(target: HTMLElement | null): Box | null {
+  const [, setFrame] = useState(0);
+  useLayoutEffect(() => {
+    if (!target) return;
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setFrame((count) => count + 1));
+    };
+    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [target]);
+  return target ? measure(target) : null;
+}
+
+/** The four blurred panels around the cut-out; inline geometry because it is measured. */
+function panelStyles(box: Box): CSSProperties[] {
+  const right = box.left + box.width;
+  const bottom = box.top + box.height;
+  return [
+    { top: 0, left: 0, right: 0, height: Math.max(0, box.top) },
+    { top: bottom, left: 0, right: 0, bottom: 0 },
+    { top: box.top, left: 0, width: Math.max(0, box.left), height: box.height },
+    { top: box.top, left: right, right: 0, height: box.height },
+  ];
+}
+
+/** Keeps the last tutorial rendered briefly after it closes so it can fade out. */
+function useLingering(tutorial: ActiveTutorial | null): ActiveTutorial | null {
+  const [shown, setShown] = useState(tutorial);
+  if (tutorial && tutorial !== shown) setShown(tutorial);
+  useEffect(() => {
+    if (tutorial) return;
+    const timer = setTimeout(() => setShown(null), EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [tutorial]);
+  return shown;
+}
+
+export function TutorialLayer({
+  tutorial,
+  onNext,
+  onBack,
+  onClose,
+}: {
+  tutorial: ActiveTutorial | null;
+  onNext: () => void;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const shown = useLingering(tutorial);
+  const isOpen = tutorial !== null;
+  const step = shown?.steps[shown.index];
+  // The anchor was committed before the provider activated this step.
+  const target = step ? isAnchorAvailable(step.target) : null;
+  const box = useTargetBox(target);
+  const anchorRef = useMemo(() => ({ current: target }), [target]);
+  const isOpenRef = useRef(isOpen);
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const bodyId = useId();
+
+  if (!shown || !step || !target || !box) return null;
+  const state = isOpen ? 'open' : 'closed';
+  const isLast = shown.index === shown.steps.length - 1;
+
+  function restoreFocus() {
+    const returnFocus = shown?.returnFocus;
+    if (returnFocus?.isConnected && returnFocus !== document.body)
+      returnFocus.focus();
+    else target?.focus();
+  }
+
+  return (
+    <>
+      {panelStyles(box).map((style, index) => (
+        <div
+          key={index}
+          aria-hidden
+          data-testid="tutorial-blur"
+          data-state={state}
+          style={{ ...style, pointerEvents: 'auto' }}
+          className="fixed z-60 bg-background/50 backdrop-blur-xs duration-240 ease-(--ease-smooth) fill-mode-forwards data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-140 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none"
+        />
+      ))}
+      <div
+        key={`outline-${shown.index}`}
+        aria-hidden
+        data-state={state}
+        style={box}
+        className="pointer-events-none fixed z-60 rounded-[10px] outline-2 outline-foreground animate-tutorial-pulse data-[state=closed]:opacity-0 motion-reduce:animate-none"
+      />
+      <PopoverPrimitive.Root
+        open={isOpen}
+        modal
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+      >
+        <PopoverPrimitive.Anchor virtualRef={anchorRef} />
+        <PopoverPrimitive.Portal>
+          <PopoverPrimitive.Content
+            key={shown.index}
+            data-slot="popover-content"
+            side="bottom"
+            align="start"
+            sideOffset={12}
+            collisionPadding={16}
+            aria-labelledby={titleId}
+            aria-describedby={bodyId}
+            onInteractOutside={(event) => event.preventDefault()}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              primaryRef.current?.focus();
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (!isOpenRef.current) restoreFocus();
+            }}
+            className="z-70 w-80 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-popover-foreground shadow-overlay outline-hidden data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground tabular-nums">
+                Step {shown.index + 1} of {shown.steps.length}
+              </p>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Close tutorial"
+                className="-mr-2 pointer-coarse:size-11"
+                onClick={onClose}
+              >
+                <XIcon aria-hidden />
+              </Button>
+            </div>
+            <h2
+              id={titleId}
+              className="mt-1 text-base font-medium text-balance"
+            >
+              {step.title}
+            </h2>
+            <p
+              id={bodyId}
+              className="mt-1 text-sm text-muted-foreground text-pretty"
+            >
+              {step.body}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              {shown.index > 0 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="pointer-coarse:h-11"
+                  onClick={onBack}
+                >
+                  Back
+                </Button>
+              )}
+              <Button
+                ref={primaryRef}
+                size="sm"
+                className="pointer-coarse:h-11"
+                onClick={isLast ? onClose : onNext}
+              >
+                {isLast ? 'Done' : 'Next'}
+              </Button>
+            </div>
+          </PopoverPrimitive.Content>
+        </PopoverPrimitive.Portal>
+      </PopoverPrimitive.Root>
+    </>
+  );
+}
