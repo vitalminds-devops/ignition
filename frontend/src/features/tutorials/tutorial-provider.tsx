@@ -40,6 +40,14 @@ function focusedElement(): HTMLElement | null {
     : null;
 }
 
+function isDialogOpen(): boolean {
+  return (
+    document.querySelector(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+    ) !== null
+  );
+}
+
 function canReplace(
   current: ActiveTutorial | null,
   next: TutorialDefinition,
@@ -150,6 +158,8 @@ export function TutorialProvider({
       const def = registry.current.get(id);
       if (!def || hasSeenTutorial(userId, id)) return true;
       if (!canReplace(activeRef.current, def)) return false;
+      // A page tour that becomes ready late must not cover a form the user is working in.
+      if (def.kind === 'page' && isDialogOpen()) return false;
       return begin(def, focusedElement());
     },
     [userId, begin],

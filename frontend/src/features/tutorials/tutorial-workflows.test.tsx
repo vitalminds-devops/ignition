@@ -197,7 +197,7 @@ describe('tutorial workflows', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Print job order' }));
     await user.click(await screen.findByRole('button', { name: 'Continue' }));
 
-    expect(onPrint).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onPrint).toHaveBeenCalledTimes(1));
   });
 
   it('keeps page and action histories separate', () => {

@@ -188,6 +188,34 @@ describe('tutorial provider', () => {
     await waitFor(() => expect(active()).toHaveTextContent('page:demo#0/3'));
   });
 
+  it('waits for an open dialog to close before a late page tutorial starts', async () => {
+    function Screen() {
+      const [hide, setHide] = useState(['one', 'two', 'three']);
+      const [isDialogOpen, setIsDialogOpen] = useState(true);
+      return (
+        <>
+          <DemoPage hide={hide} />
+          {isDialogOpen && (
+            <div role="dialog" data-state="open" aria-label="Edit demo">
+              <button onClick={() => setIsDialogOpen(false)}>
+                Close dialog
+              </button>
+            </div>
+          )}
+          <button onClick={() => setHide([])}>Load</button>
+        </>
+      );
+    }
+    renderInProvider(<Screen />);
+    act(() => screen.getByRole('button', { name: 'Load' }).click());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(active()).toHaveTextContent('none');
+
+    act(() => screen.getByRole('button', { name: 'Close dialog' }).click());
+
+    await waitFor(() => expect(active()).toHaveTextContent('page:demo#0/3'));
+  });
+
   it('ends when the remaining controls disappear', () => {
     function Screen() {
       const [hide, setHide] = useState<string[]>([]);

@@ -100,7 +100,28 @@ describe('useGuardedAction', () => {
     await user.dblClick(screen.getByRole('button', { name: 'Continue' }));
     await tipGone();
 
-    expect(onDownload).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onDownload).toHaveBeenCalledTimes(1));
+  });
+
+  it('runs the action only after the tutorial has left the page', async () => {
+    const user = userEvent.setup();
+    const overlayAtRun: number[] = [];
+    render(
+      <TutorialProvider userId={userId}>
+        <DownloadButton
+          onDownload={() =>
+            overlayAtRun.push(
+              document.querySelectorAll('[data-tutorial]').length,
+            )
+          }
+        />
+      </TutorialProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Download PDF' }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    await waitFor(() => expect(overlayAtRun).toEqual([0]));
   });
 
   it('runs directly once the tutorial has been seen', async () => {
@@ -128,6 +149,6 @@ describe('useGuardedAction', () => {
     await user.click(screen.getByRole('button', { name: 'Replay download' }));
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(onDownload).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onDownload).toHaveBeenCalledTimes(1));
   });
 });

@@ -58,10 +58,14 @@ function useTargetBox(target: HTMLElement | null): Box | null {
     update();
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
+    // Notices a control that is re-rendered as a new node without the layer re-rendering.
+    const replaced = new MutationObserver(update);
+    replaced.observe(document.body, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
+      replaced.disconnect();
     };
   }, [target]);
   return target ? measure(target) : null;
@@ -108,6 +112,12 @@ export function TutorialLayer({
   // The anchor was committed before the provider activated this step.
   const target = step ? isAnchorAvailable(step.target) : null;
   const box = useTargetBox(target);
+  // A control can vanish mid-step (a permission refetch, a closing menu); skip to the next shown one or end.
+  const isStepMissing =
+    tutorial !== null && step !== undefined && target === null;
+  useEffect(() => {
+    if (isStepMissing) onNext();
+  }, [isStepMissing, onNext]);
   const anchorRef = useMemo(() => ({ current: target }), [target]);
   const isOpenRef = useRef(isOpen);
   useEffect(() => {
@@ -115,6 +125,13 @@ export function TutorialLayer({
   }, [isOpen]);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const continuedRef = useRef<ActiveTutorial | null>(null);
+  const pendingContinue = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (shown || !pendingContinue.current) return;
+    const run = pendingContinue.current;
+    pendingContinue.current = null;
+    run();
+  }, [shown]);
   const titleId = useId();
   const bodyId = useId();
 
@@ -127,7 +144,8 @@ export function TutorialLayer({
     if (!shown || continuedRef.current === shown) return;
     continuedRef.current = shown;
     onClose();
-    shown.def.onContinue?.();
+    // Runs once the overlay has left the page, so a print or a file dialog never captures it.
+    pendingContinue.current = shown.def.onContinue ?? null;
   }
 
   function restoreFocus() {

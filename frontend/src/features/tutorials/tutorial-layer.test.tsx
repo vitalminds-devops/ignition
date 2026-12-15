@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,6 +9,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   Dialog,
@@ -85,7 +87,34 @@ function renderWithTutorials(ui: React.ReactNode) {
 
 const tip = (name: string) => screen.getByRole('dialog', { name });
 
+function PageLosingFirstControl() {
+  const [hasFirst, setHasFirst] = useState(true);
+  useTutorial({ id: 'page:demo', label: 'This page', steps });
+  return (
+    <>
+      {hasFirst && <button data-tour="one">One</button>}
+      <button data-tour="two">Two</button>
+      <button onClick={() => setHasFirst(false)}>Remove first</button>
+    </>
+  );
+}
+
 describe('tutorial layer', () => {
+  it('moves on when the current step loses its control', async () => {
+    renderWithTutorials(<PageLosingFirstControl />);
+    expect(tip('Open the list')).toBeInTheDocument();
+
+    act(() =>
+      screen
+        .getByRole('button', { name: 'Remove first', hidden: true })
+        .click(),
+    );
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Filter the list' }),
+    ).toBeInTheDocument();
+  });
+
   it('shows the step as a labelled dialog and focuses it', async () => {
     renderWithTutorials(<DemoPage />);
 
