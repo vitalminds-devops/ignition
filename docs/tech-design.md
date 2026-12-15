@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.6 · Updated 2026-12-11 · Owner: nodexmon · Based on PRD v1.1
+> Status: Approved · Version 0.7 · Updated 2026-12-15 · Owner: nodexmon · Based on PRD v1.1
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -426,3 +426,4 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.6 | 2026-12-11 | Document offline forms and saved context, outbox review and sign-out behavior, and the offline driver journey (#200). |
 | 0.6 | 2026-12-11 | Document the private MinIO driver, cutover, environment prefixes, and storage verification. See ADR-0011. |
 | 0.6 | 2026-12-11 | Document the optional API port and its default of 3001. |
+| 0.7 | 2026-12-15 | Record the staging and production domains, external PostgreSQL as the default, and the dedicated PostgreSQL option (#211). |
