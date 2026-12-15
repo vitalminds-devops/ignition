@@ -1,0 +1,221 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { setupRadixDom } from '@/test/radix';
+import { setAnchorRect, setupTutorialLayout } from './test-utils';
+import { markTutorialSeen } from './tutorial-memory';
+import {
+  TutorialProvider,
+  useTutorial,
+  useTutorials,
+} from './tutorial-provider';
+import type { TutorialStep } from './tutorial-model';
+
+setupRadixDom();
+setupTutorialLayout();
+
+let userCount = 0;
+let userId = '';
+beforeEach(() => {
+  userCount += 1;
+  userId = `layer-user-${userCount}`;
+});
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+const steps: TutorialStep[] = [
+  { target: 'one', title: 'Open the list', body: 'Shows every record.' },
+  { target: 'two', title: 'Filter the list', body: 'Narrows the records.' },
+];
+
+function DemoPage() {
+  useTutorial({ id: 'page:demo', label: 'This page', steps });
+  return (
+    <>
+      <button data-tour="one">One</button>
+      <button data-tour="two">Two</button>
+    </>
+  );
+}
+
+function DemoForm() {
+  useTutorial({ id: 'action:demo.create', label: 'New demo', steps });
+  return (
+    <>
+      <input aria-label="Plate number" data-tour="one" />
+      <button data-tour="two" type="button">
+        Save
+      </button>
+    </>
+  );
+}
+
+function ReplayButton() {
+  const { start } = useTutorials();
+  return (
+    <button
+      onClick={(event) =>
+        start('page:demo', { returnFocus: event.currentTarget })
+      }
+    >
+      Take a tour
+    </button>
+  );
+}
+
+function renderWithTutorials(ui: React.ReactNode) {
+  return render(<TutorialProvider userId={userId}>{ui}</TutorialProvider>);
+}
+
+const tip = (name: string) => screen.getByRole('dialog', { name });
+
+function PageLosingFirstControl() {
+  const [hasFirst, setHasFirst] = useState(true);
+  useTutorial({ id: 'page:demo', label: 'This page', steps });
+  return (
+    <>
+      {hasFirst && <button data-tour="one">One</button>}
+      <button data-tour="two">Two</button>
+      <button onClick={() => setHasFirst(false)}>Remove first</button>
+    </>
+  );
+}
+
+describe('tutorial layer', () => {
+  it('moves on when the current step loses its control', async () => {
+    renderWithTutorials(<PageLosingFirstControl />);
+    expect(tip('Open the list')).toBeInTheDocument();
+
+    act(() =>
+      screen
+        .getByRole('button', { name: 'Remove first', hidden: true })
+        .click(),
+    );
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Filter the list' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the step as a labelled dialog and focuses it', async () => {
+    renderWithTutorials(<DemoPage />);
+
+    const dialog = tip('Open the list');
+    expect(dialog).toHaveTextContent('Step 1 of 2');
+    expect(dialog).toHaveTextContent('Shows every record.');
+    expect(
+      screen.getByRole('button', { name: 'Close tutorial' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    await waitFor(() =>
+      expect(dialog).toContainElement(document.activeElement as HTMLElement),
+    );
+  });
+
+  it('moves with Next and Back and closes with Done', async () => {
+    const user = userEvent.setup();
+    renderWithTutorials(<DemoPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(tip('Filter the list')).toHaveTextContent('Step 2 of 2');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(tip('Open the list')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Filter the list' }),
+      ).toBeNull(),
+    );
+  });
+
+  it('closes only the tip on Esc or a blur click inside a form dialog', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    markTutorialSeen(userId, 'action:demo.create');
+    renderWithTutorials(
+      <Dialog open onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogTitle>New demo</DialogTitle>
+          <DialogDescription>Add a demo record.</DialogDescription>
+          <DemoForm />
+          <ReplayFormButton />
+        </DialogContent>
+      </Dialog>,
+    );
+    await user.type(screen.getByLabelText('Plate number'), 'ABC 1234');
+    await user.click(screen.getByRole('button', { name: 'Replay form' }));
+
+    await user.click(screen.getAllByTestId('tutorial-blur')[0]);
+    expect(tip('Open the list')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Open the list' }),
+      ).toBeNull(),
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'New demo' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Plate number')).toHaveValue('ABC 1234');
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('returns focus to Take a tour when the tip closes', async () => {
+    const user = userEvent.setup();
+    markTutorialSeen(userId, 'page:demo');
+    renderWithTutorials(
+      <>
+        <DemoPage />
+        <ReplayButton />
+      </>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Take a tour' }));
+    await user.click(screen.getByRole('button', { name: 'Close tutorial' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Take a tour' })).toHaveFocus(),
+    );
+  });
+
+  it('follows the control when the page scrolls', async () => {
+    renderWithTutorials(<DemoPage />);
+    const topPanel = screen.getAllByTestId('tutorial-blur')[0];
+    expect(topPanel).toHaveStyle({ height: '114px' });
+
+    setAnchorRect('one', { x: 100, y: 300, width: 160, height: 36 });
+    fireEvent.scroll(window);
+
+    await waitFor(() => expect(topPanel).toHaveStyle({ height: '294px' }));
+  });
+});
+
+function ReplayFormButton() {
+  const { start } = useTutorials();
+  return (
+    <button type="button" onClick={() => start('action:demo.create')}>
+      Replay form
+    </button>
+  );
+}

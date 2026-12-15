@@ -46,6 +46,8 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { roleLabels } from '@/features/auth/session';
+import { TakeATourButton } from '@/features/tutorials/take-a-tour';
+import { TutorialProvider } from '@/features/tutorials/tutorial-provider';
 import type { Session } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -289,6 +291,7 @@ function OfficeShell({
             <PlateSearch userId={session.user.id} />
           )}
           <div className="ml-auto flex items-center gap-1">
+            <TakeATourButton />
             {ability.can('read', 'Reminder') && (
               <ReminderBell count={session.counts.expiringItems} />
             )}
@@ -327,7 +330,10 @@ function DriverShell({
               <AppLogoMark className="size-7" /> Ignition
             </Link>
           </Button>
-          <AccountMenu session={session} />
+          <div className="flex items-center gap-1">
+            <TakeATourButton />
+            <AccountMenu session={session} />
+          </div>
         </div>
       </header>
       <main
@@ -381,17 +387,19 @@ export function AuthenticatedShell({
   return (
     <AbilityProvider value={ability}>
       <SkipLink />
-      {session.user.role === 'DRIVER' ? (
-        <DriverShell session={session} pathname={pathname}>
-          {children}
-        </DriverShell>
-      ) : (
-        <SidebarProvider>
-          <OfficeShell session={session} pathname={pathname}>
+      <TutorialProvider userId={session.user.id}>
+        {session.user.role === 'DRIVER' ? (
+          <DriverShell session={session} pathname={pathname}>
             {children}
-          </OfficeShell>
-        </SidebarProvider>
-      )}
+          </DriverShell>
+        ) : (
+          <SidebarProvider>
+            <OfficeShell session={session} pathname={pathname}>
+              {children}
+            </OfficeShell>
+          </SidebarProvider>
+        )}
+      </TutorialProvider>
     </AbilityProvider>
   );
 }
