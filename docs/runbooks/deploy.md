@@ -1,6 +1,6 @@
 # Run and deploy Ignition
 
-> Status: Draft · Version 0.2 · Updated 2026-12-11 · Owner: DevOps
+> Status: Draft · Version 0.3 · Updated 2026-12-15 · Owner: DevOps
 
 ## Windows development
 
@@ -172,3 +172,4 @@ See [Environments and deployment](../tech-design.md#10-environments-and-deployme
 |---|---|---|
 | 0.2 | 2026-12-11 | Document development deployment and smoke checks, including VPS, DNS, backups, monitoring, and rollback (#15). |
 | 0.2 | 2026-12-11 | Document nightly off-site backups, restore drills, and incident response. See ADR-0009 (#59). |
+| 0.3 | 2026-12-15 | Document the external PostgreSQL deployment path, the dedicated PostgreSQL option, and attachment reconciliation (#211). |
