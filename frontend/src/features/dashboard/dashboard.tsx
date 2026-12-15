@@ -87,9 +87,9 @@ const DASHBOARD_TUTORIAL = [
     body: 'Open a status to see the vehicles in it, such as those under maintenance.',
   },
   {
-    target: 'dashboard-compliance',
+    target: 'dashboard-compliance-status',
     title: 'Check compliance',
-    body: 'Open a status to see its vehicles, or the expiry board for upcoming renewals.',
+    body: 'Open a status to see its vehicles. The expiry board below lists upcoming renewals.',
   },
   {
     target: 'dashboard-jobOrders',
@@ -97,11 +97,21 @@ const DASHBOARD_TUTORIAL = [
     body: 'See job orders by status, including those waiting for your approval.',
   },
   {
-    target: 'dashboard-fuel',
+    target: 'dashboard-fuel-header',
     title: 'Review fuel use',
     body: 'Set From and To dates, then apply them to see liters, spend, and the top vehicles for that period.',
   },
 ];
+
+/** Registers once the sections have loaded, so steps inside them aren't skipped at start. */
+function DashboardTutorial() {
+  useTutorial({
+    id: 'page:dashboard',
+    label: 'This page',
+    steps: DASHBOARD_TUTORIAL,
+  });
+  return null;
+}
 
 export function Dashboard({
   canApprove,
@@ -110,11 +120,6 @@ export function Dashboard({
   canApprove: boolean;
   sections: Record<keyof DashboardSections, boolean>;
 }) {
-  useTutorial({
-    id: 'page:dashboard',
-    label: 'This page',
-    steps: DASHBOARD_TUTORIAL,
-  });
   const [range, setRange] = useState<Range>({});
   const [draft, setDraft] = useState<Range | null>(null);
   const query = useQuery({
@@ -148,8 +153,8 @@ export function Dashboard({
     const failed = query.isError || data?.sectionErrors?.includes(key);
     if (!pending && !failed && data?.[key] === null) return null;
     return (
-      <Card className="min-w-0">
-        <CardHeader data-tour={`dashboard-${key}`}>
+      <Card className="min-w-0" data-tour={`dashboard-${key}`}>
+        <CardHeader data-tour={`dashboard-${key}-header`}>
           <CardTitle role="heading" aria-level={2}>
             {labels[key]}
           </CardTitle>
@@ -182,6 +187,7 @@ export function Dashboard({
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+      {!query.isPending && <DashboardTutorial />}
       {canApprove && approval !== undefined && (
         <ApprovalNotice count={approval} />
       )}
@@ -195,7 +201,7 @@ export function Dashboard({
         'compliance',
         data?.compliance && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" data-tour="dashboard-compliance-status">
               {Object.entries(data.compliance.counts).map(([key, count]) => {
                 const status = key as keyof typeof complianceStyles;
                 const style = complianceStyles[status];
