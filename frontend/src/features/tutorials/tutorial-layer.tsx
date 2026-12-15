@@ -36,6 +36,14 @@ function measure(target: HTMLElement): Box {
   };
 }
 
+/** Follows the control's own corners (a pill stays a pill) around the 6 px gap. */
+function outlineRadius(target: HTMLElement): number {
+  const radius = Number.parseFloat(
+    getComputedStyle(target).borderTopLeftRadius,
+  );
+  return (Number.isNaN(radius) ? 0 : radius) + CUTOUT_PADDING;
+}
+
 /** Measures the target on every render; scroll and resize trigger a re-render. */
 function useTargetBox(target: HTMLElement | null): Box | null {
   const [, setFrame] = useState(0);
@@ -135,18 +143,20 @@ export function TutorialLayer({
         <div
           key={index}
           aria-hidden
+          data-tutorial
           data-testid="tutorial-blur"
           data-state={state}
           style={{ ...style, pointerEvents: 'auto' }}
-          className="fixed z-60 bg-background/50 backdrop-blur-xs duration-240 ease-(--ease-smooth) fill-mode-forwards data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-140 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none"
+          className="fixed z-60 bg-background/50 backdrop-blur-xs duration-240 ease-(--ease-smooth) fill-mode-forwards data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-140 data-[state=open]:animate-in data-[state=open]:fade-in-0"
         />
       ))}
       <div
         key={`outline-${shown.index}`}
+        data-tutorial
         aria-hidden
         data-state={state}
-        style={box}
-        className="pointer-events-none fixed z-60 rounded-[10px] outline-2 outline-foreground animate-tutorial-pulse data-[state=closed]:opacity-0 motion-reduce:animate-none"
+        style={{ ...box, borderRadius: outlineRadius(target) }}
+        className="pointer-events-none fixed z-60 outline-2 outline-foreground animate-tutorial-pulse data-[state=closed]:opacity-0"
       />
       <PopoverPrimitive.Root
         open={isOpen}
@@ -160,6 +170,7 @@ export function TutorialLayer({
           <PopoverPrimitive.Content
             key={shown.index}
             data-slot="popover-content"
+            data-tutorial
             side="bottom"
             align="start"
             sideOffset={12}
@@ -175,7 +186,7 @@ export function TutorialLayer({
               event.preventDefault();
               if (!isOpenRef.current) restoreFocus();
             }}
-            className="z-70 w-80 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-popover-foreground shadow-overlay outline-hidden data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none"
+            className="z-70 w-80 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-popover-foreground shadow-overlay outline-hidden data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
           >
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs text-muted-foreground tabular-nums">

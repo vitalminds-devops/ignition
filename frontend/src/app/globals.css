@@ -229,3 +229,10 @@
     --tw-exit-translate-y: 0;
   }
 }
+
+/* Tutorials keep the same blur, outline, and tip under reduced motion, just without animation (AC-44.5). */
+@media (prefers-reduced-motion: reduce) {
+  [data-tutorial] {
+    animation: none !important;
+  }
+}
