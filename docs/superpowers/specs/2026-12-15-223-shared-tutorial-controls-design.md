@@ -58,7 +58,7 @@ Ship the one shared tutorial system that the coverage tasks (#224 to #236) plug 
 ### Tip and blur
 - The tip is the shadcn Popover anchored to the target, with a step count ("Step 2 of 4"), a title that starts with the action ("Choose the ownership"), a short body, and Back, Next or Done, plus a close button. The target scrolls into view when off screen.
 - Four fixed panels cover everything except the target's rectangle (plus 6 px). They use `backdrop-blur` and a light scrim, sit above dialogs, and absorb pointer events. They follow the target on scroll and resize.
-- The target gets a 2 px `ring` outline above the panels. The target stays interactive: using it is the user's explicit choice.
+- The target gets a 2 px outline that follows its corners. The tip is a modal popover, so the target is not clickable while a tip shows (a non-modal tip outside a Dialog's React tree would count as an outside click and close the form). Close the tip to use the control.
 
 ### Keyboard and focus
 - Opening moves focus to the tip. Tab stays within the tip. Esc closes the tip only, because Radix closes the top layer. Enter activates the focused button.
