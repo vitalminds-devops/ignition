@@ -23,7 +23,9 @@ import type {
 export interface TutorialControls {
   registered: TutorialDefinition[];
   active: ActiveTutorial | null;
-  start(id: TutorialId, opts?: { returnFocus?: HTMLElement | null }): void;
+  /** Returns false when none of the steps' controls are shown. */
+  start(id: TutorialId, opts?: { returnFocus?: HTMLElement | null }): boolean;
+  hasSeen(id: TutorialId): boolean;
   next(): void;
   back(): void;
   close(): void;
@@ -80,9 +82,10 @@ export function TutorialProvider({
   const begin = useCallback(
     (def: TutorialDefinition, returnFocus: HTMLElement | null) => {
       const steps = def.steps.filter((step) => isAnchorAvailable(step.target));
-      if (steps.length === 0) return;
+      if (steps.length === 0) return false;
       markTutorialSeen(userId, def.id);
       setActive({ def, steps, index: 0, returnFocus });
+      return true;
     },
     [userId, setActive],
   );
@@ -118,7 +121,10 @@ export function TutorialProvider({
       register,
       start(id, opts) {
         const def = registry.current.get(id);
-        if (def) begin(def, opts?.returnFocus ?? focusedElement());
+        return def ? begin(def, opts?.returnFocus ?? focusedElement()) : false;
+      },
+      hasSeen(id) {
+        return hasSeenTutorial(userId, id);
       },
       next() {
         const current = activeRef.current;
@@ -136,7 +142,7 @@ export function TutorialProvider({
         setActive(null);
       },
     }),
-    [registered, active, register, begin, setActive],
+    [registered, active, register, begin, setActive, userId],
   );
 
   return (
@@ -150,6 +156,11 @@ export function TutorialProvider({
       />
     </TutorialContext.Provider>
   );
+}
+
+/** The controls, or null outside the signed-in shell (for example in isolated tests). */
+export function useOptionalTutorials(): TutorialControls | null {
+  return useContext(TutorialContext);
 }
 
 export function useTutorials(): TutorialControls {

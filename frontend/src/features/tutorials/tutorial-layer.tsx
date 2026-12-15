@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { isAnchorAvailable } from './tutorial-model';
 import type { ActiveTutorial } from './tutorial-model';
@@ -106,12 +106,21 @@ export function TutorialLayer({
     isOpenRef.current = isOpen;
   }, [isOpen]);
   const primaryRef = useRef<HTMLButtonElement>(null);
+  const continuedRef = useRef<ActiveTutorial | null>(null);
   const titleId = useId();
   const bodyId = useId();
 
   if (!shown || !step || !target || !box) return null;
   const state = isOpen ? 'open' : 'closed';
   const isLast = shown.index === shown.steps.length - 1;
+
+  function continueAction() {
+    // Lingering exit frames and double clicks must not run the action twice.
+    if (!shown || continuedRef.current === shown) return;
+    continuedRef.current = shown;
+    onClose();
+    shown.def.onContinue?.();
+  }
 
   function restoreFocus() {
     const returnFocus = shown?.returnFocus;
@@ -194,29 +203,99 @@ export function TutorialLayer({
             >
               {step.body}
             </p>
-            <div className="mt-4 flex justify-end gap-2">
-              {shown.index > 0 && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="pointer-coarse:h-11"
-                  onClick={onBack}
-                >
-                  Back
-                </Button>
-              )}
-              <Button
-                ref={primaryRef}
-                size="sm"
-                className="pointer-coarse:h-11"
-                onClick={isLast ? onClose : onNext}
-              >
-                {isLast ? 'Done' : 'Next'}
-              </Button>
-            </div>
+            <TipActions
+              primaryRef={primaryRef}
+              hasBack={shown.index > 0}
+              isLast={isLast}
+              isImmediate={shown.def.kind === 'immediate'}
+              onBack={onBack}
+              onNext={onNext}
+              onClose={onClose}
+              onContinue={continueAction}
+            />
           </PopoverPrimitive.Content>
         </PopoverPrimitive.Portal>
       </PopoverPrimitive.Root>
     </>
   );
+}
+
+function TipActions({
+  primaryRef,
+  hasBack,
+  isLast,
+  isImmediate,
+  onBack,
+  onNext,
+  onClose,
+  onContinue,
+}: {
+  primaryRef: RefObject<HTMLButtonElement | null>;
+  hasBack: boolean;
+  isLast: boolean;
+  isImmediate: boolean;
+  onBack: () => void;
+  onNext: () => void;
+  onClose: () => void;
+  onContinue: () => void;
+}) {
+  const buttonClass = 'pointer-coarse:h-11';
+  const isDecision = isLast && isImmediate;
+  const primary = primaryAction({
+    isDecision,
+    isLast,
+    onContinue,
+    onClose,
+    onNext,
+  });
+  return (
+    <div className="mt-4 flex flex-wrap justify-end gap-2">
+      {hasBack && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={buttonClass}
+          onClick={onBack}
+        >
+          Back
+        </Button>
+      )}
+      {isDecision && (
+        <Button
+          variant="secondary"
+          size="sm"
+          className={buttonClass}
+          onClick={onClose}
+        >
+          Cancel
+        </Button>
+      )}
+      <Button
+        ref={primaryRef}
+        size="sm"
+        className={buttonClass}
+        onClick={primary.onClick}
+      >
+        {primary.label}
+      </Button>
+    </div>
+  );
+}
+
+function primaryAction({
+  isDecision,
+  isLast,
+  onContinue,
+  onClose,
+  onNext,
+}: {
+  isDecision: boolean;
+  isLast: boolean;
+  onContinue: () => void;
+  onClose: () => void;
+  onNext: () => void;
+}): { label: string; onClick: () => void } {
+  if (isDecision) return { label: 'Continue', onClick: onContinue };
+  if (isLast) return { label: 'Done', onClick: onClose };
+  return { label: 'Next', onClick: onNext };
 }
