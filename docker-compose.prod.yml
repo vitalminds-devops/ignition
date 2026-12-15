@@ -1,0 +1,27 @@
+services:
+  caddy:
+    ports: !override
+      - "172.17.3.35:8082:80"
+    volumes:
+      - ./deploy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+
+  api:
+    pull_policy: never
+    networks:
+      - default
+      - minio
+    environment:
+      NODE_EXTRA_CA_CERTS: /etc/ssl/minio/public.crt
+    volumes:
+      - /opt/minio/certs/minio-internal/public.crt:/etc/ssl/minio/public.crt:ro
+
+  web:
+    pull_policy: never
+
+  migrate:
+    pull_policy: never
+
+networks:
+  minio:
+    external: true
+    name: minio_default

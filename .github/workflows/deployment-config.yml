@@ -1,0 +1,72 @@
+name: Deployment configuration
+
+on:
+  pull_request:
+    branches: [development, staging, main]
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [staging, prod]
+
+    env:
+      IMAGE_TAG: validation
+      DATABASE_URL: postgresql://placeholder:placeholder@localhost/ignition
+      MIGRATION_DATABASE_URL: postgresql://placeholder:placeholder@localhost/ignition
+      FILE_STORAGE_DRIVER: s3
+      S3_ENDPOINT: https://minio:9000
+      S3_BUCKET: ignition
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: placeholder
+      S3_SECRET_ACCESS_KEY: placeholder
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Validate Docker Compose and Caddy
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$TARGET" == "prod" ]]; then
+            export DOMAIN=ignition.myfi.com.ph
+            export S3_PREFIX=uploads-prod
+          else
+            export DOMAIN=ignition-staging.myfi.com.ph
+            export S3_PREFIX=uploads-staging
+          fi
+
+          export APP_ORIGIN="https://$DOMAIN"
+
+          docker compose \
+            -p "ignition-$TARGET" \
+            -f docker-compose.yml \
+            -f "docker-compose.$TARGET.yml" \
+            --profile tools \
+            config --quiet
+
+          docker run --rm \
+            --network none \
+            -e DOMAIN="$DOMAIN" \
+            -v "$PWD/deploy/Caddyfile.$TARGET:/etc/caddy/Caddyfile:ro" \
+            --entrypoint caddy \
+            caddy:2-alpine \
+            validate \
+            --config /etc/caddy/Caddyfile \
+            --adapter caddyfile
