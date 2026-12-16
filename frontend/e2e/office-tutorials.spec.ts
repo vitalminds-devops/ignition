@@ -131,13 +131,17 @@ test('TC-45.4 Maintenance Officer submits and prints a job order only on Continu
   await expect(tip(page, 'Act on this job order')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  const submit = page.getByRole('button', { name: 'Submit for approval' });
-  await submit.click();
+  // The modal tip hides the page from the accessibility tree, so check the record itself.
+  const status = async () => {
+    const response = await page.request.get(`${API}/job-orders/${order.id}`);
+    return ((await response.json()) as { data: { status: string } }).data
+      .status;
+  };
+  await page.getByRole('button', { name: 'Submit for approval' }).click();
   await expect(tip(page, 'Submit it for approval')).toBeVisible();
-  await expect(submit).toBeVisible();
+  expect(await status()).toBe('DRAFT');
   await page.getByRole('button', { name: 'Continue' }).click();
-  // Submitted: For approval no longer offers Submit to its creator.
-  await expect(submit).toBeHidden();
+  await expect.poll(status).toBe('FOR_APPROVAL');
 
   await page.getByRole('link', { name: 'Print' }).click();
   await expect(tip(page, 'Print the job order')).toBeVisible();
