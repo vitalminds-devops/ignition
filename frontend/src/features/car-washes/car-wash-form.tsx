@@ -411,7 +411,8 @@ export function CarWashForm({
         className={office ? undefined : 'h-12 flex-1'}
         disabled={isUploading}
         isPending={isSubmitting}
-        data-tour={office ? 'car-wash-save' : undefined}
+        // On the button, not the full-width bar, so the outline stays on screen.
+        data-tour={office ? 'car-wash-save' : 'wash-actions'}
       >
         {wash ? 'Save changes' : 'Record car wash'}
       </Button>
@@ -440,10 +441,7 @@ export function CarWashForm({
           >
             {fields}
           </div>
-          <div
-            className="-mx-4 flex shrink-0 gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-            data-tour="wash-actions"
-          >
+          <div className="-mx-4 flex shrink-0 gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {actions}
           </div>
         </>

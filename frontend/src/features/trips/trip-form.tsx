@@ -763,10 +763,7 @@ function ActionBar({
 }) {
   const saveLabel = hasFailed ? 'Retry' : isEdit ? 'Save changes' : 'Save trip';
   return (
-    <div
-      className="sticky bottom-0 -mx-4 mt-6 flex gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-      data-tour="trip-actions"
-    >
+    <div className="sticky bottom-0 -mx-4 mt-6 flex gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       {step > 0 && (
         <Button
           type="button"
@@ -784,6 +781,8 @@ function ActionBar({
         <Button
           key="save"
           type="submit"
+          // On the button, not the full-width bar, so the outline stays on screen.
+          data-tour="trip-actions"
           size="lg"
           className={step > 0 ? 'h-12 flex-[4]' : 'h-12 flex-1'}
           isPending={isSubmitting}
@@ -793,6 +792,7 @@ function ActionBar({
       ) : (
         <Button
           key="continue"
+          data-tour="trip-actions"
           type="button"
           size="lg"
           className={step > 0 ? 'h-12 flex-[4]' : 'h-12 flex-1'}
