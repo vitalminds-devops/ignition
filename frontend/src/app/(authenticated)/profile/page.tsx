@@ -18,7 +18,7 @@ export default async function ProfilePage() {
           Your name, sign-in, and appearance in Ignition.
         </p>
       </header>
-      <Card>
+      <Card data-tour="profile-person">
         <CardContent>
           <ProfileForm session={session} />
         </CardContent>
@@ -31,13 +31,19 @@ export default async function ProfilePage() {
           <DetailRow label="Role">{roleLabels[user.role]}</DetailRow>
           <DetailRow label="Department">{user.department?.name}</DetailRow>
           <DetailRow label="Password">
-            <Button asChild variant="outline" size="sm" className="-my-1">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="-my-1"
+              data-tour="profile-password"
+            >
               <Link href="/change-password">Change password</Link>
             </Button>
           </DetailRow>
         </DetailSection>
       </DetailCard>
-      <Card>
+      <Card data-tour="profile-appearance">
         <CardContent>
           <AppearanceSettings userId={user.id} />
         </CardContent>

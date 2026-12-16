@@ -2,13 +2,14 @@ import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import {
+  ADMIN_SESSION,
   API,
   FLEET_SESSION,
   MAINTENANCE_SESSION,
   seedDriver,
 } from './driver-fixtures';
 
-// TC-44.2: the office page tutorials (T-7.2, T-7.5, T-7.6).
+// TC-44.2: the office page tutorials (T-7.2, T-7.5, T-7.6, T-7.7). TC-44.6: Profile.
 
 /** A page signed in with a role session whose tutorials are all unseen. */
 async function unseenPage(browser: Browser, session: string): Promise<Page> {
@@ -161,5 +162,23 @@ test('TC-44.2 Maintenance Officer skips Register a vehicle', async ({
   await expect(tip(page, 'Switch between company and personal')).toContainText(
     'Step 1 of 2',
   );
+  await page.context().close();
+});
+
+test('TC-44.2 Admin gets the administration and Profile tutorials once', async ({
+  browser,
+}) => {
+  const page = await unseenPage(browser, ADMIN_SESSION);
+  const me = await page.request.get(API + '/auth/me');
+  const { data } = (await me.json()) as { data: { user: { id: string } } };
+
+  await expectEachTutorialOnce(page, [
+    ['/admin/users', 'Add a user'],
+    [`/admin/users/${data.user.id}`, 'Reset the password'],
+    ['/admin/lookups', 'Pick a list'],
+    ['/admin/settings', 'Set the reminders'],
+    ['/admin/audit-log', 'Narrow the entries'],
+    ['/profile', 'Update your name'],
+  ]);
   await page.context().close();
 });

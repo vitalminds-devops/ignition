@@ -121,7 +121,7 @@ export function AddUserDialog({
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         {trigger ?? (
-          <Button>
+          <Button data-tour="user-create">
             <Plus aria-hidden /> Add user
           </Button>
         )}

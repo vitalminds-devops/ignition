@@ -122,6 +122,11 @@ test('J9 Admin creates a Driver login from the driver record; the driver signs i
   await test.step('the driver changes the temporary password and lands on /m', async () => {
     await signIn(driverPage, driver.username, temporaryPassword);
     await expect(driverPage).toHaveURL(/\/change-password/);
+    // TC-44.6: the required change shows its tutorial, which closes to the form.
+    await expect(
+      driverPage.getByRole('dialog', { name: 'Enter your current password' }),
+    ).toContainText('Step 1 of 3');
+    await driverPage.getByRole('button', { name: 'Close tutorial' }).click();
     const newPassword = randomBytes(24).toString('hex');
     await driverPage
       .getByLabel('Current password', { exact: true })

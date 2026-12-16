@@ -94,6 +94,7 @@ export function AddLookupForm({
     <form
       noValidate
       onSubmit={(event) => void form.handleSubmit(submit)(event)}
+      data-tour="lookups-add"
       className="flex items-start gap-2 sm:max-w-md"
     >
       <NameInput
