@@ -21,6 +21,10 @@ export const PAGE_TUTORIALS = [
   'page:checklist-detail',
   'page:car-washes',
   'page:car-wash-detail',
+  'page:spare-parts',
+  'page:spare-part-detail',
+  'page:vendors',
+  'page:mechanics',
 ] as const;
 
 /** localStorage entries that mark every page tutorial as seen for one account (ADR-0013). */

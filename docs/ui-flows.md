@@ -901,6 +901,11 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:checklist-detail`: Create job order, Complete for the driver, Edit, and the odometer readings.
     - `page:car-washes`: New car wash and the filters.
     - `page:car-wash-detail`: Edit and the wash details.
+  - Office stock and contacts page tutorials (T-7.6). Each step appears only when its control is shown to the user, and no step points at a table row, so empty lists still get their filters step:
+    - `page:spare-parts`: New spare part, and the search, status, vendor, and Low stock filters.
+    - `page:spare-part-detail`: Edit details, Record movement, the stock facts, and the Stock ledger and History tabs.
+    - `page:vendors`: New vendor, and the search and status filters.
+    - `page:mechanics`: New mechanic, and the search and status filters.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts

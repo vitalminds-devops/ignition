@@ -8,7 +8,7 @@ import {
   seedDriver,
 } from './driver-fixtures';
 
-// TC-44.2: the office page tutorials (T-7.2, T-7.5).
+// TC-44.2: the office page tutorials (T-7.2, T-7.5, T-7.6).
 
 /** A page signed in with a role session whose tutorials are all unseen. */
 async function unseenPage(browser: Browser, session: string): Promise<Page> {
@@ -99,6 +99,33 @@ test('TC-44.2 Maintenance Officer gets the activity and maintenance tutorials on
     [`/job-orders/${order.id}/edit`, 'Describe the request'],
     ['/checklists', 'Find the trips to follow up'],
     ['/car-washes', 'Record a car wash'],
+  ]);
+  await page.context().close();
+});
+
+test('TC-44.2 Maintenance Officer gets the stock and contacts tutorials once', async ({
+  browser,
+}) => {
+  const page = await unseenPage(browser, MAINTENANCE_SESSION);
+  const me = await page.request.get(API + '/auth/me');
+  const { data } = (await me.json()) as { data: { csrfToken: string } };
+  const created = await page.request.post(API + '/spare-parts', {
+    headers: { 'X-CSRF-Token': data.csrfToken },
+    data: {
+      name: 'T7 tutorial part ' + Date.now(),
+      unit: 'SET',
+      source: 'PURCHASED',
+      condition: 'NEW',
+    },
+  });
+  expect(created.status(), 'POST /spare-parts').toBe(201);
+  const part = ((await created.json()) as { data: { id: string } }).data;
+
+  await expectEachTutorialOnce(page, [
+    ['/spare-parts', 'Add a spare part'],
+    [`/spare-parts/${part.id}`, 'Correct the details'],
+    ['/vendors', 'Add a vendor'],
+    ['/mechanics', 'Add a mechanic'],
   ]);
   await page.context().close();
 });
