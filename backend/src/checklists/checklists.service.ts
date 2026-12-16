@@ -187,7 +187,7 @@ export class ChecklistsService {
         id: input.destinationSiteId,
       },
     ]);
-    await assertNoOpenChecklist(tx, input.vehicleId);
+    await assertNoOpenChecklist(tx, input.vehicleId, this.ability());
     await assertOdometerIn(
       tx,
       input.vehicleId,
@@ -559,12 +559,22 @@ async function lastReadings(
   );
 }
 
-async function assertNoOpenChecklist(tx: Tx, vehicleId: string): Promise<void> {
+/** AC-27.3: points to the open checklist only when the caller can read it. */
+async function assertNoOpenChecklist(
+  tx: Tx,
+  vehicleId: string,
+  ability: AppAbility,
+): Promise<void> {
   const open = await tx.checklist.findFirst({
     where: { vehicleId, status: 'OPEN' },
-    select: { id: true },
+    select: { id: true, driverId: true },
   });
   if (!open) return;
+  if (!ability.can('read', subject('Checklist', open)))
+    throw new ApiException(422, 'CHECKLIST_OPEN_EXISTS', {
+      message:
+        "Another driver's trip on this vehicle is still open. Ask the motorpool to complete it.",
+    });
   throw new ApiException(422, 'CHECKLIST_OPEN_EXISTS', {
     message: 'This vehicle already has an open checklist. Complete it first.',
     details: [{ field: 'openChecklistId', message: open.id }],

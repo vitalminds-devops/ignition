@@ -381,6 +381,33 @@ it('refuses a second checklist while one is Open and points to it (TC-27.3)', as
   });
 });
 
+it('refuses a driver without pointing to another driver’s open checklist (TC-27.3)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const first = await driverLogin(vehicle);
+  await file(first.session, await checklistBody(first.session, vehicle)).expect(
+    201,
+  );
+  // Reassigned while the first driver's trip is still Open.
+  await prisma.assignment.updateMany({
+    where: { driverId: first.driver.id, endedAt: null },
+    data: { endedAt: new Date(), endedById: admin.id },
+  });
+  const second = await driverLogin(vehicle);
+
+  const refused = await file(
+    second.session,
+    await checklistBody(second.session, vehicle),
+  ).expect(422);
+
+  const error = errorOf(refused.body) as { details?: unknown[] };
+  expect(error).toMatchObject({
+    code: 'CHECKLIST_OPEN_EXISTS',
+    message:
+      "Another driver's trip on this vehicle is still open. Ask the motorpool to complete it.",
+  });
+  expect(error.details ?? []).toEqual([]);
+});
+
 it('refuses an odometer in below the last odometer out and shows it (TC-27.4)', async () => {
   const vehicle = await createCompanyVehicle(prisma);
   const { session, driver, user } = await driverLogin(vehicle);

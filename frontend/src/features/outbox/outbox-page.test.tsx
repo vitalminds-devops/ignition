@@ -106,6 +106,32 @@ it('lists this driver’s entries by status, with the reason and an edit link', 
   expect(within(waiting).queryByRole('link', { name: 'Edit' })).toBeNull();
 });
 
+it('links a start refused for the driver’s own open trip instead of showing its id', async () => {
+  show([
+    entry({
+      localId: 'start-2',
+      kind: 'START_TRIP',
+      status: 'NEEDS_ATTENTION',
+      error: {
+        code: 'CHECKLIST_OPEN_EXISTS',
+        message:
+          'This vehicle already has an open checklist. Complete it first.',
+        details: [{ field: 'openChecklistId', message: 'open-1' }],
+      },
+    }),
+  ]);
+
+  const attention = await screen.findByRole('region', {
+    name: 'Needs attention · 1',
+  });
+  expect(
+    within(attention)
+      .getByRole('link', { name: 'Open that trip' })
+      .getAttribute('href'),
+  ).toBe('/m/trips/open-1');
+  expect(within(attention).queryByText('open-1')).toBeNull();
+});
+
 it('discards a start trip together with its waiting end trip after asking', async () => {
   show([refusedStart, waitingEnd]);
   const attention = await screen.findByRole('region', {
