@@ -914,6 +914,12 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:audit-log`: the filters, and the entries table whose View details expands the changed values.
     - `page:profile`: the Person form, Change password, and Appearance.
     - `page:change-password`: the current password, the new password and its confirmation, and Save password. The page has no app header, so **Take a tour** is a text button under the form, beside Back to profile, and shows during a required change too. Closing the tip leaves the form ready to fill.
+  - Driver form and Outbox page tutorials (T-7.8). Each step appears only when its control is on the screen, so a replay mid-form covers the current step. The `?entry=` edits from the Outbox and the old `/m/trips/{id}/end` address use the tutorial of the page they open. Office correction dialogs that reuse these forms aren't covered here:
+    - `page:trip-new`: Cancel trip (or Back to Outbox), the step progress, the current step's fields, and Continue or Save trip.
+    - `page:trip-edit`: the step progress, the current step's fields, and Continue or Save changes.
+    - `page:trip-end`: the odometer out, trip distance, and photo, and End trip.
+    - `page:wash-new`: the wash details, photo, and notes, and Record car wash. The page and the sheet over Wash share this tutorial. The sheet covers the driver header, so **Take a tour** is a text button in the sheet header, and the tutorial starts inside the open sheet.
+    - `page:outbox`: Send now, and the entries (or Nothing waiting). No step opens Discard.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts
