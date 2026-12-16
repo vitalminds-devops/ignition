@@ -119,7 +119,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-27.1 | US-27 | that vehicle and the current date and time are filled in, and the vehicle can't be changed | TC-27.1 | API |
 | AC-27.1a | US-27 | they pick from Company vehicles that aren't Disposed, out of service, or under an open job order | TC-27.1a | API |
 | AC-27.2 | US-27 | the checklist is saved as Open | TC-27.2 | API, E2E |
-| AC-27.3 | US-27 | it's refused with a link to complete the open one | TC-27.3 | API |
+| AC-27.3 | US-27 | it's refused with a link to complete the open one; another driver's open checklist gives a Driver no link | TC-27.3 | API, FE unit |
 | AC-27.4 | US-27 | the save is refused, and the last reading is shown | TC-27.4 | API |
 | AC-28.1 | US-28 | the checklist becomes Completed and the distance (out minus in) is shown | TC-28.1 | API, E2E |
 | AC-28.2 | US-28 | the save is refused | TC-28.2 | API |
@@ -327,7 +327,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-27.1 | AC-27.1 | API | a signed-in Driver with an assigned vehicle | that vehicle and the current date and time are filled in, and the vehicle can't be changed |
 | TC-27.1a | AC-27.1a | API | a signed-in Driver with no assigned vehicle | they pick from Company vehicles that aren't Disposed, out of service, or under an open job order |
 | TC-27.2 | AC-27.2 | API, E2E | the checklist | the checklist is saved as Open |
-| TC-27.3 | AC-27.3 | API | a vehicle whose latest checklist is still Open | it's refused with a link to complete the open one |
+| TC-27.3 | AC-27.3 | API, FE unit | a vehicle whose latest checklist is still Open; then the vehicle reassigned to a second driver while the first driver's trip is Open | it's refused with a link to complete the open one. The second driver is refused with no details and a message to ask the motorpool. FE unit: the trip form shows that message with no link, and an Outbox entry refused for the driver's own open trip shows Open that trip instead of the id |
 | TC-27.4 | AC-27.4 | API | an odometer in lower than the vehicle's last odometer out | the save is refused, and the last reading is shown |
 | TC-28.1 | AC-28.1 | API, E2E | my Open checklist | the checklist becomes Completed and the distance (out minus in) is shown |
 | TC-28.2 | AC-28.2 | API | an odometer out lower than the odometer in | the save is refused |
