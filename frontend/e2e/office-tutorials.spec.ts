@@ -165,7 +165,7 @@ test('TC-44.2 Maintenance Officer skips Register a vehicle', async ({
   await page.context().close();
 });
 
-test('TC-44.2 Admin gets the administration and Profile tutorials once', async ({
+test('TC-44.2 and TC-44.6 Admin gets the administration and account tutorials once', async ({
   browser,
 }) => {
   const page = await unseenPage(browser, ADMIN_SESSION);
@@ -179,6 +179,7 @@ test('TC-44.2 Admin gets the administration and Profile tutorials once', async (
     ['/admin/settings', 'Set the reminders'],
     ['/admin/audit-log', 'Narrow the entries'],
     ['/profile', 'Update your name'],
+    ['/change-password', 'Enter your current password'],
   ]);
   await page.context().close();
 });

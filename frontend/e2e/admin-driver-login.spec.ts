@@ -127,6 +127,11 @@ test('J9 Admin creates a Driver login from the driver record; the driver signs i
       driverPage.getByRole('dialog', { name: 'Enter your current password' }),
     ).toContainText('Step 1 of 3');
     await driverPage.getByRole('button', { name: 'Close tutorial' }).click();
+    await driverPage.getByRole('button', { name: 'Take a tour' }).click();
+    await expect(
+      driverPage.getByRole('dialog', { name: 'Enter your current password' }),
+    ).toContainText('Step 1 of 3');
+    await driverPage.keyboard.press('Escape');
     const newPassword = randomBytes(24).toString('hex');
     await driverPage
       .getByLabel('Current password', { exact: true })
