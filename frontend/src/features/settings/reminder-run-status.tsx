@@ -30,7 +30,7 @@ export function ReminderRunStatus({
   run: SystemSettings['lastReminderRun'];
 }) {
   return (
-    <div className="grid gap-4">
+    <div data-tour="settings-run" className="grid gap-4">
       {run?.status === 'FAILED' && (
         <Alert variant="destructive">
           <CircleAlert aria-hidden />

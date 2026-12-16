@@ -89,9 +89,17 @@ export function UserActions(props: ActionProps) {
       <ResetPasswordDialog
         {...props}
         {...control('reset')}
-        trigger={<Button variant="outline">Reset password</Button>}
+        trigger={
+          <Button variant="outline" data-tour="user-reset-password">
+            Reset password
+          </Button>
+        }
       />
-      <Button ref={editButton} onClick={() => setDialog('edit')}>
+      <Button
+        ref={editButton}
+        data-tour="user-edit"
+        onClick={() => setDialog('edit')}
+      >
         <Pencil aria-hidden /> Edit user
       </Button>
       <DropdownMenu modal={false}>
@@ -101,6 +109,7 @@ export function UserActions(props: ActionProps) {
             variant="outline"
             size="icon"
             aria-label="More actions"
+            data-tour="user-more"
           >
             <Ellipsis aria-hidden />
           </Button>

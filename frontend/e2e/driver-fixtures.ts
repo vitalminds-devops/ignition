@@ -120,6 +120,8 @@ export async function signInAsDriver(
   await page.getByLabel('Password', { exact: true }).fill(temporaryPassword);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/change-password/);
+  // A new account gets the Change password tutorial first; its blur would block Save.
+  await page.getByRole('button', { name: 'Close tutorial' }).click();
   const newPassword = randomBytes(24).toString('hex');
   await page
     .getByLabel('Current password', { exact: true })

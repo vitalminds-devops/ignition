@@ -906,6 +906,14 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:spare-part-detail`: Edit details, Record movement, the stock facts, and the Stock ledger and History tabs.
     - `page:vendors`: New vendor, and the search and status filters.
     - `page:mechanics`: New mechanic, and the search and status filters.
+  - Administration and account page tutorials (T-7.7). Each step appears only when its control is shown to the user. The admin pages show only to Admins, and `/admin/users/new` redirects, so it uses `page:users`:
+    - `page:users`: Add user, and the search, Role, Status, and Approval filters.
+    - `page:user-detail`: Reset password, Edit user, the ⋯ menu with Activate or Deactivate, and the Person, Sign-in, and Access summary.
+    - `page:lookups`: the list tabs, Sort A–Z (only when the list has values), and the add-value form.
+    - `page:settings`: the reminder window and email time, Save, and the last reminder run.
+    - `page:audit-log`: the filters, and the entries table whose View details expands the changed values.
+    - `page:profile`: the Person form, Change password, and Appearance.
+    - `page:change-password`: the current password, the new password and its confirmation, and Save password. The page has no app header, so **Take a tour** is a text button under the form, beside Back to profile, and shows during a required change too. Closing the tip leaves the form ready to fill.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts

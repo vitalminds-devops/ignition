@@ -48,6 +48,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import {
@@ -66,10 +67,33 @@ const SCREEN_READER_INSTRUCTIONS = {
 };
 
 // Values only move up and down, so keep the dragged row in its column.
+const LOOKUPS_TUTORIAL = [
+  {
+    target: 'lookups-tabs',
+    title: 'Pick a list',
+    body: 'Each tab is one list that forms offer. Drag a value’s handle to reorder it, rename it with the pencil, or switch it off.',
+  },
+  {
+    target: 'lookups-sort',
+    title: 'Sort the list A–Z',
+    body: 'Replace the current order with alphabetical order. You can still drag values afterwards.',
+  },
+  {
+    target: 'lookups-add',
+    title: 'Add a value',
+    body: 'Type a name and choose Add. It appears at the end of the open list.',
+  },
+];
+
 const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 /** `/admin/lookups`: one tab per list, synced to `?type=`. */
 export function LookupsPage({ csrfToken }: { csrfToken: string }) {
+  useTutorial({
+    id: 'page:lookups',
+    label: 'This page',
+    steps: LOOKUPS_TUTORIAL,
+  });
   const router = useRouter();
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const type = toLookupType(useSearchParams().get('type'));
@@ -92,7 +116,11 @@ export function LookupsPage({ csrfToken }: { csrfToken: string }) {
         }
       >
         <div className="flex items-center gap-4 shadow-[inset_0_-1px_0_var(--color-border)]">
-          <TabsList aria-label="Lists" className="min-w-0 flex-1">
+          <TabsList
+            aria-label="Lists"
+            data-tour="lookups-tabs"
+            className="min-w-0 flex-1"
+          >
             {lookupTypes.map(({ value, label }) => (
               <TabsTrigger key={value} value={value}>
                 {label}
@@ -411,7 +439,12 @@ function SortDialog({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" size="sm" disabled={disabled}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          data-tour="lookups-sort"
+        >
           <ArrowDownAZ aria-hidden />
           Sort A–Z
         </Button>

@@ -25,6 +25,13 @@ export const PAGE_TUTORIALS = [
   'page:spare-part-detail',
   'page:vendors',
   'page:mechanics',
+  'page:users',
+  'page:user-detail',
+  'page:lookups',
+  'page:settings',
+  'page:audit-log',
+  'page:profile',
+  'page:change-password',
 ] as const;
 
 /** localStorage entries that mark every page tutorial as seen for one account (ADR-0013). */
