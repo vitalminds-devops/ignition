@@ -446,7 +446,7 @@ function AccessSection({
   const roleError = errors.role?.message;
   const isDriver = role === 'DRIVER';
   return (
-    <FormSection title="Access">
+    <FormSection title="Access" data-tour="user-access">
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField id="user-role" label="Role" error={roleError}>
           <Controller

@@ -288,7 +288,7 @@ it('deactivates a driver only from Deactivate driver after its tutorial', async 
   expect(request.mock.calls[0][0]).toBe('/drivers/driver-1/deactivate');
 });
 
-it('starts Create login only for a driver’s login', async () => {
+it('starts Create login only for a driver’s login; Add user has its own (T-7.13)', async () => {
   const user = userEvent.setup();
   const driver = {
     id: 'driver-1',
@@ -308,12 +308,11 @@ it('starts Create login only for a driver’s login', async () => {
     </>,
   );
   await user.click(screen.getByRole('button', { name: 'Add user' }));
+  expect(await tip('Choose the role')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Close tutorial' }));
   expect(
     await screen.findByRole('dialog', { name: 'Add user' }),
   ).toBeInTheDocument();
-  expect(screen.queryByRole('dialog', { name: 'Choose the username' })).toBe(
-    null,
-  );
   await user.keyboard('{Escape}');
   await user.click(screen.getByRole('button', { name: 'Create login' }));
 

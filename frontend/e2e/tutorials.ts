@@ -84,6 +84,16 @@ export const ACTION_TUTORIALS = [
   'action:mechanic.create',
   'action:mechanic.edit',
   'action:report.export',
+  'action:user.create',
+  'action:user.edit',
+  'action:user.activate',
+  'action:user.deactivate',
+  'action:user.reset-password',
+  'action:user.temporary-password',
+  'action:lookup.rename',
+  'action:lookup.sort',
+  'action:lookup.status',
+  'action:account.sign-out',
 ] as const;
 
 /** localStorage entries that mark every page and action tutorial as seen for one account (ADR-0013). */
