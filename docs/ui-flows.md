@@ -946,7 +946,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:photo.view`: the full photo of a checklist odometer reading or an office car wash. Driver pages don't show it.
     - Create job order from a flagged checklist opens a page, so it uses `page:job-order-new`.
   - Stock, contacts, and report action tutorials (T-7.12):
-    - `action:spare-part.create` and `action:spare-part.edit`: the part details, the minimum stock and default vendor, the Active switch (Edit only, which is how a part is activated or deactivated), and Add spare part or Save changes. Edit is shared by the Spare parts row menu and Edit details.
+    - `action:spare-part.create` and `action:spare-part.edit`: the name, the unit and minimum stock (New only), the Active switch (Edit only, which is how a part is activated or deactivated), and Add spare part or Save changes. Edit is shared by the Spare parts row menu and Edit details.
     - `action:stock-movement.receive`, `.issue`, `.return`, and `.adjust`: Record movement on the part page and the Spare parts row menu. The tutorial follows the selected type: the type tabs, that type's fields, and Save movement. Switching to a type not yet seen starts its tutorial.
     - `action:vendor.create`, `action:vendor.edit`, `action:mechanic.create`, and `action:mechanic.edit`: the name, the contact details, the Active switch (Edit only), and Add or Save changes. Edit opens from the row menu.
     - `action:report.export`: Download .xlsx is an immediate action. The first click shows the tip, and only Continue downloads. Preview is part of the page form, so `page:reports` covers it.
@@ -954,15 +954,16 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:user.create`: Add user on Users. It covers the role and the **Can approve job orders** switch, the sign-in, the temporary password, and Create user. Create login on a driver keeps `action:driver-login.create`.
     - `action:user.edit`: the same fields without the password, including the approval switch, which is how approval access is granted or removed. It is shared by Edit user and the Users row menu.
     - `action:user.activate`, `action:user.deactivate`, and `action:user.reset-password`: what the change does, and the confirm button. They are shared by the user page and the Users row menu.
-    - `action:user.temporary-password`: starts when a temporary password shows after Add user, Create login, or Reset password, and points at Copy. It is a form tutorial, so the first copy isn't blocked.
+    - `action:user.temporary-password`: starts when a temporary password shows after Add user, Create login, or Reset password, and points at the password and Copy. It is a form tutorial, so the first copy isn't blocked.
     - `action:lookup.rename`: the name and Save, when the rename form opens. `action:lookup.sort`: what sorting does, and Sort.
+    - The lookup table keeps its rows mounted while a tutorial opens or closes, so a rename in progress keeps its text.
     - `action:lookup.status`: the Active switch on each value is an immediate action. The first toggle shows the tip on that switch, and only Continue changes it. Reordering by drag saves nothing until the drop, so `page:lookups` explains it.
     - `action:account.sign-out`: Sign out in the account menu, office and driver. The first use shows the tip on the account menu button after the menu closes, and Continue signs out the same way, including the unsent Outbox warning for Drivers.
     - Settings, Profile, Change password, Appearance, and the audit log's View details are page forms or read-only, so their page tutorials cover them.
   - Driver action tutorials (T-7.14). Start, edit, and end a trip, New wash, and Outbox Edit open pages, so they use their page tutorials. The odometer photo is part of those steps; the camera input isn't guarded:
     - `action:outbox.send`: Send now is an immediate action. The first tap shows the tip, and only Continue sends.
     - `action:outbox.discard`: what discarding removes, including a queued end of the same trip, and Discard. **Take a tour** is in its header.
-    - `action:app.install`: starts when the iPhone Install Ignition card shows and points at its steps. On Android, Chrome offers the install itself.
+    - `action:app.install`: starts when the iPhone Install Ignition card shows and points at its steps and the X that hides the card. It sits beside the page's own tutorial in **Take a tour**. On Android, Chrome offers the install itself.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts
