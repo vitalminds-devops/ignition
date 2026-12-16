@@ -890,6 +890,17 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:driver-detail`: Assign and login actions, and section tabs.
     - `page:assignments`: New assignment and the filters.
     - `page:reports`: report type, the period and presets, and Preview.
+  - Office activity and maintenance page tutorials (T-7.5). Each step appears only when its control is shown to the user. `/fuel/new`, `/fuel/{id}/edit`, and `/car-washes/new` redirect, so they use the tutorial of the page they redirect to:
+    - `page:fuel`: New entry, the search, dates, and Missing invoice filters, and the totals.
+    - `page:fuel-entry`: Edit and Add invoice, and the entry's details.
+    - `page:job-orders`: New job order, the Awaiting my approval tabs, the status buttons, and the search and dates.
+    - `page:job-order-new`: the request, Add material, and Create job order. Starting from a flagged checklist uses the same tutorial.
+    - `page:job-order-edit`: the request, Add material, and Save changes.
+    - `page:job-order-detail`: the job order's actions, its progress, receipts, and the section tabs.
+    - `page:checklists`: the filters.
+    - `page:checklist-detail`: Create job order, Complete for the driver, Edit, and the odometer readings.
+    - `page:car-washes`: New car wash and the filters.
+    - `page:car-wash-detail`: Edit and the wash details.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts

@@ -2,12 +2,13 @@ import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import {
+  API,
   FLEET_SESSION,
   MAINTENANCE_SESSION,
   seedDriver,
 } from './driver-fixtures';
 
-// TC-44.2: the office fleet and overview page tutorials (T-7.2).
+// TC-44.2: the office page tutorials (T-7.2, T-7.5).
 
 /** A page signed in with a role session whose tutorials are all unseen. */
 async function unseenPage(browser: Browser, session: string): Promise<Page> {
@@ -44,6 +45,15 @@ test('TC-44.2 Fleet Officer gets each page tutorial once and can replay it', asy
     ['/reports', 'Choose a report'],
   ] as const;
   const page = await unseenPage(browser, FLEET_SESSION);
+  await expectEachTutorialOnce(page, pages);
+  await page.context().close();
+});
+
+/** Each page shows step 1 on first visit, none on a revisit, and step 1 again from Take a tour. */
+async function expectEachTutorialOnce(
+  page: Page,
+  pages: readonly (readonly [string, string])[],
+): Promise<void> {
   for (const [path, title] of pages) {
     await test.step(path, async () => {
       await page.goto(path);
@@ -60,6 +70,44 @@ test('TC-44.2 Fleet Officer gets each page tutorial once and can replay it', asy
       await page.keyboard.press('Escape');
     });
   }
+}
+
+test('TC-44.2 Maintenance Officer gets the activity and maintenance tutorials once', async ({
+  browser,
+}) => {
+  const page = await unseenPage(browser, MAINTENANCE_SESSION);
+  const me = await page.request.get(API + '/auth/me');
+  const { data } = (await me.json()) as { data: { csrfToken: string } };
+  const created = await page.request.post(API + '/job-orders', {
+    headers: { 'X-CSRF-Token': data.csrfToken },
+    data: {
+      serviceType: 'REPAIR',
+      vehicleId,
+      dateRequested: new Date(Date.now() + 8 * 3_600_000)
+        .toISOString()
+        .slice(0, 10),
+      complaint: 'T7 tutorial check',
+    },
+  });
+  expect(created.status(), 'POST /job-orders').toBe(201);
+  const order = ((await created.json()) as { data: { id: string } }).data;
+
+  await expectEachTutorialOnce(page, [
+    ['/job-orders', 'Create a job order'],
+    ['/job-orders/new', 'Describe the request'],
+    [`/job-orders/${order.id}`, 'Act on this job order'],
+    [`/job-orders/${order.id}/edit`, 'Describe the request'],
+    ['/checklists', 'Find the trips to follow up'],
+    ['/car-washes', 'Record a car wash'],
+  ]);
+  await page.context().close();
+});
+
+test('TC-44.2 Fleet Officer gets the Fuel tutorial once', async ({
+  browser,
+}) => {
+  const page = await unseenPage(browser, FLEET_SESSION);
+  await expectEachTutorialOnce(page, [['/fuel', 'Record a fuel purchase']]);
   await page.context().close();
 });
 

@@ -33,6 +33,7 @@ import { Switch } from '@/components/ui/switch';
 import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
 import { listAllLookups, lookupKeys } from '@/features/lookups/api';
 import type { LookupType } from '@/features/lookups/api';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
 import { ApiError } from '@/lib/api-client';
 import {
@@ -330,7 +331,7 @@ export function TotalsStrip({ totals }: { totals?: FuelTotals }) {
     ['Actual amount', totals && formatMoney(totals.actualAmount)],
   ] as const;
   return (
-    <Card className="px-5 py-4">
+    <Card className="px-5 py-4" data-tour="fuel-totals">
       <dl
         aria-label="Totals for these filters"
         className="grid gap-4 sm:grid-cols-3"
@@ -346,6 +347,24 @@ export function TotalsStrip({ totals }: { totals?: FuelTotals }) {
   );
 }
 
+const FUEL_TUTORIAL = [
+  {
+    target: 'fuel-create',
+    title: 'Record a fuel purchase',
+    body: 'Charge it to a vehicle or a container, with its PO and invoice.',
+  },
+  {
+    target: 'fuel-filters',
+    title: 'Narrow the list',
+    body: 'Search a PO number or invoice, pick dates, or show only entries missing an invoice.',
+  },
+  {
+    target: 'fuel-totals',
+    title: 'Check the totals',
+    body: 'Liters and amounts add up every entry that matches the filters, not just this page.',
+  },
+];
+
 /** `/fuel`: filters in the URL, totals for every match (AC-16.1). */
 export function FuelList({
   canCreate,
@@ -356,6 +375,7 @@ export function FuelList({
   canUpdate: boolean;
   csrfToken: string;
 }) {
+  useTutorial({ id: 'page:fuel', label: 'This page', steps: FUEL_TUTORIAL });
   const params = fuelQuery(useSearchParams());
   const router = useRouter();
   const query = params.toString();
@@ -429,6 +449,7 @@ export function FuelList({
       <div
         role="group"
         aria-label="Fuel filters"
+        data-tour="fuel-filters"
         className="flex flex-wrap items-end gap-2"
       >
         <ListSearch

@@ -171,6 +171,7 @@ export function MaterialsEditor({ form }: { form: Form }) {
         variant="outline"
         disabled={lines.fields.length >= MAX_LINES}
         onClick={() => lines.append(EMPTY_LINE)}
+        data-tour="job-order-materials"
       >
         <Plus aria-hidden /> Add material
       </Button>

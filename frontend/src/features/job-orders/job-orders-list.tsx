@@ -24,6 +24,7 @@ import { recordName } from '@/features/maintenance-directory/directory';
 import type { DirectoryRecord } from '@/features/maintenance-directory/directory';
 import { allOptions } from '@/features/spare-parts/api';
 import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDate, formatMoney } from '@/lib/formatters';
 import {
@@ -172,6 +173,29 @@ function useFilterOptions() {
   };
 }
 
+const JOB_ORDERS_TUTORIAL = [
+  {
+    target: 'job-order-create',
+    title: 'Create a job order',
+    body: 'Start a repair or maintenance request. It stays a draft until you submit it for approval.',
+  },
+  {
+    target: 'job-orders-approval',
+    title: 'See what needs your approval',
+    body: 'Switch to the job orders waiting for you to approve or return.',
+  },
+  {
+    target: 'job-orders-status',
+    title: 'Filter by status',
+    body: 'Show job orders at one step, from Draft to Completed.',
+  },
+  {
+    target: 'job-orders-filters',
+    title: 'Find a job order',
+    body: 'Search a JO number or complaint, or pick a date range.',
+  },
+];
+
 /** `/job-orders`: filters, tab, sort, and page live in the URL (US-24, AC-19.2). */
 export function JobOrdersList({
   canCreate,
@@ -182,6 +206,11 @@ export function JobOrdersList({
   canApprove: boolean;
   csrfToken: string;
 }) {
+  useTutorial({
+    id: 'page:job-orders',
+    label: 'This page',
+    steps: JOB_ORDERS_TUTORIAL,
+  });
   const params = jobOrderQuery(useSearchParams());
   const router = useRouter();
   const query = params.toString();
@@ -247,7 +276,7 @@ export function JobOrdersList({
         description="Repair and maintenance requests and their approval."
       >
         {canCreate && (
-          <Button asChild>
+          <Button asChild data-tour="job-order-create">
             <Link href={jobOrdersPath + '/new'}>
               <Plus aria-hidden /> New job order
             </Link>
@@ -261,7 +290,7 @@ export function JobOrdersList({
             change('awaitingMyApproval', tab === 'awaiting' ? 'true' : '')
           }
         >
-          <TabsList>
+          <TabsList data-tour="job-orders-approval">
             <TabsTrigger value="all">All job orders</TabsTrigger>
             <TabsTrigger value="awaiting">Awaiting my approval</TabsTrigger>
           </TabsList>
@@ -270,6 +299,7 @@ export function JobOrdersList({
       <div
         role="group"
         aria-label="Status"
+        data-tour="job-orders-status"
         className="flex flex-wrap items-center gap-2"
       >
         {[
@@ -292,6 +322,7 @@ export function JobOrdersList({
       <div
         role="group"
         aria-label="Job order filters"
+        data-tour="job-orders-filters"
         className="flex flex-wrap items-end gap-2"
       >
         <ListSearch

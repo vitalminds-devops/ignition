@@ -2,9 +2,14 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { QueryProvider } from '@/components/query-provider';
 import type { Session } from '@/features/auth/session';
+import type { CarWash } from '@/features/car-washes/api';
+import { CarWashDetail } from '@/features/car-washes/car-wash-detail';
+import { FuelList } from '@/features/fuel/fuel-list';
+import { JobOrdersList } from '@/features/job-orders/job-orders-list';
 import { AuthenticatedShell } from '@/features/shell/shell';
 import { VehiclesList } from '@/features/vehicles/vehicles-list';
 import { getBrowserApi } from '@/lib/api-client';
@@ -137,6 +142,94 @@ it('starts the Vehicles tutorial at Register a vehicle for roles that can add on
   renderVehicles(true);
   const tip = await screen.findByRole('dialog', { name: 'Register a vehicle' });
   expect(tip).toHaveTextContent('Step 1 of 3');
+});
+
+function renderWithTutorials(children: ReactNode) {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TutorialProvider userId={userId}>{children}</TutorialProvider>
+    </QueryClientProvider>,
+  );
+}
+
+it('starts the Fuel tutorial at Record a fuel purchase for roles that can add one', async () => {
+  renderWithTutorials(<FuelList canCreate canUpdate csrfToken="csrf" />);
+  const tip = await screen.findByRole('dialog', {
+    name: 'Record a fuel purchase',
+  });
+  expect(tip).toHaveTextContent('Step 1 of 3');
+});
+
+it('skips Record a fuel purchase for roles that cannot add one', async () => {
+  renderWithTutorials(
+    <FuelList canCreate={false} canUpdate={false} csrfToken="csrf" />,
+  );
+  const tip = await screen.findByRole('dialog', { name: 'Narrow the list' });
+  expect(tip).toHaveTextContent('Step 1 of 2');
+});
+
+it('shows the approval tabs step only to approvers', async () => {
+  renderWithTutorials(<JobOrdersList canCreate canApprove csrfToken="csrf" />);
+  expect(
+    await screen.findByRole('dialog', { name: 'Create a job order' }),
+  ).toHaveTextContent('Step 1 of 4');
+});
+
+it('skips the approval tabs step for non-approvers', async () => {
+  renderWithTutorials(
+    <JobOrdersList canCreate canApprove={false} csrfToken="csrf" />,
+  );
+  expect(
+    await screen.findByRole('dialog', { name: 'Create a job order' }),
+  ).toHaveTextContent('Step 1 of 3');
+});
+
+function carWash(id: string): CarWash {
+  return {
+    id,
+    vehicle: {
+      id: 'v1',
+      plateNumber: 'ABC 1234',
+      brand: 'Toyota',
+      model: 'Hilux',
+    },
+    driver: { id: 'd1', name: 'Test Driver' },
+    washDate: '2026-12-01',
+    location: 'Motorpool',
+    notes: null,
+    photo: {
+      id: 'f1',
+      category: 'CAR_WASH_PHOTO',
+      originalName: 'wash.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: 1,
+      hasThumbnail: false,
+    },
+    createdBy: { id: 'u1', name: 'Test Officer' },
+    createdAt: '2026-12-01T00:00:00Z',
+    updatedAt: '2026-12-01T00:00:00Z',
+  };
+}
+
+it('shares the car wash detail tutorial across records', async () => {
+  vi.mocked(getBrowserApi().request).mockImplementation((url: string) =>
+    Promise.resolve(carWash(url.split('/').pop() ?? '')),
+  );
+  const { unmount } = renderWithTutorials(
+    <CarWashDetail initial={carWash('w1')} csrfToken="csrf" canUpdate />,
+  );
+  expect(
+    await screen.findByRole('dialog', { name: 'Correct the record' }),
+  ).toHaveTextContent('Step 1 of 2');
+  unmount();
+
+  renderWithTutorials(
+    <CarWashDetail initial={carWash('w2')} csrfToken="csrf" canUpdate />,
+  );
+  expect(
+    await screen.findByRole('heading', { name: /Car wash/ }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 it('skips Register a vehicle for roles that cannot add one', async () => {

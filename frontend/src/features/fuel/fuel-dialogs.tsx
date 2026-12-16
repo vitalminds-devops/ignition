@@ -74,7 +74,7 @@ export function AddFuelDialog({ csrfToken }: { csrfToken: string }) {
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <Button>
+        <Button data-tour="fuel-create">
           <Plus aria-hidden />
           New entry
         </Button>

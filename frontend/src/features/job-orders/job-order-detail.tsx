@@ -28,6 +28,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
   formatManilaDate,
@@ -133,7 +134,11 @@ function Stepper({ status }: { status: JobOrderStatus }) {
   if (status === 'CANCELLED') return null;
   const current = STEPS.indexOf(status === 'ON_HOLD' ? 'IN_PROGRESS' : status);
   return (
-    <ol aria-label="Progress" className="flex flex-wrap items-center gap-2">
+    <ol
+      aria-label="Progress"
+      className="flex flex-wrap items-center gap-2"
+      data-tour="job-order-progress"
+    >
       {STEPS.map((step, index) => {
         const isDone = index < current || status === 'COMPLETED';
         const isCurrent = index === current && status !== 'COMPLETED';
@@ -371,6 +376,29 @@ function Details({ order }: { order: JobOrder }) {
   );
 }
 
+const JOB_ORDER_TUTORIAL = [
+  {
+    target: 'job-order-actions',
+    title: 'Act on this job order',
+    body: 'Print it, or take the next step. Only the steps you can take now are shown.',
+  },
+  {
+    target: 'job-order-progress',
+    title: 'Follow its progress',
+    body: 'See where it is between Draft and Completed.',
+  },
+  {
+    target: 'job-order-receipts',
+    title: 'Keep the receipts',
+    body: 'Open the receipts and invoices for this job order, or attach them when you can.',
+  },
+  {
+    target: 'job-order-sections',
+    title: 'Open the history',
+    body: 'See every change made to this job order.',
+  },
+];
+
 /** `/job-orders/{id}` (UI flows): actions come only from `allowedActions`. */
 export function JobOrderDetail({
   id,
@@ -379,6 +407,11 @@ export function JobOrderDetail({
   id: string;
   csrfToken: string;
 }) {
+  useTutorial({
+    id: 'page:job-order-detail',
+    label: 'This page',
+    steps: JOB_ORDER_TUTORIAL,
+  });
   return (
     <WithJobOrder id={id}>
       {(order) => (
@@ -405,7 +438,10 @@ export function JobOrderDetail({
           <Stepper status={order.status} />
           <StateAlerts order={order} />
           <Tabs defaultValue="details">
-            <TabsList aria-label="Job order sections">
+            <TabsList
+              aria-label="Job order sections"
+              data-tour="job-order-sections"
+            >
               <TabsTrigger value="details">Details</TabsTrigger>
               <TabsTrigger value="history">History</TabsTrigger>
             </TabsList>

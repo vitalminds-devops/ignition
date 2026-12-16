@@ -27,7 +27,7 @@ export function CarWashDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
+        <Button data-tour={wash ? 'car-wash-edit' : 'car-wash-create'}>
           {wash ? <Pencil aria-hidden /> : <Plus aria-hidden />}
           {wash ? 'Edit' : 'New car wash'}
         </Button>
