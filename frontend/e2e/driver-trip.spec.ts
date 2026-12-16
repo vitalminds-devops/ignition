@@ -56,6 +56,46 @@ function next(page: Page) {
   return page.getByRole('button', { name: 'Continue' }).click();
 }
 
+test('TC-44.3 New trip shows its tutorial once and keeps the answers', async ({
+  page,
+  baseURL,
+}) => {
+  const driver = await seedDriver(baseURL, 'T8');
+  const { userId } = await signInAsDriver(page, driver);
+  await page.evaluate(
+    (key) => localStorage.removeItem(key),
+    `ignition.tutorial.v1.browser.${userId}.page:trip-new`,
+  );
+  await page.goto('/m/trips/new');
+  const tip = page.getByRole('dialog', { name: 'Leave without filing' });
+  await expect(tip).toContainText('Step 1 of 4');
+  await page.getByRole('button', { name: 'Close tutorial' }).click();
+  await expect(tip).toBeHidden();
+
+  await choose(page, /^Origin/);
+  const origin = await page
+    .getByRole('button', { name: /^Origin/ })
+    .innerText();
+  await page.getByRole('button', { name: 'Take a tour' }).click();
+  await expect(tip).toBeVisible();
+  for (let step = 0; step < 3; step++)
+    await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'Continue, then save the trip' }),
+  ).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(
+    'Step 1 of 6',
+  );
+  await expect(page.getByRole('button', { name: /^Origin/ })).toHaveText(
+    origin,
+  );
+
+  await page.reload();
+  await expect(page.getByText(/Step 1 of 6/)).toBeVisible();
+  await expect(tip).toBeHidden();
+});
+
 test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
   page,
   baseURL,

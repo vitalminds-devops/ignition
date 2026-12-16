@@ -22,6 +22,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { formatManilaDateTime } from '@/lib/formatters';
 import { discardOutboxEntries } from './outbox-store';
 import type { OutboxKind, QueuedEntry } from './outbox-store';
@@ -40,6 +41,19 @@ const EDIT_PATHS: Record<OutboxKind, string> = {
   CAR_WASH: '/m/wash/new',
 };
 
+const OUTBOX_TUTORIAL = [
+  {
+    target: 'outbox-send',
+    title: 'Send now when you have signal',
+    body: 'Entries also send on their own when signal returns. Until then they stay on this phone.',
+  },
+  {
+    target: 'outbox-entries',
+    title: 'Fix what needs attention',
+    body: 'An entry the server refused shows why. Tap Edit to fix and resend it, or Discard to drop it.',
+  },
+];
+
 export function editEntryUrl(entry: QueuedEntry): string {
   return (
     EDIT_PATHS[entry.kind] +
@@ -50,6 +64,11 @@ export function editEntryUrl(entry: QueuedEntry): string {
 
 /** `/m/outbox`: the driver's entries on this phone (US-43). Works offline (BR-36). */
 export function OutboxPage(): JSX.Element {
+  useTutorial({
+    id: 'page:outbox',
+    label: 'This page',
+    steps: OUTBOX_TUTORIAL,
+  });
   const { entries, isPending } = useOutboxEntries();
   const [isSignInNeeded, setIsSignInNeeded] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -79,6 +98,7 @@ export function OutboxPage(): JSX.Element {
         <h1 className="text-2xl font-semibold tracking-tight">Outbox</h1>
         <Button
           className="h-11"
+          data-tour="outbox-send"
           disabled={!waiting.length}
           isPending={isSending}
           onClick={() => void sendNow()}
@@ -97,19 +117,21 @@ export function OutboxPage(): JSX.Element {
           </AlertDescription>
         </Alert>
       )}
-      {isPending && <Skeleton className="h-28 w-full rounded-xl" />}
-      {!isPending && !entries.length && (
-        <EmptyState
-          title="Nothing waiting"
-          description="Everything you filed has been sent."
+      <div className="space-y-6" data-tour="outbox-entries">
+        {isPending && <Skeleton className="h-28 w-full rounded-xl" />}
+        {!isPending && !entries.length && (
+          <EmptyState
+            title="Nothing waiting"
+            description="Everything you filed has been sent."
+          />
+        )}
+        <EntryGroup
+          title="Needs attention"
+          entries={needsAttention}
+          all={entries}
         />
-      )}
-      <EntryGroup
-        title="Needs attention"
-        entries={needsAttention}
-        all={entries}
-      />
-      <EntryGroup title="Waiting to send" entries={waiting} all={entries} />
+        <EntryGroup title="Waiting to send" entries={waiting} all={entries} />
+      </div>
     </div>
   );
 }

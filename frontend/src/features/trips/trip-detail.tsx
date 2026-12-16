@@ -8,12 +8,13 @@ import { PlateChip } from '@/components/plate-chip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDateTime, formatOdometer } from '@/lib/formatters';
 import { endTripUrl, getTrip, tripKeys, tripUrl } from './api';
 import type { Trip } from './api';
 import { InspectionGrid } from './inspection-grid';
-import { TripForm } from './trip-form';
+import { EDIT_TRIP_TUTORIAL, TripForm } from './trip-form';
 import { TripStatus } from './trip-list';
 
 function useTrip(id: string) {
@@ -151,6 +152,11 @@ export function TripEdit({
   id: string;
   csrfToken: string;
 }): JSX.Element {
+  useTutorial({
+    id: 'page:trip-edit',
+    label: 'This page',
+    steps: EDIT_TRIP_TUTORIAL,
+  });
   return (
     <TripLoader id={id}>
       {(trip) =>

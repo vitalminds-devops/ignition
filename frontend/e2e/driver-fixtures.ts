@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { request } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { seenTutorialEntries } from './tutorials';
 
 // CI serves the API on the same origin; local dev runs can point at the API directly.
 export const API = process.env.PLAYWRIGHT_API_URL ?? '/api/v1';
@@ -37,7 +38,7 @@ export function apiContext(
 /** A driver, a Company vehicle assigned to them, and their Driver login, created as the Admin. */
 export async function seedDriver(
   baseURL: string | undefined,
-  journey: 'J2' | 'J6' | 'J10' | 'J11' | 'T7',
+  journey: 'J2' | 'J6' | 'J10' | 'J11' | 'T7' | 'T8',
 ) {
   const api = await apiContext(baseURL, ADMIN_SESSION);
   const me = await api.get(API + '/auth/me');
@@ -118,7 +119,15 @@ export async function signInAsDriver(
   await page.goto('/login');
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill(temporaryPassword);
+  const login = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/auth/login') &&
+      response.request().method() === 'POST',
+  );
   await page.getByRole('button', { name: 'Sign in' }).click();
+  const { data } = (await (await login).json()) as {
+    data: { user: { id: string } };
+  };
   await expect(page).toHaveURL(/\/change-password/);
   // A new account gets the Change password tutorial first; its blur would block Save.
   await page.getByRole('button', { name: 'Close tutorial' }).click();
@@ -132,4 +141,9 @@ export async function signInAsDriver(
     .fill(newPassword);
   await page.getByRole('button', { name: 'Save password' }).click();
   await expect(page).toHaveURL(/\/m$/);
+  // Driver page tutorials would cover other specs' taps; tutorial specs clear their own entry.
+  await page.evaluate((entries) => {
+    for (const { name, value } of entries) localStorage.setItem(name, value);
+  }, seenTutorialEntries(data.user.id));
+  return { userId: data.user.id };
 }
