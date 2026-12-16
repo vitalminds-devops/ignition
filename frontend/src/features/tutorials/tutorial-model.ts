@@ -16,6 +16,8 @@ export interface TutorialDefinition {
   steps: TutorialStep[];
   kind: TutorialKind;
   onContinue?: () => void;
+  /** False keeps an action on every page (Sign out) out of the Take a tour menu. */
+  isListed?: boolean;
 }
 
 /** What a page, form, or confirmation registers; its kind follows from the id. */

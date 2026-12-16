@@ -27,6 +27,9 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
   allOptions,
@@ -38,6 +41,52 @@ import {
   units,
 } from './api';
 import type { SparePart } from './api';
+
+const SAVE_STEP = {
+  target: 'part-save',
+  title: 'Save the part',
+  body: 'Stock starts at zero. Record a movement to receive the first delivery.',
+};
+
+const CREATE_TUTORIAL: TutorialRegistration = {
+  id: 'action:spare-part.create',
+  label: 'New spare part',
+  steps: [
+    {
+      target: 'part-name',
+      title: 'Name the part',
+      body: 'Use the name the motorpool searches for, with the vehicle it fits.',
+    },
+    {
+      target: 'part-stock-rules',
+      title: 'Set the unit and minimum stock',
+      body: 'The part shows as Low stock when stock on hand falls to the minimum.',
+    },
+    { ...SAVE_STEP, title: 'Add the spare part' },
+  ],
+};
+
+const EDIT_TUTORIAL: TutorialRegistration = {
+  id: 'action:spare-part.edit',
+  label: 'Edit spare part',
+  steps: [
+    {
+      target: 'part-name',
+      title: 'Correct the catalog details',
+      body: 'Stock on hand isn’t edited here. It changes only through movements.',
+    },
+    {
+      target: 'part-active',
+      title: 'Switch it off to retire the part',
+      body: 'An inactive part keeps its ledger but can’t record new movements. Switch it on to use it again.',
+    },
+    {
+      target: 'part-save',
+      title: 'Save the changes',
+      body: 'Cancel leaves the part as it was.',
+    },
+  ],
+};
 
 export function PartDialog({
   part,
@@ -56,6 +105,7 @@ export function PartDialog({
   const [source, setSource] = useState<string>(part?.source ?? '');
   const [condition, setCondition] = useState<string>(part?.condition ?? '');
   const [vendor, setVendor] = useState(part?.defaultVendor?.id ?? '');
+  const tutorial = part ? EDIT_TUTORIAL : CREATE_TUTORIAL;
   const [active, setActive] = useState(part?.isActive ?? true);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -182,6 +232,7 @@ export function PartDialog({
           returnFocus();
         }}
       >
+        <Tutorial {...tutorial} />
         <DialogHeader>
           <DialogTitle>
             {part ? 'Edit spare part' : 'New spare part'}
@@ -191,6 +242,7 @@ export function PartDialog({
               ? 'Update the catalog details.'
               : 'Add a part to the catalog.'}
           </DialogDescription>
+          <TutorialReplayLink id={tutorial.id} className="-ml-3 self-start" />
         </DialogHeader>
         <form
           noValidate
@@ -205,6 +257,7 @@ export function PartDialog({
             )}
             <FormField id={id + '-name'} label="Name" error={errors.name}>
               <Input
+                data-tour="part-name"
                 id={id + '-name'}
                 name="name"
                 maxLength={150}
@@ -216,7 +269,10 @@ export function PartDialog({
                 })}
               />
             </FormField>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div
+              className="grid gap-4 sm:grid-cols-2"
+              data-tour="part-stock-rules"
+            >
               {select('unit', 'Unit', units, unit, setUnit)}
               {select('source', 'Source', sources, source, setSource)}
               {select(
@@ -267,6 +323,7 @@ export function PartDialog({
             {part && (
               <FormField id={id + '-active'} label="Active">
                 <Switch
+                  data-tour="part-active"
                   id={id + '-active'}
                   checked={active}
                   onCheckedChange={setActive}
@@ -278,7 +335,7 @@ export function PartDialog({
             <Button variant="outline" disabled={pending} onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" isPending={pending}>
+            <Button type="submit" isPending={pending} data-tour="part-save">
               {part ? 'Save changes' : 'Add spare part'}
             </Button>
           </DialogFooter>

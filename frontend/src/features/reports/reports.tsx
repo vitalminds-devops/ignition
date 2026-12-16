@@ -18,7 +18,9 @@ import {
   getBrowserApi,
 } from '@/lib/api-client';
 import { MANILA_TIME_ZONE, manilaToday } from '@/lib/formatters';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ReportPreview } from './report-preview';
 import type { ReportPreviewData } from './report-preview';
 import { reportLabels } from './report-types';
@@ -45,6 +47,18 @@ const REPORTS_TUTORIAL = [
     body: 'Preview the report here, or download it as an Excel file.',
   },
 ];
+
+const EXPORT_TUTORIAL: TutorialRegistration = {
+  id: 'action:report.export',
+  label: 'Download report',
+  steps: [
+    {
+      target: 'report-download',
+      title: 'Download the report',
+      body: 'Saves this report for the chosen dates as an Excel file (.xlsx). Preview report shows it here instead.',
+    },
+  ],
+};
 
 export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
   useTutorial({
@@ -121,6 +135,10 @@ export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
       setPending(false);
     }
   }
+  const guardedDownload = useGuardedAction(
+    EXPORT_TUTORIAL,
+    () => void download(),
+  );
 
   return (
     <section className="min-w-0 space-y-5">
@@ -255,7 +273,8 @@ export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
                   type="button"
                   variant="outline"
                   disabled={!ready || pending}
-                  onClick={() => void download()}
+                  data-tour="report-download"
+                  onClick={guardedDownload}
                 >
                   {pending ? (
                     <LoaderCircle aria-hidden className="animate-spin" />

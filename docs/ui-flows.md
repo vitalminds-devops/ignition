@@ -937,6 +937,33 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:job-order.submit`, `.approve`, `.resume`, and `.print`: immediate actions. On the job order page the first click shows the tip on that button, and only Continue submits, approves, resumes, or opens the PDF in a new tab. From a row menu the tip points at that row's ⋯ button after the menu closes, and Continue runs that row's action. On Job orders a Take a tour menu replay explains it and ends with Done.
     - `action:job-order-receipt.attach`: Attach receipts. The first click or keypress on it shows the tip, and Continue opens the file chooser. Dropping files isn't guarded.
     - `action:job-order-receipt.remove`: what removing does, and Remove receipt.
+  - Fuel and office activity action tutorials (T-7.11). Form and confirmation tutorials start the first time their dialog opens, with **Take a tour** in the header. Equivalent entry points share one ID:
+    - `action:fuel-entry.create`: what the fuel is charged to, the purchase and payment, Charge to, and Record fuel. It is shared by New entry on Fuel, Record fuel on the vehicle profile, and the Vehicles row menu.
+    - `action:fuel-entry.edit`: the same sections and Save changes, from the Fuel row menu, the vehicle Fuel tab row menu, and Edit on the entry page.
+    - `action:fuel-entry.invoice`: the sales invoice and Add invoice, from the same three places.
+    - `action:checklist.edit` and `action:checklist.complete`: the office correction and Complete for the driver dialogs, from the checklist page and the Checklists row menu. They cover the form's sections or the odometer out and photo, and Save changes or End trip. The driver pages that reuse these forms keep their page tutorials.
+    - `action:car-wash.create` and `action:car-wash.edit`: the wash details, the photo, and Record car wash or Save changes. The driver New wash keeps `page:wash-new`.
+    - `action:photo.view`: the full photo of a checklist odometer reading or an office car wash. Driver pages don't show it.
+    - Create job order from a flagged checklist opens a page, so it uses `page:job-order-new`.
+  - Stock, contacts, and report action tutorials (T-7.12):
+    - `action:spare-part.create` and `action:spare-part.edit`: the name, the unit and minimum stock (New only), the Active switch (Edit only, which is how a part is activated or deactivated), and Add spare part or Save changes. Edit is shared by the Spare parts row menu and Edit details.
+    - `action:stock-movement.receive`, `.issue`, `.return`, and `.adjust`: Record movement on the part page and the Spare parts row menu. The tutorial follows the selected type: the type tabs, that type's fields, and Save movement. Switching to a type not yet seen starts its tutorial.
+    - `action:vendor.create`, `action:vendor.edit`, `action:mechanic.create`, and `action:mechanic.edit`: the name, the contact details, the Active switch (Edit only), and Add or Save changes. Edit opens from the row menu.
+    - `action:report.export`: Download .xlsx is an immediate action. The first click shows the tip, and only Continue downloads. Preview is part of the page form, so `page:reports` covers it.
+  - Administration and account action tutorials (T-7.13):
+    - `action:user.create`: Add user on Users. It covers the role and the **Can approve job orders** switch, the sign-in, the temporary password, and Create user. Create login on a driver keeps `action:driver-login.create`.
+    - `action:user.edit`: the same fields without the password, including the approval switch, which is how approval access is granted or removed. It is shared by Edit user and the Users row menu.
+    - `action:user.activate`, `action:user.deactivate`, and `action:user.reset-password`: what the change does, and the confirm button. They are shared by the user page and the Users row menu.
+    - `action:user.temporary-password`: starts when a temporary password shows after Add user, Create login, or Reset password, and points at the password and Copy. It is a form tutorial, so the first copy isn't blocked.
+    - `action:lookup.rename`: the name and Save, when the rename form opens. `action:lookup.sort`: what sorting does, and Sort.
+    - The lookup table keeps its rows mounted while a tutorial opens or closes, so a rename in progress keeps its text.
+    - `action:lookup.status`: the Active switch on each value is an immediate action. The first toggle shows the tip on that switch, and only Continue changes it. Reordering by drag saves nothing until the drop, so `page:lookups` explains it.
+    - `action:account.sign-out`: Sign out in the account menu, office and driver. The first use shows the tip on the account menu button after the menu closes, and Continue signs out the same way, including the unsent Outbox warning for Drivers. It sits in the header on every page, so the **Take a tour** menu doesn't list it and page replays stay one tap.
+    - Settings, Profile, Change password, Appearance, and the audit log's View details are page forms or read-only, so their page tutorials cover them.
+  - Driver action tutorials (T-7.14). Start, edit, and end a trip, New wash, and Outbox Edit open pages, so they use their page tutorials. The odometer photo is part of those steps; the camera input isn't guarded:
+    - `action:outbox.send`: Send now is an immediate action. The first tap shows the tip, and only Continue sends.
+    - `action:outbox.discard`: what discarding removes, including a queued end of the same trip, and Discard. **Take a tour** is in its header.
+    - `action:app.install`: starts when the iPhone Install Ignition card shows and points at its steps and the X that hides the card. It sits beside the page's own tutorial in **Take a tour**. On Android, Chrome offers the install itself.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts

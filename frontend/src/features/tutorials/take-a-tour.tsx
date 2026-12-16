@@ -21,7 +21,9 @@ function replayChoices(registered: TutorialDefinition[]): TutorialDefinition[] {
   const form = registered.find((def) => def.kind === 'form');
   if (form) return [form];
   const page = registered.filter((def) => def.kind === 'page');
-  const immediate = registered.filter((def) => def.kind === 'immediate');
+  const immediate = registered.filter(
+    (def) => def.kind === 'immediate' && def.isListed !== false,
+  );
   return [...page, ...immediate];
 }
 

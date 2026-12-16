@@ -89,7 +89,11 @@ export function CarWashDetail({
           </DetailRow>
           <DetailRow label="Recorded by">{record.createdBy.name}</DetailRow>
           <DetailRow label="Photo">
-            <CarWashPhoto photo={record.photo} className="size-24" />
+            <CarWashPhoto
+              photo={record.photo}
+              className="size-24"
+              hasTutorial
+            />
           </DetailRow>
         </DetailSection>
       </DetailCard>

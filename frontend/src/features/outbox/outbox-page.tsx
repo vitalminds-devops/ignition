@@ -23,7 +23,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { tripUrl } from '@/features/trips/api';
-import { useTutorial } from '@/features/tutorials/tutorial-provider';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial, useTutorial } from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { formatManilaDateTime } from '@/lib/formatters';
 import { discardOutboxEntries } from './outbox-store';
 import type { OutboxKind, QueuedEntry } from './outbox-store';
@@ -63,6 +66,35 @@ export function editEntryUrl(entry: QueuedEntry): string {
   );
 }
 
+const SEND_TUTORIAL: TutorialRegistration = {
+  id: 'action:outbox.send',
+  label: 'Send now',
+  steps: [
+    {
+      target: 'outbox-send',
+      title: 'Send your entries now',
+      body: 'They also send on their own when the phone has signal. Tap this when signal is back and you don’t want to wait.',
+    },
+  ],
+};
+
+const DISCARD_TUTORIAL: TutorialRegistration = {
+  id: 'action:outbox.discard',
+  label: 'Discard entry',
+  steps: [
+    {
+      target: 'outbox-discard-effect',
+      title: 'Check what discarding removes',
+      body: 'The entry is deleted from this phone and never sent. A waiting end of the same trip goes with it.',
+    },
+    {
+      target: 'outbox-discard-confirm',
+      title: 'Discard the entry',
+      body: 'This can’t be undone. Keep leaves it in the Outbox.',
+    },
+  ],
+};
+
 /** `/m/outbox`: the driver's entries on this phone (US-43). Works offline (BR-36). */
 export function OutboxPage(): JSX.Element {
   useTutorial({
@@ -89,6 +121,8 @@ export function OutboxPage(): JSX.Element {
     }
   }
 
+  const guardedSend = useGuardedAction(SEND_TUTORIAL, () => void sendNow());
+
   const waiting = entries.filter(({ status }) => status === 'WAITING');
   const needsAttention = entries.filter(
     ({ status }) => status === 'NEEDS_ATTENTION',
@@ -102,7 +136,7 @@ export function OutboxPage(): JSX.Element {
           data-tour="outbox-send"
           disabled={!waiting.length}
           isPending={isSending}
-          onClick={() => void sendNow()}
+          onClick={guardedSend}
         >
           Send now
         </Button>
@@ -252,17 +286,23 @@ function DiscardButton({
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
+        <Tutorial {...DISCARD_TUTORIAL} />
         <AlertDialogHeader>
           <AlertDialogTitle>Discard this entry?</AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription data-tour="outbox-discard-effect">
             {dependents.length
               ? 'It will not be sent. Its end trip, waiting in the Outbox, is discarded too.'
               : 'It will not be sent.'}
           </AlertDialogDescription>
+          <TutorialReplayLink
+            id={DISCARD_TUTORIAL.id}
+            className="-ml-3 self-start"
+          />
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep</AlertDialogCancel>
           <AlertDialogAction
+            data-tour="outbox-discard-confirm"
             variant="destructive"
             onClick={() => void discard()}
           >

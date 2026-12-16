@@ -47,7 +47,9 @@ import {
 } from '@/components/ui/sidebar';
 import { roleLabels } from '@/features/auth/session';
 import { TakeATourButton } from '@/features/tutorials/take-a-tour';
+import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { TutorialProvider } from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import type { Session } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -133,6 +135,18 @@ async function leaveToLogin(userId: string): Promise<void> {
   window.location.replace(new URL('/login', window.location.origin));
 }
 
+function signOutSteps(isDriver: boolean): TutorialStep[] {
+  return [
+    {
+      target: 'account-menu',
+      title: 'Sign out of Ignition',
+      body: isDriver
+        ? 'Sign in again with your username and password. If entries still wait in the Outbox, you’re asked first.'
+        : 'Always sign out on a shared computer. Sign in again with your username and password.',
+    },
+  ];
+}
+
 function AccountMenu({ session }: { session: Session }) {
   const { user, csrfToken } = session;
   const fullName = user.firstName + ' ' + user.lastName;
@@ -161,6 +175,18 @@ function AccountMenu({ session }: { session: Session }) {
     if (count) setUnsentCount(count);
     else logout.mutate();
   }
+  const guardedSignOut = useGuardedAction(
+    {
+      id: 'action:account.sign-out',
+      label: 'Sign out',
+      steps: signOutSteps(user.role === 'DRIVER'),
+      // It's in the header on every page; listing it would turn every page replay into a menu.
+      isListed: false,
+    },
+    () => void signOut(),
+  );
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const isSignOutChosen = useRef(false);
 
   return (
     <>
@@ -174,7 +200,12 @@ function AccountMenu({ session }: { session: Session }) {
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="h-11 gap-2 px-2">
+          <Button
+            ref={menuButton}
+            variant="ghost"
+            className="h-11 gap-2 px-2"
+            data-tour="account-menu"
+          >
             <UserAvatar
               firstName={user.firstName}
               lastName={user.lastName}
@@ -191,7 +222,18 @@ function AccountMenu({ session }: { session: Session }) {
             />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuContent
+          align="end"
+          className="min-w-48"
+          onCloseAutoFocus={(event) => {
+            // Sign out is gone once the menu closes, so the tip points at the menu button.
+            if (!isSignOutChosen.current) return;
+            isSignOutChosen.current = false;
+            event.preventDefault();
+            menuButton.current?.focus();
+            guardedSignOut({ currentTarget: menuButton.current });
+          }}
+        >
           <DropdownMenuLabel className="text-xs text-muted-foreground">
             {roleLabels[user.role]}
           </DropdownMenuLabel>
@@ -205,7 +247,9 @@ function AccountMenu({ session }: { session: Session }) {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             disabled={logout.isPending}
-            onSelect={() => void signOut()}
+            onSelect={() => {
+              isSignOutChosen.current = true;
+            }}
           >
             Sign out
           </DropdownMenuItem>
