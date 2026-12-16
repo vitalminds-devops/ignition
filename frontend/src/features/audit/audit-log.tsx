@@ -336,330 +336,325 @@ export function AuditLog() {
           </Button>
         )}
       </div>
-      {/* Wraps every state so the entries step survives the first load. */}
-      <div data-tour="audit-entries">
-        {log.isPending ? (
-          <Card>
-            <CardContent className="space-y-3 pt-6">
-              <Skeleton
-                aria-label="Loading audit log"
-                className="h-10 w-full"
-              />
-              <Skeleton className="h-12 w-full" />
-              <Skeleton className="h-12 w-full" />
-              <Skeleton className="h-12 w-full" />
-            </CardContent>
-          </Card>
-        ) : log.isError ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>Could not load audit entries</CardTitle>
-              <CardDescription>
-                Try again. Your selected filters will be kept.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button variant="outline" onClick={() => void log.refetch()}>
-                Try again
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-4">
-            <Table
-              className="text-left"
-              aria-label="Audit entries"
-              containerProps={{
-                className:
-                  'rounded-lg border bg-card shadow-surface focus-visible:outline-2 focus-visible:outline-offset-2',
-                tabIndex: 0,
-                role: 'region',
-                'aria-label': 'Audit entries',
-              }}
-            >
-              <TableCaption className="sr-only">Audit entries</TableCaption>
-              <TableHeader>
-                <TableRow className="border-b hover:bg-transparent">
-                  <TableHead
-                    aria-sort="descending"
-                    className="sticky left-0 z-10 h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground"
-                  >
-                    Time (Manila)
-                  </TableHead>
-                  <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
-                    Actor
-                  </TableHead>
-                  <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
-                    Action
-                  </TableHead>
-                  <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
-                    Record
-                  </TableHead>
-                  <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
-                    Details
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {log.data.data.length === 0 ? (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={5} className="h-56 bg-card p-0">
-                      <Empty className="h-full border-0">
-                        <EmptyHeader>
-                          <EmptyMedia variant="icon">
-                            <Inbox aria-hidden />
-                          </EmptyMedia>
-                          <EmptyTitle>
-                            {hasFilters
-                              ? 'No audit entries match these filters'
-                              : 'No audit entries yet'}
-                          </EmptyTitle>
-                          <EmptyDescription>
-                            {hasFilters
-                              ? 'Try changing your filters or clear them to see all entries.'
-                              : 'Audit entries will appear here as changes are made.'}
-                          </EmptyDescription>
-                        </EmptyHeader>
-                        {hasFilters && (
-                          <EmptyContent>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={clearFilters}
-                            >
-                              Clear filters
-                            </Button>
-                          </EmptyContent>
-                        )}
-                      </Empty>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  log.data.data.map((entry) => {
-                    const open = expanded.includes(entry.id);
-                    return (
-                      <Fragment key={entry.id}>
-                        <TableRow className="group/row border-b last:border-b-0 hover:bg-transparent">
-                          <TableCell className="sticky left-0 z-10 h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
-                            <time dateTime={entry.createdAt}>
-                              {formatManilaDateTime(entry.createdAt)}
-                            </time>
-                          </TableCell>
-                          <TableCell className="h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
-                            {entry.actor?.name ?? 'System'}
-                          </TableCell>
-                          <TableCell className="h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
-                            <Badge
-                              variant="outline"
-                              className="font-mono font-normal"
-                            >
-                              {entry.action}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
-                            <Badge variant="secondary">
-                              {words(entry.entityType)}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-expanded={open}
-                              aria-controls={`audit-${entry.id}`}
-                              onClick={() =>
-                                setExpanded((current) =>
-                                  open
-                                    ? current.filter((id) => id !== entry.id)
-                                    : [...current, entry.id],
-                                )
-                              }
-                            >
-                              {open ? (
-                                <ChevronDown aria-hidden />
-                              ) : (
-                                <ChevronRight aria-hidden />
-                              )}
-                              {open ? 'Hide details' : 'View details'}
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                        <TableRow
-                          id={`audit-${entry.id}`}
-                          hidden={!open}
-                          className="border-b last:border-b-0 hover:bg-transparent"
-                        >
-                          <TableCell
-                            colSpan={5}
-                            className="bg-muted/30 px-4 py-4 whitespace-normal"
+      {/* Every state carries the entries anchor, so its step survives the first load. */}
+      {log.isPending ? (
+        <Card data-tour="audit-entries">
+          <CardContent className="space-y-3 pt-6">
+            <Skeleton aria-label="Loading audit log" className="h-10 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </CardContent>
+        </Card>
+      ) : log.isError ? (
+        <Card data-tour="audit-entries">
+          <CardHeader>
+            <CardTitle>Could not load audit entries</CardTitle>
+            <CardDescription>
+              Try again. Your selected filters will be kept.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" onClick={() => void log.refetch()}>
+              Try again
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <div data-tour="audit-entries" className="space-y-4">
+          <Table
+            className="text-left"
+            aria-label="Audit entries"
+            containerProps={{
+              className:
+                'rounded-lg border bg-card shadow-surface focus-visible:outline-2 focus-visible:outline-offset-2',
+              tabIndex: 0,
+              role: 'region',
+              'aria-label': 'Audit entries',
+            }}
+          >
+            <TableCaption className="sr-only">Audit entries</TableCaption>
+            <TableHeader>
+              <TableRow className="border-b hover:bg-transparent">
+                <TableHead
+                  aria-sort="descending"
+                  className="sticky left-0 z-10 h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground"
+                >
+                  Time (Manila)
+                </TableHead>
+                <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
+                  Actor
+                </TableHead>
+                <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
+                  Action
+                </TableHead>
+                <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
+                  Record
+                </TableHead>
+                <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
+                  Details
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {log.data.data.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={5} className="h-56 bg-card p-0">
+                    <Empty className="h-full border-0">
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <Inbox aria-hidden />
+                        </EmptyMedia>
+                        <EmptyTitle>
+                          {hasFilters
+                            ? 'No audit entries match these filters'
+                            : 'No audit entries yet'}
+                        </EmptyTitle>
+                        <EmptyDescription>
+                          {hasFilters
+                            ? 'Try changing your filters or clear them to see all entries.'
+                            : 'Audit entries will appear here as changes are made.'}
+                        </EmptyDescription>
+                      </EmptyHeader>
+                      {hasFilters && (
+                        <EmptyContent>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={clearFilters}
                           >
-                            {open && (
-                              <div className="space-y-4 p-2 sm:p-4">
-                                <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[7rem_1fr]">
-                                  <dt className="text-muted-foreground">
-                                    Record ID
-                                  </dt>
-                                  <dd className="font-mono break-all">
-                                    {entry.entityId ??
-                                      String.fromCharCode(0x2014)}
-                                  </dd>
-                                  <dt className="text-muted-foreground">
-                                    Request ID
-                                  </dt>
-                                  <dd className="font-mono break-all">
-                                    {entry.requestId ??
-                                      String.fromCharCode(0x2014)}
-                                  </dd>
-                                </dl>
-                                {Object.keys(entry.changes ?? {}).length > 0 ? (
-                                  <Table aria-label="Field changes">
-                                    <TableHeader>
-                                      <TableRow className="border-b hover:bg-transparent">
-                                        <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
-                                          Field
-                                        </TableHead>
-                                        <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
-                                          Before
-                                        </TableHead>
-                                        <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
-                                          After
-                                        </TableHead>
-                                      </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                      {Object.entries(entry.changes ?? {}).map(
-                                        ([field, change]) => (
-                                          <TableRow
-                                            key={field}
-                                            className="group/row border-b last:border-b-0 hover:bg-transparent"
-                                          >
-                                            <TableCell className="h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
-                                              {words(field)}
-                                            </TableCell>
-                                            <TableCell className="h-10 max-w-72 whitespace-normal bg-card px-4 break-words transition-colors duration-150 group-hover/row:bg-muted">
-                                              {display(change.from)}
-                                            </TableCell>
-                                            <TableCell className="h-10 max-w-72 whitespace-normal bg-card px-4 break-words transition-colors duration-150 group-hover/row:bg-muted">
-                                              {display(change.to)}
-                                            </TableCell>
-                                          </TableRow>
-                                        ),
-                                      )}
-                                    </TableBody>
-                                  </Table>
-                                ) : (
-                                  <p className="text-sm text-muted-foreground">
-                                    No field changes recorded.
-                                  </p>
-                                )}
-                                {entry.metadata &&
-                                  Object.keys(entry.metadata).length > 0 && (
-                                    <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[7rem_1fr]">
-                                      {Object.entries(entry.metadata).map(
-                                        ([key, value]) => (
-                                          <Fragment key={key}>
-                                            <dt className="text-muted-foreground">
-                                              {words(key)}
-                                            </dt>
-                                            <dd className="font-mono break-all">
-                                              {display(value)}
-                                            </dd>
-                                          </Fragment>
-                                        ),
-                                      )}
-                                    </dl>
-                                  )}
-                              </div>
+                            Clear filters
+                          </Button>
+                        </EmptyContent>
+                      )}
+                    </Empty>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                log.data.data.map((entry) => {
+                  const open = expanded.includes(entry.id);
+                  return (
+                    <Fragment key={entry.id}>
+                      <TableRow className="group/row border-b last:border-b-0 hover:bg-transparent">
+                        <TableCell className="sticky left-0 z-10 h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
+                          <time dateTime={entry.createdAt}>
+                            {formatManilaDateTime(entry.createdAt)}
+                          </time>
+                        </TableCell>
+                        <TableCell className="h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
+                          {entry.actor?.name ?? 'System'}
+                        </TableCell>
+                        <TableCell className="h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
+                          <Badge
+                            variant="outline"
+                            className="font-mono font-normal"
+                          >
+                            {entry.action}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
+                          <Badge variant="secondary">
+                            {words(entry.entityType)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-expanded={open}
+                            aria-controls={`audit-${entry.id}`}
+                            onClick={() =>
+                              setExpanded((current) =>
+                                open
+                                  ? current.filter((id) => id !== entry.id)
+                                  : [...current, entry.id],
+                              )
+                            }
+                          >
+                            {open ? (
+                              <ChevronDown aria-hidden />
+                            ) : (
+                              <ChevronRight aria-hidden />
                             )}
-                          </TableCell>
-                        </TableRow>
-                      </Fragment>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-            <nav
-              aria-label="Audit log pages"
-              className="flex flex-wrap items-center justify-end gap-x-6 gap-y-3"
-            >
-              <div className="flex items-center gap-2">
-                <Label htmlFor={pageSizeId} className="whitespace-nowrap">
-                  Rows per page
-                </Label>
-                <Select
-                  value={String(log.data.meta.pageSize)}
-                  onValueChange={(value) => {
-                    setPageSize(Number(value));
-                    setPage(1);
-                  }}
-                >
-                  <SelectTrigger id={pageSizeId} size="sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper">
-                    {pageSizes.map((size) => (
-                      <SelectItem key={size} value={String(size)}>
-                        {size}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <p
-                aria-current="page"
-                className="text-sm whitespace-nowrap text-muted-foreground"
+                            {open ? 'Hide details' : 'View details'}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                      <TableRow
+                        id={`audit-${entry.id}`}
+                        hidden={!open}
+                        className="border-b last:border-b-0 hover:bg-transparent"
+                      >
+                        <TableCell
+                          colSpan={5}
+                          className="bg-muted/30 px-4 py-4 whitespace-normal"
+                        >
+                          {open && (
+                            <div className="space-y-4 p-2 sm:p-4">
+                              <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[7rem_1fr]">
+                                <dt className="text-muted-foreground">
+                                  Record ID
+                                </dt>
+                                <dd className="font-mono break-all">
+                                  {entry.entityId ??
+                                    String.fromCharCode(0x2014)}
+                                </dd>
+                                <dt className="text-muted-foreground">
+                                  Request ID
+                                </dt>
+                                <dd className="font-mono break-all">
+                                  {entry.requestId ??
+                                    String.fromCharCode(0x2014)}
+                                </dd>
+                              </dl>
+                              {Object.keys(entry.changes ?? {}).length > 0 ? (
+                                <Table aria-label="Field changes">
+                                  <TableHeader>
+                                    <TableRow className="border-b hover:bg-transparent">
+                                      <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
+                                        Field
+                                      </TableHead>
+                                      <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
+                                        Before
+                                      </TableHead>
+                                      <TableHead className="h-10 whitespace-nowrap bg-muted px-4 font-medium text-muted-foreground">
+                                        After
+                                      </TableHead>
+                                    </TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                    {Object.entries(entry.changes ?? {}).map(
+                                      ([field, change]) => (
+                                        <TableRow
+                                          key={field}
+                                          className="group/row border-b last:border-b-0 hover:bg-transparent"
+                                        >
+                                          <TableCell className="h-10 whitespace-nowrap bg-card px-4 transition-colors duration-150 group-hover/row:bg-muted">
+                                            {words(field)}
+                                          </TableCell>
+                                          <TableCell className="h-10 max-w-72 whitespace-normal bg-card px-4 break-words transition-colors duration-150 group-hover/row:bg-muted">
+                                            {display(change.from)}
+                                          </TableCell>
+                                          <TableCell className="h-10 max-w-72 whitespace-normal bg-card px-4 break-words transition-colors duration-150 group-hover/row:bg-muted">
+                                            {display(change.to)}
+                                          </TableCell>
+                                        </TableRow>
+                                      ),
+                                    )}
+                                  </TableBody>
+                                </Table>
+                              ) : (
+                                <p className="text-sm text-muted-foreground">
+                                  No field changes recorded.
+                                </p>
+                              )}
+                              {entry.metadata &&
+                                Object.keys(entry.metadata).length > 0 && (
+                                  <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[7rem_1fr]">
+                                    {Object.entries(entry.metadata).map(
+                                      ([key, value]) => (
+                                        <Fragment key={key}>
+                                          <dt className="text-muted-foreground">
+                                            {words(key)}
+                                          </dt>
+                                          <dd className="font-mono break-all">
+                                            {display(value)}
+                                          </dd>
+                                        </Fragment>
+                                      ),
+                                    )}
+                                  </dl>
+                                )}
+                            </div>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    </Fragment>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+          <nav
+            aria-label="Audit log pages"
+            className="flex flex-wrap items-center justify-end gap-x-6 gap-y-3"
+          >
+            <div className="flex items-center gap-2">
+              <Label htmlFor={pageSizeId} className="whitespace-nowrap">
+                Rows per page
+              </Label>
+              <Select
+                value={String(log.data.meta.pageSize)}
+                onValueChange={(value) => {
+                  setPageSize(Number(value));
+                  setPage(1);
+                }}
               >
-                Page {log.data.meta.page} of{' '}
-                {Math.max(1, log.data.meta.totalPages)}
-              </p>
-              <ButtonGroup aria-label="Audit log pages">
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="First page"
-                  title="First page"
-                  disabled={log.data.meta.page <= 1}
-                  onClick={() => setPage(1)}
-                >
-                  <ChevronsLeft aria-hidden />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Previous page"
-                  title="Previous page"
-                  disabled={log.data.meta.page <= 1}
-                  onClick={() => setPage((current) => Math.max(1, current - 1))}
-                >
-                  <ChevronLeft aria-hidden />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Next page"
-                  title="Next page"
-                  disabled={log.data.meta.page >= log.data.meta.totalPages}
-                  onClick={() => setPage((current) => current + 1)}
-                >
-                  <ChevronRight aria-hidden />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Last page"
-                  title="Last page"
-                  disabled={log.data.meta.page >= log.data.meta.totalPages}
-                  onClick={() => setPage(Math.max(1, log.data.meta.totalPages))}
-                >
-                  <ChevronsRight aria-hidden />
-                </Button>
-              </ButtonGroup>
-            </nav>
-          </div>
-        )}
-      </div>
+                <SelectTrigger id={pageSizeId} size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {pageSizes.map((size) => (
+                    <SelectItem key={size} value={String(size)}>
+                      {size}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <p
+              aria-current="page"
+              className="text-sm whitespace-nowrap text-muted-foreground"
+            >
+              Page {log.data.meta.page} of{' '}
+              {Math.max(1, log.data.meta.totalPages)}
+            </p>
+            <ButtonGroup aria-label="Audit log pages">
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="First page"
+                title="First page"
+                disabled={log.data.meta.page <= 1}
+                onClick={() => setPage(1)}
+              >
+                <ChevronsLeft aria-hidden />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Previous page"
+                title="Previous page"
+                disabled={log.data.meta.page <= 1}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                <ChevronLeft aria-hidden />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Next page"
+                title="Next page"
+                disabled={log.data.meta.page >= log.data.meta.totalPages}
+                onClick={() => setPage((current) => current + 1)}
+              >
+                <ChevronRight aria-hidden />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Last page"
+                title="Last page"
+                disabled={log.data.meta.page >= log.data.meta.totalPages}
+                onClick={() => setPage(Math.max(1, log.data.meta.totalPages))}
+              >
+                <ChevronsRight aria-hidden />
+              </Button>
+            </ButtonGroup>
+          </nav>
+        </div>
+      )}
     </section>
   );
 }
