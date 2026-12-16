@@ -207,8 +207,8 @@ export function TutorialLayer({
       >
         <PopoverPrimitive.Anchor virtualRef={anchorRef} />
         <PopoverPrimitive.Portal>
+          {/* Not keyed by step: remounting re-measures the scroll lock while it is on and widens the body margin. */}
           <PopoverPrimitive.Content
-            key={shown.index}
             data-slot="popover-content"
             data-tutorial
             side={side}
@@ -226,44 +226,50 @@ export function TutorialLayer({
               event.preventDefault();
               if (!isOpenRef.current) restoreFocus();
             }}
-            className="z-70 w-80 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-popover-foreground shadow-overlay outline-hidden data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+            className="group z-70 w-80 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-popover-foreground shadow-overlay outline-hidden data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
           >
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs text-muted-foreground tabular-nums">
-                Step {shown.index + 1} of {shown.steps.length}
-              </p>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close tutorial"
-                className="-mr-2 pointer-coarse:size-11"
-                onClick={onClose}
+            <div
+              key={shown.index}
+              data-tutorial
+              className="animate-in fade-in-0 group-data-[side=bottom]:slide-in-from-top-1 group-data-[side=left]:slide-in-from-right-1 group-data-[side=right]:slide-in-from-left-1 group-data-[side=top]:slide-in-from-bottom-1"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  Step {shown.index + 1} of {shown.steps.length}
+                </p>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Close tutorial"
+                  className="-mr-2 pointer-coarse:size-11"
+                  onClick={onClose}
+                >
+                  <XIcon aria-hidden />
+                </Button>
+              </div>
+              <h2
+                id={titleId}
+                className="mt-1 text-base font-medium text-balance"
               >
-                <XIcon aria-hidden />
-              </Button>
+                {step.title}
+              </h2>
+              <p
+                id={bodyId}
+                className="mt-1 text-sm text-muted-foreground text-pretty"
+              >
+                {step.body}
+              </p>
+              <TipActions
+                primaryRef={primaryRef}
+                hasBack={shown.index > 0}
+                isLast={isLast}
+                isImmediate={shown.def.kind === 'immediate'}
+                onBack={onBack}
+                onNext={onNext}
+                onClose={onClose}
+                onContinue={continueAction}
+              />
             </div>
-            <h2
-              id={titleId}
-              className="mt-1 text-base font-medium text-balance"
-            >
-              {step.title}
-            </h2>
-            <p
-              id={bodyId}
-              className="mt-1 text-sm text-muted-foreground text-pretty"
-            >
-              {step.body}
-            </p>
-            <TipActions
-              primaryRef={primaryRef}
-              hasBack={shown.index > 0}
-              isLast={isLast}
-              isImmediate={shown.def.kind === 'immediate'}
-              onBack={onBack}
-              onNext={onNext}
-              onClose={onClose}
-              onContinue={continueAction}
-            />
           </PopoverPrimitive.Content>
         </PopoverPrimitive.Portal>
       </PopoverPrimitive.Root>

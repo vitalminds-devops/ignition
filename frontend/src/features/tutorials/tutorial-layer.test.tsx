@@ -99,7 +99,32 @@ function PageLosingFirstControl() {
   );
 }
 
+/** The body rules the scroll lock injects while a tip is open. */
+function scrollLockRules(): string {
+  return [...document.querySelectorAll('style')]
+    .map(({ textContent }) => textContent ?? '')
+    .filter((css) => css.includes('body[data-scroll-locked]'))
+    .join('');
+}
+
 describe('tutorial layer', () => {
+  it('keeps the page from shifting when moving between steps', async () => {
+    const scrollbar = 15;
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(
+      window.innerWidth - scrollbar,
+    );
+    const user = userEvent.setup();
+    renderWithTutorials(<DemoPage />);
+    await waitFor(() => expect(scrollLockRules()).not.toBe(''));
+    const firstStep = scrollLockRules();
+    expect(firstStep).toContain(`margin-right: ${scrollbar}px`);
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    expect(tip('Filter the list')).toBeInTheDocument();
+    expect(scrollLockRules()).toBe(firstStep);
+  });
+
   it('moves on when the current step loses its control', async () => {
     renderWithTutorials(<PageLosingFirstControl />);
     expect(tip('Open the list')).toBeInTheDocument();
