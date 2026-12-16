@@ -131,7 +131,9 @@ export function TutorialLayer({
   const isOpen = tutorial !== null;
   const step = shown?.steps[shown.index];
   // The anchor was committed before the provider activated this step.
-  const target = step ? isAnchorAvailable(step.target) : null;
+  const target = step
+    ? isAnchorAvailable(step.target, shown?.returnFocus)
+    : null;
   const box = useTargetBox(target);
   // A control can vanish mid-step (a permission refetch, a closing menu); skip to the next shown one or end.
   const isStepMissing =
@@ -263,7 +265,10 @@ export function TutorialLayer({
                 primaryRef={primaryRef}
                 hasBack={shown.index > 0}
                 isLast={isLast}
-                isImmediate={shown.def.kind === 'immediate'}
+                isImmediate={
+                  shown.def.kind === 'immediate' &&
+                  shown.def.onContinue !== undefined
+                }
                 onBack={onBack}
                 onNext={onNext}
                 onClose={onClose}

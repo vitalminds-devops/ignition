@@ -152,3 +152,86 @@ describe('useGuardedAction', () => {
     await waitFor(() => expect(onDownload).toHaveBeenCalledTimes(1));
   });
 });
+
+const ROW_DOWNLOAD = {
+  ...DOWNLOAD,
+  steps: [...DOWNLOAD.steps],
+  isRepeated: true,
+};
+
+function RowDownload({
+  name,
+  onDownload,
+}: {
+  name: string;
+  onDownload: () => void;
+}) {
+  const download = useGuardedAction(ROW_DOWNLOAD, onDownload);
+  return (
+    <button data-tour="download" onClick={download}>
+      Download {name}
+    </button>
+  );
+}
+
+function renderRows(rows: string[], onDownload: (name: string) => void) {
+  const ui = (names: string[]) => (
+    <TutorialProvider userId={userId}>
+      {names.map((name) => (
+        <RowDownload
+          key={name}
+          name={name}
+          onDownload={() => onDownload(name)}
+        />
+      ))}
+    </TutorialProvider>
+  );
+  const view = render(ui(rows));
+  return { rerender: (names: string[]) => view.rerender(ui(names)) };
+}
+
+describe('useGuardedAction repeated on the page', () => {
+  it('points the tip at the clicked copy', async () => {
+    const user = userEvent.setup();
+    renderRows(['A', 'B'], vi.fn());
+    const second = screen.getByRole('button', { name: 'Download B' });
+    // An own property, since spying on the element would reuse the prototype's spy.
+    Object.defineProperty(second, 'getBoundingClientRect', {
+      value: () => new DOMRect(400, 500, 80, 30),
+    });
+
+    await user.click(second);
+
+    await screen.findByRole('dialog', { name: 'Download the PDF' });
+    const outline = document.querySelector<HTMLElement>(
+      '.animate-tutorial-pulse',
+    );
+    expect(outline?.style.top).toBe('494px');
+  });
+
+  it('runs the clicked copy’s action on Continue', async () => {
+    const user = userEvent.setup();
+    const onDownload = vi.fn();
+    renderRows(['A', 'B'], onDownload);
+
+    await user.click(screen.getByRole('button', { name: 'Download A' }));
+    await user.click(await screen.findByRole('button', { name: 'Continue' }));
+
+    await waitFor(() => expect(onDownload).toHaveBeenCalledWith('A'));
+    expect(onDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps guarding after the last registered copy leaves', async () => {
+    const user = userEvent.setup();
+    const onDownload = vi.fn();
+    const { rerender } = renderRows(['A', 'B'], onDownload);
+    rerender(['A']);
+
+    await user.click(screen.getByRole('button', { name: 'Download A' }));
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Download the PDF' }),
+    ).toBeInTheDocument();
+    expect(onDownload).not.toHaveBeenCalled();
+  });
+});

@@ -8,11 +8,19 @@ import { useOptionalTutorials } from './tutorial-provider';
 /**
  * Wraps an action that runs as soon as it is selected (a download, a print).
  * The first use shows its tutorial instead, and only Continue runs the action.
+ * Given the click event, the tip points at the clicked control when the
+ * action repeats on the page. With `isRepeated`, a replay from the Take a
+ * tour menu only explains, since it can't tell which copy to run.
  */
 export function useGuardedAction(
-  def: { id: TutorialId; label: string; steps: TutorialStep[] },
+  def: {
+    id: TutorialId;
+    label: string;
+    steps: TutorialStep[];
+    isRepeated?: boolean;
+  },
   handler: () => void,
-): () => void {
+): (event?: { currentTarget: EventTarget | null }) => boolean {
   const tutorials = useOptionalTutorials();
   const register = tutorials?.register;
   const handlerRef = useRef(handler);
@@ -20,7 +28,7 @@ export function useGuardedAction(
     handlerRef.current = handler;
   }, [handler]);
 
-  const { id, label } = def;
+  const { id, label, isRepeated } = def;
   const stepsKey = JSON.stringify(def.steps);
   useEffect(() => {
     if (!register) return;
@@ -29,12 +37,24 @@ export function useGuardedAction(
       label,
       kind: 'immediate',
       steps: JSON.parse(stepsKey) as TutorialStep[],
-      onContinue: () => handlerRef.current(),
+      onContinue: isRepeated ? undefined : () => handlerRef.current(),
     });
-  }, [register, id, label, stepsKey]);
+  }, [register, id, label, stepsKey, isRepeated]);
 
-  return useCallback(() => {
-    if (tutorials && !tutorials.hasSeen(id) && tutorials.start(id)) return;
-    handlerRef.current();
-  }, [tutorials, id]);
+  /** Returns true when the tutorial showed instead of the action. */
+  return useCallback(
+    (event?: { currentTarget: EventTarget | null }) => {
+      const origin = event?.currentTarget;
+      const isGuarded =
+        tutorials !== null &&
+        !tutorials.hasSeen(id) &&
+        tutorials.start(id, {
+          returnFocus: origin instanceof HTMLElement ? origin : undefined,
+          onContinue: () => handlerRef.current(),
+        });
+      if (!isGuarded) handlerRef.current();
+      return isGuarded;
+    },
+    [tutorials, id],
+  );
 }

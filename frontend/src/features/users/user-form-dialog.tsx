@@ -24,6 +24,9 @@ import {
 } from '@/components/ui/input-group';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { roleLabels } from '@/features/auth/session';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { usersPath } from './api';
 import type { UserAccount } from './api';
 import { UserForm } from './user-form';
@@ -93,6 +96,29 @@ export function TemporaryPasswordField({
  * Add user: the form, then a "User created" step that shows the temporary
  * password once. Outside clicks never close it, so typed values are not lost.
  */
+/** Create login on a driver; plain Add user has its own tutorial. */
+const CREATE_LOGIN_TUTORIAL: TutorialRegistration = {
+  id: 'action:driver-login.create',
+  label: 'Create login',
+  steps: [
+    {
+      target: 'user-sign-in',
+      title: 'Choose the username',
+      body: 'The driver signs in with it on their phone. Email is optional for a driver.',
+    },
+    {
+      target: 'user-temporary-password',
+      title: 'Set a temporary password',
+      body: 'Generate one or type at least 10 characters. The driver changes it the first time they sign in.',
+    },
+    {
+      target: 'user-save',
+      title: 'Create the login',
+      body: 'The temporary password shows once after saving, so give it to the driver then.',
+    },
+  ],
+};
+
 export function AddUserDialog({
   actorId,
   csrfToken,
@@ -142,11 +168,18 @@ export function AddUserDialog({
           />
         ) : (
           <>
+            {driver && <Tutorial {...CREATE_LOGIN_TUTORIAL} />}
             <DialogHeader>
               <DialogTitle>Add user</DialogTitle>
               <DialogDescription>
                 Create an account for office staff or a driver.
               </DialogDescription>
+              {driver && (
+                <TutorialReplayLink
+                  id={CREATE_LOGIN_TUTORIAL.id}
+                  className="-ml-3 self-start"
+                />
+              )}
             </DialogHeader>
             <UserForm
               driver={driver}

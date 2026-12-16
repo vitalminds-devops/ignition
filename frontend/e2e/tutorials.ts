@@ -39,11 +39,28 @@ export const PAGE_TUTORIALS = [
   'page:outbox',
 ] as const;
 
-/** localStorage entries that mark every page tutorial as seen for one account (ADR-0013). */
+/** Action tutorials that open with their dialog or on a first Download. Add new `action:` ids here. */
+export const ACTION_TUTORIALS = [
+  'action:compliance-period.add',
+  'action:compliance-period.edit',
+  'action:compliance-period.void',
+  'action:document.view',
+  'action:document.download',
+  'action:driver.create',
+  'action:driver.edit',
+  'action:driver.deactivate',
+  'action:driver.activate',
+  'action:driver.anonymize',
+  'action:driver-login.create',
+  'action:assignment.assign',
+  'action:assignment.release',
+] as const;
+
+/** localStorage entries that mark every page and action tutorial as seen for one account (ADR-0013). */
 export function seenTutorialEntries(
   userId: string,
 ): { name: string; value: string }[] {
-  return PAGE_TUTORIALS.map((id) => ({
+  return [...PAGE_TUTORIALS, ...ACTION_TUTORIALS].map((id) => ({
     name: `ignition.tutorial.v1.browser.${userId}.${id}`,
     value: '1',
   }));

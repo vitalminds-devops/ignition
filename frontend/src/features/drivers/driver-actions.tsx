@@ -24,6 +24,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { assignmentKeys } from '@/features/assignments/api';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { driverKeys, driverName, driverUrl } from './api';
 import type { Driver } from './api';
@@ -41,6 +44,57 @@ const SUCCESS: Record<DriverAction, string> = {
   deactivate: 'Driver deactivated',
   activate: 'Driver activated',
   anonymize: 'Driver anonymized',
+};
+
+const DEACTIVATE_TUTORIAL: TutorialRegistration = {
+  id: 'action:driver.deactivate',
+  label: 'Deactivate driver',
+  steps: [
+    {
+      target: 'driver-status-effect',
+      title: 'Check what deactivating does',
+      body: 'It ends the driver’s current assignment. A linked Driver login is signed out and can’t sign in.',
+    },
+    {
+      target: 'driver-status-confirm',
+      title: 'Deactivate the driver',
+      body: 'You can activate them again later. Cancel leaves everything as it is.',
+    },
+  ],
+};
+
+const ACTIVATE_TUTORIAL: TutorialRegistration = {
+  id: 'action:driver.activate',
+  label: 'Activate driver',
+  steps: [
+    {
+      target: 'driver-status-effect',
+      title: 'Check what activating does',
+      body: 'The driver can be assigned again, and a linked Driver login can sign in.',
+    },
+    {
+      target: 'driver-status-confirm',
+      title: 'Activate the driver',
+      body: 'Then assign a vehicle from the driver’s page if they need one.',
+    },
+  ],
+};
+
+const ANONYMIZE_TUTORIAL: TutorialRegistration = {
+  id: 'action:driver.anonymize',
+  label: 'Anonymize driver',
+  steps: [
+    {
+      target: 'anonymize-name',
+      title: 'Type the last name to confirm',
+      body: 'Anonymizing removes the driver’s personal data and license images for good.',
+    },
+    {
+      target: 'anonymize-confirm',
+      title: 'Anonymize the driver',
+      body: 'Trips, fuel, and assignments stay. This can’t be undone.',
+    },
+  ],
 };
 
 /** Posts a driver action and updates the cached driver and lists. */
@@ -181,6 +235,7 @@ export function DriverStatusDialog({
 }: DialogProps) {
   const action = useDriverAction(driver, csrfToken);
   const verb = driver.isActive ? 'Deactivate' : 'Activate';
+  const tutorial = driver.isActive ? DEACTIVATE_TUTORIAL : ACTIVATE_TUTORIAL;
 
   function changeOpen(next: boolean): void {
     if (action.isPending) return;
@@ -201,15 +256,17 @@ export function DriverStatusDialog({
           returnFocus();
         }}
       >
+        <Tutorial {...tutorial} />
         <AlertDialogHeader>
           <AlertDialogTitle>
             {verb} {driverName(driver)}?
           </AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription data-tour="driver-status-effect">
             {driver.isActive
               ? 'This also ends the current assignment. A linked Driver login is signed out and can’t sign in.'
               : 'The driver can be assigned again, and a linked Driver login can sign in.'}
           </AlertDialogDescription>
+          <TutorialReplayLink id={tutorial.id} className="sm:-ml-3" />
         </AlertDialogHeader>
         {action.message && (
           <Alert variant="destructive">
@@ -221,6 +278,7 @@ export function DriverStatusDialog({
             Cancel
           </AlertDialogCancel>
           <Button
+            data-tour="driver-status-confirm"
             variant={driver.isActive ? 'destructive' : 'default'}
             isPending={action.isPending}
             onClick={() => void confirm()}
@@ -266,6 +324,7 @@ function AnonymizeDialog({
           returnFocus();
         }}
       >
+        <Tutorial {...ANONYMIZE_TUTORIAL} />
         <AlertDialogHeader>
           <AlertDialogTitle>Anonymize {driverName(driver)}?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -273,6 +332,7 @@ function AnonymizeDialog({
             number, and deletes the license images. Trips, fuel, and assignments
             stay. It can&apos;t be undone.
           </AlertDialogDescription>
+          <TutorialReplayLink id={ANONYMIZE_TUTORIAL.id} className="sm:-ml-3" />
         </AlertDialogHeader>
         <div className="grid gap-1.5">
           <Label htmlFor={inputId} className="text-[13px]">
@@ -280,6 +340,7 @@ function AnonymizeDialog({
           </Label>
           <Input
             id={inputId}
+            data-tour="anonymize-name"
             autoComplete="off"
             placeholder={driver.lastName}
             value={typed}
@@ -296,6 +357,7 @@ function AnonymizeDialog({
             Cancel
           </AlertDialogCancel>
           <Button
+            data-tour="anonymize-confirm"
             variant="destructive"
             disabled={!matches}
             isPending={action.isPending}

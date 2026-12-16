@@ -27,6 +27,9 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialStep } from '@/features/tutorials/tutorial-model';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
@@ -49,6 +52,37 @@ const schema = z.object({
   note: z.string().trim().max(500, 'Use 500 characters or fewer.'),
 });
 type Values = z.infer<typeof schema>;
+
+const ASSIGN_TUTORIAL_ID = 'action:assignment.assign';
+
+/** Shared by every entry point; the transfer step shows only for a transfer. */
+const ASSIGN_STEPS: TutorialStep[] = [
+  {
+    target: 'assign-driver',
+    title: 'Choose the driver',
+    body: 'Pick an active driver, or check the one already chosen. A driver who has a vehicle shows its plate.',
+  },
+  {
+    target: 'assign-vehicle',
+    title: 'Choose the vehicle',
+    body: 'Only company vehicles without a driver are listed.',
+  },
+  {
+    target: 'assign-transfer',
+    title: 'Check the transfer',
+    body: 'The driver leaves their current vehicle, which becomes available.',
+  },
+  {
+    target: 'assign-note',
+    title: 'Add a note if it helps',
+    body: 'For example, the route or how long the assignment lasts.',
+  },
+  {
+    target: 'assign-save',
+    title: 'Assign the driver',
+    body: 'The assignment starts now. If the license has expired, you’re asked to confirm first.',
+  },
+];
 
 interface Fixed {
   id: string;
@@ -103,6 +137,10 @@ export function AssignDialog({
           <DialogDescription>
             The assignment starts now. A driver with a vehicle is transferred.
           </DialogDescription>
+          <TutorialReplayLink
+            id={ASSIGN_TUTORIAL_ID}
+            className="-ml-3 self-start"
+          />
         </DialogHeader>
         {open && (
           <AssignForm
@@ -157,6 +195,11 @@ function AssignForm({
   const vehicleCurrent = useCurrent({ vehicleId });
   const confirmation = useWarningConfirmation<CreateAssignmentBody>(save);
   const isSubmitting = form.formState.isSubmitting;
+  useTutorial({
+    id: ASSIGN_TUTORIAL_ID,
+    label: 'Assign driver',
+    steps: ASSIGN_STEPS,
+  });
 
   async function save(
     json: CreateAssignmentBody & { confirmWarnings?: string[] },
@@ -258,45 +301,53 @@ function AssignForm({
             <AlertDescription>{message}</AlertDescription>
           </Alert>
         )}
-        {driver ? (
-          <FixedField label="Driver" value={driver.label} />
-        ) : (
-          <Controller
-            name="driverId"
-            control={form.control}
-            render={({ field, fieldState }) => (
-              <Combobox
-                label="Driver"
-                options={driverOptions}
-                value={field.value}
-                onChange={field.onChange}
-                disabled={drivers.isPending}
-                error={fieldState.error?.message}
-              />
-            )}
-          />
-        )}
-        {vehicle ? (
-          <FixedField label="Vehicle" value={vehicle.label} />
-        ) : (
-          <Controller
-            name="vehicleId"
-            control={form.control}
-            render={({ field, fieldState }) => (
-              <Combobox
-                label="Vehicle"
-                options={vehicleOptions}
-                value={field.value}
-                onChange={field.onChange}
-                disabled={vehicles.isPending}
-                error={fieldState.error?.message}
-                hint="Company vehicles without a driver"
-              />
-            )}
-          />
-        )}
+        <div data-tour="assign-driver">
+          {driver ? (
+            <FixedField label="Driver" value={driver.label} />
+          ) : (
+            <Controller
+              name="driverId"
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <Combobox
+                  label="Driver"
+                  options={driverOptions}
+                  value={field.value}
+                  onChange={field.onChange}
+                  disabled={drivers.isPending}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          )}
+        </div>
+        <div data-tour="assign-vehicle">
+          {vehicle ? (
+            <FixedField label="Vehicle" value={vehicle.label} />
+          ) : (
+            <Controller
+              name="vehicleId"
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <Combobox
+                  label="Vehicle"
+                  options={vehicleOptions}
+                  value={field.value}
+                  onChange={field.onChange}
+                  disabled={vehicles.isPending}
+                  error={fieldState.error?.message}
+                  hint="Company vehicles without a driver"
+                />
+              )}
+            />
+          )}
+        </div>
         {driverCurrent.data && driverLabel && (
-          <p className="text-[13px] text-muted-foreground" role="status">
+          <p
+            className="text-[13px] text-muted-foreground"
+            role="status"
+            data-tour="assign-transfer"
+          >
             This transfers {driverLabel} from{' '}
             {driverCurrent.data.vehicle.plateNumber}.
           </p>
@@ -304,6 +355,7 @@ function AssignForm({
         <FormField id="assignment-note" label="Note" optional error={noteError}>
           <Textarea
             id="assignment-note"
+            data-tour="assign-note"
             rows={3}
             maxLength={500}
             placeholder="Covers the Calapan route this week"
@@ -326,6 +378,7 @@ function AssignForm({
         </Button>
         <Button
           type="submit"
+          data-tour="assign-save"
           isPending={isSubmitting}
           disabled={driverCurrent.isFetching || vehicleCurrent.isFetching}
         >

@@ -24,6 +24,9 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialStep } from '@/features/tutorials/tutorial-model';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { vehicleKeys } from '@/features/vehicles/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { manilaToday } from '@/lib/formatters';
@@ -96,6 +99,57 @@ function referencePlaceholder(type: ComplianceType): string {
   return type === 'REGISTRATION' ? '123456789' : 'PC-2026-001234';
 }
 
+function addPeriodSteps(type: ComplianceType): TutorialStep[] {
+  return [
+    {
+      target: 'period-number',
+      title: 'Enter the ' + referenceLabel(type).toLowerCase(),
+      body:
+        type === 'REGISTRATION'
+          ? 'Copy it from the OR/CR.'
+          : 'Copy it from the insurance policy.',
+    },
+    {
+      target: 'period-dates',
+      title: 'Check the coverage dates',
+      body: 'A renewal starts the day after the latest period ends and runs for one year. Change them to match the document.',
+    },
+    {
+      target: 'period-document',
+      title: 'Attach the document',
+      body: 'Upload the OR/CR or policy as a PDF, JPG, or PNG up to 5 MB.',
+    },
+    {
+      target: 'period-save',
+      title: 'Add the period',
+      body: 'The vehicle’s compliance updates as soon as it saves.',
+    },
+  ];
+}
+
+const EDIT_PERIOD_STEPS: TutorialStep[] = [
+  {
+    target: 'period-number',
+    title: 'Correct the number',
+    body: 'Every correction is recorded in the vehicle history.',
+  },
+  {
+    target: 'period-dates',
+    title: 'Correct the dates',
+    body: 'Periods of the same type can’t overlap.',
+  },
+  {
+    target: 'period-document',
+    title: 'Replace the document if needed',
+    body: 'Leave it empty to keep the current file. A replaced file stays in the history.',
+  },
+  {
+    target: 'period-save',
+    title: 'Save the period',
+    body: 'Only the fields you changed are saved.',
+  },
+];
+
 /** Add or correct a registration or insurance period (§4.6). */
 export function PeriodDialog({
   vehicleId,
@@ -163,6 +217,14 @@ export function PeriodForm({
   });
   const { errors, isSubmitting, dirtyFields } = form.formState;
   const label = complianceTypeLabels[type].toLowerCase();
+  const tutorialId = period
+    ? 'action:compliance-period.edit'
+    : 'action:compliance-period.add';
+  useTutorial({
+    id: tutorialId,
+    label: period ? 'Edit period' : 'Add period',
+    steps: period ? EDIT_PERIOD_STEPS : addPeriodSteps(type),
+  });
 
   async function submit(values: PeriodFormValues): Promise<void> {
     setMessage('');
@@ -218,6 +280,7 @@ export function PeriodForm({
             ? 'Corrections are recorded in the vehicle history, and the old document is kept.'
             : 'The vehicle’s compliance updates as soon as the period is saved.'}
         </DialogDescription>
+        <TutorialReplayLink id={tutorialId} className="-ml-3 self-start" />
       </DialogHeader>
       <DialogBody className="gap-4">
         {message && (
@@ -232,6 +295,7 @@ export function PeriodForm({
         >
           <Input
             id="referenceNumber"
+            data-tour="period-number"
             placeholder={referencePlaceholder(type)}
             aria-invalid={Boolean(errors.referenceNumber)}
             aria-describedby={describedBy('referenceNumber', {
@@ -240,7 +304,7 @@ export function PeriodForm({
             {...form.register('referenceNumber')}
           />
         </FormField>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2" data-tour="period-dates">
           <Controller
             name="startDate"
             control={form.control}
@@ -270,15 +334,17 @@ export function PeriodForm({
           name="documentFileId"
           control={form.control}
           render={({ field, fieldState }) => (
-            <FileUploadField
-              category="COMPLIANCE_DOCUMENT"
-              label={period ? 'Replace document (optional)' : 'Document'}
-              csrfToken={csrfToken}
-              value={field.value || null}
-              onChange={(value) => field.onChange(value ?? '')}
-              onPendingChange={setIsUploading}
-              error={fieldState.error?.message}
-            />
+            <div data-tour="period-document">
+              <FileUploadField
+                category="COMPLIANCE_DOCUMENT"
+                label={period ? 'Replace document (optional)' : 'Document'}
+                csrfToken={csrfToken}
+                value={field.value || null}
+                onChange={(value) => field.onChange(value ?? '')}
+                onPendingChange={setIsUploading}
+                error={fieldState.error?.message}
+              />
+            </div>
           )}
         />
       </DialogBody>
@@ -291,7 +357,12 @@ export function PeriodForm({
         >
           Cancel
         </Button>
-        <Button type="submit" isPending={isSubmitting} disabled={isUploading}>
+        <Button
+          type="submit"
+          data-tour="period-save"
+          isPending={isSubmitting}
+          disabled={isUploading}
+        >
           {period ? 'Save period' : 'Add period'}
         </Button>
       </DialogFooter>

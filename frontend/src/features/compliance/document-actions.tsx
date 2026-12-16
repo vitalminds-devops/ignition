@@ -12,6 +12,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { filePreviewUrl, fileUrl } from './api';
 
 const PdfPreview = dynamic(() => import('./pdf-preview'), {
@@ -19,14 +23,46 @@ const PdfPreview = dynamic(() => import('./pdf-preview'), {
   loading: () => <p role="status">Loading preview…</p>,
 });
 
+const VIEW_TUTORIAL: TutorialRegistration = {
+  id: 'action:document.view',
+  label: 'View document',
+  steps: [
+    {
+      target: 'document-preview',
+      title: 'Check the document',
+      body: 'A PDF shows one page at a time. To keep a copy, close this and use Download.',
+    },
+  ],
+};
+
+/** One per row, so a menu replay only explains (`isRepeated`). */
+const DOWNLOAD_TUTORIAL: TutorialRegistration & { isRepeated: true } = {
+  id: 'action:document.download',
+  label: 'Download document',
+  isRepeated: true,
+  steps: [
+    {
+      target: 'document-download',
+      title: 'Download the original',
+      body: 'Saves the file exactly as it was uploaded, for printing or sending.',
+    },
+  ],
+};
+
+/**
+ * View and Download for a stored file. `hasTutorials` opts the area in to the
+ * shared view and download tutorials (compliance documents and licenses).
+ */
 export function DocumentActions({
   document,
   viewLabel = 'View document',
   downloadLabel = 'Download',
+  hasTutorials = false,
 }: {
   document: { id: string; originalName: string; mimeType: string };
   viewLabel?: string;
   downloadLabel?: string;
+  hasTutorials?: boolean;
 }) {
   const [failedImageId, setFailedImageId] = useState<string>();
   const url = fileUrl(document.id);
@@ -45,12 +81,19 @@ export function DocumentActions({
           </Button>
         </DialogTrigger>
         <DialogContent size="lg" aria-describedby={undefined}>
+          {hasTutorials && <Tutorial {...VIEW_TUTORIAL} />}
           <DialogHeader>
             <DialogTitle className="break-all">
               {document.originalName}
             </DialogTitle>
+            {hasTutorials && (
+              <TutorialReplayLink
+                id={VIEW_TUTORIAL.id}
+                className="-ml-3 self-start"
+              />
+            )}
           </DialogHeader>
-          <DialogBody>
+          <DialogBody data-tour="document-preview">
             {document.mimeType === 'application/pdf' ? (
               <PdfPreview key={url} url={url} />
             ) : failedImageId === document.id ? (
@@ -70,12 +113,38 @@ export function DocumentActions({
           </DialogBody>
         </DialogContent>
       </Dialog>
-      <Button variant="outline" size="sm" asChild>
-        <a href={url}>
-          <Download aria-hidden />
-          {downloadLabel}
-        </a>
-      </Button>
+      {hasTutorials ? (
+        <GuardedDownload url={url} label={downloadLabel} />
+      ) : (
+        <Button variant="outline" size="sm" asChild>
+          <a href={url}>
+            <Download aria-hidden />
+            {downloadLabel}
+          </a>
+        </Button>
+      )}
     </>
+  );
+}
+
+function GuardedDownload({ url, label }: { url: string; label: string }) {
+  const download = useGuardedAction(DOWNLOAD_TUTORIAL, () =>
+    window.location.assign(url),
+  );
+  return (
+    <Button variant="outline" size="sm" asChild>
+      <a
+        href={url}
+        data-tour="document-download"
+        onClick={(event) => {
+          // The guard either shows the tip or starts the download itself.
+          event.preventDefault();
+          download(event);
+        }}
+      >
+        <Download aria-hidden />
+        {label}
+      </a>
+    </Button>
   );
 }

@@ -423,6 +423,7 @@ function LicenseImages({
               <ItemActions className="max-w-full flex-wrap">
                 <DocumentActions
                   document={file}
+                  hasTutorials
                   viewLabel={`View ${side}`}
                   downloadLabel={`Download ${side}`}
                 />
