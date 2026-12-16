@@ -18,6 +18,7 @@ import {
 import { ListSearch } from '@/components/list-search';
 import { Button } from '@/components/ui/button';
 import { listAllLookups, lookupKeys } from '@/features/lookups/api';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import {
   driverKeys,
@@ -122,6 +123,19 @@ function usePartnerOptions() {
   return (query.data ?? []).map(({ id, name }) => ({ value: id, label: name }));
 }
 
+const DRIVERS_TUTORIAL = [
+  {
+    target: 'driver-create',
+    title: 'Add a driver',
+    body: 'Record the person and their license. You can create their login afterwards.',
+  },
+  {
+    target: 'drivers-filters',
+    title: 'Narrow the list',
+    body: 'Search a name or license number, or filter by status, license, or partner.',
+  },
+];
+
 /** `/drivers`: search, filters, sort, and paging live in the URL (US-25). */
 export function DriversList({
   canCreate,
@@ -134,6 +148,11 @@ export function DriversList({
   canAssign?: boolean;
   csrfToken: string;
 }) {
+  useTutorial({
+    id: 'page:drivers',
+    label: 'This page',
+    steps: DRIVERS_TUTORIAL,
+  });
   const params = driversQuery(useSearchParams());
   const router = useRouter();
   const columns = useMemo<ColumnDef<Driver>[]>(
@@ -205,6 +224,7 @@ export function DriversList({
       <div
         role="group"
         aria-label="Driver filters"
+        data-tour="drivers-filters"
         className="flex flex-wrap items-center gap-2"
       >
         <ListSearch

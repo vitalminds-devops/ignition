@@ -1,4 +1,6 @@
 import { expect, test as setup } from '@playwright/test';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { seenTutorialEntries } from './tutorials';
 import {
   ADMIN_SESSION,
   API,
@@ -25,7 +27,20 @@ for (const [username, path] of sessions) {
         data: { username, password },
       });
       expect(login.status(), `${username} signs in`).toBe(200);
+      const me = await api.get(API + '/auth/me');
+      const { data } = (await me.json()) as { data: { user: { id: string } } };
       await api.storageState({ path });
+      // Specs reusing this session start with page tutorials seen, so no tip covers their clicks.
+      const state = JSON.parse(readFileSync(path, 'utf8')) as {
+        origins: { origin: string; localStorage: unknown[] }[];
+      };
+      state.origins = [
+        {
+          origin: new URL(baseURL ?? 'http://localhost:3000').origin,
+          localStorage: seenTutorialEntries(data.user.id),
+        },
+      ];
+      writeFileSync(path, JSON.stringify(state));
       await api.dispose();
     },
   );

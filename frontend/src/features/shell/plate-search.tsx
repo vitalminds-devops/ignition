@@ -165,6 +165,7 @@ export function PlateSearch({ userId }: { userId: string }): JSX.Element {
     <>
       <Button
         ref={trigger}
+        data-tour="plate-search"
         variant="secondary"
         onClick={() => setIsOpen(true)}
         aria-keyshortcuts="Control+K Meta+K"

@@ -236,3 +236,8 @@
     animation: none !important;
   }
 }
+
+/* A tutorial that scrolls a tall control to the top keeps it clear of the sticky h-14 header. */
+[data-tour] {
+  scroll-margin-top: calc(var(--spacing) * 18);
+}

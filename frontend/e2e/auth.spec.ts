@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test';
 import type { Cookie, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { checkAccessibility } from './accessibility';
+import { skipTutorials } from './tutorials';
+
+// These journeys sign in through the form; office-tutorials.spec.ts covers the tips.
+test.beforeEach(({ page }) => skipTutorials(page));
 
 const admin = process.env.SEED_ADMIN_USERNAME!;
 const temporary = process.env.SEED_ADMIN_PASSWORD!;

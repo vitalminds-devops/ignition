@@ -38,6 +38,7 @@ import { AssignmentHistory } from '@/features/assignments/assignment-history';
 import { DocumentActions } from '@/features/compliance/document-actions';
 import { usersPath } from '@/features/users/api';
 import { AddUserDialog } from '@/features/users/user-form-dialog';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
 import {
@@ -126,12 +127,35 @@ function DriverBreadcrumb({ name }: { name?: string }) {
   );
 }
 
+const DRIVER_DETAIL_TUTORIAL = [
+  {
+    target: 'driver-assign',
+    title: 'Assign or transfer a vehicle',
+    body: 'Make this driver the current driver of a company vehicle, or transfer them to another one.',
+  },
+  {
+    target: 'driver-login',
+    title: 'Create a login',
+    body: 'Give the driver a username so they can file trips and car washes from their phone.',
+  },
+  {
+    target: 'driver-sections',
+    title: 'Open a section',
+    body: 'See the driver and license details, past assignments, and the change history.',
+  },
+];
+
 export function DriverView({
   driver,
   actorId,
   csrfToken,
   permissions,
 }: DriverPageProps & { driver: Driver }) {
+  useTutorial({
+    id: 'page:driver-detail',
+    label: 'This page',
+    steps: DRIVER_DETAIL_TUTORIAL,
+  });
   const fullName = [driver.firstName, driver.middleName, driver.lastName]
     .filter(Boolean)
     .join(' ');
@@ -175,7 +199,7 @@ export function DriverView({
                 driver.currentVehicle ? 'Transfer driver' : 'Assign vehicle'
               }
               trigger={
-                <Button variant="outline">
+                <Button variant="outline" data-tour="driver-assign">
                   <CarFront aria-hidden />
                   {driver.currentVehicle ? 'Transfer' : 'Assign vehicle'}
                 </Button>
@@ -197,7 +221,7 @@ export function DriverView({
         </div>
       </header>
       <Tabs defaultValue="details">
-        <TabsList aria-label="Driver sections">
+        <TabsList aria-label="Driver sections" data-tour="driver-sections">
           <TabsTrigger value="details">Details</TabsTrigger>
           {permissions.canReadAssignments && (
             <TabsTrigger value="assignments">Assignments</TabsTrigger>
@@ -354,7 +378,7 @@ function CreateLoginAction({
       driver={driver}
       onOpenChange={setIsOpen}
       trigger={
-        <Button variant="outline">
+        <Button variant="outline" data-tour="driver-login">
           <KeyRound aria-hidden /> Create login
         </Button>
       }

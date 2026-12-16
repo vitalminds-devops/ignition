@@ -209,6 +209,54 @@ describe('tutorial layer', () => {
 
     await waitFor(() => expect(topPanel).toHaveStyle({ height: '294px' }));
   });
+
+  it('places the tip beside a control too tall to fit it above or below', async () => {
+    // A long sidebar on a laptop-height window (768 px in jsdom).
+    setAnchorRect('one', { x: 8, y: 72, width: 240, height: 562 });
+    renderWithTutorials(<DemoPage />);
+
+    await waitFor(() =>
+      expect(tip('Open the list')).toHaveAttribute('data-side', 'right'),
+    );
+  });
+
+  it('keeps the tip below a tall control that fills the width', async () => {
+    // A full-width dashboard card on a laptop-height window: no room beside it.
+    setAnchorRect('one', { x: 0, y: 150, width: 1024, height: 400 });
+    renderWithTutorials(<DemoPage />);
+
+    await waitFor(() =>
+      expect(tip('Open the list')).toHaveAttribute('data-side', 'bottom'),
+    );
+  });
+
+  it('scrolls a control to the top when it and its tip cannot both fit', () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    // Centered in 768 px, a 334 px card leaves about 217 px below, short of a tip.
+    setAnchorRect('one', { x: 0, y: 150, width: 1024, height: 334 });
+    renderWithTutorials(<DemoPage />);
+
+    expect(scroll).toHaveBeenCalledWith(
+      expect.objectContaining({ block: 'start' }),
+    );
+  });
+
+  it('centers a control that fits with its tip', () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    renderWithTutorials(<DemoPage />);
+
+    expect(scroll).toHaveBeenCalledWith(
+      expect.objectContaining({ block: 'center' }),
+    );
+  });
+
+  it('keeps the tip below a control of normal height', async () => {
+    renderWithTutorials(<DemoPage />);
+
+    await waitFor(() =>
+      expect(tip('Open the list')).toHaveAttribute('data-side', 'bottom'),
+    );
+  });
 });
 
 function ReplayFormButton() {

@@ -24,7 +24,7 @@ export function AddDriverDialog({ csrfToken }: { csrfToken: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
+        <Button data-tour="driver-create">
           <Plus aria-hidden />
           New driver
         </Button>
