@@ -878,7 +878,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Pages register a `page:` tutorial and workflows an `action:` tutorial, with steps that point at `data-tour` anchors. The first use in this account and browser or installed app starts it. Only one runs at a time, and an action tutorial takes precedence over the page tutorial. Steps whose control isn't shown are skipped, including a control that disappears mid-tutorial. If none remain, the tutorial doesn't start or it ends. A page tutorial whose controls render late starts once they appear, but never while a Dialog is open.
   - The tip is a popover beside the control: "Step 2 of 4", a title that starts with the action, a short body, Back, Next or Done, and Close. Everything except the control and the tip blurs. Clicks on the blurred area do nothing, and the highlighted control responds only after the tip closes. The tip sits below the control. A control taller than half the window gets the tip beside it when there is room. When a control and a tip below it can't both fit, the control scrolls to just under the header.
   - **Take a tour** (a help icon) sits in the office header before the reminder bell and in the driver header before the account menu. It shows only when the screen has a tutorial. It replays the open form's tutorial, otherwise the page's. With immediate actions on the page, it opens a menu: "This page" and one item per action. Form Dialogs also carry a **Take a tour** link in their header.
-  - Immediate actions (a download, a print) show their tutorial on first use instead of running. The last tip offers **Cancel** and **Continue**, and only Continue runs the action, after the tip has closed. Replay works the same way.
+  - Immediate actions (a download, a print) show their tutorial on first use instead of running. The last tip offers **Cancel** and **Continue**, and only Continue runs the action, after the tip has closed. Replay works the same way, except for an action repeated on the page (a Download per row): its menu replay explains it and ends with Done.
   - Tutorials never submit, confirm, close a Dialog, or clear entered values. Esc closes only the tip. Focus returns to where it was, or to Take a tour.
   - Office fleet and overview page tutorials (T-7.2). Each step appears only when its control is shown to the user:
     - `page:dashboard`: navigation (the sidebar, or the menu button on narrow screens), plate search, the whole Fleet status and Job orders cards, the Compliance status tiles, and the Fuel usage dates, each only when the role sees that card. Only this tutorial teaches navigation.
@@ -920,6 +920,18 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:trip-end`: the odometer out, trip distance, and photo, and End trip.
     - `page:wash-new`: the wash details, photo, and notes, and Record car wash. The page and the sheet over Wash share this tutorial. The sheet covers the driver header, so **Take a tour** is a text button in the sheet header, and the tutorial starts inside the open sheet.
     - `page:outbox`: Send now, and the entries (or Nothing waiting). No step opens Discard.
+  - Compliance, driver, and assignment action tutorials (T-7.9). Each starts the first time its dialog opens. Every entry point to the same workflow shares one ID, and each form and confirmation has **Take a tour** in its header. Steps point at the fields and the dialog's own submit or confirm button, and are skipped when that control isn't shown:
+    - `action:compliance-period.add`: the number, the dates (filled in for a renewal), the document, and Add period. Registration and insurance share it.
+    - `action:compliance-period.edit`: the number, the dates, Replace document, and Save period.
+    - `action:compliance-period.void`: the reason and Void period.
+    - `action:document.view`: the preview of a compliance document or license image.
+    - `action:document.download`: Download on a compliance period or license image. A first click shows the tip on that button, and Continue downloads that file. Replay from the Take a tour menu explains it and ends with Done, without downloading.
+    - `action:driver.create` and `action:driver.edit`: the Person and License tabs, the shown tab's main fields, and Save. Edit opens from the driver page and the Drivers row menu.
+    - `action:driver.deactivate` and `action:driver.activate`: what the change does, and the confirm button. They open from the driver page, the Drivers row, and the Assignments row.
+    - `action:driver.anonymize`: typing the last name, and Anonymize driver.
+    - `action:driver-login.create`: Create login on a driver: the username, the temporary password, and Create user. Add user from Users isn't covered here.
+    - `action:assignment.assign`: the driver, the vehicle, the transfer notice when the driver has a vehicle, the note, and Assign or Transfer driver. It is shared by New assignment, the driver page, the Drivers, Vehicles, and Assignments rows, and the vehicle profile.
+    - `action:assignment.release`: the note and Release driver.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts

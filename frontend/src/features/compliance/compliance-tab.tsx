@@ -23,7 +23,25 @@ import { complianceKeys, complianceTypeLabels, listPeriods } from './api';
 import type { CompliancePeriod, ComplianceType } from './api';
 import { PeriodDialog } from './period-dialog';
 import { ReasonDialog } from './reason-dialog';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
 import { DocumentActions } from './document-actions';
+
+const VOID_TUTORIAL: TutorialRegistration = {
+  id: 'action:compliance-period.void',
+  label: 'Void period',
+  steps: [
+    {
+      target: 'reason',
+      title: 'Say why you’re voiding it',
+      body: 'The reason shows on the voided period and in the vehicle history.',
+    },
+    {
+      target: 'reason-confirm',
+      title: 'Void the period',
+      body: 'It stays listed as Voided and stops counting toward compliance.',
+    },
+  ],
+};
 
 export interface CompliancePermissions {
   canCreate: boolean;
@@ -217,7 +235,7 @@ function PeriodRow({
       </ItemContent>
       <ItemActions className="flex-wrap">
         <CoverageText period={period} />
-        <DocumentActions document={period.document} />
+        <DocumentActions document={period.document} hasTutorials />
         {!isVoided && permissions.canUpdate && (
           <PeriodDialog
             vehicleId={vehicleId}
@@ -241,6 +259,7 @@ function PeriodRow({
             open={isVoiding}
             onOpenChange={setIsVoiding}
             onConfirm={voidPeriod}
+            tutorial={VOID_TUTORIAL}
             trigger={
               <Button variant="outline" size="sm">
                 Void

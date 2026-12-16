@@ -18,6 +18,12 @@ export interface TutorialDefinition {
   onContinue?: () => void;
 }
 
+/** What a page, form, or confirmation registers; its kind follows from the id. */
+export type TutorialRegistration = Pick<
+  TutorialDefinition,
+  'id' | 'label' | 'steps'
+>;
+
 export interface ActiveTutorial {
   def: TutorialDefinition;
   steps: TutorialStep[];
@@ -25,7 +31,13 @@ export interface ActiveTutorial {
   returnFocus: HTMLElement | null;
 }
 
-export function isAnchorAvailable(target: string): HTMLElement | null {
+/** The shown `data-tour` anchor, preferring `preferred` (the control that started it) among repeats. */
+export function isAnchorAvailable(
+  target: string,
+  preferred?: HTMLElement | null,
+): HTMLElement | null {
+  if (preferred?.dataset.tour === target && preferred.getClientRects().length)
+    return preferred;
   const anchors = document.querySelectorAll<HTMLElement>('[data-tour]');
   for (const anchor of anchors) {
     if (anchor.dataset.tour === target && anchor.getClientRects().length > 0)

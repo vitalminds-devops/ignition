@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
 import { driverName, driverUrl } from './api';
 import type { Driver } from './api';
 import { DriverForm } from './driver-form';
@@ -38,6 +39,10 @@ export function AddDriverDialog({ csrfToken }: { csrfToken: string }) {
           <DialogDescription>
             Add the driver and their license, front and back.
           </DialogDescription>
+          <TutorialReplayLink
+            id="action:driver.create"
+            className="-ml-3 self-start"
+          />
         </DialogHeader>
         <DriverForm
           csrfToken={csrfToken}
@@ -88,6 +93,10 @@ export function EditDriverDialog({
           <DialogDescription>
             Update the driver&apos;s details and license.
           </DialogDescription>
+          <TutorialReplayLink
+            id="action:driver.edit"
+            className="-ml-3 self-start"
+          />
         </DialogHeader>
         <DriverForm
           driver={driver}

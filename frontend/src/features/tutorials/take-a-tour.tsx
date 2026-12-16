@@ -3,6 +3,7 @@
 import { CircleHelp } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -91,14 +92,20 @@ export function TakeATourButton() {
 }
 
 /** "Take a tour" for a form Dialog's header. */
-export function TutorialReplayLink({ id }: { id: TutorialId }) {
+export function TutorialReplayLink({
+  id,
+  className,
+}: {
+  id: TutorialId;
+  className?: string;
+}) {
   const tutorials = useOptionalTutorials();
   if (!tutorials?.registered.some((def) => def.id === id)) return null;
   return (
     <Button
       variant="ghost"
       size="sm"
-      className="pointer-coarse:h-11"
+      className={cn('pointer-coarse:h-11', className)}
       onClick={(event) =>
         tutorials.start(id, { returnFocus: event.currentTarget })
       }

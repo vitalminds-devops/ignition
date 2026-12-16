@@ -67,6 +67,10 @@ async function expectEachTutorialOnce(
       await expect(page.getByRole('dialog')).toHaveCount(0);
 
       await page.getByRole('button', { name: 'Take a tour' }).click();
+      // A page with immediate actions (Download on a driver) opens a menu first.
+      const thisPage = page.getByRole('menuitem', { name: 'This page' });
+      await thisPage.or(tip(page, title)).first().waitFor();
+      if (await thisPage.isVisible()) await thisPage.click();
       await expect(tip(page, title)).toContainText('Step 1 of');
       await page.keyboard.press('Escape');
     });
@@ -181,5 +185,35 @@ test('TC-44.2 and TC-44.6 Admin gets the administration and account tutorials on
     ['/profile', 'Update your name'],
     ['/change-password', 'Enter your current password'],
   ]);
+  await page.context().close();
+});
+
+test('TC-45.2 Fleet Officer gets the Assign tutorial once and keeps the note through a replay', async ({
+  browser,
+}) => {
+  const page = await unseenPage(browser, FLEET_SESSION);
+  await page.goto(`/drivers/${driverId}`);
+  await expect(tip(page, 'Assign or transfer a vehicle')).toBeVisible();
+  await page.keyboard.press('Escape');
+  const assign = page.getByRole('button', {
+    name: /^(Assign vehicle|Transfer)$/,
+  });
+
+  await assign.click();
+  await expect(tip(page, 'Choose the driver')).toContainText('Step 1 of');
+  await page.keyboard.press('Escape');
+  const dialog = page.getByRole('dialog', {
+    name: /^(Assign vehicle|Transfer driver)$/,
+  });
+  await dialog.getByLabel('Note').fill('T7 tutorial note');
+  await dialog.getByRole('button', { name: 'Take a tour' }).click();
+  await expect(tip(page, 'Choose the driver')).toContainText('Step 1 of');
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByLabel('Note')).toHaveValue('T7 tutorial note');
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await assign.click();
+  await expect(dialog).toBeVisible();
+  await expect(tip(page, 'Choose the driver')).toBeHidden();
   await page.context().close();
 });

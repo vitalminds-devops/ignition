@@ -29,6 +29,8 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useLookupOptions } from '@/features/lookups/use-lookup-options';
+import type { TutorialStep } from '@/features/tutorials/tutorial-model';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getBrowserApi } from '@/lib/api-client';
 import { manilaToday } from '@/lib/formatters';
 import { driverKeys, driversPath, driverUrl, licenseTypeLabels } from './api';
@@ -96,6 +98,40 @@ export function tabWithError(errors: FieldErrors<DriverFormInput>): FormTab {
   return PERSON_FIELDS.some((field) => errors[field]) ? 'person' : 'license';
 }
 
+const TABS_STEP: TutorialStep = {
+  target: 'driver-tabs',
+  title: 'Fill in both tabs',
+  body: 'Person holds the name, birthdate, and contact number. License holds the license details and photos of its front and back.',
+};
+
+const CREATE_DRIVER_STEPS: TutorialStep[] = [
+  TABS_STEP,
+  {
+    target: 'driver-fields',
+    title: 'Complete this tab',
+    body: 'Fields not marked optional are required. What you enter stays when you switch tabs.',
+  },
+  {
+    target: 'driver-save',
+    title: 'Add the driver',
+    body: 'Opens the new driver’s page, where you can assign a vehicle or create a login.',
+  },
+];
+
+const EDIT_DRIVER_STEPS: TutorialStep[] = [
+  TABS_STEP,
+  {
+    target: 'driver-fields',
+    title: 'Change what’s wrong or out of date',
+    body: 'Upload new license photos only when the license was renewed or replaced.',
+  },
+  {
+    target: 'driver-save',
+    title: 'Save the changes',
+    body: 'Only the fields you changed are saved, and the driver’s history records them.',
+  },
+];
+
 /**
  * §4.7: Person and License tabs for the New driver and Edit Dialogs. It
  * renders DialogBody and DialogFooter; the parent decides what happens after
@@ -121,6 +157,11 @@ export function DriverForm({
     defaultValues: defaults(driver),
   });
   const { isSubmitting, dirtyFields } = form.formState;
+  useTutorial({
+    id: driver ? 'action:driver.edit' : 'action:driver.create',
+    label: driver ? 'Edit driver' : 'New driver',
+    steps: driver ? EDIT_DRIVER_STEPS : CREATE_DRIVER_STEPS,
+  });
 
   async function submit(values: DriverFormValues): Promise<void> {
     const json = driverPayload(values, driver ? dirtyFields : undefined);
@@ -161,15 +202,15 @@ export function DriverForm({
         onValueChange={(value) => setTab(value as FormTab)}
         className="min-h-0 flex-1 gap-0"
       >
-        <TabsList className="mx-6 mb-6 shrink-0">
+        <TabsList className="mx-6 mb-6 shrink-0" data-tour="driver-tabs">
           <TabsTrigger value="person">Person</TabsTrigger>
           <TabsTrigger value="license">License</TabsTrigger>
         </TabsList>
         <DialogBody className="grid">
-          <TabContent value="person">
+          <TabContent value="person" isActive={tab === 'person'}>
             <PersonFields form={form} driver={driver} />
           </TabContent>
-          <TabContent value="license">
+          <TabContent value="license" isActive={tab === 'license'}>
             <LicenseFields
               form={form}
               csrfToken={csrfToken}
@@ -184,7 +225,12 @@ export function DriverForm({
         <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" isPending={isSubmitting} disabled={uploads > 0}>
+        <Button
+          type="submit"
+          data-tour="driver-save"
+          isPending={isSubmitting}
+          disabled={uploads > 0}
+        >
           {driver ? 'Save changes' : 'Add driver'}
         </Button>
       </DialogFooter>
@@ -199,15 +245,19 @@ export function DriverForm({
  */
 function TabContent({
   value,
+  isActive,
   children,
 }: {
   value: FormTab;
+  isActive: boolean;
   children: ReactNode;
 }) {
   return (
     <TabsContent
       value={value}
       forceMount
+      // The hidden tab still has a box, so only the shown one is a tutorial target.
+      data-tour={isActive ? 'driver-fields' : undefined}
       className="col-start-1 row-start-1 grid content-start gap-8 data-[state=inactive]:invisible"
     >
       {children}

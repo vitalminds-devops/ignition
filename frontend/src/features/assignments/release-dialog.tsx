@@ -16,6 +16,9 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
   ASSIGNMENT_CHANGED_MESSAGE,
@@ -23,6 +26,23 @@ import {
   assignmentsPath,
 } from './api';
 import type { Assignment } from './api';
+
+const RELEASE_TUTORIAL: TutorialRegistration = {
+  id: 'action:assignment.release',
+  label: 'Release driver',
+  steps: [
+    {
+      target: 'release-note',
+      title: 'Add a note if it helps',
+      body: 'Say why the driver is being released. It shows in the assignment history.',
+    },
+    {
+      target: 'release-confirm',
+      title: 'Release the driver',
+      body: 'The assignment ends now and the vehicle becomes available.',
+    },
+  ],
+};
 
 /** AC-26.3: ends a current assignment with an optional note. */
 export function ReleaseDialog({
@@ -90,6 +110,7 @@ export function ReleaseDialog({
           returnFocus();
         }}
       >
+        <Tutorial {...RELEASE_TUTORIAL} />
         <AlertDialogHeader>
           <AlertDialogTitle>
             Release {assignment.driver.name} from{' '}
@@ -98,6 +119,7 @@ export function ReleaseDialog({
           <AlertDialogDescription>
             The assignment ends now and the vehicle becomes available.
           </AlertDialogDescription>
+          <TutorialReplayLink id={RELEASE_TUTORIAL.id} className="sm:-ml-3" />
         </AlertDialogHeader>
         <div className="grid gap-1.5">
           <Label htmlFor={noteId} className="text-[13px]">
@@ -108,6 +130,7 @@ export function ReleaseDialog({
           </Label>
           <Textarea
             id={noteId}
+            data-tour="release-note"
             rows={3}
             maxLength={500}
             placeholder="Why the driver is being released"
@@ -123,6 +146,7 @@ export function ReleaseDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
           <Button
+            data-tour="release-confirm"
             variant="destructive"
             isPending={isPending}
             onClick={() => void release()}
