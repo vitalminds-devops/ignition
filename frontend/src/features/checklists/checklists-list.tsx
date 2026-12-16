@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
 import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import {
   checklistKeys,
@@ -70,6 +71,14 @@ function useFilterOptions() {
   };
 }
 
+const CHECKLISTS_TUTORIAL = [
+  {
+    target: 'checklists-filters',
+    title: 'Find the trips to follow up',
+    body: 'Filter by vehicle, driver, status, reported issues, overdue trips, or start date.',
+  },
+];
+
 /** `/checklists`: every trip checklist, with issue and overdue filters (US-29, US-30). */
 export function ChecklistsList({
   csrfToken = '',
@@ -78,6 +87,11 @@ export function ChecklistsList({
   csrfToken?: string;
   canCreateJobOrder?: boolean;
 } = {}) {
+  useTutorial({
+    id: 'page:checklists',
+    label: 'This page',
+    steps: CHECKLISTS_TUTORIAL,
+  });
   const params = checklistsQuery(useSearchParams());
   const router = useRouter();
   const query = params.toString();
@@ -136,6 +150,7 @@ export function ChecklistsList({
       <div
         role="group"
         aria-label="Checklist filters"
+        data-tour="checklists-filters"
         className="flex flex-wrap items-end gap-2"
       >
         <DataTableFacetedFilter

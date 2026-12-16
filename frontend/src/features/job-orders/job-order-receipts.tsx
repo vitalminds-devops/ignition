@@ -111,7 +111,11 @@ export function JobOrderReceipts({
   }
 
   return (
-    <section aria-labelledby="receipts-heading" className="space-y-3">
+    <section
+      aria-labelledby="receipts-heading"
+      className="space-y-3"
+      data-tour="job-order-receipts"
+    >
       <h2 id="receipts-heading" className="text-base font-semibold">
         Receipts
       </h2>

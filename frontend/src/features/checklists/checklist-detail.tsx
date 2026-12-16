@@ -31,10 +31,34 @@ import type { OdometerPhoto } from '@/features/trips/api';
 import { EndTripForm } from '@/features/trips/end-trip-form';
 import { inspectionItems, resultLabels } from '@/features/trips/api';
 import { TripForm } from '@/features/trips/trip-form';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDateTime, formatOdometer } from '@/lib/formatters';
 import { checklistsPath } from './api';
 import { ChecklistBadges } from './checklist-columns';
+
+const CHECKLIST_TUTORIAL = [
+  {
+    target: 'checklist-job-order',
+    title: 'Create a job order',
+    body: 'Turn the reported issues into a draft job order linked to this checklist.',
+  },
+  {
+    target: 'checklist-complete',
+    title: 'Complete for the driver',
+    body: 'End the trip with the odometer out when the driver could not.',
+  },
+  {
+    target: 'checklist-edit',
+    title: 'Correct the checklist',
+    body: 'Fix what the driver entered while the trip is still open.',
+  },
+  {
+    target: 'checklist-odometer',
+    title: 'Check the odometer',
+    body: 'Compare each reading with the photo it was taken from.',
+  },
+];
 
 /** `/checklists/{id}`: trip facts, inspection, photos, and office actions. */
 export function ChecklistDetail({
@@ -46,6 +70,11 @@ export function ChecklistDetail({
   csrfToken: string;
   canCreateJobOrder: boolean;
 }): JSX.Element {
+  useTutorial({
+    id: 'page:checklist-detail',
+    label: 'This page',
+    steps: CHECKLIST_TUTORIAL,
+  });
   const [dialog, setDialog] = useState<'edit' | 'complete' | null>(null);
   const [photoOpen, setPhotoOpen] = useState<'in' | 'out' | null>(null);
   const checklist = useQuery({
@@ -144,7 +173,7 @@ export function ChecklistDetail({
         </div>
         <div className="flex flex-wrap gap-2">
           {canCreateJobOrder && trip.hasIssues && (
-            <Button asChild>
+            <Button asChild data-tour="checklist-job-order">
               <Link href={'/job-orders/new?fromChecklist=' + trip.id}>
                 <ClipboardPlus aria-hidden />
                 Create job order
@@ -152,13 +181,21 @@ export function ChecklistDetail({
             </Button>
           )}
           {canUpdate && (
-            <Button variant="outline" onClick={() => setDialog('complete')}>
+            <Button
+              variant="outline"
+              onClick={() => setDialog('complete')}
+              data-tour="checklist-complete"
+            >
               <Route aria-hidden />
               Complete for the driver
             </Button>
           )}
           {canUpdate && (
-            <Button variant="outline" onClick={() => setDialog('edit')}>
+            <Button
+              variant="outline"
+              onClick={() => setDialog('edit')}
+              data-tour="checklist-edit"
+            >
               <Pencil aria-hidden />
               Edit
             </Button>
@@ -201,7 +238,7 @@ export function ChecklistDetail({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card data-tour="checklist-odometer">
             <CardHeader>
               <CardTitle>Odometer readings</CardTitle>
             </CardHeader>

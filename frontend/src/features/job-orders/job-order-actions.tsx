@@ -211,7 +211,10 @@ export function JobOrderActions({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      className="flex flex-wrap items-center gap-2"
+      data-tour="job-order-actions"
+    >
       {ORDER.filter((action) => allowed.has(action)).map((action) => (
         <Button
           key={action}
