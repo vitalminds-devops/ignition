@@ -108,6 +108,46 @@ test('TC-44.2 Maintenance Officer gets the activity and maintenance tutorials on
   await page.context().close();
 });
 
+test('TC-45.4 Maintenance Officer submits and prints a job order only on Continue', async ({
+  browser,
+}) => {
+  const page = await unseenPage(browser, MAINTENANCE_SESSION);
+  const me = await page.request.get(API + '/auth/me');
+  const { data } = (await me.json()) as { data: { csrfToken: string } };
+  const created = await page.request.post(API + '/job-orders', {
+    headers: { 'X-CSRF-Token': data.csrfToken },
+    data: {
+      serviceType: 'REPAIR',
+      vehicleId,
+      dateRequested: new Date(Date.now() + 8 * 3_600_000)
+        .toISOString()
+        .slice(0, 10),
+      complaint: 'T7 action tutorial check',
+    },
+  });
+  expect(created.status(), 'POST /job-orders').toBe(201);
+  const order = ((await created.json()) as { data: { id: string } }).data;
+  await page.goto(`/job-orders/${order.id}`);
+  await expect(tip(page, 'Act on this job order')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const submit = page.getByRole('button', { name: 'Submit for approval' });
+  await submit.click();
+  await expect(tip(page, 'Submit it for approval')).toBeVisible();
+  await expect(submit).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  // Submitted: For approval no longer offers Submit to its creator.
+  await expect(submit).toBeHidden();
+
+  await page.getByRole('link', { name: 'Print' }).click();
+  await expect(tip(page, 'Print the job order')).toBeVisible();
+  const popup = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  // Continue runs after the tip closes; the browser must still allow the new tab.
+  expect((await popup).url()).toContain(`/job-orders/${order.id}/pdf`);
+  await page.context().close();
+});
+
 test('TC-44.2 Maintenance Officer gets the stock and contacts tutorials once', async ({
   browser,
 }) => {
