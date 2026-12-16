@@ -35,6 +35,7 @@ import { EmptyState } from '@/components/page-states';
 import { useDriverUserId } from '@/features/outbox/driver-user';
 import { findOpenTrip } from '@/features/outbox/open-trip';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import {
   QUEUED_MESSAGE,
   queueEntry,
@@ -210,12 +211,54 @@ export function TripForm({
   );
 }
 
+const PROGRESS_STEP = {
+  target: 'trip-progress',
+  title: 'Follow the six steps',
+  body: 'Vehicle and trip, odometer in, inspection, tools, remarks, then review. The bar shows how far you are.',
+};
+const NEW_TRIP_TUTORIAL = [
+  {
+    target: 'trip-cancel',
+    title: 'Leave without filing',
+    body: 'Nothing is filed until you save on the last step. Back to Outbox shows here instead when you fix a waiting entry.',
+  },
+  PROGRESS_STEP,
+  {
+    target: 'trip-step',
+    title: 'Answer this step',
+    body: 'Fill in what this step asks. Your answers stay when you go back.',
+  },
+  {
+    target: 'trip-actions',
+    title: 'Continue, then save the trip',
+    body: 'Continue checks this step first. Save trip on the last step starts the trip. With no signal, it waits in the Outbox.',
+  },
+];
+export const EDIT_TRIP_TUTORIAL = [
+  PROGRESS_STEP,
+  {
+    target: 'trip-step',
+    title: 'Correct an answer',
+    body: 'The vehicle stays the same. A changed odometer reading needs a new photo.',
+  },
+  {
+    target: 'trip-actions',
+    title: 'Save your changes',
+    body: 'Continue to the last step, then tap Save changes. The trip stays open.',
+  },
+];
+
 /**
  * `/m/trips/new`, and `?entry={localId}` to edit a queued start (AC-43.1). The
  * context comes from the saved copy offline (AC-42.6), and a trip that's open on
  * the server or waiting in the outbox blocks a new one.
  */
 function NewTripForm({ csrfToken }: { csrfToken: string }): JSX.Element {
+  useTutorial({
+    id: 'page:trip-new',
+    label: 'This page',
+    steps: NEW_TRIP_TUTORIAL,
+  });
   const context = useTripContext();
   const outbox = useOutboxEntries();
   const entryId = useSearchParams().get('entry');
@@ -541,7 +584,13 @@ function TripSteps({
     >
       <div className="flex-1 space-y-6">
         {!trip && (
-          <Button asChild variant="ghost" size="sm" className="-ml-2">
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="-ml-2"
+            data-tour="trip-cancel"
+          >
             <Link href={editing ? '/m/outbox' : '/m'}>
               <ArrowLeft aria-hidden />{' '}
               {editing ? 'Back to Outbox' : 'Cancel trip'}
@@ -550,18 +599,20 @@ function TripSteps({
         )}
         <StepHeader step={step} headingRef={heading} />
         {alerts}
-        <StepBody
-          step={step}
-          form={form}
-          csrfToken={csrfToken}
-          trip={trip}
-          choices={choices}
-          lockedVehicle={trip?.vehicle ?? vehicles?.assignedVehicle ?? null}
-          lastOut={lastOut}
-          photo={
-            !trip && userId ? { value: photo, onChange: setPhoto } : undefined
-          }
-        />
+        <div data-tour="trip-step">
+          <StepBody
+            step={step}
+            form={form}
+            csrfToken={csrfToken}
+            trip={trip}
+            choices={choices}
+            lockedVehicle={trip?.vehicle ?? vehicles?.assignedVehicle ?? null}
+            lastOut={lastOut}
+            photo={
+              !trip && userId ? { value: photo, onChange: setPhoto } : undefined
+            }
+          />
+        </div>
       </div>
       <ActionBar
         step={step}
@@ -658,7 +709,7 @@ function StepHeader({
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-tour="trip-progress">
       <h1
         ref={headingRef}
         tabIndex={-1}
@@ -693,7 +744,10 @@ function ActionBar({
 }) {
   const saveLabel = hasFailed ? 'Retry' : isEdit ? 'Save changes' : 'Save trip';
   return (
-    <div className="sticky bottom-0 -mx-4 mt-6 flex gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div
+      className="sticky bottom-0 -mx-4 mt-6 flex gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      data-tour="trip-actions"
+    >
       {step > 0 && (
         <Button
           type="button"
