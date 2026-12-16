@@ -17,6 +17,7 @@ import {
   JobOrderRowActions,
 } from '@/features/job-orders/job-order-actions';
 import { JobOrderReceipts } from '@/features/job-orders/job-order-receipts';
+import { JobOrdersList } from '@/features/job-orders/job-orders-list';
 import { order } from '@/features/job-orders/test-fixtures';
 import { getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
@@ -41,6 +42,11 @@ vi.mock('sonner', () => ({
 vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
   getBrowserApi: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/job-orders',
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/lib/env', () => ({
   getPublicEnv: () => ({ NEXT_PUBLIC_API_URL: '/api/v1' }),
@@ -232,6 +238,23 @@ it('keeps a seen Print a plain new-tab link on the page and in a row menu', asyn
   expect(
     screen.queryByRole('dialog', { name: 'Print the job order' }),
   ).toBeNull();
+});
+
+it('renders the Job orders list with rows without looping', async () => {
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: vi.fn().mockResolvedValue({
+      data: [order('DRAFT', [])],
+      meta: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+    }),
+    request,
+    upload: vi.fn(),
+  });
+  markTutorialSeen(userId, 'page:job-orders');
+  renderWithTutorials(<JobOrdersList canCreate canApprove csrfToken="csrf" />);
+
+  expect(
+    await screen.findByRole('button', { name: 'Actions for JO-2026-0007' }),
+  ).toBeInTheDocument();
 });
 
 it('points a row menu Approve tip at that row’s ⋯ and approves that row on Continue', async () => {

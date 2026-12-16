@@ -5,6 +5,7 @@ import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useMemo } from 'react';
 import { RecordListHeading } from '@/components/record-list-heading';
 import { DataTable } from '@/components/data-table';
 import { DataTableColumnHeader } from '@/components/data-table-column-header';
@@ -206,6 +207,8 @@ export function JobOrdersList({
   canApprove: boolean;
   csrfToken: string;
 }) {
+  // Stable cells: new ones would remount every row, and each row registers tutorials.
+  const tableColumns = useMemo(() => columns(csrfToken), [csrfToken]);
   useTutorial({
     id: 'page:job-orders',
     label: 'This page',
@@ -373,7 +376,7 @@ export function JobOrdersList({
       ) : (
         <DataTable
           caption="Job orders"
-          columns={columns(csrfToken)}
+          columns={tableColumns}
           rows={orders.data?.data ?? []}
           rowId={(row) => row.id}
           isLoading={orders.isPending}
