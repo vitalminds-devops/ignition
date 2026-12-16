@@ -414,7 +414,7 @@ app/
 - New trip: a step-by-step form (§4.11): vehicle → odometer and photo → inspection → tools → remarks → review.
 - Trips list: cards (date, plate, Open, Overdue, or Completed, distance), newest first, with "Load more".
 - Trip detail: read-only summary. An open trip offers "Edit" (`/m/trips/{id}/edit`) and **End trip** (`/m/trips/end?id={id}`, odometer out with photo; the old `/m/trips/{id}/end` redirects there). Form pages (`new`, `edit`, `end`) hide the bottom tabs so the sticky action bar owns the bottom of the screen; toasts on phones sit above the tab bar. Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in needs a new photo.
-- Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
+- Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. When the open trip is another driver's, the API sends no id, so the message asks the driver to have the motorpool complete it, with no link. In the Outbox, a refused start shows the same reason, with **Open that trip** for the driver's own open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
 - Components: Card, Form, ToggleGroup (Good / Bad / For repair, large tap targets), *app* CameraField, Progress (steps), Button
 - Stories: US-27, US-28, AC-30.3
 

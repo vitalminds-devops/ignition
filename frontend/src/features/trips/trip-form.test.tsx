@@ -265,6 +265,24 @@ it(
   },
 );
 
+it('shows another driver’s open trip without a link', FULL_FORM, async () => {
+  const message =
+    "Another driver's trip on this vehicle is still open. Ask the motorpool to complete it.";
+  show(() =>
+    Promise.reject(
+      new ApiError(422, {
+        code: 'CHECKLIST_OPEN_EXISTS',
+        message,
+        details: [],
+      }),
+    ),
+  );
+  await fillTrip();
+  await userEvent.click(screen.getByRole('button', { name: 'Save trip' }));
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Open that trip' })).toBeNull();
+});
+
 const QUEUED_START = {
   kind: 'START_TRIP',
   payload: expect.not.objectContaining({

@@ -469,8 +469,12 @@ function TripSteps({
       setFailure('network');
       return;
     }
-    if (error.code === 'CHECKLIST_OPEN_EXISTS') {
-      setOpenTripId(error.details[0]?.message ?? null);
+    // Without an id the open trip is another driver's, so only the API's message shows.
+    const openId = error.details.find(
+      ({ field }) => field === 'openChecklistId',
+    )?.message;
+    if (error.code === 'CHECKLIST_OPEN_EXISTS' && openId) {
+      setOpenTripId(openId);
       return;
     }
     if (error.code === 'ODOMETER_BELOW_PREVIOUS') {

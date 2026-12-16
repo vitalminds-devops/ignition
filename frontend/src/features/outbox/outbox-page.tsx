@@ -22,6 +22,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { tripUrl } from '@/features/trips/api';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { formatManilaDateTime } from '@/lib/formatters';
 import { discardOutboxEntries } from './outbox-store';
@@ -190,7 +191,18 @@ function EntryCard({
           <div role="note" className="space-y-1 text-sm">
             <p className="font-medium">{error.message}</p>
             {error.details.map((detail, index) => (
-              <p key={`${detail.field}-${index}`}>{detail.message}</p>
+              <p key={`${detail.field}-${index}`}>
+                {detail.field === 'openChecklistId' ? (
+                  <Link
+                    className="font-medium underline"
+                    href={tripUrl(detail.message)}
+                  >
+                    Open that trip
+                  </Link>
+                ) : (
+                  detail.message
+                )}
+              </p>
             ))}
           </div>
         )}

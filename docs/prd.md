@@ -322,7 +322,7 @@ One checklist per trip: the driver inspects the vehicle and records the odometer
 - **AC-27.1** Given a signed-in Driver with an assigned vehicle, when they start a checklist, then that vehicle and the current date and time are filled in, and the vehicle can't be changed.
 - **AC-27.1a** Given a signed-in Driver with no assigned vehicle, when they start a checklist, then they pick from Company vehicles that aren't Disposed, out of service, or under an open job order.
 - **AC-27.2** Given the checklist, when the driver saves the origin and destination (site areas), the odometer in with a photo taken with the camera or picked from the gallery (JPG, PNG, or WEBP, at most 10 MB), all 11 inspection items (brakes, lights, oil, water, battery, air, gas, engine, tires, tools, self), each marked Good, Bad, or For repair, the tools carried (up to 20 lines: name, quantity, condition, notes), and remarks (required), plus optional comments, then the checklist is saved as Open.
-- **AC-27.3** Given a vehicle whose latest checklist is still Open, when anyone starts a new checklist for it, then it's refused with a link to complete the open one.
+- **AC-27.3** Given a vehicle whose latest checklist is still Open, when anyone starts a new checklist for it, then it's refused with a link to complete the open one. A Driver whose vehicle has another driver's open checklist gets no link; the refusal tells them to ask the motorpool to complete it.
 - **AC-27.4** Given an odometer in lower than the vehicle's last odometer out, when the driver saves, then the save is refused, and the last reading is shown.
 
 **US-28** As a Driver, I want to record the odometer when I return so that the trip distance is known.
