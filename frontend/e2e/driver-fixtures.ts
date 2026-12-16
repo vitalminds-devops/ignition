@@ -119,15 +119,7 @@ export async function signInAsDriver(
   await page.goto('/login');
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill(temporaryPassword);
-  const login = page.waitForResponse(
-    (response) =>
-      response.url().endsWith('/auth/login') &&
-      response.request().method() === 'POST',
-  );
   await page.getByRole('button', { name: 'Sign in' }).click();
-  const { data } = (await (await login).json()) as {
-    data: { user: { id: string } };
-  };
   await expect(page).toHaveURL(/\/change-password/);
   // A new account gets the Change password tutorial first; its blur would block Save.
   await page.getByRole('button', { name: 'Close tutorial' }).click();
@@ -141,6 +133,8 @@ export async function signInAsDriver(
     .fill(newPassword);
   await page.getByRole('button', { name: 'Save password' }).click();
   await expect(page).toHaveURL(/\/m$/);
+  const me = await page.request.get(API + '/auth/me');
+  const { data } = (await me.json()) as { data: { user: { id: string } } };
   // Driver page tutorials would cover other specs' taps; tutorial specs clear their own entry.
   await page.evaluate((entries) => {
     for (const { name, value } of entries) localStorage.setItem(name, value);
