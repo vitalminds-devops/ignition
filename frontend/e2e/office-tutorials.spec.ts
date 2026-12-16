@@ -145,10 +145,16 @@ test('TC-45.4 Maintenance Officer submits and prints a job order only on Continu
 
   await page.getByRole('link', { name: 'Print' }).click();
   await expect(tip(page, 'Print the job order')).toBeVisible();
+  const pdfPath = `/job-orders/${order.id}/pdf`;
+  // A popup starts blank, so wait for the tab's PDF request instead of reading its URL.
   const popup = page.waitForEvent('popup');
+  const pdfRequest = page
+    .context()
+    .waitForEvent('request', (request) => request.url().includes(pdfPath));
   await page.getByRole('button', { name: 'Continue' }).click();
   // Continue runs after the tip closes; the browser must still allow the new tab.
-  expect((await popup).url()).toContain(`/job-orders/${order.id}/pdf`);
+  await popup;
+  expect((await pdfRequest).url()).toContain(pdfPath);
   await page.context().close();
 });
 
