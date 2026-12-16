@@ -29,7 +29,10 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
 import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
-import { Tutorial } from '@/features/tutorials/tutorial-provider';
+import {
+  Tutorial,
+  useOptionalTutorials,
+} from '@/features/tutorials/tutorial-provider';
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { getPublicEnv } from '@/lib/env';
@@ -205,6 +208,7 @@ const IMMEDIATE: Record<
 };
 
 const ROW_TARGET = 'job-order-row-actions';
+const PRINT_TUTORIAL_ID = 'action:job-order.print';
 
 /** One tip on `target`: the button on the job order page, or a row's ⋯ menu. */
 function immediateTutorial(
@@ -327,6 +331,7 @@ export function JobOrderActions({
   csrfToken: string;
 }) {
   const run = useTransition(order, csrfToken);
+  const tutorials = useOptionalTutorials();
   const [dialog, setDialog] = useState<DialogAction | null>(null);
   const [pending, setPending] = useState<Transition | null>(null);
   const allowed = new Set(order.allowedActions);
@@ -392,8 +397,9 @@ export function JobOrderActions({
           rel="noreferrer"
           data-tour="job-order-print"
           onClick={(event) => {
-            // A modifier click keeps the browser's own handling.
+            // A modifier click, or any click once the tip was seen, keeps the browser's own handling.
             if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            if (!tutorials || tutorials.hasSeen(PRINT_TUTORIAL_ID)) return;
             // The guard either shows the tip or opens the PDF itself.
             event.preventDefault();
             guards.print(event);
@@ -435,6 +441,9 @@ export function JobOrderRowActions({
   const record = detail.data;
   const allowed = new Set(record?.allowedActions ?? []);
   const run = useTransition(record ?? null, csrfToken);
+  const tutorials = useOptionalTutorials();
+  // Checked on each open, since the menu content mounts then.
+  const isPrintSeen = !tutorials || tutorials.hasSeen(PRINT_TUTORIAL_ID);
 
   async function press(action: Transition): Promise<void> {
     if (action in DIALOGS) {
@@ -519,13 +528,21 @@ export function JobOrderRowActions({
                   </Link>
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem
-                onSelect={() => {
-                  chosen.current = 'print';
-                }}
-              >
-                <Printer aria-hidden /> Print
-              </DropdownMenuItem>
+              {isPrintSeen ? (
+                <DropdownMenuItem asChild>
+                  <a href={pdfUrl(order.id)} target="_blank" rel="noreferrer">
+                    <Printer aria-hidden /> Print
+                  </a>
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    chosen.current = 'print';
+                  }}
+                >
+                  <Printer aria-hidden /> Print
+                </DropdownMenuItem>
+              )}
               {allowed.has('cancel') && <DropdownMenuSeparator />}
               {allowed.has('cancel') && (
                 <DropdownMenuItem

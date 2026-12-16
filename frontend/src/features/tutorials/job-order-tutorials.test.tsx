@@ -108,6 +108,9 @@ it('keeps the hold reason through its tutorial and holds only from Put on hold',
   const form = screen.getByRole('dialog', { name: 'Put on hold' });
   await user.click(within(form).getByRole('button', { name: 'Take a tour' }));
   await user.click(await screen.findByRole('button', { name: 'Next' }));
+  await user.click(await screen.findByRole('button', { name: 'Back' }));
+  expect(await tip('Say why work is paused')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Next' }));
   expect(await tip('Put it on hold')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Done' }));
   await waitForNoTip('Put it on hold');
@@ -192,6 +195,43 @@ it('opens the PDF in a new tab only on Continue after the first Print tip', asyn
     '_blank',
     'noopener,noreferrer',
   );
+});
+
+it('keeps a seen Print a plain new-tab link on the page and in a row menu', async () => {
+  const open = vi.fn();
+  vi.stubGlobal('open', open);
+  markTutorialSeen(userId, 'action:job-order.print');
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  const record = order('APPROVED', []);
+  client.setQueryData(jobOrderKeys.detail(record.id), record);
+  const user = userEvent.setup();
+  renderWithTutorials(
+    <>
+      <JobOrderActions order={record} csrfToken="csrf" />
+      <JobOrderRowActions order={record} csrfToken="csrf" />
+    </>,
+    client,
+  );
+  // jsdom doesn't navigate; the link and its default action are what matter.
+  const print = screen.getByRole('link', { name: 'Print' });
+  const clicked = vi.fn((event: MouseEvent) => event.defaultPrevented);
+  document.addEventListener('click', clicked);
+  await user.click(print);
+  expect(clicked).toHaveLastReturnedWith(false);
+
+  await user.click(
+    screen.getByRole('button', { name: 'Actions for JO-2026-0007' }),
+  );
+  const item = await screen.findByRole('menuitem', { name: 'Print' });
+  expect(item).toHaveAttribute('href', '/api/v1/job-orders/jo-1/pdf');
+  expect(item).toHaveAttribute('target', '_blank');
+  document.removeEventListener('click', clicked);
+  expect(open).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole('dialog', { name: 'Print the job order' }),
+  ).toBeNull();
 });
 
 it('points a row menu Approve tip at that row’s ⋯ and approves that row on Continue', async () => {
