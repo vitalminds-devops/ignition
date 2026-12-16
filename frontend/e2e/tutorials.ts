@@ -94,6 +94,9 @@ export const ACTION_TUTORIALS = [
   'action:lookup.sort',
   'action:lookup.status',
   'action:account.sign-out',
+  'action:outbox.send',
+  'action:outbox.discard',
+  'action:app.install',
 ] as const;
 
 /** localStorage entries that mark every page and action tutorial as seen for one account (ADR-0013). */
