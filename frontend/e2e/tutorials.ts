@@ -73,6 +73,17 @@ export const ACTION_TUTORIALS = [
   'action:car-wash.create',
   'action:car-wash.edit',
   'action:photo.view',
+  'action:spare-part.create',
+  'action:spare-part.edit',
+  'action:stock-movement.receive',
+  'action:stock-movement.issue',
+  'action:stock-movement.return',
+  'action:stock-movement.adjust',
+  'action:vendor.create',
+  'action:vendor.edit',
+  'action:mechanic.create',
+  'action:mechanic.edit',
+  'action:report.export',
 ] as const;
 
 /** localStorage entries that mark every page and action tutorial as seen for one account (ADR-0013). */
