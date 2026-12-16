@@ -18,12 +18,86 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import type { Vehicle } from '@/features/vehicles/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
 import { consumerLabel, fuelEntryUrl, fuelKeys } from './api';
 import type { FuelEntry } from './api';
 import { FuelForm } from './fuel-form';
+
+const CREATE_TUTORIAL: TutorialRegistration = {
+  id: 'action:fuel-entry.create',
+  label: 'Record fuel',
+  steps: [
+    {
+      target: 'fuel-purchase',
+      title: 'Choose what the fuel is for',
+      body: 'Pick the date and a vehicle or a container. For a vehicle, enter the odometer at the pump; the driver fills in from the current assignment.',
+    },
+    {
+      target: 'fuel-payment',
+      title: 'Enter the PO and amounts',
+      body: 'Add the PO number and amount, the actual amount, and the liters. No sales invoice yet? Leave it blank and add it later.',
+    },
+    {
+      target: 'fuel-charge',
+      title: 'Choose who pays for it',
+      body: 'Pick the department and site area the fuel is charged to. Add a note if the office needs one.',
+    },
+    {
+      target: 'fuel-save',
+      title: 'Record the fuel',
+      body: 'An odometer reading that jumps or goes backward asks you to confirm first.',
+    },
+  ],
+};
+
+const EDIT_TUTORIAL: TutorialRegistration = {
+  id: 'action:fuel-entry.edit',
+  label: 'Edit fuel entry',
+  steps: [
+    {
+      target: 'fuel-purchase',
+      title: 'Correct the purchase',
+      body: 'Fix the date, the vehicle or container, the odometer, or the driver.',
+    },
+    {
+      target: 'fuel-payment',
+      title: 'Correct the PO and amounts',
+      body: 'Fix the PO, the amounts, the liters, or the sales invoice.',
+    },
+    {
+      target: 'fuel-charge',
+      title: 'Correct who pays for it',
+      body: 'Change the department, site area, or note.',
+    },
+    {
+      target: 'fuel-save',
+      title: 'Save the changes',
+      body: 'Only what you changed is saved. The audit trail keeps the old values.',
+    },
+  ],
+};
+
+const INVOICE_TUTORIAL: TutorialRegistration = {
+  id: 'action:fuel-entry.invoice',
+  label: 'Add invoice',
+  steps: [
+    {
+      target: 'fuel-invoice',
+      title: 'Type the sales invoice number',
+      body: 'Copy it from the station’s sales invoice. The entry then leaves the Missing invoice filter.',
+    },
+    {
+      target: 'fuel-invoice-save',
+      title: 'Add the invoice',
+      body: 'Cancel closes this without changing the entry.',
+    },
+  ],
+};
 
 interface Control {
   open: boolean;
@@ -39,8 +113,14 @@ function FuelDialog({
   onOpenChange,
   trigger,
   returnFocus,
+  tutorial,
   children,
-}: Control & { title: string; description: string; children: ReactNode }) {
+}: Control & {
+  title: string;
+  description: string;
+  tutorial: TutorialRegistration;
+  children: ReactNode;
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
@@ -53,9 +133,11 @@ function FuelDialog({
           returnFocus();
         }}
       >
+        <Tutorial {...tutorial} />
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
+          <TutorialReplayLink id={tutorial.id} className="-ml-3 self-start" />
         </DialogHeader>
         {/* Mounted only while open, so each opening gets a fresh Idempotency-Key. */}
         {open && children}
@@ -73,6 +155,7 @@ export function AddFuelDialog({ csrfToken }: { csrfToken: string }) {
       description="Record one fuel purchase for a vehicle or a container."
       open={open}
       onOpenChange={setOpen}
+      tutorial={CREATE_TUTORIAL}
       trigger={
         <Button data-tour="fuel-create">
           <Plus aria-hidden />
@@ -118,6 +201,7 @@ export function RecordFuelButton({
       open={open}
       onOpenChange={changeOpen}
       returnFocus={returnFocus}
+      tutorial={CREATE_TUTORIAL}
       trigger={
         trigger ??
         (controlledOpen === undefined ? (
@@ -146,6 +230,7 @@ export function EditFuelDialog({
   return (
     <FuelDialog
       {...control}
+      tutorial={EDIT_TUTORIAL}
       title={`Edit fuel entry, ${consumerLabel(entry)}`}
       description={`Purchased ${formatManilaDate(entry.purchaseDate)}. The audit trail keeps the old values.`}
     >
@@ -224,12 +309,17 @@ export function AddInvoiceDialog({
           returnFocus();
         }}
       >
+        <Tutorial {...INVOICE_TUTORIAL} />
         <DialogHeader>
           <DialogTitle>Add invoice</DialogTitle>
           <DialogDescription>
             {consumerLabel(entry)}, {formatManilaDate(entry.purchaseDate)}, PO{' '}
             {entry.poNumber}
           </DialogDescription>
+          <TutorialReplayLink
+            id={INVOICE_TUTORIAL.id}
+            className="-ml-3 self-start"
+          />
         </DialogHeader>
         <form
           noValidate
@@ -242,6 +332,7 @@ export function AddInvoiceDialog({
           <DialogBody>
             <FormField id={inputId} label="Sales invoice" error={error}>
               <Input
+                data-tour="fuel-invoice"
                 id={inputId}
                 autoFocus
                 maxLength={50}
@@ -262,7 +353,11 @@ export function AddInvoiceDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" isPending={isPending}>
+            <Button
+              type="submit"
+              isPending={isPending}
+              data-tour="fuel-invoice-save"
+            >
               Add invoice
             </Button>
           </DialogFooter>

@@ -216,6 +216,13 @@ const PROGRESS_STEP = {
   title: 'Follow the six steps',
   body: 'Vehicle and trip, odometer in, inspection, tools, remarks, then review. The bar shows how far you are.',
 };
+/** Anchors for the office correction's `action:checklist.edit` steps, by section. */
+const OFFICE_SECTION_TOURS = [
+  'checklist-fix-trip',
+  'checklist-fix-odometer',
+  'checklist-fix-inspection',
+];
+
 const NEW_TRIP_TUTORIAL = [
   {
     target: 'trip-cancel',
@@ -226,7 +233,7 @@ const NEW_TRIP_TUTORIAL = [
   {
     target: 'trip-step',
     title: 'Answer this step',
-    body: 'Fill in what this step asks. Your answers stay when you go back.',
+    body: 'Fill in what this step asks. The odometer step needs a photo of the odometer. Your answers stay when you go back.',
   },
   {
     target: 'trip-actions',
@@ -544,7 +551,11 @@ function TripSteps({
         <DialogBody className="gap-8">
           {alerts}
           {tripSteps.slice(0, -1).map(({ title }, index) => (
-            <section key={title} className="space-y-4">
+            <section
+              key={title}
+              className="space-y-4"
+              data-tour={OFFICE_SECTION_TOURS[index]}
+            >
               <h3 className="text-base font-semibold">{title}</h3>
               <StepBody
                 step={index}
@@ -573,7 +584,11 @@ function TripSteps({
           >
             Cancel
           </Button>
-          <Button type="submit" isPending={form.formState.isSubmitting}>
+          <Button
+            type="submit"
+            isPending={form.formState.isSubmitting}
+            data-tour="checklist-fix-save"
+          >
             Save changes
           </Button>
         </DialogFooter>

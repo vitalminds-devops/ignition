@@ -58,7 +58,11 @@ function washColumns(
       id: 'photo',
       header: 'Photo',
       cell: ({ row: { original } }) => (
-        <CarWashPhoto photo={original.photo} className="my-1 size-10" />
+        <CarWashPhoto
+          photo={original.photo}
+          className="my-1 size-10"
+          hasTutorial
+        />
       ),
     },
   ];

@@ -31,11 +31,17 @@ import type { OdometerPhoto } from '@/features/trips/api';
 import { EndTripForm } from '@/features/trips/end-trip-form';
 import { inspectionItems, resultLabels } from '@/features/trips/api';
 import { TripForm } from '@/features/trips/trip-form';
-import { useTutorial } from '@/features/tutorials/tutorial-provider';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import { Tutorial, useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDateTime, formatOdometer } from '@/lib/formatters';
 import { checklistsPath } from './api';
+import { PHOTO_VIEW_TUTORIAL } from '@/features/car-washes/car-wash-photo';
 import { ChecklistBadges } from './checklist-columns';
+import {
+  COMPLETE_CHECKLIST_TUTORIAL,
+  EDIT_CHECKLIST_TUTORIAL,
+} from './checklist-tutorials';
 
 const CHECKLIST_TUTORIAL = [
   {
@@ -283,6 +289,7 @@ export function ChecklistDetail({
                             />
                           </Button>
                           <DialogContent size="lg">
+                            <Tutorial {...PHOTO_VIEW_TUTORIAL} />
                             <DialogHeader>
                               <DialogTitle>
                                 {label} · {value && formatOdometer(value)}
@@ -290,9 +297,14 @@ export function ChecklistDetail({
                               <DialogDescription>
                                 The photo the reading was taken from.
                               </DialogDescription>
+                              <TutorialReplayLink
+                                id={PHOTO_VIEW_TUTORIAL.id}
+                                className="-ml-3 self-start"
+                              />
                             </DialogHeader>
                             {/* eslint-disable-next-line @next/next/no-img-element -- private file behind the session cookie */}
                             <img
+                              data-tour="photo-view"
                               crossOrigin="use-credentials"
                               src={filePreviewUrl(photo.id)}
                               alt={`${label} photo`}
@@ -384,11 +396,16 @@ export function ChecklistDetail({
           size="lg"
           onPointerDownOutside={(event) => event.preventDefault()}
         >
+          <Tutorial {...EDIT_CHECKLIST_TUTORIAL} />
           <DialogHeader>
             <DialogTitle>Edit checklist</DialogTitle>
             <DialogDescription>
               A changed odometer reading needs a new photo.
             </DialogDescription>
+            <TutorialReplayLink
+              id={EDIT_CHECKLIST_TUTORIAL.id}
+              className="-ml-3 self-start"
+            />
           </DialogHeader>
           {dialog === 'edit' && (
             <TripForm
@@ -408,11 +425,16 @@ export function ChecklistDetail({
           size="md"
           onPointerDownOutside={(event) => event.preventDefault()}
         >
+          <Tutorial {...COMPLETE_CHECKLIST_TUTORIAL} />
           <DialogHeader>
             <DialogTitle>Complete for the driver</DialogTitle>
             <DialogDescription>
               Record the odometer out with a photo of the odometer.
             </DialogDescription>
+            <TutorialReplayLink
+              id={COMPLETE_CHECKLIST_TUTORIAL.id}
+              className="-ml-3 self-start"
+            />
           </DialogHeader>
           {dialog === 'complete' && (
             <EndTripForm

@@ -65,6 +65,14 @@ export const ACTION_TUTORIALS = [
   'action:job-order.print',
   'action:job-order-receipt.attach',
   'action:job-order-receipt.remove',
+  'action:fuel-entry.create',
+  'action:fuel-entry.edit',
+  'action:fuel-entry.invoice',
+  'action:checklist.edit',
+  'action:checklist.complete',
+  'action:car-wash.create',
+  'action:car-wash.edit',
+  'action:photo.view',
 ] as const;
 
 /** localStorage entries that mark every page and action tutorial as seen for one account (ADR-0013). */

@@ -252,7 +252,10 @@ export function CarWashForm({
 
   const fields = (
     <div className="grid gap-6">
-      <FormSection title="Wash details">
+      <FormSection
+        title="Wash details"
+        data-tour={office ? 'car-wash-details' : undefined}
+      >
         <div className="grid gap-4">
           <Controller
             control={form.control}
@@ -339,14 +342,17 @@ export function CarWashForm({
           </FormField>
         </div>
       </FormSection>
-      <FormSection title="Photo">
+      <FormSection
+        title="Photo"
+        data-tour={office ? 'car-wash-photo' : undefined}
+      >
         <Controller
           control={form.control}
           name="photoFileId"
           render={({ field, fieldState }) => (
             <div className="space-y-2">
               {wash && field.value === wash.photo.id && (
-                <CarWashPhoto photo={wash.photo} />
+                <CarWashPhoto photo={wash.photo} hasTutorial={office} />
               )}
               <CameraField
                 category="CAR_WASH_PHOTO"
@@ -405,6 +411,7 @@ export function CarWashForm({
         className={office ? undefined : 'h-12 flex-1'}
         disabled={isUploading}
         isPending={isSubmitting}
+        data-tour={office ? 'car-wash-save' : undefined}
       >
         {wash ? 'Save changes' : 'Record car wash'}
       </Button>
