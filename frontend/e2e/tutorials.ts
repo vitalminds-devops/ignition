@@ -32,6 +32,11 @@ export const PAGE_TUTORIALS = [
   'page:audit-log',
   'page:profile',
   'page:change-password',
+  'page:trip-new',
+  'page:trip-edit',
+  'page:trip-end',
+  'page:wash-new',
+  'page:outbox',
 ] as const;
 
 /** localStorage entries that mark every page tutorial as seen for one account (ADR-0013). */

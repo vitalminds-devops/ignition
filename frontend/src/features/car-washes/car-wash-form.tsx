@@ -427,8 +427,16 @@ export function CarWashForm({
         </>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto pb-4">{fields}</div>
-          <div className="-mx-4 flex shrink-0 gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div
+            className="min-h-0 flex-1 overflow-y-auto pb-4"
+            data-tour="wash-fields"
+          >
+            {fields}
+          </div>
+          <div
+            className="-mx-4 flex shrink-0 gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            data-tour="wash-actions"
+          >
             {actions}
           </div>
         </>
