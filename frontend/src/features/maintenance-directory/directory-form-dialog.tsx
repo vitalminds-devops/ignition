@@ -29,6 +29,7 @@ import type { Directory, DirectoryRecord, FormValues } from './directory';
 
 function directoryTutorials(
   singular: string,
+  usedOn: string,
 ): Record<'create' | 'edit', TutorialRegistration> {
   const details = {
     target: 'directory-details',
@@ -44,7 +45,7 @@ function directoryTutorials(
         {
           target: 'directory-save',
           title: `Add the ${singular}`,
-          body: 'They can then be picked on job orders and spare parts.',
+          body: `They can then be picked on ${usedOn}.`,
         },
       ],
     },
@@ -69,8 +70,8 @@ function directoryTutorials(
 }
 
 const TUTORIALS: Record<Directory, ReturnType<typeof directoryTutorials>> = {
-  vendors: directoryTutorials('vendor'),
-  mechanics: directoryTutorials('mechanic'),
+  vendors: directoryTutorials('vendor', 'spare parts and stock deliveries'),
+  mechanics: directoryTutorials('mechanic', 'job orders'),
 };
 
 const PLACEHOLDERS = {

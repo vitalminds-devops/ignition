@@ -201,6 +201,23 @@ it('starts the mechanic edit tutorial with its Active switch step', async () => 
   expect(await tip('Switch it off to retire the mechanic')).toBeInTheDocument();
 });
 
+it('downloads a report only on Continue after the first Download .xlsx', async () => {
+  const user = userEvent.setup();
+  markTutorialSeen(userId, 'page:reports');
+  // Not an .xlsx, so the page stops at an error instead of saving a file.
+  vi.mocked(downloadFromBrowserApi).mockResolvedValue(new Blob());
+  renderWithTutorials(<Reports reportTypes={['fuel-entries']} />);
+  await user.click(screen.getByRole('button', { name: 'Report type' }));
+  await user.click(screen.getByRole('option', { name: 'Fuel usage' }));
+
+  await user.click(screen.getByRole('button', { name: 'Download .xlsx' }));
+  expect(await tip('Download the report')).toBeInTheDocument();
+  expect(downloadFromBrowserApi).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await waitFor(() => expect(downloadFromBrowserApi).toHaveBeenCalledTimes(1));
+  expect(downloadFromBrowserApi).toHaveBeenCalledWith('/reports/fuel-entries');
+});
+
 it('skips the first report download on Cancel, then downloads directly', async () => {
   const user = userEvent.setup();
   markTutorialSeen(userId, 'page:reports');
