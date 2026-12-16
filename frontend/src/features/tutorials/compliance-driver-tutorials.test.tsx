@@ -17,7 +17,10 @@ import { ReleaseDialog } from '@/features/assignments/release-dialog';
 import { complianceKeys } from '@/features/compliance/api';
 import type { CompliancePeriod } from '@/features/compliance/api';
 import { ComplianceTab } from '@/features/compliance/compliance-tab';
-import { DriverActions } from '@/features/drivers/driver-actions';
+import {
+  DriverActions,
+  DriverStatusDialog,
+} from '@/features/drivers/driver-actions';
 import { AddDriverDialog } from '@/features/drivers/driver-form-dialog';
 import { fullDriver } from '@/features/drivers/test-fixtures';
 import { AddUserDialog } from '@/features/users/user-form-dialog';
@@ -25,7 +28,7 @@ import { getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
 import { TakeATourButton } from './take-a-tour';
 import { setupTutorialLayout } from './test-utils';
-import { markTutorialSeen } from './tutorial-memory';
+import { hasSeenTutorial, markTutorialSeen } from './tutorial-memory';
 import { isAnchorAvailable } from './tutorial-model';
 import { TutorialProvider } from './tutorial-provider';
 
@@ -69,14 +72,16 @@ afterEach(() => {
 });
 
 function renderWithTutorials(ui: ReactNode, client = new QueryClient()) {
-  return render(
+  const tree = (content: ReactNode) => (
     <QueryClientProvider client={client}>
       <TutorialProvider userId={userId}>
         <TakeATourButton />
-        {ui}
+        {content}
       </TutorialProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree(ui));
+  return { rerender: (next: ReactNode) => view.rerender(tree(next)) };
 }
 
 const tip = (name: string) => screen.findByRole('dialog', { name });
@@ -377,4 +382,70 @@ it('releases a driver only from Release driver after its tutorial', async () => 
 
   await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
   expect(request.mock.calls[0][0]).toBe('/assignments/assignment-1/end');
+});
+
+it('keeps Activate unseen when a deactivation updates the open dialog’s driver', async () => {
+  markTutorialSeen(userId, 'action:driver.deactivate');
+  const dialog = (isActive: boolean) => (
+    <DriverStatusDialog
+      driver={{ ...fullDriver, isActive }}
+      csrfToken="csrf"
+      open
+      onOpenChange={vi.fn()}
+      returnFocus={vi.fn()}
+    />
+  );
+  const view = renderWithTutorials(dialog(true));
+  await screen.findByRole('alertdialog');
+
+  view.rerender(dialog(false));
+
+  await waitFor(() =>
+    expect(hasSeenTutorial(userId, 'action:driver.activate')).toBe(false),
+  );
+  expect(screen.queryByRole('dialog', { name: /activating/ })).toBeNull();
+});
+
+it('includes the transfer step on the first Transfer', async () => {
+  const user = userEvent.setup();
+  const current: Assignment = {
+    id: 'assignment-old',
+    driver: { id: 'driver-1', name: 'Juan D. Cruz' },
+    vehicle: {
+      id: 'old',
+      plateNumber: 'OLD 111',
+      brand: 'Isuzu',
+      model: 'D-Max',
+    },
+    startedAt: '2026-11-01T01:00:00.000Z',
+    startedBy: { id: 'user-1', name: 'Fleet Officer' },
+    endedAt: null,
+    endedBy: null,
+    endReason: null,
+  };
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: vi
+      .fn()
+      .mockImplementation((path: string) =>
+        Promise.resolve(
+          path.includes('driverId=driver-1')
+            ? { ...emptyPage, data: [current] }
+            : emptyPage,
+        ),
+      ),
+    request,
+    upload: vi.fn(),
+  });
+  renderWithTutorials(
+    <AssignDialog
+      csrfToken="csrf"
+      driver={{ id: 'driver-1', label: 'Juan D. Cruz' }}
+      vehicle={{ id: 'vehicle-1', label: 'NBC 1234 · Toyota Hilux' }}
+      title="Transfer driver"
+      trigger={<button>Transfer</button>}
+    />,
+  );
+  await user.click(screen.getByRole('button', { name: 'Transfer' }));
+
+  expect(await tip('Choose the driver')).toHaveTextContent('Step 1 of 5');
 });

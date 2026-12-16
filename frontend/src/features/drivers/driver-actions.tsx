@@ -235,7 +235,15 @@ export function DriverStatusDialog({
 }: DialogProps) {
   const action = useDriverAction(driver, csrfToken);
   const verb = driver.isActive ? 'Deactivate' : 'Activate';
-  const tutorial = driver.isActive ? DEACTIVATE_TUTORIAL : ACTIVATE_TUTORIAL;
+  // Chosen on open: a save updates the driver while the dialog is still mounted,
+  // which must not start (and use up) the opposite tutorial.
+  const [wasActiveOnOpen, setWasActiveOnOpen] = useState(driver.isActive);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setWasActiveOnOpen(driver.isActive);
+  }
+  const tutorial = wasActiveOnOpen ? DEACTIVATE_TUTORIAL : ACTIVATE_TUTORIAL;
 
   function changeOpen(next: boolean): void {
     if (action.isPending) return;

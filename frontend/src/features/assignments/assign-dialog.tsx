@@ -29,7 +29,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
 import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
 import type { TutorialStep } from '@/features/tutorials/tutorial-model';
-import { useTutorial } from '@/features/tutorials/tutorial-provider';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
@@ -195,11 +195,9 @@ function AssignForm({
   const vehicleCurrent = useCurrent({ vehicleId });
   const confirmation = useWarningConfirmation<CreateAssignmentBody>(save);
   const isSubmitting = form.formState.isSubmitting;
-  useTutorial({
-    id: ASSIGN_TUTORIAL_ID,
-    label: 'Assign driver',
-    steps: ASSIGN_STEPS,
-  });
+  // Starts once the driver's current assignment is known, so a first Transfer includes its step.
+  const [isTutorialReady, setIsTutorialReady] = useState(false);
+  if (!isTutorialReady && !driverCurrent.isLoading) setIsTutorialReady(true);
 
   async function save(
     json: CreateAssignmentBody & { confirmWarnings?: string[] },
@@ -280,6 +278,13 @@ function AssignForm({
       onSubmit={(event) => void form.handleSubmit(submit)(event)}
       className="flex min-h-0 flex-1 flex-col"
     >
+      {isTutorialReady && (
+        <Tutorial
+          id={ASSIGN_TUTORIAL_ID}
+          label="Assign driver"
+          steps={ASSIGN_STEPS}
+        />
+      )}
       <DialogBody className="gap-6">
         {isChanged && (
           <Alert variant="destructive">

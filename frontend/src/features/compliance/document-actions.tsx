@@ -137,6 +137,8 @@ function GuardedDownload({ url, label }: { url: string; label: string }) {
         href={url}
         data-tour="document-download"
         onClick={(event) => {
+          // A modifier click keeps the browser's own handling (a new tab or window).
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return;
           // The guard either shows the tip or starts the download itself.
           event.preventDefault();
           download(event);
