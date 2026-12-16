@@ -35,6 +35,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { fileUrl } from '@/features/compliance/api';
 import { DocumentActions } from '@/features/compliance/document-actions';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import {
+  Tutorial,
+  useOptionalTutorials,
+} from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
@@ -43,6 +50,35 @@ import type { JobOrder } from './api';
 
 const MAX_FILES = 10;
 const CATEGORY = 'JOB_ORDER_RECEIPT';
+
+const REMOVE_TUTORIAL: TutorialRegistration = {
+  id: 'action:job-order-receipt.remove',
+  label: 'Remove receipt',
+  steps: [
+    {
+      target: 'receipt-remove-summary',
+      title: 'Check the receipt',
+      body: 'Make sure this is the file you mean to take off the job order.',
+    },
+    {
+      target: 'receipt-remove-confirm',
+      title: 'Remove the receipt',
+      body: 'It no longer shows on the job order. Attach it again if you remove the wrong one.',
+    },
+  ],
+};
+
+const ATTACH_TUTORIAL = {
+  id: 'action:job-order-receipt.attach',
+  label: 'Attach receipts',
+  steps: [
+    {
+      target: 'receipt-attach',
+      title: 'Attach the receipts',
+      body: 'Choose up to 10 files, or drop them here. They upload together, and if one fails none are attached.',
+    },
+  ],
+} as const satisfies TutorialRegistration;
 
 export interface Receipt {
   id: string;
@@ -163,6 +199,7 @@ export function JobOrderReceipts({
                   <DocumentActions
                     document={receipt.file}
                     viewLabel="View receipt"
+                    hasTutorials
                   />
                 </AttachmentActions>
               </Attachment>
@@ -178,15 +215,18 @@ export function JobOrderReceipts({
         onOpenChange={(open) => !open && setRemoving(null)}
       >
         <AlertDialogContent>
+          <Tutorial {...REMOVE_TUTORIAL} />
           <AlertDialogHeader>
             <AlertDialogTitle>Remove this receipt?</AlertDialogTitle>
-            <AlertDialogDescription>
+            <AlertDialogDescription data-tour="receipt-remove-summary">
               {removing?.file.originalName} is removed from the job order.
             </AlertDialogDescription>
+            <TutorialReplayLink id={REMOVE_TUTORIAL.id} className="sm:-ml-3" />
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep receipt</AlertDialogCancel>
             <AlertDialogAction
+              data-tour="receipt-remove-confirm"
               onClick={() => {
                 if (removing) void remove(removing);
               }}
@@ -213,6 +253,11 @@ function AttachReceipts({
   const input = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const tutorials = useOptionalTutorials();
+  // Continue clicks the input again; by then the tutorial is seen, so the chooser opens.
+  const guardAttach = useGuardedAction(ATTACH_TUTORIAL, () =>
+    input.current?.click(),
+  );
 
   async function attach(files: File[]): Promise<void> {
     if (files.length > MAX_FILES) {
@@ -271,12 +316,18 @@ function AttachReceipts({
         aria-describedby={inputId + '-hint'}
         className="sr-only"
         disabled={isUploading}
+        onClick={(event) => {
+          if (!tutorials || tutorials.hasSeen(ATTACH_TUTORIAL.id)) return;
+          event.preventDefault();
+          guardAttach(event);
+        }}
         onChange={(event) =>
           void attach(Array.from(event.currentTarget.files ?? []))
         }
       />
       <Attachment
         state={isUploading ? 'uploading' : 'idle'}
+        data-tour="receipt-attach"
         className={cn(
           'w-full border-input bg-fill/40 [:focus-visible+&]:border-subtle-foreground [:focus-visible+&]:ring-[3px] [:focus-visible+&]:ring-ring/12',
           isDragging && 'border-foreground bg-fill',

@@ -108,6 +108,56 @@ test('TC-44.2 Maintenance Officer gets the activity and maintenance tutorials on
   await page.context().close();
 });
 
+test('TC-45.4 Maintenance Officer submits and prints a job order only on Continue', async ({
+  browser,
+}) => {
+  const page = await unseenPage(browser, MAINTENANCE_SESSION);
+  const me = await page.request.get(API + '/auth/me');
+  const { data } = (await me.json()) as { data: { csrfToken: string } };
+  const created = await page.request.post(API + '/job-orders', {
+    headers: { 'X-CSRF-Token': data.csrfToken },
+    data: {
+      serviceType: 'REPAIR',
+      vehicleId,
+      dateRequested: new Date(Date.now() + 8 * 3_600_000)
+        .toISOString()
+        .slice(0, 10),
+      complaint: 'T7 action tutorial check',
+    },
+  });
+  expect(created.status(), 'POST /job-orders').toBe(201);
+  const order = ((await created.json()) as { data: { id: string } }).data;
+  await page.goto(`/job-orders/${order.id}`);
+  await expect(tip(page, 'Act on this job order')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // The modal tip hides the page from the accessibility tree, so check the record itself.
+  const status = async () => {
+    const response = await page.request.get(`${API}/job-orders/${order.id}`);
+    return ((await response.json()) as { data: { status: string } }).data
+      .status;
+  };
+  await page.getByRole('button', { name: 'Submit for approval' }).click();
+  await expect(tip(page, 'Submit it for approval')).toBeVisible();
+  expect(await status()).toBe('DRAFT');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect.poll(status).toBe('FOR_APPROVAL');
+
+  await page.getByRole('link', { name: 'Print' }).click();
+  await expect(tip(page, 'Print the job order')).toBeVisible();
+  const pdfPath = `/job-orders/${order.id}/pdf`;
+  // A popup starts blank, so wait for the tab's PDF request instead of reading its URL.
+  const popup = page.waitForEvent('popup');
+  const pdfRequest = page
+    .context()
+    .waitForEvent('request', (request) => request.url().includes(pdfPath));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  // Continue runs after the tip closes; the browser must still allow the new tab.
+  await popup;
+  expect((await pdfRequest).url()).toContain(pdfPath);
+  await page.context().close();
+});
+
 test('TC-44.2 Maintenance Officer gets the stock and contacts tutorials once', async ({
   browser,
 }) => {

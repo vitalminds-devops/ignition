@@ -27,6 +27,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import {
+  Tutorial,
+  useOptionalTutorials,
+} from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { getPublicEnv } from '@/lib/env';
 import { manilaToday } from '@/lib/formatters';
@@ -45,6 +52,7 @@ type Transition =
   | 'complete'
   | 'cancel';
 type DialogAction = 'return' | 'start' | 'hold' | 'complete' | 'cancel';
+type ImmediateAction = 'submit' | 'approve' | 'resume' | 'print';
 
 interface DialogSpec {
   title: string;
@@ -57,6 +65,33 @@ interface DialogSpec {
     placeholder?: string;
   };
   isDestructive?: boolean;
+  /** Steps point at `transition-field`, `transition-parts`, and `transition-confirm`. */
+  tutorial: TutorialRegistration;
+}
+
+function dialogTutorial(
+  action: DialogAction,
+  label: string,
+  steps: [field: [string, string], confirm: [string, string]],
+): TutorialRegistration {
+  const [[fieldTitle, fieldBody], [confirmTitle, confirmBody]] = steps;
+  return {
+    id: `action:job-order.${action}`,
+    label,
+    steps: [
+      { target: 'transition-field', title: fieldTitle, body: fieldBody },
+      ...(action === 'complete'
+        ? [
+            {
+              target: 'transition-parts',
+              title: 'Check the parts',
+              body: 'These stock-linked parts are issued from stock when you complete the job order.',
+            },
+          ]
+        : []),
+      { target: 'transition-confirm', title: confirmTitle, body: confirmBody },
+    ],
+  };
 }
 
 const DIALOGS: Record<DialogAction, DialogSpec> = {
@@ -70,12 +105,26 @@ const DIALOGS: Record<DialogAction, DialogSpec> = {
       kind: 'text',
       placeholder: 'What to change before resubmitting',
     },
+    tutorial: dialogTutorial('return', 'Return job order', [
+      [
+        'Say what to change',
+        'The requester reads your note before fixing and resubmitting the job order.',
+      ],
+      ['Return the job order', 'It goes back to Draft for changes.'],
+    ]),
   },
   start: {
     title: 'Start work',
     description: 'The job order moves to In progress.',
     confirmLabel: 'Start work',
     field: { name: 'dateStarted', label: 'Date started', kind: 'date' },
+    tutorial: dialogTutorial('start', 'Start work', [
+      [
+        'Check the start date',
+        'Today is filled in. Choose an earlier date if work began before today.',
+      ],
+      ['Start work', 'The job order moves to In progress.'],
+    ]),
   },
   hold: {
     title: 'Put on hold',
@@ -87,12 +136,26 @@ const DIALOGS: Record<DialogAction, DialogSpec> = {
       kind: 'text',
       placeholder: 'Waiting for the brake pads to arrive',
     },
+    tutorial: dialogTutorial('hold', 'Put on hold', [
+      [
+        'Say why work is paused',
+        'For example, the job is waiting for parts or for the vehicle to return.',
+      ],
+      ['Put it on hold', 'Work pauses until someone selects Resume.'],
+    ]),
   },
   complete: {
     title: 'Complete job order',
     description: 'The job order is locked once completed.',
     confirmLabel: 'Complete job order',
     field: { name: 'dateCompleted', label: 'Date completed', kind: 'date' },
+    tutorial: dialogTutorial('complete', 'Complete job order', [
+      [
+        'Check the completion date',
+        'Today is filled in. Choose an earlier date if work finished before today.',
+      ],
+      ['Complete the job order', 'It is locked once completed.'],
+    ]),
   },
   cancel: {
     title: 'Cancel job order',
@@ -105,8 +168,63 @@ const DIALOGS: Record<DialogAction, DialogSpec> = {
       placeholder: 'Duplicate of another job order',
     },
     isDestructive: true,
+    tutorial: dialogTutorial('cancel', 'Cancel job order', [
+      [
+        'Say why you’re cancelling',
+        'The reason stays with the cancelled job order.',
+      ],
+      [
+        'Cancel the job order',
+        'A cancelled job order is locked and can’t be reopened.',
+      ],
+    ]),
   },
 };
+
+const IMMEDIATE: Record<
+  ImmediateAction,
+  { label: string; title: string; body: string }
+> = {
+  submit: {
+    label: 'Submit for approval',
+    title: 'Submit it for approval',
+    body: 'The job order moves to For approval, and approvers see it under Awaiting my approval.',
+  },
+  approve: {
+    label: 'Approve job order',
+    title: 'Approve the job order',
+    body: 'It moves to Approved so work can start. To ask for changes instead, use Return.',
+  },
+  resume: {
+    label: 'Resume work',
+    title: 'Resume work',
+    body: 'The job order moves back to In progress.',
+  },
+  print: {
+    label: 'Print job order',
+    title: 'Print the job order',
+    body: 'Opens the job order as a PDF in a new tab, ready to print or save.',
+  },
+};
+
+const ROW_TARGET = 'job-order-row-actions';
+const PRINT_TUTORIAL_ID = 'action:job-order.print';
+
+/** One tip on `target`: the button on the job order page, or a row's ⋯ menu. */
+function immediateTutorial(
+  action: ImmediateAction,
+  target: string,
+  isEnabled: boolean,
+) {
+  const { label, title, body } = IMMEDIATE[action];
+  return {
+    id: `action:job-order.${action}` as const,
+    label,
+    steps: [{ target, title, body }],
+    isRepeated: target === ROW_TARGET,
+    isEnabled,
+  };
+}
 
 const BUTTON_LABELS: Record<Transition, string> = {
   submit: 'Submit for approval',
@@ -142,6 +260,30 @@ const MAX_TEXT = { note: 2000, reason: 500 } as const;
 
 export function pdfUrl(id: string): string {
   return getPublicEnv().NEXT_PUBLIC_API_URL + jobOrderUrl(id) + '/pdf';
+}
+
+function openPdf(id: string): void {
+  window.open(pdfUrl(id), '_blank', 'noopener,noreferrer');
+}
+
+/** Guards for Submit, Approve, Resume, and Print, each registered only when allowed. */
+function useImmediateGuards(
+  allowed: Set<string>,
+  target: (action: ImmediateAction) => string,
+  run: (action: ImmediateAction) => void,
+) {
+  const guard = (action: ImmediateAction) =>
+    immediateTutorial(
+      action,
+      target(action),
+      action === 'print' || allowed.has(action),
+    );
+  return {
+    submit: useGuardedAction(guard('submit'), () => run('submit')),
+    approve: useGuardedAction(guard('approve'), () => run('approve')),
+    resume: useGuardedAction(guard('resume'), () => run('resume')),
+    print: useGuardedAction(guard('print'), () => run('print')),
+  };
 }
 
 /**
@@ -189,6 +331,7 @@ export function JobOrderActions({
   csrfToken: string;
 }) {
   const run = useTransition(order, csrfToken);
+  const tutorials = useOptionalTutorials();
   const [dialog, setDialog] = useState<DialogAction | null>(null);
   const [pending, setPending] = useState<Transition | null>(null);
   const allowed = new Set(order.allowedActions);
@@ -209,6 +352,11 @@ export function JobOrderActions({
       setPending(null);
     }
   }
+  const guards = useImmediateGuards(
+    allowed,
+    (action) => 'job-order-' + action,
+    (action) => (action === 'print' ? openPdf(order.id) : void press(action)),
+  );
 
   return (
     <div
@@ -218,6 +366,7 @@ export function JobOrderActions({
       {ORDER.filter((action) => allowed.has(action)).map((action) => (
         <Button
           key={action}
+          data-tour={'job-order-' + action}
           variant={
             action === 'cancel' || action === 'hold' || action === 'return'
               ? 'outline'
@@ -225,7 +374,11 @@ export function JobOrderActions({
           }
           isPending={pending === action}
           disabled={pending !== null}
-          onClick={() => void press(action)}
+          onClick={(event) =>
+            action in DIALOGS
+              ? void press(action)
+              : guards[action as ImmediateAction](event)
+          }
         >
           {BUTTON_LABELS[action]}
         </Button>
@@ -238,7 +391,20 @@ export function JobOrderActions({
         </Button>
       )}
       <Button asChild variant="outline">
-        <a href={pdfUrl(order.id)} target="_blank" rel="noreferrer">
+        <a
+          href={pdfUrl(order.id)}
+          target="_blank"
+          rel="noreferrer"
+          data-tour="job-order-print"
+          onClick={(event) => {
+            // A modifier click, or any click once the tip was seen, keeps the browser's own handling.
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            if (!tutorials || tutorials.hasSeen(PRINT_TUTORIAL_ID)) return;
+            // The guard either shows the tip or opens the PDF itself.
+            event.preventDefault();
+            guards.print(event);
+          }}
+        >
           <Printer aria-hidden /> Print
         </a>
       </Button>
@@ -275,6 +441,9 @@ export function JobOrderRowActions({
   const record = detail.data;
   const allowed = new Set(record?.allowedActions ?? []);
   const run = useTransition(record ?? null, csrfToken);
+  const tutorials = useOptionalTutorials();
+  // Checked on each open, since the menu content mounts then.
+  const isPrintSeen = !tutorials || tutorials.hasSeen(PRINT_TUTORIAL_ID);
 
   async function press(action: Transition): Promise<void> {
     if (action in DIALOGS) {
@@ -294,6 +463,13 @@ export function JobOrderRowActions({
       setPending(null);
     }
   }
+  // Only once the row's actions load does a Viewer's row register Print alone.
+  const guards = useImmediateGuards(
+    record ? allowed : new Set(['print']),
+    () => ROW_TARGET,
+    (action) => (action === 'print' ? openPdf(order.id) : void press(action)),
+  );
+  const chosen = useRef<ImmediateAction | null>(null);
 
   return (
     <>
@@ -301,6 +477,7 @@ export function JobOrderRowActions({
         <DropdownMenuTrigger asChild>
           <Button
             ref={menuButton}
+            data-tour={ROW_TARGET}
             variant="ghost"
             size="icon-sm"
             aria-label={`Actions for ${order.number}`}
@@ -308,7 +485,19 @@ export function JobOrderRowActions({
             <Ellipsis aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-52">
+        <DropdownMenuContent
+          align="end"
+          className="min-w-52"
+          onCloseAutoFocus={(event) => {
+            // The chosen item is gone once the menu closes, so the tip points at ⋯.
+            const action = chosen.current;
+            if (!action) return;
+            chosen.current = null;
+            event.preventDefault();
+            menuButton.current?.focus();
+            guards[action]({ currentTarget: menuButton.current });
+          }}
+        >
           {!record ? (
             <DropdownMenuItem disabled>
               {detail.isError ? 'Could not load actions' : 'Loading actions…'}
@@ -321,7 +510,10 @@ export function JobOrderRowActions({
                 <DropdownMenuItem
                   key={action}
                   disabled={pending !== null}
-                  onSelect={() => void press(action)}
+                  onSelect={() => {
+                    if (action in DIALOGS) void press(action);
+                    else chosen.current = action as ImmediateAction;
+                  }}
                 >
                   {BUTTON_LABELS[action]}
                 </DropdownMenuItem>
@@ -336,11 +528,21 @@ export function JobOrderRowActions({
                   </Link>
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem asChild>
-                <a href={pdfUrl(order.id)} target="_blank" rel="noreferrer">
+              {isPrintSeen ? (
+                <DropdownMenuItem asChild>
+                  <a href={pdfUrl(order.id)} target="_blank" rel="noreferrer">
+                    <Printer aria-hidden /> Print
+                  </a>
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    chosen.current = 'print';
+                  }}
+                >
                   <Printer aria-hidden /> Print
-                </a>
-              </DropdownMenuItem>
+                </DropdownMenuItem>
+              )}
               {allowed.has('cancel') && <DropdownMenuSeparator />}
               {allowed.has('cancel') && (
                 <DropdownMenuItem
@@ -378,7 +580,7 @@ function PartsToIssue({ order }: { order: JobOrder }) {
   const lines = order.materials.filter((line) => line.sparePart);
   if (!lines.length) return null;
   return (
-    <div className="space-y-2 text-sm">
+    <div className="space-y-2 text-sm" data-tour="transition-parts">
       <p className="font-medium">Parts issued from stock</p>
       <ul className="space-y-1">
         {lines.map((line) => (
@@ -475,9 +677,14 @@ export function TransitionDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
       <DialogContent size="sm">
+        <Tutorial {...spec.tutorial} />
         <DialogHeader>
           <DialogTitle>{spec.title}</DialogTitle>
           <DialogDescription>{spec.description}</DialogDescription>
+          <TutorialReplayLink
+            id={spec.tutorial.id}
+            className="-ml-3 self-start"
+          />
         </DialogHeader>
         <DialogBody className="gap-4">
           {problem && (
@@ -495,13 +702,14 @@ export function TransitionDialog({
             </Alert>
           )}
           {action === 'complete' && <PartsToIssue order={order} />}
-          {input}
+          <div data-tour="transition-field">{input}</div>
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" disabled={isPending} onClick={onClose}>
             Go back
           </Button>
           <Button
+            data-tour="transition-confirm"
             variant={spec.isDestructive ? 'destructive' : 'default'}
             isPending={isPending}
             onClick={() => void confirm()}

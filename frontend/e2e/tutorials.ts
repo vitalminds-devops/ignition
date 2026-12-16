@@ -54,6 +54,17 @@ export const ACTION_TUTORIALS = [
   'action:driver-login.create',
   'action:assignment.assign',
   'action:assignment.release',
+  'action:job-order.submit',
+  'action:job-order.approve',
+  'action:job-order.return',
+  'action:job-order.start',
+  'action:job-order.hold',
+  'action:job-order.resume',
+  'action:job-order.complete',
+  'action:job-order.cancel',
+  'action:job-order.print',
+  'action:job-order-receipt.attach',
+  'action:job-order-receipt.remove',
 ] as const;
 
 /** localStorage entries that mark every page and action tutorial as seen for one account (ADR-0013). */

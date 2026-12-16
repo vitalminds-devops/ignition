@@ -924,14 +924,19 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:compliance-period.add`: the number, the dates (filled in for a renewal), the document, and Add period. Registration and insurance share it.
     - `action:compliance-period.edit`: the number, the dates, Replace document, and Save period.
     - `action:compliance-period.void`: the reason and Void period.
-    - `action:document.view`: the preview of a compliance document or license image.
-    - `action:document.download`: Download on a compliance period or license image. A first click shows the tip on that button, and Continue downloads that file. Replay from the Take a tour menu explains it and ends with Done, without downloading.
+    - `action:document.view`: the preview of a compliance document, license image, or job order receipt (T-7.10).
+    - `action:document.download`: Download on a compliance period, license image, or job order receipt (T-7.10). A first click shows the tip on that button, and Continue downloads that file. Replay from the Take a tour menu explains it and ends with Done, without downloading.
     - `action:driver.create` and `action:driver.edit`: the Person and License tabs, the shown tab's main fields, and Save. Edit opens from the driver page and the Drivers row menu.
     - `action:driver.deactivate` and `action:driver.activate`: what the change does, and the confirm button. They open from the driver page, the Drivers row, and the Assignments row.
     - `action:driver.anonymize`: typing the last name, and Anonymize driver.
     - `action:driver-login.create`: Create login on a driver: the username, the temporary password, and Create user. Add user from Users isn't covered here.
     - `action:assignment.assign`: the driver, the vehicle, the transfer notice when the driver has a vehicle, the note, and Assign or Transfer driver. It is shared by New assignment, the driver page, the Drivers, Vehicles, and Assignments rows, and the vehicle profile.
     - `action:assignment.release`: the note and Release driver.
+  - Job order action tutorials (T-7.10). New job order and Edit are pages, so every entry point (Job orders, the vehicle profile and row menu, and a flagged checklist's page and row) uses `page:job-order-new` or `page:job-order-edit`. The other workflows share one ID between the job order page and the Job orders row menu, and appear only when the job order's `allowedActions` include them:
+    - `action:job-order.return`, `.start`, `.hold`, `.complete`, and `.cancel`: start the first time their dialog opens, with **Take a tour** in its header. They cover the note, reason, or date, the parts issued from stock (Complete only), and the dialog's confirm button.
+    - `action:job-order.submit`, `.approve`, `.resume`, and `.print`: immediate actions. On the job order page the first click shows the tip on that button, and only Continue submits, approves, resumes, or opens the PDF in a new tab. From a row menu the tip points at that row's ⋯ button after the menu closes, and Continue runs that row's action. On Job orders a Take a tour menu replay explains it and ends with Done.
+    - `action:job-order-receipt.attach`: Attach receipts. The first click or keypress on it shows the tip, and Continue opens the file chooser. Dropping files isn't guarded.
+    - `action:job-order-receipt.remove`: what removing does, and Remove receipt.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts
