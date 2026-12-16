@@ -10,7 +10,12 @@ import type { CarWash } from '@/features/car-washes/api';
 import { CarWashDetail } from '@/features/car-washes/car-wash-detail';
 import { FuelList } from '@/features/fuel/fuel-list';
 import { JobOrdersList } from '@/features/job-orders/job-orders-list';
+import { DirectoryList } from '@/features/maintenance-directory/directory-list';
 import { AuthenticatedShell } from '@/features/shell/shell';
+import { conditions, sources, units } from '@/features/spare-parts/api';
+import type { SparePart } from '@/features/spare-parts/api';
+import { PartDetail } from '@/features/spare-parts/part-detail';
+import { PartsList } from '@/features/spare-parts/parts-list';
 import { VehiclesList } from '@/features/vehicles/vehicles-list';
 import { getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
@@ -238,4 +243,94 @@ it('skips Register a vehicle for roles that cannot add one', async () => {
     name: 'Switch between company and personal',
   });
   expect(tip).toHaveTextContent('Step 1 of 2');
+});
+
+it('starts the Spare parts tutorial at Add a spare part on an empty list', async () => {
+  renderWithTutorials(
+    <PartsList csrfToken="csrf" canCreate canEdit canRecord />,
+  );
+  expect(
+    await screen.findByRole('dialog', { name: 'Add a spare part' }),
+  ).toHaveTextContent('Step 1 of 2');
+});
+
+it('starts the Spare parts tutorial at Find a part for read-only roles', async () => {
+  renderWithTutorials(
+    <PartsList
+      csrfToken="csrf"
+      canCreate={false}
+      canEdit={false}
+      canRecord={false}
+    />,
+  );
+  expect(
+    await screen.findByRole('dialog', { name: 'Find a part' }),
+  ).toHaveTextContent('Step 1 of 1');
+});
+
+function sparePart(id: string): SparePart {
+  return {
+    id,
+    code: 'SP-001',
+    name: 'Oil filter',
+    unit: Object.keys(units)[0] as SparePart['unit'],
+    source: Object.keys(sources)[0] as SparePart['source'],
+    condition: Object.keys(conditions)[0] as SparePart['condition'],
+    minimumStock: '2',
+    currentStock: '5',
+    isLowStock: false,
+    lastUnitPrice: null,
+    defaultVendor: null,
+    remarks: null,
+    isActive: true,
+  };
+}
+
+it('shares the spare part detail tutorial across records', async () => {
+  vi.mocked(getBrowserApi().request).mockImplementation((url: string) =>
+    Promise.resolve(sparePart(url.split('/').pop() ?? '')),
+  );
+  const { unmount } = renderWithTutorials(
+    <PartDetail id="p1" csrfToken="csrf" canEdit canRecord />,
+  );
+  expect(
+    await screen.findByRole('dialog', { name: 'Correct the details' }),
+  ).toHaveTextContent('Step 1 of 4');
+  unmount();
+
+  renderWithTutorials(
+    <PartDetail id="p2" csrfToken="csrf" canEdit canRecord />,
+  );
+  expect(
+    await screen.findByRole('heading', { name: 'Oil filter' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('skips the spare part actions for read-only roles', async () => {
+  vi.mocked(getBrowserApi().request).mockResolvedValue(sparePart('p1'));
+  renderWithTutorials(
+    <PartDetail id="p1" csrfToken="csrf" canEdit={false} canRecord={false} />,
+  );
+  expect(
+    await screen.findByRole('dialog', { name: 'Check the stock' }),
+  ).toHaveTextContent('Step 1 of 2');
+});
+
+it('starts the Vendors tutorial at Add a vendor for managers', async () => {
+  renderWithTutorials(
+    <DirectoryList directory="vendors" canManage csrfToken="csrf" />,
+  );
+  expect(
+    await screen.findByRole('dialog', { name: 'Add a vendor' }),
+  ).toHaveTextContent('Step 1 of 2');
+});
+
+it('starts the Mechanics tutorial at Find a mechanic for read-only roles', async () => {
+  renderWithTutorials(
+    <DirectoryList directory="mechanics" canManage={false} csrfToken="csrf" />,
+  );
+  expect(
+    await screen.findByRole('dialog', { name: 'Find a mechanic' }),
+  ).toHaveTextContent('Step 1 of 1');
 });

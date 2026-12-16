@@ -75,7 +75,9 @@ export function RecordMovementButton({
     >
       {(trigger || controlledOpen === undefined) && (
         <DialogTrigger asChild>
-          {trigger ?? <Button>Record movement</Button>}
+          {trigger ?? (
+            <Button data-tour="part-record-movement">Record movement</Button>
+          )}
         </DialogTrigger>
       )}
       <DialogContent
