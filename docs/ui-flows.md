@@ -958,7 +958,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:lookup.rename`: the name and Save, when the rename form opens. `action:lookup.sort`: what sorting does, and Sort.
     - The lookup table keeps its rows mounted while a tutorial opens or closes, so a rename in progress keeps its text.
     - `action:lookup.status`: the Active switch on each value is an immediate action. The first toggle shows the tip on that switch, and only Continue changes it. Reordering by drag saves nothing until the drop, so `page:lookups` explains it.
-    - `action:account.sign-out`: Sign out in the account menu, office and driver. The first use shows the tip on the account menu button after the menu closes, and Continue signs out the same way, including the unsent Outbox warning for Drivers.
+    - `action:account.sign-out`: Sign out in the account menu, office and driver. The first use shows the tip on the account menu button after the menu closes, and Continue signs out the same way, including the unsent Outbox warning for Drivers. It sits in the header on every page, so the **Take a tour** menu doesn't list it and page replays stay one tap.
     - Settings, Profile, Change password, Appearance, and the audit log's View details are page forms or read-only, so their page tutorials cover them.
   - Driver action tutorials (T-7.14). Start, edit, and end a trip, New wash, and Outbox Edit open pages, so they use their page tutorials. The odometer photo is part of those steps; the camera input isn't guarded:
     - `action:outbox.send`: Send now is an immediate action. The first tap shows the tip, and only Continue sends.

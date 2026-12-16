@@ -139,5 +139,7 @@ export async function signInAsDriver(
   await page.evaluate((entries) => {
     for (const { name, value } of entries) localStorage.setItem(name, value);
   }, seenTutorialEntries(data.user.id));
+  // Home's tips (the iPhone install card) can open before the entries land; reload so they stay closed.
+  await page.reload();
   return { userId: data.user.id };
 }

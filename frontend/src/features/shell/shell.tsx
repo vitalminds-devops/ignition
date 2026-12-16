@@ -180,6 +180,8 @@ function AccountMenu({ session }: { session: Session }) {
       id: 'action:account.sign-out',
       label: 'Sign out',
       steps: signOutSteps(user.role === 'DRIVER'),
+      // It's in the header on every page; listing it would turn every page replay into a menu.
+      isListed: false,
     },
     () => void signOut(),
   );

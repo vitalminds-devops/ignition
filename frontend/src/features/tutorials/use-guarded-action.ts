@@ -12,7 +12,7 @@ import { useOptionalTutorials } from './tutorial-provider';
  * action repeats on the page. With `isRepeated`, a replay from the Take a
  * tour menu only explains, since it can't tell which copy to run. With
  * `isEnabled` false (the user can't take the action), nothing registers and
- * the handler runs as is.
+ * the handler runs as is. With `isListed` false, the Take a tour menu leaves it out.
  */
 export function useGuardedAction(
   def: {
@@ -21,6 +21,7 @@ export function useGuardedAction(
     steps: TutorialStep[];
     isRepeated?: boolean;
     isEnabled?: boolean;
+    isListed?: boolean;
   },
   handler: () => void,
 ): (event?: { currentTarget: EventTarget | null }) => boolean {
@@ -31,7 +32,7 @@ export function useGuardedAction(
     handlerRef.current = handler;
   }, [handler]);
 
-  const { id, label, isRepeated, isEnabled = true } = def;
+  const { id, label, isRepeated, isEnabled = true, isListed } = def;
   const stepsKey = JSON.stringify(def.steps);
   useEffect(() => {
     if (!register || !isEnabled) return;
@@ -41,8 +42,9 @@ export function useGuardedAction(
       kind: 'immediate',
       steps: JSON.parse(stepsKey) as TutorialStep[],
       onContinue: isRepeated ? undefined : () => handlerRef.current(),
+      isListed,
     });
-  }, [register, id, label, stepsKey, isRepeated, isEnabled]);
+  }, [register, id, label, stepsKey, isRepeated, isEnabled, isListed]);
 
   /** Returns true when the tutorial showed instead of the action. */
   return useCallback(

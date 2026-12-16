@@ -24,7 +24,7 @@ import { setupRadixDom } from '@/test/radix';
 import { TakeATourButton } from './take-a-tour';
 import { setupTutorialLayout } from './test-utils';
 import { markTutorialSeen } from './tutorial-memory';
-import { TutorialProvider } from './tutorial-provider';
+import { TutorialProvider, useTutorial } from './tutorial-provider';
 
 // TC-45.2 and TC-45.4 (T-7.13): user, lookup, and sign out action tutorials.
 
@@ -238,7 +238,26 @@ it('signs out from the account menu only on Continue', async () => {
       removeEventListener: vi.fn(),
     })),
   );
-  const session: Session = {
+  render(
+    <QueryProvider>
+      <AuthenticatedShell session={officeSession()}>{null}</AuthenticatedShell>
+    </QueryProvider>,
+  );
+  const menu = screen.getByRole('button', { name: /Account menu/ });
+  await user.click(menu);
+  await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+
+  const signOutTip = await tip('Sign out of Ignition');
+  expect(within(signOutTip).getByText(/shared computer/)).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  expect(request.mock.calls[0][0]).toBe('/auth/logout');
+  vi.unstubAllGlobals();
+});
+
+function officeSession(): Session {
+  return {
     user: {
       id: userId,
       username: 'fleet.test',
@@ -256,20 +275,38 @@ it('signs out from the account menu only on Continue', async () => {
     counts: { expiringItems: 0, awaitingMyApproval: 0 },
     csrfToken: 'csrf',
   };
+}
+
+it('leaves Sign out out of the Take a tour menu', async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+  markTutorialSeen(userId, 'page:demo');
   render(
     <QueryProvider>
-      <AuthenticatedShell session={session}>{null}</AuthenticatedShell>
+      <AuthenticatedShell session={officeSession()}>
+        <DemoPage />
+      </AuthenticatedShell>
     </QueryProvider>,
   );
-  const menu = screen.getByRole('button', { name: /Account menu/ });
-  await user.click(menu);
-  await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
-
-  const signOutTip = await tip('Sign out of Ignition');
-  expect(within(signOutTip).getByText(/shared computer/)).toBeInTheDocument();
-  expect(request).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('button', { name: 'Continue' }));
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
-  expect(request.mock.calls[0][0]).toBe('/auth/logout');
+  // One page tutorial and no listed action, so Take a tour replays it directly.
+  await user.click(screen.getByRole('button', { name: 'Take a tour' }));
+  expect(await tip('Look around')).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: 'Sign out' })).toBeNull();
   vi.unstubAllGlobals();
 });
+
+function DemoPage() {
+  useTutorial({
+    id: 'page:demo',
+    label: 'This page',
+    steps: [{ target: 'account-menu', title: 'Look around', body: '.' }],
+  });
+  return null;
+}
