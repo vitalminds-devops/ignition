@@ -30,6 +30,7 @@ test('a voided insurance period keeps separate image preview and download action
       mimeType: 'image/png',
       sizeBytes: 100,
     },
+    crDocument: null,
     voidReason: 'Replaced',
     voidedAt: '2026-06-01',
     voidedBy: null,

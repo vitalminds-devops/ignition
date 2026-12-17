@@ -9,6 +9,7 @@ const periodDraft = z.strictObject({
   startDate: z.string(),
   endDate: z.string(),
   documentFileId: z.string(),
+  crDocumentFileId: z.string(),
 });
 export type PeriodDraft = z.infer<typeof periodDraft>;
 export const FIRST_PERIOD_TYPES = ['REGISTRATION', 'INSURANCE'] as const;
@@ -69,8 +70,15 @@ export const vehicleFormSchema = z
       if (!draft.endDate) issue('endDate', 'Choose the end date.');
       if (draft.startDate && draft.endDate && draft.endDate <= draft.startDate)
         issue('endDate', 'End date must be after the start date');
+      const isRegistration = type === 'REGISTRATION';
       if (!draft.documentFileId)
-        issue('documentFileId', 'Attach the document.');
+        issue(
+          'documentFileId',
+          isRegistration ? 'Attach the OR.' : 'Attach the document.',
+        );
+      // AC-09.5: registration takes the OR and the CR as separate files.
+      if (isRegistration && !draft.crDocumentFileId)
+        issue('crDocumentFileId', 'Attach the CR.');
     }
   });
 

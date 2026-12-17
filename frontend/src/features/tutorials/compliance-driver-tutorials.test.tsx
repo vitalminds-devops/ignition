@@ -107,6 +107,15 @@ function period(
       mimeType: 'application/pdf',
       sizeBytes: 100,
     },
+    crDocument:
+      type === 'REGISTRATION'
+        ? {
+            id: documentId + '-cr',
+            originalName: documentId + '-cr.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 100,
+          }
+        : null,
     voidReason: null,
     voidedAt: null,
     voidedBy: null,

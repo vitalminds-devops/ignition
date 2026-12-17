@@ -38,6 +38,8 @@ export interface CompliancePeriod {
     mimeType: string;
     sizeBytes: number;
   };
+  /** The CR; null for insurance and for registration periods saved before the OR and CR split. */
+  crDocument: CompliancePeriod['document'] | null;
   voidReason: string | null;
   voidedAt: string | null;
   voidedBy: { id: string; name: string } | null;
