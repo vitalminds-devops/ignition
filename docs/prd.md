@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 3.2 · Updated 2026-12-17 · Owner: nodexmon
+> Status: Approved · Version 3.3 · Updated 2026-12-17 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -329,7 +329,7 @@ One checklist per trip: the driver inspects the vehicle and records the odometer
 
 **US-27** As a Driver, I want to file a pre-trip checklist on my phone so that the vehicle is inspected before each trip.
 - **AC-27.1** Given a signed-in Driver with an assigned vehicle, when they start a checklist, then that vehicle and the current date and time are filled in, and the vehicle can't be changed.
-- **AC-27.1a** Given a signed-in Driver with no assigned vehicle, when they start a checklist, then they pick from Company vehicles that aren't Disposed, out of service, or under an open job order.
+- **AC-27.1a** Given a signed-in Driver with no assigned vehicle, when they start a checklist, then they pick from Company vehicles that aren't Disposed or out of service, including vehicles Under repair or Under maintenance. (Changed by CR 2026-12-17.)
 - **AC-27.2** Given the checklist, when the driver saves the origin and destination (site areas), the odometer in with a photo taken with the camera or picked from the gallery (JPG, PNG, or WEBP, at most 10 MB), all 11 inspection items (brakes, lights, oil, water, battery, air, gas, engine, tires, tools, self), each marked Good, Bad, or For repair, the tools carried (up to 20 lines: name, quantity, condition, notes), and remarks (required), plus optional comments, then the checklist is saved as Open.
 - **AC-27.3** Given a vehicle whose latest checklist is still Open, when anyone starts a new checklist for it, then it's refused with a link to complete the open one. A Driver whose vehicle has another driver's open checklist gets no link; the refusal tells them to ask the motorpool to complete it.
 - **AC-27.4** Given an odometer in lower than the vehicle's last odometer out, when the driver saves, then the save is refused, and the last reading is shown.
@@ -528,7 +528,7 @@ Edge cases and errors
 - [x] Business sign-off: the dev. (Answered 2026-11-24)
 - [x] Personal vehicles: fuel only (BR-07a). (Answered 2026-11-24)
 - [x] Self-approval of job orders: not allowed (BR-20). (Answered 2026-11-24)
-- [x] Checklist vehicle: the assigned vehicle, or any available one if the driver has none (AC-27.1, AC-27.1a). (Answered 2026-11-24)
+- [x] Checklist vehicle: the assigned vehicle, or any available one if the driver has none (AC-27.1, AC-27.1a). (Answered 2026-11-24; vehicles under an open job order added by CR 2026-12-17)
 - [x] Stock issue timing: at job order completion (BR-22). (Answered 2026-11-24)
 - [x] Retention: 5 years, then review (NFR-07, NFR-08). (Answered 2026-11-24)
 - [ ] Email provider and sender address: decided in the tech design. (Dev)
@@ -580,3 +580,4 @@ Edge cases and errors
 | 3.1 | 2026-12-17 | Split the registration document into separate OR and CR uploads for easier lookup, at the request of Ms. Medelyn Magundayao: change F3, AC-09.1, and AC-11.1, and add AC-09.5, AC-12.5, and an edge case for existing periods. The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
 | 3.2 | 2026-12-17 | Clarify AC-27.3 for a Driver refused by another driver's open checklist (#243). |
 | 3.2 | 2026-12-17 | Add F6 edge cases for a JO number jump warning and the automatic numbering limit (#254). |
+| 3.3 | 2026-12-17 | Let a Driver with no assigned vehicle pick Under repair and Under maintenance vehicles for a checklist: change AC-27.1a. The car wash picker already lists them (AC-31.1). The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
