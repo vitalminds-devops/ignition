@@ -1,6 +1,6 @@
 # API specification: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.2 · Updated 2026-12-11 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
+> Status: Approved · Version 0.3 · Updated 2026-12-17 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
 
 ## 1. Conventions
 - Base URL `/api/v1`. JSON with camelCase fields, UUID ids, ISO 8601 UTC timestamps, date-only values as `YYYY-MM-DD` (Asia/Manila calendar dates), money as `{ "amount": "1250.00", "currency": "PHP" }`. Other decimals (liters, odometer, stock quantities) are decimal strings, e.g. `"38.250"`.
@@ -5216,3 +5216,7 @@ None.
 | 0.2 | 2026-12-11 | Document the report worksheet preview endpoint and test its samples and permissions (#159). |
 | 0.2 | 2026-12-11 | Document capture-time validation and clock drift, end trip idempotency, the eight-day replay window, and coverage (#198). |
 | 0.2 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |
+| 0.3 | 2026-12-17 | Send the `CHECKLIST_OPEN_EXISTS` id only when the caller can read that checklist (#243). |
+| 0.3 | 2026-12-17 | Add the optional JO number on create, `changeJobOrderNumber`, `JO_NUMBER_JUMP`, and `JO_NUMBER_LIMIT` (#254). |
+| 0.3 | 2026-12-17 | Add `crDocumentFileId` and `crDocument` to compliance periods, with the OR and CR rules (#255). |
+| 0.3 | 2026-12-17 | Require `complianceType` on compliance document uploads and match it to the period (#257). |

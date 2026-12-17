@@ -1,6 +1,6 @@
 # Data model: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.2 · Updated 2026-12-11 · Based on PRD v1.1, tech design v0.6
+> Status: Approved · Version 0.3 · Updated 2026-12-17 · Based on PRD v1.1, tech design v0.6
 
 ## 1. Overview
 The **vehicle** is the center. Company vehicles have **compliance periods** (registration and insurance), **assignments** to **drivers**, **job orders** with **materials**, **receipts** and **events**, trip **checklists** with **tools**, **car washes**, **fuel entries**, and parts issued through **stock movements**. Personal vehicles have only fuel entries (BR-07a). **Users** sign in through **sessions**. A Driver user links to one driver record. Admin-managed lists (departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations) share one **lookup values** table. Every upload is a row in **files**. Every change is written to the append-only **audit logs**. **Document counters** and **job runs** support numbering and the scheduled jobs.
@@ -1495,3 +1495,4 @@ model JobRun {
 | 0.2 | 2026-12-11 | Add the checklist list-order index on `(startedAt, id)` (#57). |
 | 0.2 | 2026-12-11 | Add the checklist export-order index on `(startedAt DESC, id)` (#171). |
 | 0.2 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |
+| 0.3 | 2026-12-17 | Add `CompliancePeriod.crDocumentFileId` for the registration CR; `documentFileId` is the OR or the policy (#255). |

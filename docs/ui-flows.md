@@ -1,6 +1,6 @@
 # UI pages and flows: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.5 · Updated 2026-12-11 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
+> Status: Approved · Version 0.6 · Updated 2026-12-17 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
@@ -1087,3 +1087,20 @@ None.
 | 0.5 | 2026-12-11 | Document the office navigation, phone drawer, shared shadcn conventions, and browser coverage. |
 | 0.5 | 2026-12-11 | Document the Users search and filter controls, clearing behavior, and styling guidance. |
 | 0.5 | 2026-12-11 | Document the vehicle create and edit dialogs, first-period tabs, list actions, and redirects. |
+| 0.6 | 2026-12-17 | Add the shared Take a tour controls, tips, and immediate-action Continue and Cancel to the "Guided tutorials" note (#223). |
+| 0.6 | 2026-12-17 | List the office fleet and overview page tutorials and the tip placement for tall controls (#224). |
+| 0.6 | 2026-12-17 | List the driver record and navigation page tutorials (#225). |
+| 0.6 | 2026-12-17 | List the vehicle action tutorials (#226). |
+| 0.6 | 2026-12-17 | List the office activity and maintenance page tutorials (#227). |
+| 0.6 | 2026-12-17 | List the office stock and contacts page tutorials (#228). |
+| 0.6 | 2026-12-17 | List the administration and account page tutorials (#229). |
+| 0.6 | 2026-12-17 | List the driver form and Outbox page tutorials (#230). |
+| 0.6 | 2026-12-17 | List the compliance, document, driver, and assignment action tutorials and how repeated actions replay (#231). |
+| 0.6 | 2026-12-17 | List the job order action tutorials and their shared IDs, and cover receipt documents (#232). |
+| 0.6 | 2026-12-17 | List the fuel, office checklist, car wash, and photo view action tutorials (#233). |
+| 0.6 | 2026-12-17 | List the spare part, stock movement, vendor, mechanic, and report export action tutorials (#234). |
+| 0.6 | 2026-12-17 | List the administration and account action tutorials; keep lookup rows mounted and leave Sign out out of the menu (#235). |
+| 0.6 | 2026-12-17 | List the driver Send now, Discard, and install action tutorials (#236). |
+| 0.6 | 2026-12-17 | Cover the no-link open trip message and the Outbox link in Driver trips errors (#243). |
+| 0.6 | 2026-12-17 | Add the optional JO number field and the Change JO number Dialog (#254). |
+| 0.6 | 2026-12-17 | Add the OR and CR upload fields and the split document buttons on the Compliance timeline (#255). |

@@ -1,6 +1,6 @@
 # Test plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.3 · Updated 2026-12-11 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0), UI flows v0.5
+> Status: Approved · Version 0.4 · Updated 2026-12-17 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0), UI flows v0.5
 
 ## 1. Strategy
 | Level | Tool | Scope | When it runs |
@@ -674,3 +674,20 @@ Review `Ignition CI` on PRs to `development`, `staging`, and `main` before mergi
 | 0.3 | 2026-12-11 | Add in-app driver license and job order receipt previews, original downloads, and coverage. |
 | 0.3 | 2026-12-11 | Document the private MinIO driver, cutover, environment prefixes, and storage verification. See ADR-0011. |
 | 0.3 | 2026-12-11 | Document the office navigation, phone drawer, shared shadcn conventions, and browser coverage. |
+| 0.4 | 2026-12-17 | Add the shared tutorial controls and the F16 coverage TC-44.1, TC-44.4, TC-44.5, and TC-45.1 to TC-45.4 (#223). |
+| 0.4 | 2026-12-17 | Add TC-44.2 for the office fleet and overview page tutorials (#224). |
+| 0.4 | 2026-12-17 | Extend TC-44.3 to the driver record pages; AC-44.3 fully covered (#225). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 to the vehicle actions (#226). |
+| 0.4 | 2026-12-17 | Extend TC-44.2 to the office activity and maintenance pages (#227). |
+| 0.4 | 2026-12-17 | Extend TC-44.2 to the stock and contacts pages (#228). |
+| 0.4 | 2026-12-17 | Add AC-44.6 and TC-44.6, and extend TC-44.2 to the administration pages (#229). |
+| 0.4 | 2026-12-17 | Add TC-44.3 for the driver form and Outbox pages (#230). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 and TC-45.4 to the compliance, driver, and assignment actions (#231). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 and TC-45.4 to the job order actions (#232). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 to the fuel and office activity forms (#233). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 and TC-45.4 to the stock, contacts, and report actions (#234). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 and TC-45.4 to the administration and account actions (#235). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 and TC-45.4 to Discard and Send now (#236). |
+| 0.4 | 2026-12-17 | Update AC-27.3 and TC-27.3 (#243). |
+| 0.4 | 2026-12-17 | Update TC-17.1, TC-BR-19, and TC-BR-21, and add TC-17.4 to TC-17.7 (#254). |
+| 0.4 | 2026-12-17 | Add AC-09.5, AC-12.5, TC-09.5, and TC-12.5, and update TC-09.4, TC-11.1, and TC-12.2 (#255). |
