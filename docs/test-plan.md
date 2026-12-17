@@ -58,6 +58,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-09.2 | US-09 | the save is refused with "End date must be after the start date" | TC-09.2 | API |
 | AC-09.3 | US-09 | the save is refused with the conflicting dates shown | TC-09.3 | API |
 | AC-09.4 | US-09 | the save is refused with the reason | TC-09.4 | API |
+| AC-09.5 | US-09 | a registration period needs the OR and the CR as two separate files; insurance keeps one document | TC-09.5 | API, FE unit, E2E |
 | AC-10.1 | US-10 | it's saved and shown as Upcoming until it starts | TC-10.1 | API |
 | AC-10.2 | US-10 | the vehicle isn't flagged as Expiring | TC-10.2 | Unit, API, E2E |
 | AC-11.1 | US-11 | the change is saved, the old document is kept in the history, and the audit trail records the change | TC-11.1 | API |
@@ -66,6 +67,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-12.2 | US-12 | preview and download both enforce the owning record's access rules | TC-12.2 | API |
 | AC-12.3 | US-12 | a PDF, JPG, or PNG previews in the Compliance dialog without starting a download | TC-12.3 | E2E |
 | AC-12.4 | US-12 | the separate Download action saves the original using its original filename | TC-12.4 | E2E |
+| AC-12.5 | US-12 | the OR and the CR each have their own labeled View and Download actions | TC-12.5 | FE unit |
 | AC-13.1 | US-13 | a reminder count shows in the header and links to the "Expiring" page | TC-13.1 | FE unit, API |
 | AC-13.2 | US-13 | every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links… | TC-13.2 | Unit, API (job run against Mailpit) |
 | AC-13.3 | US-13 | no email is sent | TC-13.3 | Unit, API (job run against Mailpit) |
@@ -249,15 +251,17 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-09.1 | AC-09.1 | API, E2E | a Company vehicle | the period is saved and the vehicle's compliance updates |
 | TC-09.2 | AC-09.2 | API | an end date on or before the start date | the save is refused with "End date must be after the start date" |
 | TC-09.3 | AC-09.3 | API | a period that would overlap an existing period of the same type for the vehicle | the save is refused with the conflicting dates shown |
-| TC-09.4 | AC-09.4 | API | a missing document, a file over 5 MB, or a file that isn't really a PDF, JPG, or PNG | the save is refused with the reason |
+| TC-09.4 | AC-09.4 | API | a missing document, a file over 5 MB, or a file that isn't really a PDF, JPG, or PNG, for the OR, the CR, or the insurance document | the save is refused with the reason |
+| TC-09.5 | AC-09.5 | API, FE unit, E2E | a registration period without a CR, with the same file as the OR and the CR, or an insurance period with a CR; and a registration period saved before the OR and CR split | the save is refused on `crDocumentFileId`; with two different files it's saved; an insurance period saves with one document; the old period reads back with its file as the OR and `crDocument` null, and an edit is refused until a CR is attached |
 | TC-10.1 | AC-10.1 | API | a current period that hasn't ended yet | it's saved and shown as Upcoming until it starts |
 | TC-10.2 | AC-10.2 | Unit, API, E2E | a vehicle whose current period expires within the reminder window but which has an Upcoming period covering the day after the current end date | the vehicle isn't flagged as Expiring (unit: BR-08 continuous coverage) |
-| TC-11.1 | AC-11.1 | API | a period | the change is saved, the old document is kept in the history, and the audit trail records the change |
+| TC-11.1 | AC-11.1 | API | a period, including a replaced OR and a replaced CR | the change is saved, each replaced document is kept in the history and still served, and the audit trail records the change |
 | TC-11.2 | AC-11.2 | API | a period entered by mistake | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited |
 | TC-12.1 | AC-12.1 | Unit, API | the compliance page | it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type (unit: BR-08 compliance status calculator) |
-| TC-12.2 | AC-12.2 | API | a period's document is requested through the original-file or image preview route | both routes enforce authentication and owning-record access |
+| TC-12.2 | AC-12.2 | API | a period's document, the OR or the CR, is requested through the original-file or image preview route | both routes enforce authentication and owning-record access |
 | TC-12.3 | AC-12.3 | E2E | View document is chosen on a registration or insurance period, including a voided period | the PDF, JPG, or PNG displays in the dialog without initiating a download |
 | TC-12.4 | AC-12.4 | E2E | Download is chosen independently of View document | the original file downloads with its original filename |
+| TC-12.5 | AC-12.5 | FE unit | a registration period with an OR and a CR, one without a CR, and an insurance period | View OR, Download OR, View CR, and Download CR point at their own files; a period without a CR shows "CR not uploaded"; insurance keeps View document and Download |
 
 #### F4. Expiry reminders
 | Test case | Covers | Level | Preconditions | Expected |

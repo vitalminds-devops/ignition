@@ -178,7 +178,8 @@ Registration and insurance periods. Serves: US-09 to US-12, US-13
 | referenceNumber | varchar(50) | required | Registration number or policy number |
 | startDate | date | required | |
 | endDate | date | required | CHECK > startDate (AC-09.2) |
-| documentFileId | UUID | FK files, required | Older documents stay in `files`; the audit diff keeps the old id (AC-11.1) |
+| documentFileId | UUID | FK files, required | The OR for registration, the policy for insurance. Older documents stay in `files`; the audit diff keeps the old id (AC-11.1) |
+| crDocumentFileId | UUID | FK files, optional | The CR, registration only (AC-09.5). Required on create and on any edit of a registration period; null on insurance and on registration periods saved before the OR and CR split (#255) |
 | status | PeriodStatus | default ACTIVE | ACTIVE or VOIDED |
 | voidReason | varchar(500) | optional | Required when VOIDED (BR-10) |
 | voidedAt | timestamptz | optional | |
@@ -188,8 +189,9 @@ Registration and insurance periods. Serves: US-09 to US-12, US-13
 - CHECK: `endDate > startDate`; `status = 'VOIDED'` exactly when `voidReason`, `voidedAt`, and `voidedById` are set.
 - Grant: `ignition_app` may select, insert, and update periods, never delete (BR-10).
 - `btree_gist` is installed `WITH SCHEMA public`, and the constraint names its operator classes with the schema (`public.gist_uuid_ops`, `public.gist_enum_ops`).
-- Relations: vehicle → Restrict; document → Restrict; voidedBy → Restrict.
-- Indexes: `(vehicleId, type, status, endDate)` for compliance status, `(type, status, endDate)` for reminders, `documentFileId`, `voidedById`.
+- Relations: vehicle → Restrict; document → Restrict; crDocument → Restrict; voidedBy → Restrict.
+- Indexes: `(vehicleId, type, status, endDate)` for compliance status, `(type, status, endDate)` for reminders, `documentFileId`, `crDocumentFileId`, `voidedById`.
+- The CR rules (required for registration, refused for insurance, different from the OR) are checked in the service, not by a CHECK, so older registration periods without a CR stay valid.
 
 ### Assignment (`assignments`)
 Driver–vehicle assignment history. Serves: US-26, AC-25.5
@@ -996,6 +998,7 @@ model CompliancePeriod {
   startDate       DateTime       @map("start_date") @db.Date
   endDate         DateTime       @map("end_date") @db.Date
   documentFileId  String         @map("document_file_id") @db.Uuid
+  crDocumentFileId String?       @map("cr_document_file_id") @db.Uuid
   status          PeriodStatus   @default(ACTIVE)
   voidReason      String?        @map("void_reason") @db.VarChar(500)
   voidedAt        DateTime?      @map("voided_at") @db.Timestamptz(3)
@@ -1005,11 +1008,13 @@ model CompliancePeriod {
 
   vehicle  Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
   document File    @relation("PeriodDocument", fields: [documentFileId], references: [id], onDelete: Restrict)
+  crDocument File? @relation("PeriodCrDocument", fields: [crDocumentFileId], references: [id], onDelete: Restrict)
   voidedBy User?   @relation("PeriodVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
 
   @@index([vehicleId, type, status, endDate])
   @@index([type, status, endDate])
   @@index([documentFileId])
+  @@index([crDocumentFileId])
   @@index([voidedById])
   @@map("compliance_periods")
 }
@@ -1387,6 +1392,7 @@ model File {
   driverLicenseFront Driver?           @relation("DriverLicenseFront")
   driverLicenseBack  Driver?           @relation("DriverLicenseBack")
   periodDocuments    CompliancePeriod[] @relation("PeriodDocument")
+  crCompliancePeriods CompliancePeriod[] @relation("PeriodCrDocument")
   jobOrderReceipt    JobOrderReceipt?  @relation("ReceiptFile")
   checklistOdoIn     Checklist?        @relation("ChecklistOdometerIn")
   checklistOdoOut    Checklist?        @relation("ChecklistOdometerOut")

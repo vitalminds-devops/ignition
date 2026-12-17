@@ -511,13 +511,17 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 ### 4.6 Registration or insurance period (Dialog)
 
 On the Compliance timeline, **View document** opens a dialog named for the file. It displays a JPG or PNG image or a paginated PDF. **Download** saves the original separately. Both actions use the private file API, including for voided periods. If the preview fails, the dialog reports the error and the download action remains available on the timeline.
+
+A registration period shows the OR and the CR with their own labeled actions: **View OR** and **Download OR**, then **View CR** and **Download CR** (AC-12.5). A registration period saved before the OR and CR split shows "CR not uploaded" in place of the CR actions. Insurance keeps **View document** and **Download**.
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Type | Hidden or Select | required | from the section opened |
 | Registration / policy number | Input | required, ≤ 50 | label follows the type |
 | Start date | Date | required | defaults to the day after the latest period's end (renewal) |
 | End date | Date | required, after start | defaults to start + 1 year − 1 day |
-| Document | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on create | category COMPLIANCE_DOCUMENT |
+| OR | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | registration; required on create ("Attach the OR.") | category COMPLIANCE_DOCUMENT; on edit "Replace OR (optional)" |
+| CR | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | registration; required on create, and on edit when the period has no CR yet ("Attach the CR.") | category COMPLIANCE_DOCUMENT; on edit "Replace CR (optional)" when one exists; must differ from the OR (AC-09.5) |
+| Document | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | insurance; required on create | category COMPLIANCE_DOCUMENT; on edit "Replace document (optional)" |
 
 Errors: PERIOD_OVERLAP shows the conflicting dates under the date fields.
 
