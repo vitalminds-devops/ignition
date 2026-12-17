@@ -2336,7 +2336,7 @@ paths:
       summary: "Create a job order (Draft)"
       tags:
         - "JobOrders"
-      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2.\n\nNumber assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create."
+      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2, AC-17.4, AC-17.6.\n\nNumber assigned from the per-year counter (AC-17.2) unless numberSeq is given; the year is always the year of dateRequested (AC-17.1, AC-17.4). An entered numberSeq raises the counter so automatic numbers continue after it (AC-17.6). 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year. 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create."
       x-permission: "create JobOrder"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2364,6 +2364,8 @@ paths:
           "$ref": "#/components/responses/Unauthenticated"
         "403":
           "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
   "/job-orders/{jobOrderId}":
@@ -2786,6 +2788,51 @@ paths:
           "$ref": "#/components/responses/Conflict"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
+  "/job-orders/{jobOrderId}/number":
+    post:
+      operationId: "changeJobOrderNumber"
+      summary: "Change JO number"
+      tags:
+        - "JobOrders"
+      description: "**Permission:** update JobOrder. **Stories:** AC-17.5, AC-17.6, BR-19, BR-21.
+
+Allowed in every status, including COMPLETED and CANCELLED. Sets the number to JO-{YYYY}-{NNNN}, where YYYY is the year of the current dateRequested and NNNN is numberSeq. Changes only the number, never the status or approval, and raises that year's counter so automatic numbers continue after it. Audited as job_order.number_changed with the old and new number. 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year."
+      x-permission: "update JobOrder"
+      parameters:
+        - name: "jobOrderId"
+          in: "path"
+          required: true
+          schema:
+            "$ref": "#/components/schemas/Uuid"
+        - "$ref": "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ChangeJobOrderNumberRequest"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - "data"
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/JobOrder"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
   "/job-orders/{jobOrderId}/events":
     get:
       operationId: "listJobOrderEvents"
@@ -6512,7 +6559,8 @@ components:
               - "cancel"
               - "attachReceipt"
               - "removeReceipt"
-          description: "Worked out on the server for the current user. Lifecycle actions reflect the current state and user permission. Receipt actions follow BR-21 and the current user's update permission."
+              - "changeNumber"
+          description: "Worked out on the server for the current user. Lifecycle actions reflect the current state and user permission. Receipt actions follow BR-21 and the current user's update permission. changeNumber is offered in every status to users with update permission (BR-19, BR-21)."
         createdAt:
           "$ref": "#/components/schemas/Timestamp"
         updatedAt:
@@ -6542,6 +6590,8 @@ components:
           oneOf:
             - "$ref": "#/components/schemas/Uuid"
             - type: "null"
+        numberSeq:
+          "$ref": "#/components/schemas/JobOrderNumberSeq"
         dateRequested:
           "$ref": "#/components/schemas/Date"
         odometer:
@@ -6661,6 +6711,19 @@ components:
           type: "string"
           maxLength: 2000
           minLength: 1
+    JobOrderNumberSeq:
+      type: "integer"
+      minimum: 1
+      maximum: 9999
+      description: "The NNNN part of JO-{YYYY}-{NNNN}. Omit on create for the next automatic number (AC-17.4)."
+    ChangeJobOrderNumberRequest:
+      type: "object"
+      required:
+        - "numberSeq"
+      additionalProperties: false
+      properties:
+        numberSeq:
+          "$ref": "#/components/schemas/JobOrderNumberSeq"
     ReasonRequest:
       type: "object"
       required:
