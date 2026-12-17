@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import {
   ADMIN_SESSION,
   API,
+  OFFLINE_CACHE_TIMEOUT_MS,
   apiContext,
   photo,
   seedDriver,
@@ -132,17 +133,19 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
   await test.step('Online, the app keeps the offline pages and trip context', async () => {
     await expect(page.getByText(driver.plateNumber).first()).toBeVisible();
     await expect
-      .poll(() =>
-        page.evaluate(async (paths) => {
-          const keys = await caches.keys();
-          const name = keys.find((key) => key.startsWith('ignition-pages-'));
-          if (!name) return false;
-          const cache = await caches.open(name);
-          const hits = await Promise.all(
-            paths.map((path) => cache.match(path)),
-          );
-          return hits.every(Boolean);
-        }, OFFLINE_PAGES),
+      .poll(
+        () =>
+          page.evaluate(async (paths) => {
+            const keys = await caches.keys();
+            const name = keys.find((key) => key.startsWith('ignition-pages-'));
+            if (!name) return false;
+            const cache = await caches.open(name);
+            const hits = await Promise.all(
+              paths.map((path) => cache.match(path)),
+            );
+            return hits.every(Boolean);
+          }, OFFLINE_PAGES),
+        { timeout: OFFLINE_CACHE_TIMEOUT_MS },
       )
       .toBe(true);
     await expect
