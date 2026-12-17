@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { seedDriver, signInAsDriver } from './driver-fixtures';
+import {
+  OFFLINE_CACHE_TIMEOUT_MS,
+  seedDriver,
+  signInAsDriver,
+} from './driver-fixtures';
 
 test('J10 the manifest installs the driver home without a session', async ({
   playwright,
@@ -46,14 +50,16 @@ test('J10 a Driver reopens /m offline and office pages say signal is needed', as
   await test.step('The service worker caches the /m it landed on after sign-in', async () => {
     await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
     await expect
-      .poll(() =>
-        page.evaluate(async () => {
-          const keys = await caches.keys();
-          const pages = keys.find((key) => key.startsWith('ignition-pages-'));
-          return pages
-            ? !!(await (await caches.open(pages)).match('/m'))
-            : false;
-        }),
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const keys = await caches.keys();
+            const pages = keys.find((key) => key.startsWith('ignition-pages-'));
+            return pages
+              ? !!(await (await caches.open(pages)).match('/m'))
+              : false;
+          }),
+        { timeout: OFFLINE_CACHE_TIMEOUT_MS },
       )
       .toBe(true);
   });
