@@ -1,6 +1,6 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.14 · Updated 2026-12-15 · Based on PRD v3.0, tech design v0.9, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
+> Status: Approved · Version 0.15 · Updated 2026-12-17 · Based on PRD v3.1, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -27,6 +27,7 @@
 | M5 | Insight | Dashboard, report previews and Excel exports, audit log, nightly consistency check | TBD | US-38 to US-40 accepted; J8 passes |
 | M6 | Hardening and release | NFRs verified, UAT signed off, production live | TBD | Test plan §6 targets met; UAT signed off by the dev; production smoke tests pass; go-live checklist done |
 | M7 | Post-1.0 onboarding | First-use tutorials for every signed-in page type and authorized action workflow | TBD | The coverage inventory matches the shipped pages and action workflows. US-44 and US-45 pass, including replay, reduced motion, input preservation, and no action execution without explicit user input |
+| M8 | Post-1.0 changes | Client changes requested after go-live, shipped in the next release | TBD | Each task's acceptance criteria accepted in development |
 
 ## 3. Tasks
 
@@ -848,6 +849,25 @@
   - [ ] Cover first use, repeat use, replay, cancellation, and retained form values where applicable. For immediate, destructive, or audited actions, verify that guidance advances the workflow only through explicit user input and its original controls.
 - **Refs:** US-45 and the UI flows sections listed in the task table.
 
+### M8. Post-1.0 changes
+
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-8.1 | Editable job order numbers | backend, frontend | T-3.5, T-3.6, T-3.9, T-7.10 | AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21 | — |
+
+#### T-8.1: Editable job order numbers
+- **What:**
+  - Create accepts an optional sequence; blank keeps the automatic next number. The year always comes from the date requested.
+  - A **Change JO number** action for users who can edit job orders, on every status including Completed and Cancelled. It changes only the number, never the status or approval, and is audited with the old and new number. No schema change: the audit log carries the history.
+  - The per-year counter rises to at least any hand-entered sequence in the same transaction, so automatic numbers continue after the highest one (AC-17.6).
+  - A duplicate within the year returns 409 `CONFLICT` with a `number` field detail, shown on the field.
+  - The New job order form gets an optional JO number field. The detail page gets the action's Dialog, and the job order action tutorials (T-7.10) cover it.
+- **Acceptance criteria:**
+  - [ ] API tests: create with and without a sequence, duplicate on create and on change, change on Completed and Cancelled job orders, status and approval unchanged, the audit entry, 403 for roles that can't edit job orders, and the next automatic number after a hand-entered one.
+  - [ ] TC-17.1, TC-BR-19, and TC-NUM-01 still pass, updated for the new rule.
+  - [ ] Component tests for the optional form field, the Change JO number Dialog, and the duplicate message.
+- **Refs:** AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21, `createJobOrder`, US-45.
+
 ## 4. Definition of done (every task)
 - Code follows the team standards. Typecheck, lint, tests, and build pass.
 - New logic has tests, including the test plan cases listed in its Refs. Affected Playwright specs pass.
@@ -905,3 +925,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.12 | 2026-12-15 | Add M7 and T-7.1 to T-7.4 for the page and New vehicle tutorials in PRD v1.2. Approved by the dev on 2026-12-15. |
 | 0.13 | 2026-12-15 | Expand M7 to all signed-in page types under PRD v2.0. Update T-7.2 and T-7.3, and add T-7.5 to T-7.8. Approved by the dev on 2026-12-15. |
 | 0.14 | 2026-12-15 | Expand the first version to all signed-in action workflows under PRD v3.0. Update T-7.1 and T-7.4 and add T-7.9 to T-7.14. Approved by the dev on 2026-12-15. |
+| 0.15 | 2026-12-17 | Add M8 and T-8.1 for editable job order numbers under PRD v3.1. Approved by the dev on 2026-12-17. |
