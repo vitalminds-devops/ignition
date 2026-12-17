@@ -103,6 +103,8 @@ test('TC-44.3 Home shows its tutorial once, by tap and by keyboard', async ({
 }) => {
   const driver = await seedDriver(baseURL, 'T3');
   const { userId } = await signInAsDriver(page, driver);
+  // Let the sign-in's Home finish loading first, or it would start the tip and mark it seen again.
+  await expect(page.getByRole('link', { name: 'Start trip' })).toBeVisible();
   await page.evaluate(
     (key) => localStorage.removeItem(key),
     `ignition.tutorial.v1.browser.${userId}.page:home`,
