@@ -46,6 +46,7 @@ import { getBrowserApi } from '@/lib/api-client';
 import { manilaToday } from '@/lib/formatters';
 import { jobOrderKeys, jobOrdersPath, jobOrderUrl, SERVICE_TYPES } from './api';
 import type { JobOrder } from './api';
+import { JoNumberInput } from './jo-number-input';
 import { MaterialsEditor } from './materials-editor';
 import { jobOrderFormSchema } from './schemas';
 import type { JobOrderFormValues } from './schemas';
@@ -73,6 +74,7 @@ const FIELDS = [
   'driverId',
   'mechanicId',
   'dateRequested',
+  'numberSeq',
   'odometer',
   'complaint',
   'diagnosis',
@@ -112,6 +114,7 @@ export function formDefaults(
     driverId: order?.driver?.id ?? prefill?.driverId ?? '',
     mechanicId: order?.mechanic?.id ?? '',
     dateRequested: order?.dateRequested ?? manilaToday(),
+    numberSeq: '',
     odometer: order?.odometer ?? prefill?.odometer ?? '',
     complaint: order?.complaint ?? prefill?.complaint ?? '',
     diagnosis: order?.diagnosis ?? '',
@@ -145,6 +148,8 @@ export function jobOrderPayload(
     .filter(
       ([key]) => !dirtyFields || dirtyFields[key as keyof JobOrderFormValues],
     )
+    // A blank JO number takes the next automatic one (AC-17.4).
+    .filter(([key, value]) => key !== 'numberSeq' || value !== '')
     .map(([key, value]) => {
       if (key === 'materials')
         return [
@@ -159,6 +164,7 @@ export function jobOrderPayload(
           })),
         ];
       if (key === 'otherCost') return [key, value || '0'];
+      if (key === 'numberSeq') return [key, Number(value)];
       return [key, OPTIONAL_TO_NULL.has(key) && value === '' ? null : value];
     });
   return Object.fromEntries(entries);
@@ -509,6 +515,24 @@ function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
             />
           )}
         />
+        {!order && (
+          <Controller
+            name="numberSeq"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <JoNumberInput
+                id="numberSeq"
+                year={form.watch('dateRequested').slice(0, 4)}
+                optional
+                placeholder="Next number"
+                hint="Leave blank for the next number."
+                value={field.value}
+                onChange={field.onChange}
+                error={fieldState.error?.message}
+              />
+            )}
+          />
+        )}
         <Controller
           name="odometer"
           control={form.control}

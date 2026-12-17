@@ -278,7 +278,7 @@ it('returns with a note, preserves approval on non-scope edits, and resets after
   expect(dataOf(cancelled.body)).toMatchObject({
     status: 'CANCELLED',
     cancelReason: 'Duplicate request',
-    allowedActions: [],
+    allowedActions: ['changeNumber'],
   });
   expect(
     errorOf(
@@ -420,7 +420,7 @@ it('completes and issues every linked line atomically, reporting all shortages f
   expect(dataOf(finished.body)).toMatchObject({
     status: 'COMPLETED',
     dateCompleted,
-    allowedActions: ['attachReceipt'],
+    allowedActions: ['changeNumber', 'attachReceipt'],
   });
   await complete().expect(409);
   expect(
@@ -447,4 +447,57 @@ it('completes and issues every linked line atomically, reporting all shortages f
   expect(
     await prisma.stockMovement.count({ where: { jobOrderId: cancel.id } }),
   ).toBe(0);
+});
+
+it('changes only the number on completed and cancelled job orders and audits it (AC-17.5)', async () => {
+  const [officer, approver] = await Promise.all([
+    sessionFor('MAINTENANCE_OFFICER', true),
+    sessionFor('VIEWER', true),
+  ]);
+  const [done, dropped] = await Promise.all([
+    fixture(officer),
+    fixture(officer),
+  ]);
+  await approve(done.path, officer, approver);
+  await http()
+    .post(done.path + '/start')
+    .set(officer)
+    .send({})
+    .expect(200);
+  await http()
+    .post(done.path + '/complete')
+    .set(officer)
+    .send({ dateCompleted: manilaDate(new Date()) })
+    .expect(200);
+  await http()
+    .post(dropped.path + '/cancel')
+    .set(officer)
+    .send({ reason: 'Paper duplicate' })
+    .expect(200);
+
+  for (const [index, { id, path }] of [done, dropped].entries()) {
+    const before = dataOf((await http().get(path).set(officer)).body) as {
+      number: string;
+    };
+    const numberSeq = 9001 + index;
+    const changed = await http()
+      .post(path + '/number')
+      .set(officer)
+      .send({ numberSeq, confirmWarnings: ['JO_NUMBER_JUMP'] })
+      .expect(200);
+    const after = dataOf(changed.body) as Record<string, unknown>;
+    const number = `JO-2026-${String(numberSeq)}`;
+    expect(after).toMatchObject({
+      number,
+      status: index === 0 ? 'COMPLETED' : 'CANCELLED',
+    });
+    for (const field of ['approvedBy', 'approvedAt', 'completedAt'])
+      expect(after[field]).toEqual((before as Record<string, unknown>)[field]);
+    const entry = await prisma.auditLog.findFirstOrThrow({
+      where: { entityId: id, action: 'job_order.number_changed' },
+    });
+    expect(entry.changes).toMatchObject({
+      number: { from: before.number, to: number },
+    });
+  }
 });

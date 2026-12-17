@@ -165,3 +165,119 @@ it('requires a reason before cancelling', async () => {
   ).toBeInTheDocument();
   expect(request).not.toHaveBeenCalled();
 });
+
+it('shows Change JO number only when allowed, including on a cancelled order', () => {
+  show(order('CANCELLED', ['changeNumber']));
+  expect(
+    screen.getByRole('button', { name: 'Change JO number' }),
+  ).toBeInTheDocument();
+  cleanup();
+  show(order('CANCELLED', []));
+  expect(
+    screen.queryByRole('button', { name: 'Change JO number' }),
+  ).not.toBeInTheDocument();
+});
+
+async function openChangeNumber() {
+  show(order('COMPLETED', ['changeNumber']));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Change JO number' }),
+  );
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Change JO number',
+  });
+  return { dialog, input: within(dialog).getByLabelText('JO number') };
+}
+
+it('changes the JO number and refreshes the job order', async () => {
+  request.mockResolvedValueOnce({
+    ...order('COMPLETED', ['changeNumber']),
+    number: 'JO-2026-0137',
+  });
+  const { dialog, input } = await openChangeNumber();
+  expect(input).toHaveValue('0007');
+  expect(within(dialog).getByText('JO-2026-')).toBeInTheDocument();
+  await userEvent.clear(input);
+  await userEvent.type(input, '0137');
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Change JO number' }),
+  );
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenCalledWith('/job-orders/jo-1/number', {
+      method: 'POST',
+      json: { numberSeq: 137 },
+      csrfToken: 'csrf',
+    }),
+  );
+  expect(toast.success).toHaveBeenCalledWith('JO-2026-0137 saved.');
+  expect(client.invalidateQueries).toHaveBeenCalled();
+  await vi.waitFor(() => expect(dialog).not.toBeInTheDocument());
+});
+
+it('shows a duplicate JO number in the dialog and keeps it open', async () => {
+  const message = 'This JO number is already in use.';
+  request.mockRejectedValueOnce(
+    new ApiError(409, {
+      code: 'CONFLICT',
+      message,
+      details: [{ field: 'numberSeq', message }],
+    }),
+  );
+  const { dialog, input } = await openChangeNumber();
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Change JO number' }),
+  );
+  await vi.waitFor(() => expect(input).toHaveAccessibleDescription(message));
+  expect(dialog).toBeInTheDocument();
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('asks for a JO number from 1 to 9999', async () => {
+  const { dialog, input } = await openChangeNumber();
+  const confirm = within(dialog).getByRole('button', {
+    name: 'Change JO number',
+  });
+  await userEvent.clear(input);
+  await userEvent.click(confirm);
+  expect(input).toHaveAccessibleDescription('Enter a JO number.');
+  await userEvent.type(input, '0000');
+  await userEvent.click(confirm);
+  expect(input).toHaveAccessibleDescription('Use 1 to 9999.');
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('asks to confirm a far-off JO number and resends with the warning', async () => {
+  const message =
+    'JO-2026-0999 is more than 100 after the last JO number used in 2026 (JO-2026-0012). Check it before saving.';
+  request
+    .mockRejectedValueOnce(
+      new ApiError(422, {
+        code: 'CONFIRMATION_REQUIRED',
+        message: 'Please confirm to continue.',
+        details: [{ code: 'JO_NUMBER_JUMP', field: 'numberSeq', message }],
+      }),
+    )
+    .mockResolvedValueOnce({
+      ...order('COMPLETED', ['changeNumber']),
+      number: 'JO-2026-0999',
+    });
+  const { dialog, input } = await openChangeNumber();
+  await userEvent.clear(input);
+  await userEvent.type(input, '0999');
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Change JO number' }),
+  );
+  const confirm = await screen.findByRole('alertdialog');
+  expect(confirm).toHaveTextContent(message);
+  await userEvent.click(
+    within(confirm).getByRole('button', { name: 'Confirm and save' }),
+  );
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenLastCalledWith('/job-orders/jo-1/number', {
+      method: 'POST',
+      json: { numberSeq: 999, confirmWarnings: ['JO_NUMBER_JUMP'] },
+      csrfToken: 'csrf',
+    }),
+  );
+  expect(toast.success).toHaveBeenCalledWith('JO-2026-0999 saved.');
+});

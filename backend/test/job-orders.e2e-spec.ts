@@ -90,7 +90,13 @@ it('creates twenty concurrent consecutive draft orders and restarts numbering ea
       const data = dataOf(response.body) as { number: string };
       expect(data).toMatchObject({
         status: 'DRAFT',
-        allowedActions: ['update', 'submit', 'cancel', 'attachReceipt'],
+        allowedActions: [
+          'update',
+          'changeNumber',
+          'submit',
+          'cancel',
+          'attachReceipt',
+        ],
       });
       return data.number;
     })
@@ -103,6 +109,155 @@ it('creates twenty concurrent consecutive draft orders and restarts numbering ea
   );
   const nextYear = await create('2051-01-01');
   expect(dataOf(nextYear.body)).toMatchObject({ number: 'JO-2051-0001' });
+});
+
+// Sign-in is rate limited per IP (20 per 15 minutes), so the numbering tests share one session.
+let numberingSession: ReturnType<typeof sessionFor> | undefined;
+const numberingOfficer = () => (numberingSession ??= sessionFor());
+
+async function numberedCreate() {
+  const [vehicle, session] = await Promise.all([
+    createCompanyVehicle(prisma),
+    numberingOfficer(),
+  ]);
+  return (year: number, numberSeq?: unknown, status = 201) =>
+    http()
+      .post(orders)
+      .set(session)
+      .send({
+        serviceType: 'REPAIR',
+        vehicleId: vehicle.id,
+        dateRequested: `${String(year)}-03-01`,
+        complaint: 'Paper job order',
+        // Big jumps are confirmed here; the jump warning has its own test.
+        ...(numberSeq === undefined
+          ? {}
+          : { numberSeq, confirmWarnings: ['JO_NUMBER_JUMP'] }),
+      })
+      .expect(status);
+}
+
+const numberOf = (response: { body: unknown }) =>
+  (dataOf(response.body) as { number: string }).number;
+
+it('numbers a job order from an entered sequence and continues automatic numbers after it (AC-17.4, AC-17.6)', async () => {
+  const create = await numberedCreate();
+  expect(numberOf(await create(2061, 137))).toBe('JO-2061-0137');
+  expect(numberOf(await create(2061))).toBe('JO-2061-0138');
+  expect(numberOf(await create(2061, 3))).toBe('JO-2061-0003');
+  expect(numberOf(await create(2061))).toBe('JO-2061-0139');
+});
+
+it('refuses a sequence already used that year without consuming a number', async () => {
+  const create = await numberedCreate();
+  await create(2062, 50);
+  const duplicate = await create(2062, 50, 409);
+  expect(errorOf(duplicate.body)).toMatchObject({
+    code: 'CONFLICT',
+    details: [
+      { field: 'numberSeq', message: 'This JO number is already in use.' },
+    ],
+  });
+  expect(numberOf(await create(2062))).toBe('JO-2062-0051');
+});
+
+it('refuses a duplicate number on change and keeps the old one', async () => {
+  const [create, session] = await Promise.all([
+    numberedCreate(),
+    numberingOfficer(),
+  ]);
+  await create(2063, 10);
+  const { id } = dataOf((await create(2063, 11)).body) as { id: string };
+  const duplicate = await http()
+    .post(`${orders}/${id}/number`)
+    .set(session)
+    .send({ numberSeq: 10 })
+    .expect(409);
+  expect(errorOf(duplicate.body)).toMatchObject({
+    code: 'CONFLICT',
+    details: [
+      { field: 'numberSeq', message: 'This JO number is already in use.' },
+    ],
+  });
+  const kept = await http().get(`${orders}/${id}`).set(session).expect(200);
+  expect(numberOf(kept)).toBe('JO-2063-0011');
+});
+
+it('changes the number for the year of the current date requested (AC-17.5, AC-17.6)', async () => {
+  const [create, session] = await Promise.all([
+    numberedCreate(),
+    numberingOfficer(),
+  ]);
+  const { id } = dataOf((await create(2061)).body) as { id: string };
+  await http()
+    .patch(`${orders}/${id}`)
+    .set(session)
+    .send({ dateRequested: '2064-01-01' })
+    .expect(200);
+  const changed = await http()
+    .post(`${orders}/${id}/number`)
+    .set(session)
+    .send({ numberSeq: 7 })
+    .expect(200);
+  expect(numberOf(changed)).toBe('JO-2064-0007');
+  expect(numberOf(await create(2064))).toBe('JO-2064-0008');
+});
+
+it('asks to confirm a JO number far after the last one, on create and change', async () => {
+  const [vehicle, session] = await Promise.all([
+    createCompanyVehicle(prisma),
+    numberingOfficer(),
+  ]);
+  const body = {
+    serviceType: 'REPAIR',
+    vehicleId: vehicle.id,
+    dateRequested: '2065-03-01',
+    complaint: 'Paper job order',
+  };
+  const warned = await http()
+    .post(orders)
+    .set(session)
+    .send({ ...body, numberSeq: 101 })
+    .expect(422);
+  expect(errorOf(warned.body)).toMatchObject({
+    code: 'CONFIRMATION_REQUIRED',
+    details: [{ code: 'JO_NUMBER_JUMP', field: 'numberSeq' }],
+  });
+  await http()
+    .post(orders)
+    .set(session)
+    .send({ ...body, numberSeq: 100 })
+    .expect(201);
+  const created = await http().post(orders).set(session).send(body).expect(201);
+  const path = `${orders}/${(dataOf(created.body) as { id: string }).id}`;
+  await http()
+    .post(path + '/number')
+    .set(session)
+    .send({ numberSeq: 202 })
+    .expect(422);
+  const changed = await http()
+    .post(path + '/number')
+    .set(session)
+    .send({ numberSeq: 202, confirmWarnings: ['JO_NUMBER_JUMP'] })
+    .expect(200);
+  expect(numberOf(changed)).toBe('JO-2065-0202');
+});
+
+it('refuses an automatic number past JO-YYYY-9999', async () => {
+  const create = await numberedCreate();
+  await create(2066, 9999);
+  const refused = await create(2066, undefined, 422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'JO_NUMBER_LIMIT',
+    details: [{ field: 'numberSeq' }],
+  });
+  expect(numberOf(await create(2066, 1))).toBe('JO-2066-0001');
+});
+
+it('rejects an invalid sequence', async () => {
+  const create = await numberedCreate();
+  for (const numberSeq of [0, 10000, '12', 1.5])
+    await create(2062, numberSeq, 400);
 });
 
 it('lets a job-order create finish after the rehearsal lock and preserves the counter floor', async () => {
@@ -203,6 +358,12 @@ it('validates the four routes and enforces office authorization', async () => {
     .send({ complaint: 'Unknown' })
     .expect(404);
   await http().get(orders).set(admin).query({ status: 'UNKNOWN' }).expect(400);
+  const renumber = () => http().post(record + '/number');
+  await renumber().send({ numberSeq: 1 }).expect(401);
+  await renumber().set(fleet).send({ numberSeq: 1 }).expect(403);
+  await renumber().set(viewer).send({ numberSeq: 1 }).expect(403);
+  await renumber().set(admin).send({}).expect(400);
+  await renumber().set(admin).send({ numberSeq: 1 }).expect(404);
 });
 
 it('requires odometer confirmation without consuming a number and preserves the allocated number on edit', async () => {

@@ -252,7 +252,7 @@ app/
 - Header: Breadcrumb (Job orders › New job order, or Job orders › {number} › Edit), then the title.
 - Data: `GET /vehicles?ownership=COMPANY`, `GET /drivers?isActive=true`, `GET /mechanics?isActive=true`, `GET /spare-parts?isActive=true` (part picker). With `?fromChecklist=`, also `GET /checklists/{id}` to prefill (AC-29.2): vehicle, driver, odometer (out if the trip ended, otherwise in), and a complaint such as "From trip checklist 24 Nov 2026: Brakes: Bad; Tires: For repair". The form shows "Linked to trip checklist" and sends `sourceChecklistId`.
 - Action: `POST /job-orders` / `PATCH /job-orders/{id}` (§4.10)
-- Stories: US-17, US-18, AC-21.5, AC-29.2
+- Stories: US-17, US-18, AC-21.5, AC-29.2, AC-17.4
 
 ### `/job-orders/{id}`: Job order detail
 - Roles: anyone who can read job orders
@@ -279,6 +279,7 @@ app/
   | Resume | Button | `POST …/resume` |
   | Complete | Dialog, completion date; lists stock parts that will be issued | `POST …/complete` |
   | Cancel | Dialog with a required reason and a destructive button, like voiding a compliance period | `POST …/cancel` |
+  | Change JO number | Dialog, the `JO-{YYYY}-` prefix from the date requested and a required 4-digit sequence prefilled with the current one; offered on every status, Completed and Cancelled included (AC-17.5) | `POST …/number` |
   | Print | Opens the PDF in a new tab | `GET …/pdf` |
   | Attach receipts | *app* FileUploadField (multi, 1–10) → `POST /files` each, then `POST …/receipts` | |
   | Remove receipt | AlertDialog | `DELETE …/receipts/{receiptId}` |
@@ -287,6 +288,8 @@ app/
   - 409 JOB_ORDER_STATE_CHANGED → toast "This job order was already {status}" and the page refetches (AC-20.3).
   - 422 INSUFFICIENT_STOCK → the Complete dialog lists the short parts with available quantities.
   - 403 on self-approval → toast with the API message.
+  - 409 CONFLICT on Change JO number → "This JO number is already in use." under the field; the Dialog stays open.
+  - 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) on Change JO number or the job order form → the shared confirmation dialog; Confirm resends with the warning.
 - Components: Card, Badge, *app* Stepper, Table, Dialog, AlertDialog, Alert, Tabs, *app* FileUploadField, *app* Timeline
 - Stories: US-19 to US-23, BR-23
 
@@ -570,6 +573,7 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Driver | Combobox (active) | optional | defaults to the current driver |
 | Mechanic | Combobox (active) | optional | |
 | Date requested | Date | required | |
+| JO number | Input, the `JO-{YYYY}-` prefix from the date requested and up to 4 digits | new only, optional, 1–9999 | blank assigns the next number; 409 CONFLICT shows "This JO number is already in use." on the field (AC-17.4) |
 | Odometer | Input decimal | optional | ODOMETER_BELOW_LATEST confirmation |
 | Complaint | Textarea | required, ≤ 5000 | prefilled from flagged checklist items |
 | Diagnosis, work description, remarks | Textarea | ≤ 5000 | |
@@ -939,7 +943,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:assignment.assign`: the driver, the vehicle, the transfer notice when the driver has a vehicle, the note, and Assign or Transfer driver. It is shared by New assignment, the driver page, the Drivers, Vehicles, and Assignments rows, and the vehicle profile.
     - `action:assignment.release`: the note and Release driver.
   - Job order action tutorials (T-7.10). New job order and Edit are pages, so every entry point (Job orders, the vehicle profile and row menu, and a flagged checklist's page and row) uses `page:job-order-new` or `page:job-order-edit`. The other workflows share one ID between the job order page and the Job orders row menu, and appear only when the job order's `allowedActions` include them:
-    - `action:job-order.return`, `.start`, `.hold`, `.complete`, and `.cancel`: start the first time their dialog opens, with **Take a tour** in its header. They cover the note, reason, or date, the parts issued from stock (Complete only), and the dialog's confirm button.
+    - `action:job-order.return`, `.start`, `.hold`, `.complete`, `.cancel`, and `.change-number`: start the first time their dialog opens, with **Take a tour** in its header. They cover the note, reason, date, or JO number, the parts issued from stock (Complete only), and the dialog's confirm button. Change JO number is on the job order page only.
     - `action:job-order.submit`, `.approve`, `.resume`, and `.print`: immediate actions. On the job order page the first click shows the tip on that button, and only Continue submits, approves, resumes, or opens the PDF in a new tab. From a row menu the tip points at that row's ⋯ button after the menu closes, and Continue runs that row's action. On Job orders a Take a tour menu replay explains it and ends with Done.
     - `action:job-order-receipt.attach`: Attach receipts. The first click or keypress on it shows the tip, and Continue opens the file chooser. Dropping files isn't guarded.
     - `action:job-order-receipt.remove`: what removing does, and Remove receipt.

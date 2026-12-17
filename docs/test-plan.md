@@ -79,9 +79,12 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-15.1 | US-15 | it's saved, and the entry leaves the "Missing invoice" filter | TC-15.1 | API |
 | AC-15.2 | US-15 | the change is saved and the audit trail records before and after values | TC-15.2 | API |
 | AC-16.1 | US-16 | matching entries show with totals for liters and actual amount | TC-16.1 | API |
-| AC-17.1 | US-17 | a Draft job order is created with the next number `JO-{YYYY}-{NNNN}` for the year requested | TC-17.1 | API |
+| AC-17.1 | US-17 | a Draft job order is created with the number `JO-{YYYY}-{NNNN}` for the year requested: the next one unless a sequence is entered | TC-17.1 | API |
 | AC-17.2 | US-17 | each gets a different number without the user having to resubmit | TC-17.2 | API |
 | AC-17.3 | US-17 | they're warned and asked to confirm | TC-17.3 | API |
+| AC-17.4 | US-17 | an entered sequence numbers the job order for the year requested; blank assigns the next; a used sequence is refused | TC-17.4 | API, FE unit |
+| AC-17.5 | US-17 | the sequence changes on any status for the year of the date requested, status and approval unchanged, audited; a used sequence is refused | TC-17.5 | API, FE unit |
+| AC-17.6 | US-17 | automatic numbers continue after the highest number used that year | TC-17.6 | API |
 | AC-18.1 | US-18 | each line's total and the materials subtotal are computed. The total cost is materials plus other cost | TC-18.1 | Unit, FE unit, API |
 | AC-18.2 | US-18 | the line takes the part's name, unit, and current unit price, and the line is linked to that part | TC-18.2 | FE unit, API |
 | AC-18.3 | US-18 | all changes are saved together, or none are | TC-18.3 | API |
@@ -280,9 +283,13 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 #### F6. Job orders
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
-| TC-17.1 | AC-17.1 | API | the job order form | a Draft job order is created with the next number `JO-{YYYY}-{NNNN}` for the year requested |
+| TC-17.1 | AC-17.1 | API | the job order form | a Draft job order is created with the number `JO-{YYYY}-{NNNN}` for the year requested: the next one without `numberSeq`, the entered one with it |
 | TC-17.2 | AC-17.2 | API | two job orders saved at the same moment | each gets a different number without the user having to resubmit |
 | TC-17.3 | AC-17.3 | API | an odometer reading lower than the vehicle's latest known odometer | they're warned and asked to confirm |
+| TC-17.4 | AC-17.4 | API, FE unit | a create with `numberSeq` 137, then with a sequence already used that year, then with 0, 10000, "12", or 1.5 | the first is `JO-{YYYY}-0137`; the duplicate returns 409 CONFLICT with a `numberSeq` detail "This JO number is already in use." and consumes no number; invalid values return 400. The form sends a filled JO number as `numberSeq`, omits a blank one, hides the field on edit, and shows the duplicate message on the field |
+| TC-17.5 | AC-17.5 | API, FE unit | Change JO number on Draft, Completed, and Cancelled job orders, after the date requested moved to another year, with a used sequence, and as Fleet Officer or Viewer | the number changes for the year of the current date requested; status, approval, and events don't change; the audit log has `job_order.number_changed` with the old and new number; a used sequence returns 409 and leaves the number unchanged; other roles get 403. `allowedActions` includes `changeNumber` on every status only for users who can edit. The Dialog sends `numberSeq`, shows the duplicate message under the field, and stays open |
+| TC-17.6 | AC-17.6 | API | a job order numbered 0137 by hand (on create or by change) above the counter, then one below it | the next automatic number is 0138, and stays after the highest after the lower one |
+| TC-17.7 | BR-19 | API, FE unit | a JO number more than 100 after the year's last one, on create and on change; then the counter at 9999 and a create with a blank JO number | the first request returns 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) and succeeds when resent with it; the Change JO number Dialog shows the warning and resends on Confirm. The blank create returns 422 JO_NUMBER_LIMIT on `numberSeq` and leaves the counter at 9999 |
 | TC-18.1 | AC-18.1 | Unit, FE unit, API | a job order in Draft | each line's total and the materials subtotal are computed. The total cost is materials plus other cost (unit: Material and total cost math (Decimal); FE unit: MaterialsEditor live totals rounded like the server) |
 | TC-18.2 | AC-18.2 | FE unit, API | a material line | the line takes the part's name, unit, and current unit price, and the line is linked to that part |
 | TC-18.3 | AC-18.3 | API | the materials list | all changes are saved together, or none are |
@@ -447,8 +454,8 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-BR-15 | BR-15 | Unit | km/L with readings before and inside the range, with only in-range readings, and with fewer than two readings (null) |
 | TC-BR-16 | BR-16, BR-25, BR-30, BR-33 | API | No delete endpoints exist for fuel entries, drivers, assignments, car washes, vendors, mechanics, lookups (405/404 on DELETE) |
 | TC-BR-17 | BR-17 | API | Fuel for a Disposed vehicle or an inactive container returns 422 |
-| TC-BR-19 | BR-19 | API | Numbers restart at 0001 per year of dateRequested; number isn't accepted in create or update bodies |
-| TC-BR-21 | BR-21 | API | Completed and Cancelled job orders reject PATCH and material changes (422 JOB_ORDER_LOCKED); receipts can still be attached to Completed |
+| TC-BR-19 | BR-19 | API | Numbers restart at 0001 per year of dateRequested; `number` isn't accepted in create or update bodies, `numberSeq` is accepted on create and by `POST /job-orders/{id}/number` but not in update bodies; changing dateRequested doesn't change the number |
+| TC-BR-21 | BR-21 | API | Completed and Cancelled job orders reject PATCH and material changes (422 JOB_ORDER_LOCKED); receipts can still be attached to Completed, and the number can still be changed on both |
 | TC-BR-22 | BR-22 | API | Completing issues every linked line in one transaction; one short part rolls back the status change and every issue |
 | TC-BR-23 | BR-23 | API | Each transition writes one event with actor, from, to, and note |
 | TC-BR-24 | BR-24 | API, DB | Partial unique indexes reject a second current assignment per driver and per vehicle even when two requests race |

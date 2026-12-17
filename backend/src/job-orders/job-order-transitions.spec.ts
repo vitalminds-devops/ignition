@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { nextStatus, resetForScopeChange } from './job-order-transitions.js';
+import { AbilityFactory } from '#src/authz/ability.factory.js';
+import type { UserRole } from '#src/generated/prisma/enums.js';
+import {
+  allowedOrderActions,
+  nextStatus,
+  resetForScopeChange,
+} from './job-order-transitions.js';
 
 it('allows only documented lifecycle transitions', () => {
   const statuses = [
@@ -45,4 +51,37 @@ it('allows only documented lifecycle transitions', () => {
     null,
     null,
   ]);
+});
+
+it('offers changeNumber on every status only to users who can edit (BR-19, BR-21)', () => {
+  const abilityFor = (role: UserRole) =>
+    new AbilityFactory().createForUser({
+      id: 'user-one',
+      role,
+      canApproveJobOrders: false,
+      isActive: true,
+    });
+  const order = (status: 'DRAFT' | 'COMPLETED' | 'CANCELLED') => ({
+    status,
+    submittedById: null,
+    _count: { receipts: 0 },
+  });
+  const editor = abilityFor('MAINTENANCE_OFFICER');
+  const viewer = abilityFor('VIEWER');
+  expect(allowedOrderActions(order('CANCELLED'), editor)).toEqual([
+    'changeNumber',
+  ]);
+  expect(allowedOrderActions(order('COMPLETED'), editor)).toEqual([
+    'changeNumber',
+    'attachReceipt',
+  ]);
+  expect(allowedOrderActions(order('DRAFT'), editor)).toEqual([
+    'update',
+    'changeNumber',
+    'submit',
+    'cancel',
+    'attachReceipt',
+  ]);
+  expect(allowedOrderActions(order('CANCELLED'), viewer)).toEqual([]);
+  expect(allowedOrderActions(order('COMPLETED'), viewer)).toEqual([]);
 });

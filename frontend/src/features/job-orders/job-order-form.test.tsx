@@ -286,3 +286,42 @@ it('starts from a flagged checklist and links back to it (TC-29.2)', async () =>
     }) as unknown,
   });
 });
+
+it('sends an entered JO number as numberSeq and omits a blank one', () => {
+  const values = formDefaults();
+  expect(jobOrderPayload({ ...values, numberSeq: '0137' })).toMatchObject({
+    numberSeq: 137,
+  });
+  expect(jobOrderPayload(values)).not.toHaveProperty('numberSeq');
+});
+
+it('shows a duplicate JO number on the field', async () => {
+  const message = 'This JO number is already in use.';
+  request.mockRejectedValueOnce(
+    new ApiError(409, {
+      code: 'CONFLICT',
+      message,
+      details: [{ field: 'numberSeq', message }],
+    }),
+  );
+  show({ prefill: { vehicleId: 'vehicle-1' } });
+  const input = screen.getByLabelText(/^JO number/);
+  expect(screen.getByText(/^JO-\d{4}-$/)).toBeInTheDocument();
+  await userEvent.type(input, '0137');
+  await userEvent.type(screen.getByLabelText('Complaint'), 'Paper JO');
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Create job order' }),
+  );
+  await vi.waitFor(() => expect(input).toHaveAccessibleDescription(message));
+  expect(request).toHaveBeenCalledWith(
+    '/job-orders',
+    expect.objectContaining({
+      json: expect.objectContaining({ numberSeq: 137 }) as unknown,
+    }),
+  );
+});
+
+it('hides the JO number field when editing', () => {
+  show({ order });
+  expect(screen.queryByLabelText(/^JO number/)).not.toBeInTheDocument();
+});
