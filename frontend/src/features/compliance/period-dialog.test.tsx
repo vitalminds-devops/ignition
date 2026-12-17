@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
-import type { CompliancePeriod } from './api';
+import type { CompliancePeriod, ComplianceType } from './api';
 import { PeriodForm, renewalDates } from './period-dialog';
 
 setupRadixDom();
@@ -18,6 +18,7 @@ vi.mock('@/lib/api-client', async (load) => ({
 }));
 
 const request = vi.fn();
+const upload = vi.fn();
 const onDone = vi.fn();
 afterEach(() => {
   cleanup();
@@ -44,19 +45,20 @@ const current: CompliancePeriod = {
   voidedBy: null,
 };
 
-function show(period?: CompliancePeriod): void {
+function show(period?: CompliancePeriod) {
   vi.mocked(getBrowserApi).mockReturnValue({
     list: vi.fn(),
     request,
-    upload: vi.fn(),
+    upload,
   });
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+  const client = new QueryClient();
+  const view = (type: ComplianceType) => (
+    <QueryClientProvider client={client}>
       <Dialog open>
         <DialogContent>
           <PeriodForm
             vehicleId="vehicle-1"
-            type="REGISTRATION"
+            type={type}
             periods={[current]}
             period={period}
             csrfToken="csrf"
@@ -64,8 +66,10 @@ function show(period?: CompliancePeriod): void {
           />
         </DialogContent>
       </Dialog>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(view('REGISTRATION'));
+  return (type: ComplianceType) => rerender(view(type));
 }
 
 it('defaults a renewal to the day after the latest end, for one year (§4.6)', () => {
@@ -128,3 +132,65 @@ it('shows an overlap under the date fields and keeps the dialog open', async () 
   });
   expect(onDone).not.toHaveBeenCalled();
 });
+
+const pdf = () =>
+  new File(['fixture'], 'renewal.pdf', { type: 'application/pdf' });
+
+it('uploads replacement documents with the period type and submits their file id', async () => {
+  upload.mockResolvedValueOnce({ id: 'replacement-id' });
+  show(current);
+  await userEvent.upload(
+    screen.getByLabelText('Replace document (optional)'),
+    pdf(),
+  );
+  await screen.findByText('renewal.pdf');
+  const body = upload.mock.calls[0][1].body as FormData;
+  expect(body.get('category')).toBe('COMPLIANCE_DOCUMENT');
+  expect(body.get('complianceType')).toBe('REGISTRATION');
+  await userEvent.click(screen.getByRole('button', { name: 'Save period' }));
+  expect(request).toHaveBeenCalledWith('/compliance-periods/period-1', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { documentFileId: 'replacement-id' },
+  });
+});
+
+it.each([false, true])(
+  'requires a fresh upload after changing type (upload pending: %s)',
+  async (pending) => {
+    const oldUpload = Promise.withResolvers<{ id: string }>();
+    upload
+      .mockReturnValueOnce(oldUpload.promise)
+      .mockResolvedValueOnce({ id: 'insurance-id' });
+    const changeType = show();
+    await userEvent.upload(screen.getByLabelText('Document'), pdf());
+    if (!pending) {
+      await act(async () => oldUpload.resolve({ id: 'registration-id' }));
+      expect(screen.getByText('renewal.pdf')).toBeInTheDocument();
+    }
+
+    changeType('INSURANCE');
+    if (pending) {
+      expect((upload.mock.calls[0][1].signal as AbortSignal).aborted).toBe(
+        true,
+      );
+      await act(async () => oldUpload.resolve({ id: 'registration-id' }));
+    }
+    expect(screen.queryByText('renewal.pdf')).toBeNull();
+    await userEvent.type(screen.getByLabelText('Policy number'), 'POL-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
+    expect(await screen.findByText('Attach the document.')).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+
+    await userEvent.upload(screen.getByLabelText('Document'), pdf());
+    await screen.findByText('renewal.pdf');
+    expect(
+      (upload.mock.calls[1][1].body as FormData).get('complianceType'),
+    ).toBe('INSURANCE');
+    await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
+    expect(request.mock.calls[0][1].json).toMatchObject({
+      type: 'INSURANCE',
+      documentFileId: 'insurance-id',
+    });
+  },
+);

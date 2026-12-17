@@ -874,7 +874,7 @@ Uploads and downloads (ADR-0004).
 #### `POST /files`: Upload a file
 - Permission: `create File (the category must match a create or update right, e.g. ODOMETER_PHOTO needs create Checklist)`
 - Notes: Returns a file id that a record then references. Unreferenced files are deleted after 24 h. 422 FILE_TOO_LARGE, FILE_TYPE_NOT_ALLOWED.
-- Request: `multipart/form-data` with `file` and `category` (e.g. `ODOMETER_PHOTO`)
+- Request: `multipart/form-data` with `file` and `category` (e.g. `ODOMETER_PHOTO`). `COMPLIANCE_DOCUMENT` requires `complianceType` (`INSURANCE` or `REGISTRATION`). A new attachment must match its period type. Historical documents remain available through their existing file IDs.
 - Response 201:
 ```json
 {
@@ -5092,7 +5092,7 @@ The health routes use the `/api` base URL.
 | `INACTIVE_REFERENCE` | 422 | A referenced lookup, vendor, mechanic, driver, or part is inactive |
 | `FILE_TOO_LARGE` | 422 | Over the category's size limit |
 | `FILE_TYPE_NOT_ALLOWED` | 422 | The file's real type isn't allowed for the category |
-| `FILE_CATEGORY_MISMATCH` | 422 | The referenced file belongs to another category, or was already used |
+| `FILE_CATEGORY_MISMATCH` | 422 | The file is unavailable for attachment, has the wrong category, or lacks the matching compliance type |
 | `VEHICLE_NOT_COMPANY` | 422 | The action needs a Company vehicle (BR-07a, BR-11, BR-18) |
 | `VEHICLE_DISPOSED` | 422 | The vehicle is Disposed (AC-07.5) |
 | `VEHICLE_HAS_OPEN_WORK` | 422 | Can't dispose a vehicle with a current driver or open job order |

@@ -47,11 +47,12 @@ async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
     expect(data, `an active ${type} lookup is seeded`).toHaveLength(1);
     return data[0].id;
   };
-  const document = async () => {
+  const document = async (complianceType: string) => {
     const upload = await api.post(API + '/files', {
       headers,
       multipart: {
         category: 'COMPLIANCE_DOCUMENT',
+        complianceType,
         file: { name: 'or-cr.pdf', mimeType: 'application/pdf', buffer: PDF },
       },
     });
@@ -64,7 +65,7 @@ async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
     referenceNumber: type.slice(0, 3) + '-' + plateNumber.slice(3),
     startDate,
     endDate,
-    documentFileId: await document(),
+    documentFileId: await document(type),
   });
   const vehicle = await api.post(API + '/vehicles', {
     headers,
