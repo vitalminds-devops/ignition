@@ -12,6 +12,17 @@ import {
 } from './compliance-status.js';
 import type { Day, PeriodCoverage } from './compliance-status.js';
 
+const documentSelect = {
+  id: true,
+  category: true,
+  originalName: true,
+  mimeType: true,
+  sizeBytes: true,
+  thumbnailKey: true,
+} as const satisfies Prisma.FileSelect;
+
+type DocumentRecord = Prisma.FileGetPayload<{ select: typeof documentSelect }>;
+
 export const periodSelect = {
   id: true,
   vehicleId: true,
@@ -21,16 +32,9 @@ export const periodSelect = {
   endDate: true,
   status: true,
   documentFileId: true,
-  document: {
-    select: {
-      id: true,
-      category: true,
-      originalName: true,
-      mimeType: true,
-      sizeBytes: true,
-      thumbnailKey: true,
-    },
-  },
+  document: { select: documentSelect },
+  crDocumentFileId: true,
+  crDocument: { select: documentSelect },
   voidReason: true,
   voidedAt: true,
   voidedBy: {
@@ -97,6 +101,22 @@ export function vehicleCompliance(
   };
 }
 
+interface DocumentView {
+  id: string;
+  category: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  hasThumbnail: boolean;
+}
+
+function toDocumentView({
+  thumbnailKey,
+  ...document
+}: DocumentRecord): DocumentView {
+  return { ...document, hasThumbnail: thumbnailKey !== null };
+}
+
 export interface PeriodView {
   id: string;
   vehicleId: string;
@@ -106,14 +126,10 @@ export interface PeriodView {
   endDate: Day;
   status: PeriodRecord['status'];
   coverage: PeriodCoverage | null;
-  document: {
-    id: string;
-    category: string;
-    originalName: string;
-    mimeType: string;
-    sizeBytes: number;
-    hasThumbnail: boolean;
-  };
+  /** The OR for registration, the policy for insurance. */
+  document: DocumentView;
+  /** The CR; null for insurance and for registration periods saved before the OR and CR split. */
+  crDocument: DocumentView | null;
   voidReason: string | null;
   voidedAt: Date | null;
   voidedBy: { id: string; name: string } | null;
@@ -126,7 +142,6 @@ export function toPeriodView(
   compliance: VehicleCompliance,
   today: Day,
 ): PeriodView {
-  const { thumbnailKey, ...document } = record.document;
   const typeState =
     record.type === 'REGISTRATION'
       ? compliance.registration
@@ -146,7 +161,8 @@ export function toPeriodView(
       record.status === 'VOIDED'
         ? null
         : computePeriodCoverage(dates, typeState.status, today),
-    document: { ...document, hasThumbnail: thumbnailKey !== null },
+    document: toDocumentView(record.document),
+    crDocument: record.crDocument && toDocumentView(record.crDocument),
     voidReason: record.voidReason,
     voidedAt: record.voidedAt,
     voidedBy: record.voidedBy && {
@@ -158,7 +174,7 @@ export function toPeriodView(
   };
 }
 
-/** The audited fields; `documentFileId` stays top-level so replaced documents can be found (BR-10). */
+/** The audited fields; the document ids stay top-level so replaced documents can be found (BR-10). */
 export function toPeriodSnapshot(record: PeriodRecord) {
   return {
     vehicleId: record.vehicleId,
@@ -167,6 +183,7 @@ export function toPeriodSnapshot(record: PeriodRecord) {
     startDate: toDay(record.startDate),
     endDate: toDay(record.endDate),
     documentFileId: record.documentFileId,
+    crDocumentFileId: record.crDocumentFileId,
     status: record.status,
     voidReason: record.voidReason,
   };

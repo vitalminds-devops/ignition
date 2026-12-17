@@ -12,12 +12,41 @@ const periodFields = z.strictObject({
   startDate: dateSchema,
   endDate: dateSchema,
   documentFileId: idSchema,
+  crDocumentFileId: idSchema.optional(),
 });
 
-export const createPeriodSchema = periodFields.refine(
-  ({ startDate, endDate }) => endDate > startDate,
-  { path: ['endDate'], error: END_AFTER_START },
-);
+interface PeriodDocuments {
+  type: ComplianceType;
+  documentFileId?: string;
+  crDocumentFileId?: string | null;
+}
+
+/** AC-09.5: registration needs a separate OR and CR; insurance has one document. */
+export function periodDocumentsIssue({
+  type,
+  documentFileId,
+  crDocumentFileId,
+}: PeriodDocuments): string | undefined {
+  if (type === 'INSURANCE')
+    return crDocumentFileId
+      ? 'Insurance periods have one document.'
+      : undefined;
+  if (!crDocumentFileId) return 'Attach the CR.';
+  if (crDocumentFileId === documentFileId)
+    return 'Use different files for the OR and the CR.';
+  return undefined;
+}
+
+export const createPeriodSchema = periodFields
+  .refine(({ startDate, endDate }) => endDate > startDate, {
+    path: ['endDate'],
+    error: END_AFTER_START,
+  })
+  .superRefine((period, ctx) => {
+    const message = periodDocumentsIssue(period);
+    if (message)
+      ctx.addIssue({ code: 'custom', path: ['crDocumentFileId'], message });
+  });
 
 /** AC-04.4: at most one first registration and one first insurance. */
 export const initialPeriodsSchema = z

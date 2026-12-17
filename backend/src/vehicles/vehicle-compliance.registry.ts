@@ -24,6 +24,7 @@ export interface InitialPeriod {
   startDate: string;
   endDate: string;
   documentFileId: string;
+  crDocumentFileId?: string;
 }
 
 /** Implemented by the compliance module, so vehicles never imports it. */
