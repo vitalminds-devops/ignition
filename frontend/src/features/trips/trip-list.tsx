@@ -10,11 +10,25 @@ import { PlateChip } from '@/components/plate-chip';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { formatManilaDateTime, formatOdometer } from '@/lib/formatters';
 import { listTrips, tripKeys, TRIPS_PAGE_SIZE, tripUrl } from './api';
 import type { TripSummary } from './api';
 
 const MAX_PAGE_SIZE = 100;
+
+const TRIPS_TUTORIAL = [
+  {
+    target: 'trips-list',
+    title: 'Find a trip',
+    body: 'Your trips, newest first. Tap one to see its route, odometer, and inspection.',
+  },
+  {
+    target: 'trips-load-more',
+    title: 'See older trips',
+    body: 'Tap Load more to add the next trips to the list.',
+  },
+];
 
 /** Open, Overdue, or Completed, with a flag for inspection issues (AC-29.1). */
 export function TripStatus({
@@ -100,14 +114,19 @@ export function TripList(): JSX.Element {
         </div>
       ) : trips.isError ? (
         <ErrorState retry={() => void trips.refetch()} />
-      ) : trips.data.data.length === 0 ? (
-        <EmptyState
-          title="No trips yet"
-          description="Start a trip from Home before you drive."
-        />
       ) : (
         <>
-          <TripCards trips={trips.data.data} />
+          <Tutorial id="page:trips" label="This page" steps={TRIPS_TUTORIAL} />
+          <div data-tour="trips-list">
+            {trips.data.data.length === 0 ? (
+              <EmptyState
+                title="No trips yet"
+                description="Start a trip from Home before you drive."
+              />
+            ) : (
+              <TripCards trips={trips.data.data} />
+            )}
+          </div>
           {/* shortcut: Load more grows one page up to the API maximum of 100 trips; add paging past that if drivers need older trips here. */}
           {trips.data.meta.totalItems > trips.data.data.length &&
             pageSize < MAX_PAGE_SIZE && (
@@ -115,6 +134,7 @@ export function TripList(): JSX.Element {
                 variant="outline"
                 size="lg"
                 className="h-12 w-full"
+                data-tour="trips-load-more"
                 isPending={trips.isFetching}
                 onClick={() =>
                   setPageSize(

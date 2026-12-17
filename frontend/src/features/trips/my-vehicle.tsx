@@ -5,9 +5,23 @@ import { PlateChip } from '@/components/plate-chip';
 import type { ComplianceState } from '@/features/compliance/api';
 import { ComplianceStateBadge } from '@/features/compliance/compliance-badge';
 import type { Vehicle } from '@/features/vehicles/api';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { formatManilaDate, formatOdometer } from '@/lib/formatters';
 import type { TripSummary } from './api';
 import { TripCards } from './trip-list';
+
+const MY_VEHICLE_TUTORIAL = [
+  {
+    target: 'my-vehicle-details',
+    title: 'Know your vehicle',
+    body: 'The vehicle assigned to you, its latest odometer, and whether its registration and insurance are current.',
+  },
+  {
+    target: 'my-vehicle-trips',
+    title: 'See its recent trips',
+    body: 'Your latest trips in this vehicle. Tap one to see its details.',
+  },
+];
 
 type AssignedVehicle = Pick<
   Vehicle,
@@ -39,9 +53,14 @@ export function MyVehicle({
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold tracking-tight">My vehicle</h1>
+      <Tutorial
+        id="page:my-vehicle"
+        label="This page"
+        steps={MY_VEHICLE_TUTORIAL}
+      />
       {vehicle ? (
         <>
-          <DetailCard>
+          <DetailCard data-tour="my-vehicle-details">
             <DetailSection title="Assigned vehicle">
               <DetailRow label="Plate">
                 <PlateChip size="lg">{vehicle.plateNumber}</PlateChip>
@@ -68,7 +87,11 @@ export function MyVehicle({
               </DetailSection>
             )}
           </DetailCard>
-          <section className="space-y-3" aria-labelledby="vehicle-recent-trips">
+          <section
+            className="space-y-3"
+            aria-labelledby="vehicle-recent-trips"
+            data-tour="my-vehicle-trips"
+          >
             <h2 id="vehicle-recent-trips" className="text-lg font-semibold">
               Recent trips
             </h2>
@@ -80,7 +103,9 @@ export function MyVehicle({
           </section>
         </>
       ) : (
-        <EmptyState title="No vehicle assigned" />
+        <div data-tour="my-vehicle-details">
+          <EmptyState title="No vehicle assigned" />
+        </div>
       )}
     </div>
   );

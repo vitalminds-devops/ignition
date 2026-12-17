@@ -14,6 +14,7 @@ import { PlateChip } from '@/components/plate-chip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import type { ApiPage } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
@@ -26,6 +27,19 @@ import {
 import type { CarWash } from './api';
 import { CarWashPhoto } from './car-wash-photo';
 
+const WASH_TUTORIAL = [
+  {
+    target: 'wash-create',
+    title: 'Record a car wash',
+    body: 'Tap New car wash after washing your vehicle, with a photo of it washed.',
+  },
+  {
+    target: 'wash-list',
+    title: 'See your car washes',
+    body: 'Your recorded washes, newest first, with the photo, date, and location.',
+  },
+];
+
 export function DriverWashList({
   initial,
   initialQuery,
@@ -35,6 +49,7 @@ export function DriverWashList({
   initialQuery: string;
   canCreate: boolean;
 }): JSX.Element {
+  useTutorial({ id: 'page:wash', label: 'This page', steps: WASH_TUTORIAL });
   const router = useRouter();
   const params = carWashesQuery(useSearchParams());
   const query = params.toString();
@@ -59,7 +74,7 @@ export function DriverWashList({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Car washes</h1>
         {canCreate && (
-          <Button asChild className="min-h-11">
+          <Button asChild className="min-h-11" data-tour="wash-create">
             <Link href={driverWashPath + '/new'}>
               <Plus aria-hidden />
               New car wash
@@ -72,7 +87,7 @@ export function DriverWashList({
       ) : washes.isError ? (
         <ErrorState retry={() => void washes.refetch()} />
       ) : washes.data.data.length ? (
-        <ul className="space-y-3">
+        <ul className="space-y-3" data-tour="wash-list">
           {washes.data.data.map((wash) => (
             <li key={wash.id}>
               <Card>
@@ -101,7 +116,9 @@ export function DriverWashList({
           ))}
         </ul>
       ) : (
-        <EmptyState title="No car washes yet" />
+        <div data-tour="wash-list">
+          <EmptyState title="No car washes yet" />
+        </div>
       )}
       {meta && meta.totalPages > 1 && (
         <nav
