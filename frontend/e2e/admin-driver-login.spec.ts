@@ -144,6 +144,11 @@ test('J9 Admin creates a Driver login from the driver record; the driver signs i
       .fill(newPassword);
     await driverPage.getByRole('button', { name: 'Save password' }).click();
     await expect(driverPage).toHaveURL(/\/m$/);
+    // TC-44.3: a new driver's first Home shows its tutorial; its blur hides the page until closed.
+    await expect(
+      driverPage.getByRole('dialog', { name: 'See your assigned vehicle' }),
+    ).toBeVisible();
+    await driverPage.getByRole('button', { name: 'Close tutorial' }).click();
     await expect(
       driverPage.getByRole('heading', { name: 'Home' }),
     ).toBeVisible();
