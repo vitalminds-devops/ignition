@@ -854,6 +854,7 @@
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
 | T-8.1 | Editable job order numbers | backend, frontend | T-3.5, T-3.6, T-3.9, T-7.10 | AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21 | — |
+| T-8.2 | Separate OR and CR registration documents | backend, frontend | T-1.7, T-1.8, T-1.12, T-7.4, T-7.9 | AC-09.1, AC-09.5, AC-11.1, AC-12.5 | — |
 
 #### T-8.1: Editable job order numbers
 - **What:**
@@ -867,6 +868,18 @@
   - [ ] TC-17.1, TC-BR-19, and TC-NUM-01 still pass, updated for the new rule.
   - [ ] Component tests for the optional form field, the Change JO number Dialog, and the duplicate message.
 - **Refs:** AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21, `createJobOrder`, US-45.
+
+#### T-8.2: Separate OR and CR registration documents
+- **What:**
+  - Registration periods hold two required documents, the OR and the CR, in place of the single document. Insurance periods keep one. The period's dates, number, and compliance rules don't change.
+  - Schema change (needs the dev's OK in the task plan): a second document reference on the period. Existing registration periods keep their file as the OR, with the CR empty until the period is next edited.
+  - The period create and edit forms, including the New vehicle form's initial periods, take the two uploads for registration. Each document keeps the existing file checks and access rules (ADR-0004).
+  - The Compliance tab shows separate labeled View and Download actions for the OR and the CR. The vehicle and compliance tutorials (T-7.4, T-7.9) follow the new fields.
+- **Acceptance criteria:**
+  - [ ] API tests: registration create and edit refuse a missing OR or CR, insurance still takes one document, a replaced document stays in the history, each file is served only through the existing access check, and existing single-document periods read back with the file as the OR.
+  - [ ] TC-09.x and TC-12.x still pass, updated for the two documents.
+  - [ ] Component tests for the two upload fields and the separate View and Download actions.
+- **Refs:** AC-09.1, AC-09.4, AC-09.5, AC-11.1, AC-12.2 to AC-12.5, ADR-0004, US-45.
 
 ## 4. Definition of done (every task)
 - Code follows the team standards. Typecheck, lint, tests, and build pass.
@@ -926,3 +939,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.13 | 2026-12-15 | Expand M7 to all signed-in page types under PRD v2.0. Update T-7.2 and T-7.3, and add T-7.5 to T-7.8. Approved by the dev on 2026-12-15. |
 | 0.14 | 2026-12-15 | Expand the first version to all signed-in action workflows under PRD v3.0. Update T-7.1 and T-7.4 and add T-7.9 to T-7.14. Approved by the dev on 2026-12-15. |
 | 0.15 | 2026-12-17 | Add M8 and T-8.1 for editable job order numbers under PRD v3.1. Approved by the dev on 2026-12-17. |
+| 0.15 | 2026-12-17 | Add T-8.2 for separate OR and CR registration documents under PRD v3.1. Approved by the dev on 2026-12-17. |

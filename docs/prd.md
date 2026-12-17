@@ -138,20 +138,21 @@ Edge cases and errors
 - A vehicle is set to Disposed while it has a driver or an open job order → refused until the assignment is ended and the job order is closed or cancelled.
 
 ### F3. Registration and insurance
-Each Company vehicle has a history of registration periods and a history of insurance periods. Each period has a start date, an end date, a reference number, and a document. The two behave the same way.
+Each Company vehicle has a history of registration periods and a history of insurance periods. Each period has a start date, an end date, a reference number, and its documents: an insurance period has one document, and a registration period has two, the OR (Official Receipt) and the CR (Certificate of Registration). Otherwise the two behave the same way. (Changed by CR 2026-12-17.)
 
 **US-09** As a Fleet Officer, I want to record a registration or insurance period with its document so that the vehicle's compliance is known.
-- **AC-09.1** Given a Company vehicle, when the officer saves a period with start date, end date, the registration number or insurance policy number, and a document (PDF, JPG, or PNG, at most 5 MB), then the period is saved and the vehicle's compliance updates.
+- **AC-09.1** Given a Company vehicle, when the officer saves a period with start date, end date, the registration number or insurance policy number, and its documents (each a PDF, JPG, or PNG, at most 5 MB; AC-09.5 for registration), then the period is saved and the vehicle's compliance updates. (Changed by CR 2026-12-17.)
 - **AC-09.2** Given an end date on or before the start date, when the officer saves, then the save is refused with "End date must be after the start date".
 - **AC-09.3** Given a period that would overlap an existing period of the same type for the vehicle, when the officer saves, then the save is refused with the conflicting dates shown.
 - **AC-09.4** Given a missing document, a file over 5 MB, or a file that isn't really a PDF, JPG, or PNG, when the officer saves, then the save is refused with the reason.
+- **AC-09.5** Given a registration period, when the officer saves it, then they upload the OR and the CR as two separate files, and both are required. An insurance period keeps one policy document. (Added by CR 2026-12-17.)
 
 **US-10** As a Fleet Officer, I want to renew early so that coverage never lapses.
 - **AC-10.1** Given a current period that hasn't ended yet, when the officer adds the next period starting on or after the current end date, then it's saved and shown as Upcoming until it starts.
 - **AC-10.2** Given a vehicle whose current period expires within the reminder window but which has an Upcoming period covering the day after the current end date, then the vehicle isn't flagged as Expiring.
 
 **US-11** As a Fleet Officer, I want to correct or void a period entered by mistake so that compliance isn't based on bad data.
-- **AC-11.1** Given a period, when the officer edits its dates, number, or document, then the change is saved, the old document is kept in the history, and the audit trail records the change.
+- **AC-11.1** Given a period, when the officer edits its dates, number, or any of its documents, then the change is saved, the replaced document is kept in the history, and the audit trail records the change.
 - **AC-11.2** Given a period entered by mistake, when the officer voids it with a reason, then it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited.
 
 **US-12** As any office role, I want to see compliance at a glance so that I know which vehicles need action.
@@ -159,6 +160,7 @@ Each Company vehicle has a history of registration periods and a history of insu
 - **AC-12.2** Given a period's document, when a user requests a preview or download, then the document is served only to signed-in office users allowed to see the vehicle. (Changed by CR 2026-12-05.)
 - **AC-12.3** Given an authorized office user viewing a registration or insurance period in the vehicle's Compliance tab, when they select **View document**, then the PDF, JPG, or PNG opens in a preview within Ignition without triggering a download.
 - **AC-12.4** Given an authorized office user viewing a registration or insurance period in the Compliance tab, when they select the separate **Download** button, then Ignition downloads the original document using its original filename.
+- **AC-12.5** Given a registration period, then the OR and the CR each have their own labeled **View** and **Download** actions, so either can be looked up without opening the other. (Added by CR 2026-12-17.)
 
 Business rules
 - **BR-08** The status of each type, per vehicle and day, in Asia/Manila dates:
@@ -175,6 +177,7 @@ Business rules
 Edge cases and errors
 - A period's end date is today → it's still Active today and counts as Expired from tomorrow.
 - A vehicle is Disposed → it drops out of compliance lists and reminders.
+- A registration period saved before the OR and CR split has one document → it shows as the OR, and the CR is asked for when the period is next edited. Assumption (CR 2026-12-17): only development and staging data is affected, since production isn't live yet.
 
 ### F4. Expiry reminders
 **US-13** As a Fleet Officer, I want to be reminded before registrations, insurance, and driver licenses expire so that I renew them on time.
@@ -572,3 +575,4 @@ Edge cases and errors
 | 2.0 | 2026-12-15 | Expand F16 to every signed-in page type, as approved by the dev in the [tour scope discussion](README.md#change-requests). |
 | 3.0 | 2026-12-15 | Expand F16 and US-45 to every authorized action workflow in the first version, as clarified by the dev in the [tour scope discussion](README.md#change-requests). |
 | 3.1 | 2026-12-17 | Let users enter and change job order numbers, because paper job orders aren't always in sequence: change AC-17.1, BR-19, and BR-21, and add AC-17.4 to AC-17.6. The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
+| 3.1 | 2026-12-17 | Split the registration document into separate OR and CR uploads for easier lookup, at the request of Ms. Medelyn Magundayao: change F3, AC-09.1, and AC-11.1, and add AC-09.5, AC-12.5, and an edge case for existing periods. The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
