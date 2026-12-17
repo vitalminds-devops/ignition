@@ -177,7 +177,7 @@ Business rules
 Edge cases and errors
 - A period's end date is today → it's still Active today and counts as Expired from tomorrow.
 - A vehicle is Disposed → it drops out of compliance lists and reminders.
-- A registration period saved before the OR and CR split has one document → it shows as the OR, and the CR is asked for when the period is next edited. Assumption (CR 2026-12-17): only development and staging data is affected, since production isn't live yet.
+- A registration period saved before the OR and CR split has one document → it shows as the OR, and the CR is asked for when the period is next edited. (Decided by the dev, CR 2026-12-17.)
 
 ### F4. Expiry reminders
 **US-13** As a Fleet Officer, I want to be reminded before registrations, insurance, and driver licenses expire so that I renew them on time.
