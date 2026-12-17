@@ -1,6 +1,7 @@
 'use client';
 
-import type { ColumnDef, SortingState } from '@tanstack/react-table';
+import type { SortingState } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/data-table';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import type { JSX } from 'react';

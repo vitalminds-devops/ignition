@@ -62,14 +62,13 @@ export type VehicleRef = Prisma.VehicleGetPayload<{
   select: typeof vehicleRefSelect;
 }>;
 
-// AC-27.1a: in service, and not under work-in-progress job orders (Under repair or maintenance).
+// AC-27.1a: Company vehicles can be picked unless Disposed or Out of service.
 const tripEligibleWhere: Prisma.VehicleWhereInput = {
   ownership: 'COMPANY',
   OR: [
     { manualStatus: null },
     { manualStatus: { notIn: ['DISPOSED', 'OUT_OF_SERVICE'] } },
   ],
-  derivedStatus: { notIn: ['UNDER_REPAIR', 'UNDER_MAINTENANCE'] },
 };
 
 @Injectable()

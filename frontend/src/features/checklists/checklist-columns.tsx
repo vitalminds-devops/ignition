@@ -1,6 +1,6 @@
 'use client';
 
-import type { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/data-table';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowUpRight,

@@ -245,32 +245,57 @@ it('fills in the assigned vehicle and refuses any other for that driver (TC-27.1
   });
 });
 
-it('offers only eligible Company vehicles to a driver without an assignment (TC-27.1a)', async () => {
-  const [eligible, disposed, outOfService, underRepair, assignedElsewhere] =
-    await Promise.all([
-      createCompanyVehicle(prisma),
-      createCompanyVehicle(prisma, manual('DISPOSED')),
-      createCompanyVehicle(prisma, manual('OUT_OF_SERVICE')),
-      createCompanyVehicle(prisma, { derivedStatus: 'UNDER_REPAIR' }),
-      createCompanyVehicle(prisma, { derivedStatus: 'ASSIGNED' }),
-    ]);
+it('offers eligible Company vehicles to a driver without an assignment (TC-27.1a)', async () => {
+  const [
+    eligible,
+    disposed,
+    outOfService,
+    underRepair,
+    underMaintenance,
+    assignedElsewhere,
+  ] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma, manual('DISPOSED')),
+    createCompanyVehicle(prisma, manual('OUT_OF_SERVICE')),
+    createCompanyVehicle(prisma, { derivedStatus: 'UNDER_REPAIR' }),
+    createCompanyVehicle(prisma, { derivedStatus: 'UNDER_MAINTENANCE' }),
+    createCompanyVehicle(prisma, { derivedStatus: 'ASSIGNED' }),
+  ]);
   const { session } = await driverLogin();
   const { assignedVehicle, availableVehicles } = await contextFor(session);
   const offered = availableVehicles.map(({ id }) => id);
   expect(assignedVehicle).toBeNull();
   expect(offered).toEqual(
-    expect.arrayContaining([eligible.id, assignedElsewhere.id]),
+    expect.arrayContaining([
+      eligible.id,
+      assignedElsewhere.id,
+      underRepair.id,
+      underMaintenance.id,
+    ]),
   );
   expect(offered).not.toContain(disposed.id);
   expect(offered).not.toContain(outOfService.id);
-  expect(offered).not.toContain(underRepair.id);
-  const refused = await file(
-    session,
-    await checklistBody(session, underRepair),
-  ).expect(422);
-  expect(errorOf(refused.body).code).toBe('VEHICLE_NOT_ALLOWED_FOR_DRIVER');
-  await file(session, await checklistBody(session, eligible)).expect(201);
+  for (const vehicle of [disposed, outOfService]) {
+    const refused = await file(
+      session,
+      await checklistBody(session, vehicle),
+    ).expect(422);
+    expect(errorOf(refused.body).code).toBe('VEHICLE_NOT_ALLOWED_FOR_DRIVER');
+  }
 });
+
+it.each(['UNDER_REPAIR', 'UNDER_MAINTENANCE'] as const)(
+  'lets an unassigned driver file for a vehicle marked %s (TC-27.1a)',
+  async (derivedStatus) => {
+    const vehicle = await createCompanyVehicle(prisma, { derivedStatus });
+    const { session } = await driverLogin();
+    const created = await file(
+      session,
+      await checklistBody(session, vehicle),
+    ).expect(201);
+    expect(dataOf(created.body)).toMatchObject({ vehicle: { id: vehicle.id } });
+  },
+);
 
 it('saves a checklist as Open with inspection, tools, and the issue flag (TC-27.2)', async () => {
   const vehicle = await createCompanyVehicle(prisma);
@@ -498,9 +523,10 @@ it('shows Drivers only their own checklists and photos (TC-30.2)', async () => {
 });
 
 it('lets office staff file for a driver, who must be named (TC-27.2)', async () => {
-  const vehicle = await createCompanyVehicle(prisma);
+  const vehicle = await createCompanyVehicle(prisma, {
+    derivedStatus: 'UNDER_MAINTENANCE',
+  });
   const driver = await createDriver(prisma);
-  await assign(driver, vehicle);
   const officer = await sessionFor('MAINTENANCE_OFFICER');
   const missing = await file(
     officer,
@@ -517,7 +543,9 @@ it('lets office staff file for a driver, who must be named (TC-27.2)', async () 
   expect(dataOf(created.body)).toMatchObject({ driver: { id: driver.id } });
   const { availableVehicles, openChecklist } = await contextFor(officer);
   expect(openChecklist).toBeNull();
-  expect(availableVehicles.length).toBeGreaterThan(0);
+  expect(availableVehicles).toContainEqual(
+    expect.objectContaining({ id: vehicle.id }),
+  );
 });
 
 it('lets only one of two simultaneous creates open a checklist (TC-BR-27)', async () => {

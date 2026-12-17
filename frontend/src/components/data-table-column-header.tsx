@@ -1,6 +1,7 @@
 'use client';
 
-import type { Column } from '@tanstack/react-table';
+import type { DataTableColumn } from './data-table';
+import type { RowData } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,12 +18,12 @@ const SORT_ICONS = { asc: ArrowUp, desc: ArrowDown } as const;
  * shadcn's data-table column header: a menu that sorts the column ascending or
  * descending. Columns that can't sort render their title as plain text.
  */
-export function DataTableColumnHeader<TData, TValue>({
+export function DataTableColumnHeader<TData extends RowData, TValue>({
   column,
   title,
   className,
 }: {
-  column: Column<TData, TValue>;
+  column: DataTableColumn<TData, TValue>;
   title: string;
   className?: string;
 }) {

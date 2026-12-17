@@ -1,6 +1,6 @@
 # API specification: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.3 · Updated 2026-12-17 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
+> Status: Approved · Version 0.3 · Updated 2026-12-18 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
 
 ## 1. Conventions
 - Base URL `/api/v1`. JSON with camelCase fields, UUID ids, ISO 8601 UTC timestamps, date-only values as `YYYY-MM-DD` (Asia/Manila calendar dates), money as `{ "amount": "1250.00", "currency": "PHP" }`. Other decimals (liters, odometer, stock quantities) are decimal strings, e.g. `"38.250"`.
@@ -3888,7 +3888,7 @@ Daily trip checklists (F8).
 
 #### `GET /checklists/new-context`: Vehicle choices and blockers for a new checklist
 - Permission: `create Checklist`
-- Notes: Driver with an assigned vehicle: assignedVehicle set, availableVehicles empty (AC-27.1). Without one: availableVehicles lists Company vehicles not disposed, out of service, or under an open job order (AC-27.1a). Office roles get every eligible vehicle. A vehicle is under an open job order while one is Approved, In progress, or On hold (it shows Under repair or Under maintenance). lastOdometerOut is the highest reading on the vehicle's checklists, the value a new odometer in may not go below (AC-27.4). openChecklist is the Driver's own Open checklist; null for office roles.
+- Notes: Driver with an assigned vehicle: assignedVehicle set, availableVehicles empty (AC-27.1). Without an assignment, the Driver can choose any Company vehicle except those marked Disposed or Out of service (AC-27.1a). This includes vehicles Under repair and Under maintenance. Office roles get the same list. lastOdometerOut is the highest reading on the vehicle's checklists, the value a new odometer in may not go below (AC-27.4). openChecklist is the Driver's own Open checklist; null for office roles.
 - Response 200:
 ```json
 {
@@ -5220,3 +5220,4 @@ None.
 | 0.3 | 2026-12-17 | Add the optional JO number on create, `changeJobOrderNumber`, `JO_NUMBER_JUMP`, and `JO_NUMBER_LIMIT` (#254). |
 | 0.3 | 2026-12-17 | Add `crDocumentFileId` and `crDocument` to compliance periods, with the OR and CR rules (#255). |
 | 0.3 | 2026-12-17 | Require `complianceType` on compliance document uploads and match it to the period (#257). |
+| 0.3 | 2026-12-18 | Include Company vehicles Under repair and Under maintenance in the checklist picker and eligibility rule for unassigned drivers (AC-27.1a, #270). |
