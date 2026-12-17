@@ -52,11 +52,10 @@ test('a voided insurance period keeps separate image preview and download action
   );
 
   const insurance = within(screen.getByRole('region', { name: 'Insurance' }));
-  expect(insurance.getByRole('link', { name: 'Download' })).toHaveAttribute(
-    'href',
-    '/api/v1/files/document',
-  );
-  await user.click(insurance.getByRole('button', { name: 'View document' }));
+  expect(
+    insurance.getByRole('link', { name: 'Download policy' }),
+  ).toHaveAttribute('href', '/api/v1/files/document');
+  await user.click(insurance.getByRole('button', { name: 'View policy' }));
   const dialog = within(screen.getByRole('dialog', { name: 'policy.png' }));
   expect(dialog.getByRole('img', { name: 'policy.png' })).toHaveAttribute(
     'src',
@@ -121,6 +120,20 @@ test('a registration period has its own View and Download for the OR and the CR 
   expect(
     registration.getByRole('link', { name: 'Download CR' }),
   ).toHaveAttribute('href', '/api/v1/files/cr');
+});
+
+test('each document is one split button: its label views it and an icon downloads it', () => {
+  const registration = renderRegistration({});
+  const [or, cr] = registration.getAllByRole('group');
+  expect(within(or).getByRole('button', { name: 'View OR' })).toHaveTextContent(
+    /^OR$/,
+  );
+  expect(
+    within(or).getByRole('link', { name: 'Download OR' }),
+  ).toHaveTextContent(/^$/);
+  expect(within(cr).getByRole('button', { name: 'View CR' })).toHaveTextContent(
+    /^CR$/,
+  );
 });
 
 test('a voided registration period keeps both document actions (AC-12.5)', () => {

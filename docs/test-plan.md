@@ -261,7 +261,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-12.2 | AC-12.2 | API | a period's document, the OR or the CR, is requested through the original-file or image preview route | both routes enforce authentication and owning-record access |
 | TC-12.3 | AC-12.3 | E2E | View document is chosen on a registration or insurance period, including a voided period | the PDF, JPG, or PNG displays in the dialog without initiating a download |
 | TC-12.4 | AC-12.4 | E2E | Download is chosen independently of View document | the original file downloads with its original filename |
-| TC-12.5 | AC-12.5 | FE unit | a registration period with an OR and a CR, one without a CR, and an insurance period | View OR, Download OR, View CR, and Download CR point at their own files; a period without a CR shows "CR not uploaded"; insurance keeps View document and Download |
+| TC-12.5 | AC-12.5 | FE unit | a registration period with an OR and a CR, one without a CR, and an insurance period | View OR, Download OR, View CR, and Download CR point at their own files; each is one split button labelled OR or CR; a period without a CR shows "CR not uploaded"; insurance shows View policy and Download policy |
 
 #### F4. Expiry reminders
 | Test case | Covers | Level | Preconditions | Expected |

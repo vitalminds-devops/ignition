@@ -512,7 +512,7 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 
 On the Compliance timeline, **View document** opens a dialog named for the file. It displays a JPG or PNG image or a paginated PDF. **Download** saves the original separately. Both actions use the private file API, including for voided periods. If the preview fails, the dialog reports the error and the download action remains available on the timeline.
 
-A registration period shows the OR and the CR with their own labeled actions: **View OR** and **Download OR**, then **View CR** and **Download CR** (AC-12.5). A registration period saved before the OR and CR split shows "CR not uploaded" in place of the CR actions. Insurance keeps **View document** and **Download**.
+Each period document is one split button: its label (**OR**, **CR**, or **Policy**) opens the preview, and a download icon beside it saves the original. Their accessible names are **View OR** and **Download OR**, **View CR** and **Download CR** (AC-12.5), and **View policy** and **Download policy**. A registration period saved before the OR and CR split shows "CR not uploaded" in place of the CR button.
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Type | Hidden or Select | required | from the section opened |

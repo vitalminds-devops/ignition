@@ -275,11 +275,20 @@ function PeriodRow({
 /** AC-12.5: registration shows the OR and the CR separately; insurance keeps one document. */
 function PeriodDocuments({ period }: { period: CompliancePeriod }) {
   if (period.type === 'INSURANCE')
-    return <DocumentActions document={period.document} hasTutorials />;
+    return (
+      <DocumentActions
+        document={period.document}
+        label="Policy"
+        viewLabel="View policy"
+        downloadLabel="Download policy"
+        hasTutorials
+      />
+    );
   return (
     <>
       <DocumentActions
         document={period.document}
+        label="OR"
         viewLabel="View OR"
         downloadLabel="Download OR"
         hasTutorials
@@ -287,6 +296,7 @@ function PeriodDocuments({ period }: { period: CompliancePeriod }) {
       {period.crDocument ? (
         <DocumentActions
           document={period.crDocument}
+          label="CR"
           viewLabel="View CR"
           downloadLabel="Download CR"
           hasTutorials

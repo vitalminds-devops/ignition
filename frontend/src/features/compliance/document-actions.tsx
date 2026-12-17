@@ -2,8 +2,9 @@
 
 import { Download, FileText } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
 import {
   Dialog,
   DialogBody,
@@ -52,32 +53,41 @@ const DOWNLOAD_TUTORIAL: TutorialRegistration & { isRepeated: true } = {
 /**
  * View and Download for a stored file. `hasTutorials` opts the area in to the
  * shared view and download tutorials (compliance documents and licenses).
+ * With `label`, the pair is one split button: the label views the file and an
+ * icon downloads it; `viewLabel` and `downloadLabel` stay their accessible names.
  */
 export function DocumentActions({
   document,
+  label,
   viewLabel = 'View document',
   downloadLabel = 'Download',
   hasTutorials = false,
 }: {
   document: { id: string; originalName: string; mimeType: string };
+  label?: string;
   viewLabel?: string;
   downloadLabel?: string;
   hasTutorials?: boolean;
 }) {
   const [failedImageId, setFailedImageId] = useState<string>();
   const url = fileUrl(document.id);
+  const Wrapper = label ? ButtonGroup : Fragment;
 
   return (
-    <>
+    <Wrapper>
       <Dialog
         onOpenChange={(open) => {
           if (open) setFailedImageId(undefined);
         }}
       >
         <DialogTrigger asChild>
-          <Button variant="outline" size="sm">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={label ? viewLabel : undefined}
+          >
             <FileText aria-hidden />
-            {viewLabel}
+            {label ?? viewLabel}
           </Button>
         </DialogTrigger>
         <DialogContent size="lg" aria-describedby={undefined}>
@@ -114,27 +124,45 @@ export function DocumentActions({
         </DialogContent>
       </Dialog>
       {hasTutorials ? (
-        <GuardedDownload url={url} label={downloadLabel} />
+        <GuardedDownload
+          url={url}
+          label={downloadLabel}
+          isIconOnly={Boolean(label)}
+        />
       ) : (
-        <Button variant="outline" size="sm" asChild>
-          <a href={url}>
+        <Button variant="outline" size={label ? 'icon-sm' : 'sm'} asChild>
+          <a
+            href={url}
+            aria-label={label ? downloadLabel : undefined}
+            title={label ? downloadLabel : undefined}
+          >
             <Download aria-hidden />
-            {downloadLabel}
+            {!label && downloadLabel}
           </a>
         </Button>
       )}
-    </>
+    </Wrapper>
   );
 }
 
-function GuardedDownload({ url, label }: { url: string; label: string }) {
+function GuardedDownload({
+  url,
+  label,
+  isIconOnly,
+}: {
+  url: string;
+  label: string;
+  isIconOnly: boolean;
+}) {
   const download = useGuardedAction(DOWNLOAD_TUTORIAL, () =>
     window.location.assign(url),
   );
   return (
-    <Button variant="outline" size="sm" asChild>
+    <Button variant="outline" size={isIconOnly ? 'icon-sm' : 'sm'} asChild>
       <a
         href={url}
+        aria-label={isIconOnly ? label : undefined}
+        title={isIconOnly ? label : undefined}
         data-tour="document-download"
         onClick={(event) => {
           // A modifier click keeps the browser's own handling (a new tab or window).
@@ -145,7 +173,7 @@ function GuardedDownload({ url, label }: { url: string; label: string }) {
         }}
       >
         <Download aria-hidden />
-        {label}
+        {!isIconOnly && label}
       </a>
     </Button>
   );
