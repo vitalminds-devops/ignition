@@ -970,6 +970,11 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:outbox.send`: Send now is an immediate action. The first tap shows the tip, and only Continue sends.
     - `action:outbox.discard`: what discarding removes, including a queued end of the same trip, and Discard. **Take a tour** is in its header.
     - `action:app.install`: starts when the iPhone Install Ignition card shows and points at its steps and the X that hides the card. It sits beside the page's own tutorial in **Take a tour**. On Android, Chrome offers the install itself.
+  - Vehicle action tutorials (T-7.4). Equivalent entry points share one ID, and each dialog has **Take a tour** in its header:
+    - `action:vehicle.create`: New vehicle on Vehicles. It starts the first time the Dialog opens, separately from `page:vehicles`. Steps: the Vehicle, Registration, and Insurance tabs (a new Company vehicle only), the fields on the shown tab, which change with Company or Personal, and Register vehicle. No step switches tabs or ownership.
+    - `action:vehicle.edit`: Edit vehicle on the profile and Edit in the Vehicles row menu. Steps: the fields, with ownership locked, and Save changes.
+    - `action:vehicle.manual-status`: Set manual status on the profile and the row menu. Steps: the status, the reason, and Set status.
+    - `action:vehicle.clear-status`: Clear manual status on the profile and the row menu is an immediate action. The first use shows the tip at the menu button, and only Continue clears the status. A replay from the Vehicles **Take a tour** menu only explains it and ends with Done, since it can't tell which row to clear.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts
