@@ -3,6 +3,12 @@ import { z } from 'zod';
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/;
 const QUANTITY = /^\d{1,10}(\.\d{1,2})?$/;
 const longText = z.string().trim().max(5000, 'Use 5,000 characters or fewer.');
+/** A JO sequence as typed; blank means the next automatic number (AC-17.4). */
+export const joNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{0,4}$/, 'Use up to 4 digits.')
+  .refine((value) => !value || Number(value) > 0, 'Use 1 to 9999.');
 
 export const materialLineSchema = z.strictObject({
   sparePartId: z.string(),
@@ -32,6 +38,7 @@ export const jobOrderFormSchema = z.strictObject({
   driverId: z.string(),
   mechanicId: z.string(),
   dateRequested: z.string().min(1, 'Choose the date requested.'),
+  numberSeq: joNumberSchema,
   odometer: z
     .string()
     .trim()

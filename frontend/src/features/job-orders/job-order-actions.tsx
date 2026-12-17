@@ -41,6 +41,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { jobOrderKeys, jobOrderUrl, getJobOrder } from './api';
 import type { JobOrder, JobOrderListItem } from './api';
+import { ChangeNumberDialog } from './change-number-dialog';
 
 type Transition =
   | 'submit'
@@ -333,6 +334,7 @@ export function JobOrderActions({
   const run = useTransition(order, csrfToken);
   const tutorials = useOptionalTutorials();
   const [dialog, setDialog] = useState<DialogAction | null>(null);
+  const [isRenumbering, setIsRenumbering] = useState(false);
   const [pending, setPending] = useState<Transition | null>(null);
   const allowed = new Set(order.allowedActions);
 
@@ -390,6 +392,16 @@ export function JobOrderActions({
           </Link>
         </Button>
       )}
+      {allowed.has('changeNumber') && (
+        <Button
+          variant="outline"
+          data-tour="job-order-changeNumber"
+          disabled={pending !== null}
+          onClick={() => setIsRenumbering(true)}
+        >
+          Change JO number
+        </Button>
+      )}
       <Button asChild variant="outline">
         <a
           href={pdfUrl(order.id)}
@@ -414,6 +426,13 @@ export function JobOrderActions({
           order={order}
           run={run}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {isRenumbering && (
+        <ChangeNumberDialog
+          order={order}
+          csrfToken={csrfToken}
+          onClose={() => setIsRenumbering(false)}
         />
       )}
     </div>

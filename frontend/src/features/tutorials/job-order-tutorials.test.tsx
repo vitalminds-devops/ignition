@@ -128,6 +128,21 @@ it('keeps the hold reason through its tutorial and holds only from Put on hold',
   expect(request.mock.calls[0][0]).toBe('/job-orders/jo-1/hold');
 });
 
+it('runs the Change JO number tutorial the first time its dialog opens', async () => {
+  const user = userEvent.setup();
+  renderWithTutorials(
+    <JobOrderActions
+      order={order('CANCELLED', ['changeNumber'])}
+      csrfToken="csrf"
+    />,
+  );
+  await user.click(screen.getByRole('button', { name: 'Change JO number' }));
+  expect(await tip('Enter the JO number')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(await tip('Change the number')).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
+});
+
 it('shows the parts step only when completing', async () => {
   const user = userEvent.setup();
   renderWithTutorials(
