@@ -60,9 +60,12 @@ const editable = z.strictObject({
   materials: z.array(material).max(100).optional(),
   confirmWarnings: confirmWarningsSchema,
 });
+const numberSeq = z.number().int().min(1).max(9999);
 export const orderCreateSchema = editable.extend({
   sourceChecklistId: idSchema.nullish(),
+  numberSeq: numberSeq.optional(),
 });
+export const changeNumberSchema = z.strictObject({ numberSeq });
 export const orderUpdateSchema = editable
   .partial()
   .extend({ dateStarted: date.nullish(), dateCompleted: date.nullish() });
@@ -97,4 +100,5 @@ export const orderListSchema = paginationQuerySchema
 export type MaterialInput = z.infer<typeof material>;
 export type OrderCreate = z.infer<typeof orderCreateSchema>;
 export type OrderUpdate = z.infer<typeof orderUpdateSchema>;
+export type ChangeNumber = z.infer<typeof changeNumberSchema>;
 export type OrderList = z.infer<typeof orderListSchema>;

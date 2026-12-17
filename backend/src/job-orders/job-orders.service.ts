@@ -23,6 +23,7 @@ import {
 } from './job-order-view.js';
 import type { DetailOrder } from './job-order-view.js';
 import type {
+  ChangeNumber,
   MaterialInput,
   OrderCreate,
   OrderList,
@@ -120,6 +121,7 @@ export class JobOrdersService {
       dateRequested,
       odometer,
       otherCost,
+      numberSeq: enteredSeq,
       ...details
     } = input;
     await this.requireVehicle(tx, details.vehicleId);
@@ -132,31 +134,33 @@ export class JobOrdersService {
     );
     const lines = await this.lines(tx, materials ?? [], []);
     const totals = orderCosts(lines, new Prisma.Decimal(otherCost ?? 0));
-    const numberYear = Number(dateRequested.slice(0, 4));
-    const numberSeq = await nextOrderNumber(tx, numberYear);
-    const number =
-      'JO-' +
-      dateRequested.slice(0, 4) +
-      '-' +
-      String(numberSeq).padStart(4, '0');
-    const after = await tx.jobOrder.create({
-      data: {
-        ...details,
-        sourceChecklistId,
-        dateRequested: new Date(dateRequested),
-        odometer,
-        ...totals,
-        createdById,
-        number,
-        numberYear,
-        numberSeq,
-        materials: { create: lines },
-        events: {
-          create: { action: 'CREATE', toStatus: 'DRAFT', actorId: createdById },
+    const numbering = await claimOrderNumber(
+      tx,
+      Number(dateRequested.slice(0, 4)),
+      enteredSeq,
+    );
+    const after = await saveNumber(() =>
+      tx.jobOrder.create({
+        data: {
+          ...details,
+          sourceChecklistId,
+          dateRequested: new Date(dateRequested),
+          odometer,
+          ...totals,
+          createdById,
+          ...numbering,
+          materials: { create: lines },
+          events: {
+            create: {
+              action: 'CREATE',
+              toStatus: 'DRAFT',
+              actorId: createdById,
+            },
+          },
         },
-      },
-      include: detailInclude,
-    });
+        include: detailInclude,
+      }),
+    );
     return this.audited(after);
   }
 
@@ -266,6 +270,26 @@ export class JobOrdersService {
       if (vehicleId !== before.vehicleId)
         await this.vehicles.recalculateStatus(vehicleId, tx);
     }
+    return this.audited(after, before);
+  }
+
+  /** AC-17.5: any status; only the number changes, for the year requested. */
+  async changeNumber(id: string, { numberSeq }: ChangeNumber) {
+    const tx = this.audit.getTransaction();
+    await tx.$queryRaw`SELECT id FROM job_orders WHERE id = ${id}::uuid FOR UPDATE`;
+    const before = await this.find(tx, id);
+    const numbering = await claimOrderNumber(
+      tx,
+      before.dateRequested.getUTCFullYear(),
+      numberSeq,
+    );
+    const after = await saveNumber(() =>
+      tx.jobOrder.update({
+        where: { id },
+        data: numbering,
+        include: detailInclude,
+      }),
+    );
     return this.audited(after, before);
   }
 
@@ -448,17 +472,51 @@ function inactiveReference(field: string, message: string) {
   });
 }
 
-async function nextOrderNumber(tx: Tx, year: number): Promise<number> {
+/**
+ * The next number for the year, or the entered sequence. An entered sequence
+ * raises the counter so automatic numbers continue after it (AC-17.6).
+ */
+async function claimOrderNumber(
+  tx: Tx,
+  year: number,
+  enteredSeq?: number,
+): Promise<{ number: string; numberYear: number; numberSeq: number }> {
   await tx.$executeRaw`
     INSERT INTO document_counters (id, type, year, last_value, updated_at)
     VALUES (${randomUUID()}::uuid, 'JOB_ORDER', ${year}, 0, CURRENT_TIMESTAMP)
     ON CONFLICT (type, year) DO NOTHING
   `;
+  const entered = enteredSeq ?? null;
   const [counter] = await tx.$queryRaw<{ last_value: number }[]>`
     UPDATE document_counters
-    SET last_value = last_value + 1, updated_at = CURRENT_TIMESTAMP
+    SET last_value = CASE WHEN ${entered}::int IS NULL THEN last_value + 1
+        ELSE GREATEST(last_value, ${entered}::int) END,
+      updated_at = CURRENT_TIMESTAMP
     WHERE type = 'JOB_ORDER' AND year = ${year}
     RETURNING last_value
   `;
-  return counter.last_value;
+  const numberSeq = enteredSeq ?? counter.last_value;
+  return {
+    number: `JO-${String(year)}-${String(numberSeq).padStart(4, '0')}`,
+    numberYear: year,
+    numberSeq,
+  };
+}
+
+async function saveNumber<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      const message = 'This JO number is already in use.';
+      throw new ApiException(409, 'CONFLICT', {
+        message,
+        details: [{ field: 'numberSeq', message }],
+      });
+    }
+    throw error;
+  }
 }
