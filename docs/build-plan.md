@@ -853,8 +853,8 @@
 
 | ID | Task | Area | Depends on | Refs | Issue |
 |---|---|---|---|---|---|
-| T-8.1 | Editable job order numbers | backend, frontend | T-3.5, T-3.6, T-3.9, T-7.10 | AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21 | — |
-| T-8.2 | Separate OR and CR registration documents | backend, frontend | T-1.7, T-1.8, T-1.12, T-7.4, T-7.9 | AC-09.1, AC-09.5, AC-11.1, AC-12.5 | — |
+| T-8.1 | Editable job order numbers | backend, frontend | T-3.5, T-3.6, T-3.9, T-7.10 | AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21 | #254 |
+| T-8.2 | Separate OR and CR registration documents | backend, frontend | T-1.7, T-1.8, T-1.12, T-7.4, T-7.9 | AC-09.1, AC-09.5, AC-11.1, AC-12.5 | #255 |
 
 #### T-8.1: Editable job order numbers
 - **What:**
