@@ -1,15 +1,19 @@
 'use client';
 
 import {
+  columnVisibilityFeature,
   flexRender,
-  getCoreRowModel,
-  useReactTable,
+  rowSortingFeature,
+  tableFeatures,
+  useTable,
 } from '@tanstack/react-table';
 import type {
-  Column,
-  ColumnDef,
+  CellData,
+  Column as TanStackColumn,
+  ColumnDef as TanStackColumnDef,
   RowData,
   SortingState,
+  TableFeatures,
 } from '@tanstack/react-table';
 import { useMemo } from 'react';
 import type { ComponentType, ReactNode } from 'react';
@@ -27,13 +31,27 @@ import { EmptyState } from './page-states';
 import { cn } from '@/lib/utils';
 
 declare module '@tanstack/react-table' {
-  // Generic names must match TanStack's declaration for the merge to work.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  interface ColumnMeta<TData extends RowData, TValue> {
+  /* eslint-disable @typescript-eslint/no-unused-vars -- Match TanStack's generic declaration for merging. */
+  interface ColumnMeta<
+    TFeatures extends TableFeatures,
+    TData extends RowData,
+    TValue extends CellData = CellData,
+  > {
     /** Classes for the column's header and body cells, e.g. alignment or width. */
     className?: string;
   }
+  /* eslint-enable @typescript-eslint/no-unused-vars */
 }
+
+const features = tableFeatures({ columnVisibilityFeature, rowSortingFeature });
+export type ColumnDef<T extends RowData> = TanStackColumnDef<
+  typeof features,
+  T
+>;
+export type DataTableColumn<
+  T extends RowData,
+  TValue = unknown,
+> = TanStackColumn<typeof features, T, TValue>;
 
 const DEFAULT_LOADING_ROWS = 5;
 const CELL_CLASS =
@@ -51,8 +69,8 @@ function PlainRow({ className, children }: DataTableRowProps) {
 
 const ARIA_SORT = { asc: 'ascending', desc: 'descending' } as const;
 
-function ariaSort<T>(
-  column: Column<T>,
+function ariaSort<T extends RowData>(
+  column: DataTableColumn<T>,
 ): 'ascending' | 'descending' | 'none' | undefined {
   if (!column.getCanSort()) return undefined;
   const sorted = column.getIsSorted();
@@ -63,7 +81,9 @@ function ariaSort<T>(
  * TanStack only sorts columns with an accessor. Sorting is server-side, so a
  * display column that opts in gets a placeholder one; its value is never used.
  */
-function withSortAccessors<T>(columns: ColumnDef<T>[]): ColumnDef<T>[] {
+function withSortAccessors<T extends RowData>(
+  columns: ColumnDef<T>[],
+): ColumnDef<T>[] {
   return columns.map((column) =>
     column.enableSorting &&
     !('accessorKey' in column) &&
@@ -80,7 +100,7 @@ function withSortAccessors<T>(columns: ColumnDef<T>[]): ColumnDef<T>[] {
  * `DataTableColumnHeader`. While `isLoading`, it keeps its header and shows
  * skeleton rows at the real row height so nothing shifts.
  */
-export function DataTable<T>({
+export function DataTable<T extends RowData>({
   caption,
   rows,
   columns,
@@ -103,13 +123,11 @@ export function DataTable<T>({
   rowAs?: ComponentType<DataTableRowProps>;
 }) {
   const tableColumns = useMemo(() => withSortAccessors(columns), [columns]);
-  // TanStack Table v8 returns methods read directly during render.
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: rows,
     columns: tableColumns,
     getRowId: rowId,
-    getCoreRowModel: getCoreRowModel(),
     defaultColumn: { enableSorting: false },
     manualSorting: true,
     enableSortingRemoval: false,
