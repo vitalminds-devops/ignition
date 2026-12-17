@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.9 · Updated 2026-12-15 · Owner: nodexmon · Based on PRD v3.0
+> Status: Approved · Version 0.10 · Updated 2026-12-17 · Owner: nodexmon · Based on PRD v3.1
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -93,7 +93,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Compliance status (BR-08)** depends on today's date, so it's computed at query time from the periods and the reminder window, never stored. At under 300 vehicles a single grouped query is fast.
 - **Odometer readings** come from fuel entries, checklists, and job orders. `VehiclesService.getLatestOdometer(vehicleId)` returns the highest of the three, for warnings and the profile (AC-06.1, AC-17.3).
 - **Generated numbers:**
-  - Job order numbers (BR-19) use a `document_counters` row per (type, year), incremented with `UPDATE … RETURNING` inside the create transaction. The row lock serializes concurrent creates, so there are no retries (AC-17.2).
+  - Job order numbers (BR-19) use a `document_counters` row per (type, year), incremented with `UPDATE … RETURNING` inside the create transaction. The row lock serializes concurrent creates, so there are no retries (AC-17.2). A sequence entered by hand on create or renumber raises the counter to at least that sequence in the same transaction, under the same row lock, so automatic numbers continue after the highest one used (AC-17.6). The unique `(number_year, number_seq)` constraint refuses duplicates, reported as 409 `CONFLICT` on the number field (AC-17.4, AC-17.5).
   - Part codes `SP-{NNNNN}` and vendor codes use PostgreSQL sequences (AC-33.2).
 - **Stock (BR-31):**
   - Each part keeps a `currentStock` column alongside the ledger. Every movement locks the part row (`SELECT … FOR UPDATE` via `$queryRaw`), checks availability, inserts the ledger entry with `stockAfter`, and updates `currentStock` in one transaction.
@@ -437,3 +437,4 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.7 | 2026-12-15 | Record the staging and production domains, external PostgreSQL as the default, and the dedicated PostgreSQL option (#211). |
 | 0.8 | 2026-12-15 | Describe client-side page and form tutorials and browser-local visibility preferences for F16. See ADR-0013, approved by the dev on 2026-12-15. |
 | 0.9 | 2026-12-15 | Extend tutorial entry points to all authorized action workflows, including those with immediate effects. Approved by the dev on 2026-12-15. |
+| 0.10 | 2026-12-17 | Describe hand-entered job order numbers: the counter moves past them and duplicates return 409 (PRD v3.1, AC-17.4 to AC-17.6). Approved by the dev on 2026-12-17. |

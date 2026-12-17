@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 3.0 · Updated 2026-12-15 · Owner: nodexmon
+> Status: Approved · Version 3.1 · Updated 2026-12-17 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -138,20 +138,21 @@ Edge cases and errors
 - A vehicle is set to Disposed while it has a driver or an open job order → refused until the assignment is ended and the job order is closed or cancelled.
 
 ### F3. Registration and insurance
-Each Company vehicle has a history of registration periods and a history of insurance periods. Each period has a start date, an end date, a reference number, and a document. The two behave the same way.
+Each Company vehicle has a history of registration periods and a history of insurance periods. Each period has a start date, an end date, a reference number, and its documents: an insurance period has one document, and a registration period has two, the OR (Official Receipt) and the CR (Certificate of Registration). Otherwise the two behave the same way. (Changed by CR 2026-12-17.)
 
 **US-09** As a Fleet Officer, I want to record a registration or insurance period with its document so that the vehicle's compliance is known.
-- **AC-09.1** Given a Company vehicle, when the officer saves a period with start date, end date, the registration number or insurance policy number, and a document (PDF, JPG, or PNG, at most 5 MB), then the period is saved and the vehicle's compliance updates.
+- **AC-09.1** Given a Company vehicle, when the officer saves a period with start date, end date, the registration number or insurance policy number, and its documents (each a PDF, JPG, or PNG, at most 5 MB; AC-09.5 for registration), then the period is saved and the vehicle's compliance updates. (Changed by CR 2026-12-17.)
 - **AC-09.2** Given an end date on or before the start date, when the officer saves, then the save is refused with "End date must be after the start date".
 - **AC-09.3** Given a period that would overlap an existing period of the same type for the vehicle, when the officer saves, then the save is refused with the conflicting dates shown.
 - **AC-09.4** Given a missing document, a file over 5 MB, or a file that isn't really a PDF, JPG, or PNG, when the officer saves, then the save is refused with the reason.
+- **AC-09.5** Given a registration period, when the officer saves it, then they upload the OR and the CR as two separate files, and both are required. An insurance period keeps one policy document. (Added by CR 2026-12-17.)
 
 **US-10** As a Fleet Officer, I want to renew early so that coverage never lapses.
 - **AC-10.1** Given a current period that hasn't ended yet, when the officer adds the next period starting on or after the current end date, then it's saved and shown as Upcoming until it starts.
 - **AC-10.2** Given a vehicle whose current period expires within the reminder window but which has an Upcoming period covering the day after the current end date, then the vehicle isn't flagged as Expiring.
 
 **US-11** As a Fleet Officer, I want to correct or void a period entered by mistake so that compliance isn't based on bad data.
-- **AC-11.1** Given a period, when the officer edits its dates, number, or document, then the change is saved, the old document is kept in the history, and the audit trail records the change.
+- **AC-11.1** Given a period, when the officer edits its dates, number, or any of its documents, then the change is saved, the replaced document is kept in the history, and the audit trail records the change.
 - **AC-11.2** Given a period entered by mistake, when the officer voids it with a reason, then it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited.
 
 **US-12** As any office role, I want to see compliance at a glance so that I know which vehicles need action.
@@ -159,6 +160,7 @@ Each Company vehicle has a history of registration periods and a history of insu
 - **AC-12.2** Given a period's document, when a user requests a preview or download, then the document is served only to signed-in office users allowed to see the vehicle. (Changed by CR 2026-12-05.)
 - **AC-12.3** Given an authorized office user viewing a registration or insurance period in the vehicle's Compliance tab, when they select **View document**, then the PDF, JPG, or PNG opens in a preview within Ignition without triggering a download.
 - **AC-12.4** Given an authorized office user viewing a registration or insurance period in the Compliance tab, when they select the separate **Download** button, then Ignition downloads the original document using its original filename.
+- **AC-12.5** Given a registration period, then the OR and the CR each have their own labeled **View** and **Download** actions, so either can be looked up without opening the other. (Added by CR 2026-12-17.)
 
 Business rules
 - **BR-08** The status of each type, per vehicle and day, in Asia/Manila dates:
@@ -175,6 +177,7 @@ Business rules
 Edge cases and errors
 - A period's end date is today → it's still Active today and counts as Expired from tomorrow.
 - A vehicle is Disposed → it drops out of compliance lists and reminders.
+- A registration period saved before the OR and CR split has one document → it shows as the OR, and the CR is asked for when the period is next edited. (Decided by the dev, CR 2026-12-17.)
 
 ### F4. Expiry reminders
 **US-13** As a Fleet Officer, I want to be reminded before registrations, insurance, and driver licenses expire so that I renew them on time.
@@ -241,9 +244,12 @@ stateDiagram-v2
 ```
 
 **US-17** As a Maintenance Officer, I want to create a job order so that a repair or maintenance request is on record.
-- **AC-17.1** Given the job order form, when the officer saves the service type (Repair or Maintenance), Company vehicle, date requested, complaint, and the optional driver, mechanic, odometer reading, diagnosis, work description, other cost, and remarks, then a Draft job order is created with the next number `JO-{YYYY}-{NNNN}` for the year requested.
+- **AC-17.1** Given the job order form, when the officer saves the service type (Repair or Maintenance), Company vehicle, date requested, complaint, and the optional driver, mechanic, odometer reading, diagnosis, work description, other cost, and remarks, then a Draft job order is created with the number `JO-{YYYY}-{NNNN}` for the year requested. The number is the next one unless the officer enters a sequence (AC-17.4). (Changed by CR 2026-12-17.)
 - **AC-17.2** Given two job orders saved at the same moment, then each gets a different number without the user having to resubmit.
 - **AC-17.3** Given an odometer reading lower than the vehicle's latest known odometer, when the officer saves, then they're warned and asked to confirm.
+- **AC-17.4** Given the job order form, when the officer enters a sequence such as 0137 (for example, from a paper job order), then the job order is numbered `JO-{YYYY}-0137` for the year requested. When the field is left blank, the next number is assigned. A sequence already used that year is refused with "This JO number is already in use." (Added by CR 2026-12-17.)
+- **AC-17.5** Given a job order in any status, including Completed and Cancelled, when a user who can edit job orders changes its sequence, then the number becomes `JO-{YYYY}-{NNNN}` for the year of its date requested. The status and approval don't change, and the audit trail records the old and new number. A sequence already used that year is refused. (Added by CR 2026-12-17.)
+- **AC-17.6** Given a job order numbered by hand above the last assigned number for its year, when the next job order gets an automatic number, then it continues after the highest number used that year (after 0137 comes 0138). (Added by CR 2026-12-17.)
 
 **US-18** As a Maintenance Officer, I want to list materials and costs so that the job order shows what the work costs.
 - **AC-18.1** Given a job order in Draft, when the officer adds material lines (description, quantity > 0, unit, unit price ≥ 0, remarks), then each line's total and the materials subtotal are computed. The total cost is materials plus other cost.
@@ -283,15 +289,16 @@ stateDiagram-v2
 
 Business rules
 - **BR-18** Job orders are for Company vehicles that aren't Disposed.
-- **BR-19** Job order numbers are generated, unique, and can't be edited. Numbering restarts at 0001 each year, by the year of the date requested.
+- **BR-19** Job order numbers are unique and follow `JO-{YYYY}-{NNNN}`, where `YYYY` is the year of the date requested when the number is set and `NNNN` restarts at 0001 each year. The system assigns the next number unless the user enters a sequence. Users who can edit job orders can change the sequence later on any job order, and each change is audited. Changing the date requested doesn't change the number. (Changed by CR 2026-12-17.)
 - **BR-20** Only active users with the approval permission can approve or return. No one can approve a job order they submitted, so the Admin should keep at least two approvers.
-- **BR-21** Completed and Cancelled job orders are read-only, except that receipts can still be added to Completed ones.
+- **BR-21** Completed and Cancelled job orders are read-only, except that receipts can still be added to Completed ones and the number can be changed on both (BR-19). (Changed by CR 2026-12-17.)
 - **BR-22** When a job order is completed, every material line linked to a stock part issues its quantity from stock, recorded in the ledger against the vehicle and job order (F10). Completion is refused if any linked part doesn't have enough stock, and the short parts are listed. Cancelled job orders never touch stock.
 - **BR-23** Each lifecycle change records who did it, when, and any note or reason.
 
 Edge cases and errors
 - The vehicle on an open job order is Disposed → refused (BR-07 edge case).
 - A linked stock part's price changes after the line was added → the line keeps its price.
+- A JO number entered on create or changed later is already used that year → refused, and nothing is saved (BR-19).
 
 ### F7. Drivers and assignments
 **US-25** As a Fleet Officer, I want to keep driver records with their licenses so that only licensed drivers are assigned.
@@ -567,3 +574,5 @@ Edge cases and errors
 | 1.2 | 2026-12-15 | Add F16, US-44, and US-45 for the page and New vehicle tutorials. The dev approved the design in the [change request discussion](README.md#change-requests) and requested subtle transitions. |
 | 2.0 | 2026-12-15 | Expand F16 to every signed-in page type, as approved by the dev in the [tour scope discussion](README.md#change-requests). |
 | 3.0 | 2026-12-15 | Expand F16 and US-45 to every authorized action workflow in the first version, as clarified by the dev in the [tour scope discussion](README.md#change-requests). |
+| 3.1 | 2026-12-17 | Let users enter and change job order numbers, because paper job orders aren't always in sequence: change AC-17.1, BR-19, and BR-21, and add AC-17.4 to AC-17.6. The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
+| 3.1 | 2026-12-17 | Split the registration document into separate OR and CR uploads for easier lookup, at the request of Ms. Medelyn Magundayao: change F3, AC-09.1, and AC-11.1, and add AC-09.5, AC-12.5, and an edge case for existing periods. The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
