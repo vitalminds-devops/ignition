@@ -83,8 +83,10 @@ export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
     return <ErrorState retry={() => void context.refetch()} />;
   return (
     <div className="space-y-8">
-      {/* Registered once loaded: the navigation is always shown and would start it alone. */}
-      <Tutorial id="page:home" label="This page" steps={HOME_TUTORIAL} />
+      {/* Registered once loaded, recent trips included: steps whose targets are missing at start are dropped. */}
+      {!recent.isPending && (
+        <Tutorial id="page:home" label="This page" steps={HOME_TUTORIAL} />
+      )}
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold tracking-tight">Home</h1>
         <IosInstallSteps />
