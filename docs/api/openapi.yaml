@@ -2336,7 +2336,7 @@ paths:
       summary: "Create a job order (Draft)"
       tags:
         - "JobOrders"
-      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2, AC-17.4, AC-17.6.\n\nNumber assigned from the per-year counter (AC-17.2) unless numberSeq is given; the year is always the year of dateRequested (AC-17.1, AC-17.4). An entered numberSeq raises the counter so automatic numbers continue after it (AC-17.6). 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year. 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create."
+      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2, AC-17.4, AC-17.6.\n\nNumber assigned from the per-year counter (AC-17.2) unless numberSeq is given; the year is always the year of dateRequested (AC-17.1, AC-17.4). An entered numberSeq raises the counter so automatic numbers continue after it (AC-17.6). 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year. 422 JO_NUMBER_LIMIT (field numberSeq) when the next automatic number would pass 9999. 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST, JO_NUMBER_JUMP). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create."
       x-permission: "create JobOrder"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2796,7 +2796,7 @@ paths:
         - "JobOrders"
       description: "**Permission:** update JobOrder. **Stories:** AC-17.5, AC-17.6, BR-19, BR-21.
 
-Allowed in every status, including COMPLETED and CANCELLED. Sets the number to JO-{YYYY}-{NNNN}, where YYYY is the year of the current dateRequested and NNNN is numberSeq. Changes only the number, never the status or approval, and raises that year's counter so automatic numbers continue after it. Audited as job_order.number_changed with the old and new number. 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year."
+Allowed in every status, including COMPLETED and CANCELLED. Sets the number to JO-{YYYY}-{NNNN}, where YYYY is the year of the current dateRequested and NNNN is numberSeq. Changes only the number, never the status or approval, and raises that year's counter so automatic numbers continue after it. Audited as job_order.number_changed with the old and new number. 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year. 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) when numberSeq is more than 100 after the year's last JO number."
       x-permission: "update JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -2833,6 +2833,8 @@ Allowed in every status, including COMPLETED and CANCELLED. Sets the number to J
           "$ref": "#/components/responses/NotFound"
         "409":
           "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/BusinessRuleViolation"
   "/job-orders/{jobOrderId}/events":
     get:
       operationId: "listJobOrderEvents"
@@ -4433,6 +4435,7 @@ components:
         - "LICENSE_EXPIRED"
         - "TRIP_DISTANCE_HIGH"
         - "APPROVAL_WILL_RESET"
+        - "JO_NUMBER_JUMP"
     ReportType:
       type: "string"
       enum:
@@ -6724,6 +6727,10 @@ components:
       properties:
         numberSeq:
           "$ref": "#/components/schemas/JobOrderNumberSeq"
+        confirmWarnings:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/WarningCode"
     ReasonRequest:
       type: "object"
       required:

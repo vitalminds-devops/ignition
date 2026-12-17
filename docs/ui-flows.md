@@ -289,6 +289,7 @@ app/
   - 422 INSUFFICIENT_STOCK → the Complete dialog lists the short parts with available quantities.
   - 403 on self-approval → toast with the API message.
   - 409 CONFLICT on Change JO number → "This JO number is already in use." under the field; the Dialog stays open.
+  - 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) on Change JO number or the job order form → the shared confirmation dialog; Confirm resends with the warning.
 - Components: Card, Badge, *app* Stepper, Table, Dialog, AlertDialog, Alert, Tabs, *app* FileUploadField, *app* Timeline
 - Stories: US-19 to US-23, BR-23
 

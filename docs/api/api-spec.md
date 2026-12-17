@@ -10,7 +10,7 @@
 - **Permissions:** CASL ([ADR-0003](../adr/0003-permissions-in-code.md)). Each endpoint lists its action and subject. `GET /auth/me` returns the packed rules for show/hide; records that need per-record decisions (job orders, checklists) include `allowedActions`. A record the caller can't see returns 404.
 - **Field-level permissions:** on `Driver`, `birthdate`, `contactNumber`, `licenseFront`, and `licenseBack` are present only for Admin and Fleet Officer, and `licenseNumber` is masked (`••••6789`) for other roles. Reports mask the same fields.
 - **Uploads:** two steps. `POST /files` (multipart, with a `category`) returns a file id; the record's JSON request then references that id. Unreferenced uploads are deleted after 24 hours. A record only accepts files of its own category (`FILE_CATEGORY_MISMATCH`).
-- **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order).
+- **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order), `JO_NUMBER_JUMP` (an entered JO number more than 100 after the year's last one).
 - **Idempotency:** `POST /fuel-entries`, `/checklists`, `/checklists/{checklistId}/complete`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 8 days returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a key reused on another endpoint gets 422 `IDEMPOTENCY_KEY_REUSED`; a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
 - **Rate limits:** `POST /auth/login`: 5 attempts per 15 minutes per username and 20 per IP, then 429 `RATE_LIMITED`.
 - **Request ids:** send `X-Request-Id` or one is generated; it's echoed on every response and in error bodies.
@@ -2579,7 +2579,7 @@ Job orders (F6).
 
 #### `POST /job-orders`: Create a job order (Draft)
 - Permission: `create JobOrder`
-- Notes: Number assigned from the per-year counter (AC-17.2) unless `numberSeq` (1–9999) is given; the year is always the year of `dateRequested` (AC-17.1, AC-17.4). An entered `numberSeq` raises the counter so automatic numbers continue after it (AC-17.6). 409 CONFLICT with a `numberSeq` field detail, "This JO number is already in use.", when the number is already used that year. 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create.
+- Notes: Number assigned from the per-year counter (AC-17.2) unless `numberSeq` (1–9999) is given; the year is always the year of `dateRequested` (AC-17.1, AC-17.4). An entered `numberSeq` raises the counter so automatic numbers continue after it (AC-17.6). 409 CONFLICT with a `numberSeq` field detail, "This JO number is already in use.", when the number is already used that year. 422 JO_NUMBER_LIMIT (field `numberSeq`) when the next automatic number would pass 9999; enter a number instead. 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST, JO_NUMBER_JUMP). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create.
 - Request:
 ```json
 {
@@ -3693,15 +3693,18 @@ Job orders (F6).
 
 #### `POST /job-orders/{jobOrderId}/number`: Change JO number
 - Permission: `update JobOrder`
-- Notes: Allowed in every status, including COMPLETED and CANCELLED (BR-21), and offered as `changeNumber` in `allowedActions`. Sets the number to `JO-{YYYY}-{NNNN}`, where `YYYY` is the year of the current `dateRequested` and `NNNN` is `numberSeq` (1–9999). Changes only the number, never the status or approval, and raises that year's counter so automatic numbers continue after it (AC-17.6). Audited as `job_order.number_changed` with the old and new number. 409 CONFLICT with a `numberSeq` field detail, "This JO number is already in use.", when the number is already used that year.
+- Notes: Allowed in every status, including COMPLETED and CANCELLED (BR-21), and offered as `changeNumber` in `allowedActions`. Sets the number to `JO-{YYYY}-{NNNN}`, where `YYYY` is the year of the current `dateRequested` and `NNNN` is `numberSeq` (1–9999). Changes only the number, never the status or approval, and raises that year's counter so automatic numbers continue after it (AC-17.6). Audited as `job_order.number_changed` with the old and new number. 409 CONFLICT with a `numberSeq` field detail, "This JO number is already in use.", when the number is already used that year. A `numberSeq` more than 100 after the year's last JO number returns 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) first.
 - Request:
 ```json
 {
-  "numberSeq": 137
+  "numberSeq": 137,
+  "confirmWarnings": [
+    "JO_NUMBER_JUMP"
+  ]
 }
 ```
 - Response 200: the job order, as in `GET /job-orders/{jobOrderId}`, with the new `number`.
-- Errors: 400, 401, 403, 404, 409
+- Errors: 400, 401, 403, 404, 409, 422
 - Stories: AC-17.5, AC-17.6, BR-19, BR-21
 
 #### `GET /job-orders/{jobOrderId}/events`: Lifecycle timeline
@@ -5126,6 +5129,7 @@ The health routes use the `/api` base URL.
 | `INVALID_TRANSITION` | 422 | The lifecycle doesn't allow that move (AC-21.4) |
 | `JOB_ORDER_INCOMPLETE` | 422 | Missing fields needed to submit |
 | `JOB_ORDER_LOCKED` | 422 | Completed or Cancelled job orders can't change (BR-21) |
+| `JO_NUMBER_LIMIT` | 422 | The next automatic JO number would pass 9999 for the year; enter a JO number instead (BR-19) |
 | `INSUFFICIENT_STOCK` | 422 | Not enough stock; `details` lists parts and available quantity |
 | `RETURN_EXCEEDS_ISSUED` | 422 | Returning more than was issued to that vehicle (AC-34.4) |
 | `PART_INACTIVE` | 422 | The part is inactive |

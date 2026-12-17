@@ -299,6 +299,8 @@ Edge cases and errors
 - The vehicle on an open job order is Disposed → refused (BR-07 edge case).
 - A linked stock part's price changes after the line was added → the line keeps its price.
 - A JO number entered on create or changed later is already used that year → refused, and nothing is saved (BR-19).
+- A JO number entered more than 100 after the last one used that year (likely a typo, e.g. 9999 for 0999) → the user is warned and asked to confirm (BR-19). (#254)
+- Automatic numbering for a year would pass 9999 → refused; the user enters a number instead (BR-19). (#254)
 
 ### F7. Drivers and assignments
 **US-25** As a Fleet Officer, I want to keep driver records with their licenses so that only licensed drivers are assigned.
