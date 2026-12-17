@@ -122,7 +122,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-26.5 | US-26 | they're warned and must confirm | TC-26.5 | API |
 | AC-26.6 | US-26 | it lists every assignment with driver, vehicle, start, end, and who assigned and ended it, filterable by… | TC-26.6 | API |
 | AC-27.1 | US-27 | that vehicle and the current date and time are filled in, and the vehicle can't be changed | TC-27.1 | API |
-| AC-27.1a | US-27 | they pick from Company vehicles that aren't Disposed, out of service, or under an open job order | TC-27.1a | API |
+| AC-27.1a | US-27 | they pick from Company vehicles that aren't Disposed or Out of service, including vehicles Under repair or Under maintenance | TC-27.1a | API |
 | AC-27.2 | US-27 | the checklist is saved as Open | TC-27.2 | API, E2E |
 | AC-27.3 | US-27 | it's refused with a link to complete the open one; another driver's open checklist gives a Driver no link | TC-27.3 | API, FE unit |
 | AC-27.4 | US-27 | the save is refused, and the last reading is shown | TC-27.4 | API |
@@ -337,7 +337,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
 | TC-27.1 | AC-27.1 | API | a signed-in Driver with an assigned vehicle | that vehicle and the current date and time are filled in, and the vehicle can't be changed |
-| TC-27.1a | AC-27.1a | API | a signed-in Driver with no assigned vehicle | they pick from Company vehicles that aren't Disposed, out of service, or under an open job order |
+| TC-27.1a | AC-27.1a | API | a signed-in Driver with no assigned vehicle | the picker includes Company vehicles Under repair and Under maintenance, and filing for either succeeds. Disposed and Out of service vehicles are omitted, and filing for either returns 422 VEHICLE_NOT_ALLOWED_FOR_DRIVER |
 | TC-27.2 | AC-27.2 | API, E2E | the checklist | the checklist is saved as Open |
 | TC-27.3 | AC-27.3 | API, FE unit | a vehicle whose latest checklist is still Open; then the vehicle reassigned to a second driver while the first driver's trip is Open | it's refused with a link to complete the open one. The second driver is refused with no details and a message to ask the motorpool. FE unit: the trip form shows that message with no link, and an Outbox entry refused for the driver's own open trip shows Open that trip instead of the id |
 | TC-27.4 | AC-27.4 | API | an odometer in lower than the vehicle's last odometer out | the save is refused, and the last reading is shown |
