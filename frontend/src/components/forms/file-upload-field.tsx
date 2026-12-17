@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/attachment';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
+import type { ComplianceType } from '@/features/compliance/api';
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { describedBy, FormField } from './form-field';
@@ -34,6 +35,7 @@ import type { FileCategory } from './file-upload';
 
 interface FileUploadFieldProps {
   category: FileCategory;
+  complianceType?: ComplianceType;
   label: string;
   csrfToken: string;
   value?: string | null;
@@ -67,6 +69,7 @@ export function CameraField(props: FileUploadFieldProps): JSX.Element {
 
 function UploadField({
   category,
+  complianceType,
   label,
   csrfToken,
   value,
@@ -94,6 +97,7 @@ function UploadField({
     try {
       const fileId = await uploadFile(file, {
         category,
+        complianceType,
         csrfToken,
         signal: controller.signal,
         onProgress: (loaded, total) => {

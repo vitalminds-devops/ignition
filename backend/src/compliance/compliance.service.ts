@@ -266,12 +266,12 @@ export class ComplianceService implements VehicleComplianceProvider {
       exceptId: periodId,
     });
     if (input.documentFileId && input.documentFileId !== before.documentFileId)
-      await this.attach(tx, input.documentFileId);
+      await this.attach(tx, input.documentFileId, before.type);
     if (
       input.crDocumentFileId &&
       input.crDocumentFileId !== before.crDocumentFileId
     )
-      await this.attach(tx, input.crDocumentFileId);
+      await this.attach(tx, input.crDocumentFileId, before.type);
     const after = await saveDates(() =>
       tx.compliancePeriod.update({
         where: { id: periodId },
@@ -320,8 +320,9 @@ export class ComplianceService implements VehicleComplianceProvider {
     }
     await this.vehicles.assertNotDisposed(vehicleId, tx);
     await this.assertNoOverlap(tx, { ...input, vehicleId });
-    await this.attach(tx, input.documentFileId);
-    if (input.crDocumentFileId) await this.attach(tx, input.crDocumentFileId);
+    await this.attach(tx, input.documentFileId, input.type);
+    if (input.crDocumentFileId)
+      await this.attach(tx, input.crDocumentFileId, input.type);
     return saveDates(() =>
       tx.compliancePeriod.create({
         data: {
@@ -385,12 +386,13 @@ export class ComplianceService implements VehicleComplianceProvider {
       throw overlap(toDay(conflict.startDate), toDay(conflict.endDate));
   }
 
-  private attach(tx: Tx, fileId: string): Promise<void> {
+  private attach(tx: Tx, fileId: string, type: ComplianceType): Promise<void> {
     return this.files.lockForAttachment(
       tx,
       fileId,
       'COMPLIANCE_DOCUMENT',
       this.userId(),
+      type,
     );
   }
 

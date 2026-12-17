@@ -10,6 +10,7 @@ import { CLOCK } from '#src/common/clock.js';
 import { configureApp } from '#src/configure-app.js';
 import { FilesService } from '#src/files/files.service.js';
 import type { User, UserRole, Vehicle } from '#src/generated/prisma/client.js';
+import type { ComplianceType } from '#src/generated/prisma/enums.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
 import { createLookupValue } from './factories/lookup-value.factory.js';
 import { createUser } from './factories/user.factory.js';
@@ -88,12 +89,16 @@ async function sessionFor(role: UserRole): Promise<Session> {
   return { Cookie: cookies[0].split(';')[0], 'X-CSRF-Token': csrfToken };
 }
 
-async function uploadDocument(session: Session, bytes = PDF): Promise<string> {
+async function uploadDocument(
+  session: Session,
+  type: ComplianceType = 'REGISTRATION',
+): Promise<string> {
   const response = await http()
     .post(api + '/files')
     .set(session)
     .field('category', 'COMPLIANCE_DOCUMENT')
-    .attach('file', bytes, 'or-cr.pdf')
+    .field('complianceType', type)
+    .attach('file', PDF, 'or-cr.pdf')
     .expect(201);
   return (dataOf(response.body) as { id: string }).id;
 }
@@ -102,7 +107,7 @@ async function addPeriod(
   session: Session,
   vehicle: Vehicle,
   fields: {
-    type?: string;
+    type?: ComplianceType;
     startDate: string;
     endDate: string;
     documentFileId?: string;
@@ -113,7 +118,7 @@ async function addPeriod(
 ): Promise<request.Response> {
   const { crDocumentFileId: cr, ...rest } = fields;
   const documentFileId =
-    fields.documentFileId ?? (await uploadDocument(session));
+    fields.documentFileId ?? (await uploadDocument(session, fields.type));
   const crDocumentFileId =
     cr === undefined && (fields.type ?? 'REGISTRATION') === 'REGISTRATION'
       ? await uploadDocument(session)
@@ -238,7 +243,7 @@ it('requires the OR and the CR on a registration period (TC-09.5)', async () => 
 it('keeps one document on insurance periods (TC-09.5)', async () => {
   const fleet = await sessionFor('FLEET_OFFICER');
   const vehicle = await createCompanyVehicle(prisma);
-  const dates = { type: 'INSURANCE', startDate: '2026-01-01' };
+  const dates = { type: 'INSURANCE' as const, startDate: '2026-01-01' };
   const refused = await addPeriod(
     fleet,
     vehicle,
@@ -454,6 +459,7 @@ it('refuses a missing, wrong, reused, or fake document (TC-09.4)', async () => {
     .post(api + '/files')
     .set(fleet)
     .field('category', 'COMPLIANCE_DOCUMENT')
+    .field('complianceType', 'REGISTRATION')
     .attach('file', Buffer.from('<html></html>'), 'or-cr.pdf')
     .expect(422);
   expect(errorOf(fake.body).code).toBe('FILE_TYPE_NOT_ALLOWED');
@@ -504,6 +510,13 @@ it('corrects a period and keeps the replaced document (TC-11.1)', async () => {
     201,
   );
   const period = dataOf(created.body) as PeriodBody;
+  const insurance = await uploadDocument(fleet, 'INSURANCE');
+  const mismatch = await http()
+    .patch(`${api}/compliance-periods/${period.id}`)
+    .set(fleet)
+    .send({ documentFileId: insurance })
+    .expect(422);
+  expect(errorOf(mismatch.body).code).toBe('FILE_CATEGORY_MISMATCH');
   const replacement = await uploadDocument(fleet);
   const updated = await http()
     .patch(`${api}/compliance-periods/${period.id}`)
@@ -661,7 +674,7 @@ it('lists compliance most urgent first, with filters, leaving out Disposed vehic
     manualStatus: 'DISPOSED',
     manualStatusReason: 'Sold',
   });
-  for (const type of ['REGISTRATION', 'INSURANCE']) {
+  for (const type of ['REGISTRATION', 'INSURANCE'] as const) {
     await addPeriod(
       fleet,
       compliant,
@@ -748,12 +761,12 @@ it('saves a new vehicle with its first periods, or nothing (TC-04.4)', async () 
     categoryId: category.id,
     initialPeriods,
   });
-  const period = async (type: string, documentFileId?: string) => ({
+  const period = async (type: ComplianceType, documentFileId?: string) => ({
     type,
     referenceNumber: 'REF-1',
     startDate: '2026-06-01',
     endDate: '2027-05-31',
-    documentFileId: documentFileId ?? (await uploadDocument(fleet)),
+    documentFileId: documentFileId ?? (await uploadDocument(fleet, type)),
     ...(type === 'REGISTRATION' && {
       crDocumentFileId: await uploadDocument(fleet),
     }),
@@ -768,13 +781,14 @@ it('saves a new vehicle with its first periods, or nothing (TC-04.4)', async () 
   });
   const failing = body([
     await period('REGISTRATION'),
-    await period('INSURANCE', randomUUID()),
+    await period('INSURANCE', await uploadDocument(fleet, 'REGISTRATION')),
   ]);
-  await http()
+  const mismatch = await http()
     .post(api + '/vehicles')
     .set(fleet)
     .send(failing)
     .expect(422);
+  expect(errorOf(mismatch.body).code).toBe('FILE_CATEGORY_MISMATCH');
   expect(
     await prisma.vehicle.count({ where: { plateNumber: failing.plateNumber } }),
   ).toBe(0);
