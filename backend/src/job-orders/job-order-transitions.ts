@@ -59,11 +59,7 @@ export function allowedOrderActions(
   if (order.status === 'COMPLETED')
     return canEdit ? ['changeNumber' as const, 'attachReceipt' as const] : [];
   const actions: (
-    | 'update'
-    | 'changeNumber'
-    | 'attachReceipt'
-    | 'removeReceipt'
-    | Transition
+    'update' | 'changeNumber' | 'attachReceipt' | 'removeReceipt' | Transition
   )[] = canEdit ? ['update', 'changeNumber'] : [];
   for (const action of Object.keys(transitions) as Transition[]) {
     if (!nextStatus(order.status, action)) continue;
