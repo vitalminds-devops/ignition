@@ -1,6 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
-import { randomUUID } from 'node:crypto';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -14,6 +13,12 @@ import { ChecklistsService } from '#src/checklists/checklists.service.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
 import { approvalQueueWhere } from './approval-queue.js';
+import {
+  claimOrderNumber,
+  lastOrderNumber,
+  numberJumpWarnings,
+  saveNumber,
+} from './job-order-numbers.js';
 import { isLocked, resetForScopeChange } from './job-order-transitions.js';
 import {
   detailInclude,
@@ -128,17 +133,21 @@ export class JobOrdersService {
     if (sourceChecklistId)
       await this.checkSourceChecklist(tx, sourceChecklistId, details.vehicleId);
     await this.checkPeople(tx, details.driverId, details.mechanicId);
+    const numberYear = Number(dateRequested.slice(0, 4));
     assertConfirmed(
-      await this.odometerWarnings(tx, details.vehicleId, odometer),
+      [
+        ...(await this.odometerWarnings(tx, details.vehicleId, odometer)),
+        ...numberJumpWarnings(
+          numberYear,
+          await lastOrderNumber(tx, numberYear),
+          enteredSeq,
+        ),
+      ],
       confirmWarnings,
     );
     const lines = await this.lines(tx, materials ?? [], []);
     const totals = orderCosts(lines, new Prisma.Decimal(otherCost ?? 0));
-    const numbering = await claimOrderNumber(
-      tx,
-      Number(dateRequested.slice(0, 4)),
-      enteredSeq,
-    );
+    const numbering = await claimOrderNumber(tx, numberYear, enteredSeq);
     const after = await saveNumber(() =>
       tx.jobOrder.create({
         data: {
@@ -274,15 +283,16 @@ export class JobOrdersService {
   }
 
   /** AC-17.5: any status; only the number changes, for the year requested. */
-  async changeNumber(id: string, { numberSeq }: ChangeNumber) {
+  async changeNumber(id: string, { numberSeq, confirmWarnings }: ChangeNumber) {
     const tx = this.audit.getTransaction();
     await tx.$queryRaw`SELECT id FROM job_orders WHERE id = ${id}::uuid FOR UPDATE`;
     const before = await this.find(tx, id);
-    const numbering = await claimOrderNumber(
-      tx,
-      before.dateRequested.getUTCFullYear(),
-      numberSeq,
+    const year = before.dateRequested.getUTCFullYear();
+    assertConfirmed(
+      numberJumpWarnings(year, await lastOrderNumber(tx, year), numberSeq),
+      confirmWarnings,
     );
+    const numbering = await claimOrderNumber(tx, year, numberSeq);
     const after = await saveNumber(() =>
       tx.jobOrder.update({
         where: { id },
@@ -470,53 +480,4 @@ function inactiveReference(field: string, message: string) {
     message,
     details: [{ field, message }],
   });
-}
-
-/**
- * The next number for the year, or the entered sequence. An entered sequence
- * raises the counter so automatic numbers continue after it (AC-17.6).
- */
-async function claimOrderNumber(
-  tx: Tx,
-  year: number,
-  enteredSeq?: number,
-): Promise<{ number: string; numberYear: number; numberSeq: number }> {
-  await tx.$executeRaw`
-    INSERT INTO document_counters (id, type, year, last_value, updated_at)
-    VALUES (${randomUUID()}::uuid, 'JOB_ORDER', ${year}, 0, CURRENT_TIMESTAMP)
-    ON CONFLICT (type, year) DO NOTHING
-  `;
-  const entered = enteredSeq ?? null;
-  const [counter] = await tx.$queryRaw<{ last_value: number }[]>`
-    UPDATE document_counters
-    SET last_value = CASE WHEN ${entered}::int IS NULL THEN last_value + 1
-        ELSE GREATEST(last_value, ${entered}::int) END,
-      updated_at = CURRENT_TIMESTAMP
-    WHERE type = 'JOB_ORDER' AND year = ${year}
-    RETURNING last_value
-  `;
-  const numberSeq = enteredSeq ?? counter.last_value;
-  return {
-    number: `JO-${String(year)}-${String(numberSeq).padStart(4, '0')}`,
-    numberYear: year,
-    numberSeq,
-  };
-}
-
-async function saveNumber<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write();
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002'
-    ) {
-      const message = 'This JO number is already in use.';
-      throw new ApiException(409, 'CONFLICT', {
-        message,
-        details: [{ field: 'numberSeq', message }],
-      });
-    }
-    throw error;
-  }
 }

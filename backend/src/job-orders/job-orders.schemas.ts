@@ -6,6 +6,7 @@ import {
   paginationQuerySchema,
 } from '#src/common/schemas.js';
 import { JobOrderStatus, ServiceType } from '#src/generated/prisma/enums.js';
+import { MAX_NUMBER_SEQ } from './job-order-numbers.js';
 
 const date = z.iso.date();
 export const returnOrderSchema = z.strictObject({
@@ -60,12 +61,15 @@ const editable = z.strictObject({
   materials: z.array(material).max(100).optional(),
   confirmWarnings: confirmWarningsSchema,
 });
-const numberSeq = z.number().int().min(1).max(9999);
+const numberSeq = z.number().int().min(1).max(MAX_NUMBER_SEQ);
 export const orderCreateSchema = editable.extend({
   sourceChecklistId: idSchema.nullish(),
   numberSeq: numberSeq.optional(),
 });
-export const changeNumberSchema = z.strictObject({ numberSeq });
+export const changeNumberSchema = z.strictObject({
+  numberSeq,
+  confirmWarnings: confirmWarningsSchema,
+});
 export const orderUpdateSchema = editable
   .partial()
   .extend({ dateStarted: date.nullish(), dateCompleted: date.nullish() });

@@ -483,7 +483,7 @@ it('changes only the number on completed and cancelled job orders and audits it 
     const changed = await http()
       .post(path + '/number')
       .set(officer)
-      .send({ numberSeq })
+      .send({ numberSeq, confirmWarnings: ['JO_NUMBER_JUMP'] })
       .expect(200);
     const after = dataOf(changed.body) as Record<string, unknown>;
     const number = `JO-2026-${String(numberSeq)}`;

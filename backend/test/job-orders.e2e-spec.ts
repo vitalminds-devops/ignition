@@ -125,7 +125,10 @@ async function numberedCreate() {
         vehicleId: vehicle.id,
         dateRequested: `${String(year)}-03-01`,
         complaint: 'Paper job order',
-        ...(numberSeq === undefined ? {} : { numberSeq }),
+        // Big jumps are confirmed here; the jump warning has its own test.
+        ...(numberSeq === undefined
+          ? {}
+          : { numberSeq, confirmWarnings: ['JO_NUMBER_JUMP'] }),
       })
       .expect(status);
 }
@@ -188,6 +191,57 @@ it('changes the number for the year of the current date requested (AC-17.5, AC-1
     .expect(200);
   expect(numberOf(changed)).toBe('JO-2064-0007');
   expect(numberOf(await create(2064))).toBe('JO-2064-0008');
+});
+
+it('asks to confirm a JO number far after the last one, on create and change', async () => {
+  const [vehicle, session] = await Promise.all([
+    createCompanyVehicle(prisma),
+    sessionFor(),
+  ]);
+  const body = {
+    serviceType: 'REPAIR',
+    vehicleId: vehicle.id,
+    dateRequested: '2065-03-01',
+    complaint: 'Paper job order',
+  };
+  const warned = await http()
+    .post(orders)
+    .set(session)
+    .send({ ...body, numberSeq: 101 })
+    .expect(422);
+  expect(errorOf(warned.body)).toMatchObject({
+    code: 'CONFIRMATION_REQUIRED',
+    details: [{ code: 'JO_NUMBER_JUMP', field: 'numberSeq' }],
+  });
+  await http()
+    .post(orders)
+    .set(session)
+    .send({ ...body, numberSeq: 100 })
+    .expect(201);
+  const created = await http().post(orders).set(session).send(body).expect(201);
+  const path = `${orders}/${(dataOf(created.body) as { id: string }).id}`;
+  await http()
+    .post(path + '/number')
+    .set(session)
+    .send({ numberSeq: 202 })
+    .expect(422);
+  const changed = await http()
+    .post(path + '/number')
+    .set(session)
+    .send({ numberSeq: 202, confirmWarnings: ['JO_NUMBER_JUMP'] })
+    .expect(200);
+  expect(numberOf(changed)).toBe('JO-2065-0202');
+});
+
+it('refuses an automatic number past JO-YYYY-9999', async () => {
+  const create = await numberedCreate();
+  await create(2066, 9999);
+  const refused = await create(2066, undefined, 422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'JO_NUMBER_LIMIT',
+    details: [{ field: 'numberSeq' }],
+  });
+  expect(numberOf(await create(2066, 1))).toBe('JO-2066-0001');
 });
 
 it('rejects an invalid sequence', async () => {
