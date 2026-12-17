@@ -259,12 +259,14 @@ function upload(
   bytes: Buffer,
   fileName: string,
 ) {
-  return request(app.getHttpServer())
+  const submission = request(app.getHttpServer())
     .post(route)
     .set('Cookie', account.cookie)
     .set('X-CSRF-Token', account.csrfToken)
-    .field('category', category)
-    .attach('file', bytes, fileName);
+    .field('category', category);
+  if (category === 'COMPLIANCE_DOCUMENT')
+    submission.field('complianceType', 'REGISTRATION');
+  return submission.attach('file', bytes, fileName);
 }
 
 function download(account: Login, path: string) {

@@ -2,7 +2,7 @@
 openapi: "3.1.0"
 info:
   title: "Ignition API"
-  version: "1.0.0"
+  version: "1.0.1"
   license:
     name: "Proprietary"
   description: "REST API for Ignition (Vehicle Management System). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md."
@@ -5133,6 +5133,7 @@ components:
           type: "boolean"
     UploadFileRequest:
       type: "object"
+      additionalProperties: false
       description: "multipart/form-data. Limits: 5 MB (LICENSE_IMAGE, COMPLIANCE_DOCUMENT, JOB_ORDER_RECEIPT: PDF/JPG/PNG; CAR_WASH_PHOTO: JPG/PNG), 10 MB (ODOMETER_PHOTO: JPG/PNG/WEBP). Type is checked from the file's content."
       required:
         - "file"
@@ -5144,6 +5145,17 @@ components:
           description: "The file"
         category:
           "$ref": "#/components/schemas/FileCategory"
+        complianceType:
+          "$ref": "#/components/schemas/ComplianceType"
+      if:
+        properties:
+          category:
+            const: "COMPLIANCE_DOCUMENT"
+      then:
+        required: ["complianceType"]
+      else:
+        properties:
+          complianceType: false
     ComplianceState:
       type: "object"
       description: "Coverage end is the end of continuous coverage, including upcoming periods (BR-08)"

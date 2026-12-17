@@ -1,22 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { uploadFile } from '@/components/forms/file-upload';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
-import type { CompliancePeriod } from './api';
+import type { CompliancePeriod, ComplianceType } from './api';
 import { PeriodForm, renewalDates } from './period-dialog';
 
 setupRadixDom();
-
-vi.mock('@/components/forms/file-upload', async (load) => ({
-  ...(await load<typeof import('@/components/forms/file-upload')>()),
-  uploadFile: vi.fn(),
-}));
 
 vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
@@ -24,6 +18,7 @@ vi.mock('@/lib/api-client', async (load) => ({
 }));
 
 const request = vi.fn();
+const upload = vi.fn();
 const onDone = vi.fn();
 afterEach(() => {
   cleanup();
@@ -58,15 +53,16 @@ const current: CompliancePeriod = {
 
 function show(
   period?: CompliancePeriod,
-  type: CompliancePeriod['type'] = 'REGISTRATION',
-): void {
+  initialType: ComplianceType = 'REGISTRATION',
+) {
   vi.mocked(getBrowserApi).mockReturnValue({
     list: vi.fn(),
     request,
-    upload: vi.fn(),
+    upload,
   });
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+  const client = new QueryClient();
+  const view = (type: ComplianceType) => (
+    <QueryClientProvider client={client}>
       <Dialog open>
         <DialogContent>
           <PeriodForm
@@ -79,8 +75,10 @@ function show(
           />
         </DialogContent>
       </Dialog>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(view(initialType));
+  return (type: ComplianceType) => rerender(view(type));
 }
 
 it('defaults a renewal to the day after the latest end, for one year (§4.6)', () => {
@@ -103,7 +101,7 @@ it('defaults a renewal to the day after the latest end, for one year (§4.6)', (
   );
 });
 
-const pdf = (name: string) =>
+const pdf = (name = 'renewal.pdf') =>
   new File(['%PDF-1.4'], name, { type: 'application/pdf' });
 
 it('requires the number, the OR, and the CR on a new registration (AC-09.5)', async () => {
@@ -119,9 +117,9 @@ it('requires the number, the OR, and the CR on a new registration (AC-09.5)', as
 });
 
 it('sends the OR and the CR as two files on a new registration (AC-09.5)', async () => {
-  vi.mocked(uploadFile)
-    .mockResolvedValueOnce('or-file')
-    .mockResolvedValueOnce('cr-file');
+  upload
+    .mockResolvedValueOnce({ id: 'or-file' })
+    .mockResolvedValueOnce({ id: 'cr-file' });
   request.mockResolvedValueOnce({});
   show();
   await userEvent.type(screen.getByLabelText('Registration number'), 'REG-2');
@@ -195,15 +193,10 @@ it('shows an overlap under the date fields and keeps the dialog open', async () 
 });
 
 it('keeps Save disabled until both replacement uploads finish', async () => {
-  let finishOr: (id: string) => void = () => undefined;
-  vi.mocked(uploadFile)
-    .mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishOr = resolve;
-        }),
-    )
-    .mockImplementationOnce(() => new Promise(() => undefined));
+  const orUpload = Promise.withResolvers<{ id: string }>();
+  upload
+    .mockReturnValueOnce(orUpload.promise)
+    .mockReturnValueOnce(new Promise(() => undefined));
   show(current);
   await userEvent.upload(
     screen.getByLabelText('Replace OR (optional)'),
@@ -213,9 +206,65 @@ it('keeps Save disabled until both replacement uploads finish', async () => {
     screen.getByLabelText('Replace CR (optional)'),
     pdf('cr-new.pdf'),
   );
-  finishOr('or-new');
+  await act(async () => orUpload.resolve({ id: 'or-new' }));
   await vi.waitFor(() =>
     expect(screen.getByRole('button', { name: 'Remove file' })).toBeVisible(),
   );
   expect(screen.getByRole('button', { name: 'Save period' })).toBeDisabled();
 });
+
+it('uploads replacement documents with the period type and submits their file id', async () => {
+  upload.mockResolvedValueOnce({ id: 'replacement-id' });
+  show(current);
+  await userEvent.upload(screen.getByLabelText('Replace OR (optional)'), pdf());
+  await screen.findByText('renewal.pdf');
+  const body = upload.mock.calls[0][1].body as FormData;
+  expect(body.get('category')).toBe('COMPLIANCE_DOCUMENT');
+  expect(body.get('complianceType')).toBe('REGISTRATION');
+  await userEvent.click(screen.getByRole('button', { name: 'Save period' }));
+  expect(request).toHaveBeenCalledWith('/compliance-periods/period-1', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { documentFileId: 'replacement-id' },
+  });
+});
+
+it.each([false, true])(
+  'requires a fresh upload after changing type (upload pending: %s)',
+  async (pending) => {
+    const oldUpload = Promise.withResolvers<{ id: string }>();
+    upload
+      .mockReturnValueOnce(oldUpload.promise)
+      .mockResolvedValueOnce({ id: 'insurance-id' });
+    const changeType = show();
+    await userEvent.upload(screen.getByLabelText('OR'), pdf());
+    if (!pending) {
+      await act(async () => oldUpload.resolve({ id: 'registration-id' }));
+      expect(screen.getByText('renewal.pdf')).toBeInTheDocument();
+    }
+
+    changeType('INSURANCE');
+    if (pending) {
+      expect((upload.mock.calls[0][1].signal as AbortSignal).aborted).toBe(
+        true,
+      );
+      await act(async () => oldUpload.resolve({ id: 'registration-id' }));
+    }
+    expect(screen.queryByText('renewal.pdf')).toBeNull();
+    await userEvent.type(screen.getByLabelText('Policy number'), 'POL-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
+    expect(await screen.findByText('Attach the document.')).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+
+    await userEvent.upload(screen.getByLabelText('Document'), pdf());
+    await screen.findByText('renewal.pdf');
+    expect(
+      (upload.mock.calls[1][1].body as FormData).get('complianceType'),
+    ).toBe('INSURANCE');
+    await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
+    expect(request.mock.calls[0][1].json).toMatchObject({
+      type: 'INSURANCE',
+      documentFileId: 'insurance-id',
+    });
+  },
+);

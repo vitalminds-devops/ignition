@@ -12,10 +12,12 @@ import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { ApiException } from '#src/common/api-error.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { FileCategory, Prisma } from '#src/generated/prisma/client.js';
+import type { ComplianceType } from '#src/generated/prisma/enums.js';
 import { inspectUpload } from './file-content.js';
 import { FileOwnerRegistry } from './file-owner.registry.js';
 import { FILE_STORAGE } from './file-storage.js';
 import type { FileStorage } from './file-storage.js';
+import type { UploadInput } from './files.schemas.js';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const fileFields = {
@@ -36,11 +38,11 @@ export class FilesService {
   ) {}
 
   async upload(
-    category: FileCategory,
+    input: UploadInput,
     file: Express.Multer.File,
-    userId: string,
-    ability: AppAbility,
+    { userId, ability }: { userId: string; ability: AppAbility },
   ) {
+    const { category } = input;
     if (!ability.can('create', subject('File', { category })))
       throw new ForbiddenException();
     const safeName = basename(file.originalname.replaceAll('\\', '/')).replace(
@@ -53,7 +55,11 @@ export class FilesService {
       originalName,
       file.buffer,
     );
-    const storageKey = `${category}/${randomUUID()}`;
+    const directory =
+      input.category === 'COMPLIANCE_DOCUMENT'
+        ? `${category}/${input.complianceType}`
+        : category;
+    const storageKey = `${directory}/${randomUUID()}`;
     const thumbnailKey = thumbnail ? `${storageKey}.jpg` : null;
     const stored: string[] = [];
 
@@ -131,6 +137,7 @@ export class FilesService {
     id: string,
     category: FileCategory,
     uploaderId: string,
+    complianceType?: ComplianceType,
   ): Promise<void> {
     const file = await this.lockFile(tx, id);
     const owner = this.owners.get(category);
@@ -143,6 +150,13 @@ export class FilesService {
     )
       throw new ApiException(422, 'FILE_CATEGORY_MISMATCH', {
         message: 'Choose an unused file of the required category.',
+      });
+    if (
+      complianceType &&
+      !file.storageKey.startsWith(`COMPLIANCE_DOCUMENT/${complianceType}/`)
+    )
+      throw new ApiException(422, 'FILE_CATEGORY_MISMATCH', {
+        message: 'Upload a document for this compliance type.',
       });
   }
 

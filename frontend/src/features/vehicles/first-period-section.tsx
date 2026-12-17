@@ -111,6 +111,7 @@ export function FirstPeriodSection({
               render={({ field, fieldState }) => (
                 <FileUploadField
                   category="COMPLIANCE_DOCUMENT"
+                  complianceType={type}
                   label={label}
                   csrfToken={csrfToken}
                   value={field.value || null}
