@@ -1,6 +1,6 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.15 · Updated 2026-12-17 · Based on PRD v3.1, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
+> Status: Approved · Version 0.16 · Updated 2026-12-17 · Based on PRD v3.3, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -855,6 +855,7 @@
 |---|---|---|---|---|---|
 | T-8.1 | Editable job order numbers | backend, frontend | T-3.5, T-3.6, T-3.9, T-7.10 | AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21 | #254 |
 | T-8.2 | Separate OR and CR registration documents | backend, frontend | T-1.7, T-1.8, T-1.12, T-7.4, T-7.9 | AC-09.1, AC-09.5, AC-11.1, AC-12.5 | #255 |
+| T-8.3 | Checklist picker includes vehicles under repair or maintenance | backend | T-4.2 | AC-27.1a | |
 
 #### T-8.1: Editable job order numbers
 - **What:**
@@ -880,6 +881,17 @@
   - [ ] TC-09.x and TC-12.x still pass, updated for the two documents.
   - [ ] Component tests for the two upload fields and the separate View and Download actions.
 - **Refs:** AC-09.1, AC-09.4, AC-09.5, AC-11.1, AC-12.2 to AC-12.5, ADR-0004, US-45.
+
+#### T-8.3: Checklist picker includes vehicles under repair or maintenance
+- **What:**
+  - The trip vehicle rule (`tripEligibleWhere` in the vehicles service) stops excluding Under repair and Under maintenance. It still excludes Personal, Disposed, and Out of service vehicles. The same rule drives both the `GET /checklists/new-context` choices and the check on create, so they stay in step.
+  - Office roles filing a checklist get the same wider list. Drivers with an assigned vehicle are unchanged (AC-27.1).
+  - The phone's saved vehicle list for offline filing (AC-42.6) picks up the change on its next online refresh. No frontend change is expected.
+  - No schema or API shape change. The car wash picker already lists these vehicles (AC-31.1).
+- **Acceptance criteria:**
+  - [ ] API tests: a Driver with no assignment sees and can file for an Under repair and an Under maintenance vehicle; Disposed and Out of service vehicles are still missing from the list and refused with `VEHICLE_NOT_ALLOWED_FOR_DRIVER`.
+  - [ ] TC-27.1a still passes, updated for the new rule.
+- **Refs:** AC-27.1a, AC-27.1, AC-42.6, `GET /checklists/new-context`.
 
 ## 4. Definition of done (every task)
 - Code follows the team standards. Typecheck, lint, tests, and build pass.
@@ -940,3 +952,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.14 | 2026-12-15 | Expand the first version to all signed-in action workflows under PRD v3.0. Update T-7.1 and T-7.4 and add T-7.9 to T-7.14. Approved by the dev on 2026-12-15. |
 | 0.15 | 2026-12-17 | Add M8 and T-8.1 for editable job order numbers under PRD v3.1. Approved by the dev on 2026-12-17. |
 | 0.15 | 2026-12-17 | Add T-8.2 for separate OR and CR registration documents under PRD v3.1. Approved by the dev on 2026-12-17. |
+| 0.16 | 2026-12-17 | Add T-8.3 so the checklist vehicle picker includes vehicles under repair or maintenance, under PRD v3.3. Approved by the dev on 2026-12-17. |
