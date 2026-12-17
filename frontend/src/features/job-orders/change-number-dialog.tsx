@@ -3,6 +3,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import {
+  ConfirmWarningsDialog,
+  useWarningConfirmation,
+} from '@/components/forms/confirm-warnings-dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -55,6 +59,29 @@ export function ChangeNumberDialog({
   const [error, setError] = useState('');
   const [problem, setProblem] = useState('');
   const [isPending, setIsPending] = useState(false);
+  // A number far after the last one asks to confirm first (JO_NUMBER_JUMP).
+  const warnings = useWarningConfirmation(save);
+
+  async function save(json: {
+    numberSeq: number;
+    confirmWarnings?: string[];
+  }): Promise<void> {
+    const saved = await getBrowserApi().request<JobOrder>(
+      jobOrderUrl(order.id) + '/number',
+      { method: 'POST', json, csrfToken },
+    );
+    toast.success(`${saved.number} saved.`);
+    await queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
+    onClose();
+  }
+
+  function showFailure(failure: unknown): void {
+    if (!(failure instanceof ApiError))
+      return setProblem('Unable to reach Ignition. Please try again.');
+    const detail = failure.details.find(({ field }) => field === 'numberSeq');
+    if (detail) return setError(detail.message);
+    setProblem(failure.message);
+  }
 
   async function confirm(): Promise<void> {
     const parsed = joNumberSchema.safeParse(value);
@@ -64,20 +91,11 @@ export function ChangeNumberDialog({
     setProblem('');
     setIsPending(true);
     try {
-      const saved = await getBrowserApi().request<JobOrder>(
-        jobOrderUrl(order.id) + '/number',
-        { method: 'POST', json: { numberSeq: Number(parsed.data) }, csrfToken },
-      );
-      toast.success(`${saved.number} saved.`);
-      await queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
-      onClose();
+      await warnings.submit({ numberSeq: Number(parsed.data) });
     } catch (failure) {
+      showFailure(failure);
+    } finally {
       setIsPending(false);
-      if (!(failure instanceof ApiError))
-        return setProblem('Unable to reach Ignition. Please try again.');
-      const detail = failure.details.find(({ field }) => field === 'numberSeq');
-      if (detail) return setError(detail.message);
-      setProblem(failure.message);
     }
   }
 
@@ -121,6 +139,15 @@ export function ChangeNumberDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <ConfirmWarningsDialog
+        warnings={warnings.confirmation?.warnings ?? null}
+        onConfirm={warnings.confirm}
+        onCancel={warnings.cancel}
+        onError={(failure) => {
+          warnings.cancel();
+          showFailure(failure);
+        }}
+      />
     </Dialog>
   );
 }

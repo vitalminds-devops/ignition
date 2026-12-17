@@ -245,3 +245,39 @@ it('asks for a JO number from 1 to 9999', async () => {
   expect(input).toHaveAccessibleDescription('Use 1 to 9999.');
   expect(request).not.toHaveBeenCalled();
 });
+
+it('asks to confirm a far-off JO number and resends with the warning', async () => {
+  const message =
+    'JO-2026-0999 is more than 100 after the last JO number used in 2026 (JO-2026-0012). Check it before saving.';
+  request
+    .mockRejectedValueOnce(
+      new ApiError(422, {
+        code: 'CONFIRMATION_REQUIRED',
+        message: 'Please confirm to continue.',
+        details: [{ code: 'JO_NUMBER_JUMP', field: 'numberSeq', message }],
+      }),
+    )
+    .mockResolvedValueOnce({
+      ...order('COMPLETED', ['changeNumber']),
+      number: 'JO-2026-0999',
+    });
+  const { dialog, input } = await openChangeNumber();
+  await userEvent.clear(input);
+  await userEvent.type(input, '0999');
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Change JO number' }),
+  );
+  const confirm = await screen.findByRole('alertdialog');
+  expect(confirm).toHaveTextContent(message);
+  await userEvent.click(
+    within(confirm).getByRole('button', { name: 'Confirm and save' }),
+  );
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenLastCalledWith('/job-orders/jo-1/number', {
+      method: 'POST',
+      json: { numberSeq: 999, confirmWarnings: ['JO_NUMBER_JUMP'] },
+      csrfToken: 'csrf',
+    }),
+  );
+  expect(toast.success).toHaveBeenCalledWith('JO-2026-0999 saved.');
+});
