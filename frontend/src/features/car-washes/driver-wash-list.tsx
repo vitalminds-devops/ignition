@@ -87,9 +87,10 @@ export function DriverWashList({
       ) : washes.isError ? (
         <ErrorState retry={() => void washes.refetch()} />
       ) : washes.data.data.length ? (
-        <ul className="space-y-3" data-tour="wash-list">
-          {washes.data.data.map((wash) => (
-            <li key={wash.id}>
+        <ul className="space-y-3">
+          {washes.data.data.map((wash, index) => (
+            // The first card, not the list: a long list leaves no room for the tip.
+            <li key={wash.id} data-tour={index === 0 ? 'wash-list' : undefined}>
               <Card>
                 <CardContent className="flex items-start gap-3">
                   <CarWashPhoto photo={wash.photo} className="size-16" />

@@ -92,11 +92,7 @@ export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
         <AssignedVehicle vehicle={context.data.assignedVehicle} />
         <TripButton open={open} now={now} />
       </div>
-      <section
-        className="space-y-3"
-        aria-labelledby="recent-trips"
-        data-tour="home-recent-trips"
-      >
+      <section className="space-y-3" aria-labelledby="recent-trips">
         <h2 id="recent-trips" className="text-lg font-semibold">
           Recent trips
         </h2>
@@ -105,9 +101,11 @@ export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
         ) : recent.isError ? (
           <ErrorState retry={() => void recent.refetch()} />
         ) : recent.data.data.length ? (
-          <TripCards trips={recent.data.data} />
+          <TripCards trips={recent.data.data} tourTarget="home-recent-trips" />
         ) : (
-          <EmptyState title="No trips yet" />
+          <div data-tour="home-recent-trips">
+            <EmptyState title="No trips yet" />
+          </div>
         )}
       </section>
     </div>

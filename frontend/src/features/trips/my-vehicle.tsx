@@ -87,18 +87,16 @@ export function MyVehicle({
               </DetailSection>
             )}
           </DetailCard>
-          <section
-            className="space-y-3"
-            aria-labelledby="vehicle-recent-trips"
-            data-tour="my-vehicle-trips"
-          >
+          <section className="space-y-3" aria-labelledby="vehicle-recent-trips">
             <h2 id="vehicle-recent-trips" className="text-lg font-semibold">
               Recent trips
             </h2>
             {trips.length ? (
-              <TripCards trips={trips} />
+              <TripCards trips={trips} tourTarget="my-vehicle-trips" />
             ) : (
-              <EmptyState title="No trips yet for this vehicle" />
+              <div data-tour="my-vehicle-trips">
+                <EmptyState title="No trips yet for this vehicle" />
+              </div>
             )}
           </section>
         </>

@@ -56,11 +56,18 @@ export function TripStatus({
   );
 }
 
-export function TripCards({ trips }: { trips: TripSummary[] }): JSX.Element {
+/** `tourTarget` marks the first card: a whole list can be taller than the screen, leaving no room for the tip. */
+export function TripCards({
+  trips,
+  tourTarget,
+}: {
+  trips: TripSummary[];
+  tourTarget?: string;
+}): JSX.Element {
   return (
     <ul className="space-y-3">
-      {trips.map((trip) => (
-        <li key={trip.id}>
+      {trips.map((trip, index) => (
+        <li key={trip.id} data-tour={index === 0 ? tourTarget : undefined}>
           <Link
             href={tripUrl(trip.id)}
             className="flex min-h-16 items-center gap-3 rounded-xl border bg-card p-4 transition-colors duration-150 hover:bg-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
@@ -117,16 +124,16 @@ export function TripList(): JSX.Element {
       ) : (
         <>
           <Tutorial id="page:trips" label="This page" steps={TRIPS_TUTORIAL} />
-          <div data-tour="trips-list">
-            {trips.data.data.length === 0 ? (
+          {trips.data.data.length === 0 ? (
+            <div data-tour="trips-list">
               <EmptyState
                 title="No trips yet"
                 description="Start a trip from Home before you drive."
               />
-            ) : (
-              <TripCards trips={trips.data.data} />
-            )}
-          </div>
+            </div>
+          ) : (
+            <TripCards trips={trips.data.data} tourTarget="trips-list" />
+          )}
           {/* shortcut: Load more grows one page up to the API maximum of 100 trips; add paging past that if drivers need older trips here. */}
           {trips.data.meta.totalItems > trips.data.data.length &&
             pageSize < MAX_PAGE_SIZE && (
