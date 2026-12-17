@@ -132,21 +132,33 @@ export function PeriodDialog({
   );
 }
 
-export function PeriodForm({
-  vehicleId,
-  type,
-  periods,
-  period,
-  csrfToken,
-  onDone,
-}: {
+interface PeriodFormProps {
   vehicleId: string;
   type: ComplianceType;
   periods: CompliancePeriod[];
   period?: CompliancePeriod;
   csrfToken: string;
   onDone: () => void;
-}) {
+}
+
+export function PeriodForm(props: PeriodFormProps) {
+  const { vehicleId, period, type } = props;
+  return (
+    <PeriodFormFields
+      key={`${vehicleId}:${period?.id ?? 'new'}:${type}`}
+      {...props}
+    />
+  );
+}
+
+function PeriodFormFields({
+  vehicleId,
+  type,
+  periods,
+  period,
+  csrfToken,
+  onDone,
+}: PeriodFormProps) {
   const queryClient = useQueryClient();
   const [message, setMessage] = useState('');
   const [isUploading, setIsUploading] = useState(false);
@@ -272,6 +284,7 @@ export function PeriodForm({
           render={({ field, fieldState }) => (
             <FileUploadField
               category="COMPLIANCE_DOCUMENT"
+              complianceType={type}
               label={period ? 'Replace document (optional)' : 'Document'}
               csrfToken={csrfToken}
               value={field.value || null}
