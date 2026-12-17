@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { driverName, listDrivers } from '@/features/drivers/api';
 import { listVehicles } from '@/features/vehicles/api';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import type { ApiPage } from '@/lib/api-client';
 import {
@@ -65,6 +66,19 @@ function useFilterOptions() {
   };
 }
 
+const CAR_WASHES_TUTORIAL = [
+  {
+    target: 'car-wash-create',
+    title: 'Record a car wash',
+    body: 'Add a wash for a driver and attach its photo.',
+  },
+  {
+    target: 'car-washes-filters',
+    title: 'Narrow the list',
+    body: 'Filter by vehicle, driver, or wash date.',
+  },
+];
+
 export function CarWashesList({
   initial,
   initialQuery,
@@ -76,6 +90,11 @@ export function CarWashesList({
   csrfToken: string;
   canCreate: boolean;
 }): JSX.Element {
+  useTutorial({
+    id: 'page:car-washes',
+    label: 'This page',
+    steps: CAR_WASHES_TUTORIAL,
+  });
   const router = useRouter();
   const params = carWashesQuery(useSearchParams());
   const query = params.toString();
@@ -115,6 +134,7 @@ export function CarWashesList({
       <div
         role="group"
         aria-label="Car wash filters"
+        data-tour="car-washes-filters"
         className="flex flex-wrap items-end gap-2"
       >
         <DataTableFacetedFilter

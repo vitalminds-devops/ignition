@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { showFormError } from '@/components/forms/form-errors';
@@ -9,6 +10,8 @@ import { describedBy, FieldError } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getBrowserApi } from '@/lib/api-client';
 import { lookupKeys, lookupUrl } from './api';
 import type { LookupType, LookupValue } from './api';
@@ -16,20 +19,24 @@ import { lookupNameSchema } from './schemas';
 import type { LookupNameValues } from './schemas';
 
 /** Saves a change to one value and refreshes every list and picker. */
+/** Stable, so the lookup table's memoized columns keep their rows mounted. */
 export function useSaveLookup(csrfToken: string) {
   const queryClient = useQueryClient();
-  return async (
-    id: string,
-    json: Partial<Pick<LookupValue, 'name' | 'sortOrder' | 'isActive'>>,
-  ): Promise<LookupValue> => {
-    const saved = await getBrowserApi().request<LookupValue>(lookupUrl(id), {
-      method: 'PATCH',
-      json,
-      csrfToken,
-    });
-    await queryClient.invalidateQueries({ queryKey: lookupKeys.all });
-    return saved;
-  };
+  return useCallback(
+    async (
+      id: string,
+      json: Partial<Pick<LookupValue, 'name' | 'sortOrder' | 'isActive'>>,
+    ): Promise<LookupValue> => {
+      const saved = await getBrowserApi().request<LookupValue>(lookupUrl(id), {
+        method: 'PATCH',
+        json,
+        csrfToken,
+      });
+      await queryClient.invalidateQueries({ queryKey: lookupKeys.all });
+      return saved;
+    },
+    [queryClient, csrfToken],
+  );
 }
 
 function NameInput({
@@ -94,6 +101,7 @@ export function AddLookupForm({
     <form
       noValidate
       onSubmit={(event) => void form.handleSubmit(submit)(event)}
+      data-tour="lookups-add"
       className="flex items-start gap-2 sm:max-w-md"
     >
       <NameInput
@@ -113,6 +121,23 @@ export function AddLookupForm({
   );
 }
 
+const RENAME_TUTORIAL: TutorialRegistration = {
+  id: 'action:lookup.rename',
+  label: 'Rename value',
+  steps: [
+    {
+      target: 'lookup-rename',
+      title: 'Type the new name',
+      body: 'Records that use this value show the new name.',
+    },
+    {
+      target: 'lookup-rename-save',
+      title: 'Save the name',
+      body: 'Cancel or Esc keeps the old name.',
+    },
+  ],
+};
+
 /** Inline rename inside a table row, with Save and Cancel. */
 export function RenameLookupForm({
   value,
@@ -127,6 +152,7 @@ export function RenameLookupForm({
     resolver: zodResolver(lookupNameSchema),
     defaultValues: { name: value.name },
   });
+  useTutorial(RENAME_TUTORIAL);
 
   async function submit({ name }: LookupNameValues): Promise<void> {
     if (name === value.name) return onDone();
@@ -147,13 +173,19 @@ export function RenameLookupForm({
         if (event.key === 'Escape') onDone();
       }}
       className="flex items-start gap-2 py-1"
+      data-tour="lookup-rename"
     >
       <NameInput
         id={'rename-' + value.id}
         label={'Name for ' + value.name}
         form={form}
       />
-      <Button type="submit" size="sm" disabled={form.formState.isSubmitting}>
+      <Button
+        type="submit"
+        size="sm"
+        disabled={form.formState.isSubmitting}
+        data-tour="lookup-rename-save"
+      >
         {form.formState.isSubmitting && <Spinner />}
         Save
       </Button>

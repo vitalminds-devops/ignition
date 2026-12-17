@@ -2,7 +2,7 @@
 openapi: "3.1.0"
 info:
   title: "Ignition API"
-  version: "1.0.1"
+  version: "1.1.0"
   license:
     name: "Proprietary"
   description: "REST API for Ignition (Vehicle Management System). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md."
@@ -1461,7 +1461,7 @@ paths:
       summary: "Add a period or renewal"
       tags:
         - "Compliance"
-      description: "**Permission:** create CompliancePeriod. **Stories:** US-09, US-10.\n\n422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate."
+      description: "**Permission:** create CompliancePeriod. **Stories:** US-09, US-10.\n\n422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate, when a registration period has no crDocumentFileId or uses the same file for the OR and the CR, or when an insurance period sends crDocumentFileId."
       x-permission: "create CompliancePeriod"
       parameters:
         - name: "vehicleId"
@@ -1504,7 +1504,7 @@ paths:
       summary: "Correct a period"
       tags:
         - "Compliance"
-      description: "**Permission:** update CompliancePeriod. **Stories:** AC-11.1.\n\n422 PERIOD_VOIDED, PERIOD_OVERLAP."
+      description: "**Permission:** update CompliancePeriod. **Stories:** AC-11.1.\n\n422 PERIOD_VOIDED, PERIOD_OVERLAP. 400 when a registration period would still have no CR, the OR and the CR would be the same file, or an insurance period sends crDocumentFileId."
       x-permission: "update CompliancePeriod"
       parameters:
         - name: "periodId"
@@ -2336,7 +2336,7 @@ paths:
       summary: "Create a job order (Draft)"
       tags:
         - "JobOrders"
-      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2.\n\nNumber assigned from the per-year counter (AC-17.2). 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create."
+      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2, AC-17.4, AC-17.6.\n\nNumber assigned from the per-year counter (AC-17.2) unless numberSeq is given; the year is always the year of dateRequested (AC-17.1, AC-17.4). An entered numberSeq raises the counter so automatic numbers continue after it (AC-17.6). 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year. 422 JO_NUMBER_LIMIT (field numberSeq) when the next automatic number would pass 9999. 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST, JO_NUMBER_JUMP). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create."
       x-permission: "create JobOrder"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2364,6 +2364,8 @@ paths:
           "$ref": "#/components/responses/Unauthenticated"
         "403":
           "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
   "/job-orders/{jobOrderId}":
@@ -2786,6 +2788,53 @@ paths:
           "$ref": "#/components/responses/Conflict"
         "422":
           "$ref": "#/components/responses/BusinessRuleViolation"
+  "/job-orders/{jobOrderId}/number":
+    post:
+      operationId: "changeJobOrderNumber"
+      summary: "Change JO number"
+      tags:
+        - "JobOrders"
+      description: "**Permission:** update JobOrder. **Stories:** AC-17.5, AC-17.6, BR-19, BR-21.
+
+Allowed in every status, including COMPLETED and CANCELLED. Sets the number to JO-{YYYY}-{NNNN}, where YYYY is the year of the current dateRequested and NNNN is numberSeq. Changes only the number, never the status or approval, and raises that year's counter so automatic numbers continue after it. Audited as job_order.number_changed with the old and new number. 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year. 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) when numberSeq is more than 100 after the year's last JO number."
+      x-permission: "update JobOrder"
+      parameters:
+        - name: "jobOrderId"
+          in: "path"
+          required: true
+          schema:
+            "$ref": "#/components/schemas/Uuid"
+        - "$ref": "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ChangeJobOrderNumberRequest"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - "data"
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/JobOrder"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/BusinessRuleViolation"
   "/job-orders/{jobOrderId}/events":
     get:
       operationId: "listJobOrderEvents"
@@ -3082,7 +3131,7 @@ paths:
       summary: "File a pre-trip checklist"
       tags:
         - "Checklists"
-      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
+      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
       x-permission: "create Checklist"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -4386,6 +4435,7 @@ components:
         - "LICENSE_EXPIRED"
         - "TRIP_DISTANCE_HIGH"
         - "APPROVAL_WILL_RESET"
+        - "JO_NUMBER_JUMP"
     ReportType:
       type: "string"
       enum:
@@ -5285,6 +5335,10 @@ components:
           "$ref": "#/components/schemas/Date"
         documentFileId:
           "$ref": "#/components/schemas/Uuid"
+          description: "The OR for registration, the policy for insurance"
+        crDocumentFileId:
+          "$ref": "#/components/schemas/Uuid"
+          description: "The CR. Required for REGISTRATION and different from documentFileId; refused for INSURANCE (AC-09.5)"
     CreateCompanyVehicleRequest:
       type: "object"
       required:
@@ -5540,6 +5594,7 @@ components:
         - "status"
         - "coverage"
         - "document"
+        - "crDocument"
         - "voidReason"
         - "voidedAt"
         - "voidedBy"
@@ -5573,6 +5628,12 @@ components:
             - "EXPIRED"
         document:
           "$ref": "#/components/schemas/FileRef"
+          description: "The OR for registration, the policy for insurance"
+        crDocument:
+          description: "The CR for registration (AC-12.5); null for insurance and for registration periods saved before the OR and CR split"
+          oneOf:
+            - "$ref": "#/components/schemas/FileRef"
+            - type: "null"
         voidReason:
           type:
             - "string"
@@ -5604,6 +5665,10 @@ components:
           "$ref": "#/components/schemas/Date"
         documentFileId:
           "$ref": "#/components/schemas/Uuid"
+          description: "Replaces the OR (registration) or the policy (insurance)"
+        crDocumentFileId:
+          "$ref": "#/components/schemas/Uuid"
+          description: "Replaces the CR. Registration only; required when the period has no CR yet (AC-09.5)"
     VoidPeriodRequest:
       type: "object"
       required:
@@ -6524,7 +6589,8 @@ components:
               - "cancel"
               - "attachReceipt"
               - "removeReceipt"
-          description: "Worked out on the server for the current user. Lifecycle actions reflect the current state and user permission. Receipt actions follow BR-21 and the current user's update permission."
+              - "changeNumber"
+          description: "Worked out on the server for the current user. Lifecycle actions reflect the current state and user permission. Receipt actions follow BR-21 and the current user's update permission. changeNumber is offered in every status to users with update permission (BR-19, BR-21)."
         createdAt:
           "$ref": "#/components/schemas/Timestamp"
         updatedAt:
@@ -6554,6 +6620,8 @@ components:
           oneOf:
             - "$ref": "#/components/schemas/Uuid"
             - type: "null"
+        numberSeq:
+          "$ref": "#/components/schemas/JobOrderNumberSeq"
         dateRequested:
           "$ref": "#/components/schemas/Date"
         odometer:
@@ -6673,6 +6741,23 @@ components:
           type: "string"
           maxLength: 2000
           minLength: 1
+    JobOrderNumberSeq:
+      type: "integer"
+      minimum: 1
+      maximum: 9999
+      description: "The NNNN part of JO-{YYYY}-{NNNN}. Omit on create for the next automatic number (AC-17.4)."
+    ChangeJobOrderNumberRequest:
+      type: "object"
+      required:
+        - "numberSeq"
+      additionalProperties: false
+      properties:
+        numberSeq:
+          "$ref": "#/components/schemas/JobOrderNumberSeq"
+        confirmWarnings:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/WarningCode"
     ReasonRequest:
       type: "object"
       required:

@@ -22,6 +22,11 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { tripUrl } from '@/features/trips/api';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial, useTutorial } from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { formatManilaDateTime } from '@/lib/formatters';
 import { discardOutboxEntries } from './outbox-store';
 import type { OutboxKind, QueuedEntry } from './outbox-store';
@@ -40,6 +45,19 @@ const EDIT_PATHS: Record<OutboxKind, string> = {
   CAR_WASH: '/m/wash/new',
 };
 
+const OUTBOX_TUTORIAL = [
+  {
+    target: 'outbox-send',
+    title: 'Send now when you have signal',
+    body: 'Entries also send on their own when signal returns. Until then they stay on this phone.',
+  },
+  {
+    target: 'outbox-entries',
+    title: 'Fix what needs attention',
+    body: 'An entry the server refused shows why. Tap Edit to fix and resend it, or Discard to drop it.',
+  },
+];
+
 export function editEntryUrl(entry: QueuedEntry): string {
   return (
     EDIT_PATHS[entry.kind] +
@@ -48,8 +66,42 @@ export function editEntryUrl(entry: QueuedEntry): string {
   );
 }
 
+const SEND_TUTORIAL: TutorialRegistration = {
+  id: 'action:outbox.send',
+  label: 'Send now',
+  steps: [
+    {
+      target: 'outbox-send',
+      title: 'Send your entries now',
+      body: 'They also send on their own when the phone has signal. Tap this when signal is back and you don’t want to wait.',
+    },
+  ],
+};
+
+const DISCARD_TUTORIAL: TutorialRegistration = {
+  id: 'action:outbox.discard',
+  label: 'Discard entry',
+  steps: [
+    {
+      target: 'outbox-discard-effect',
+      title: 'Check what discarding removes',
+      body: 'The entry is deleted from this phone and never sent. A waiting end of the same trip goes with it.',
+    },
+    {
+      target: 'outbox-discard-confirm',
+      title: 'Discard the entry',
+      body: 'This can’t be undone. Keep leaves it in the Outbox.',
+    },
+  ],
+};
+
 /** `/m/outbox`: the driver's entries on this phone (US-43). Works offline (BR-36). */
 export function OutboxPage(): JSX.Element {
+  useTutorial({
+    id: 'page:outbox',
+    label: 'This page',
+    steps: OUTBOX_TUTORIAL,
+  });
   const { entries, isPending } = useOutboxEntries();
   const [isSignInNeeded, setIsSignInNeeded] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -69,6 +121,8 @@ export function OutboxPage(): JSX.Element {
     }
   }
 
+  const guardedSend = useGuardedAction(SEND_TUTORIAL, () => void sendNow());
+
   const waiting = entries.filter(({ status }) => status === 'WAITING');
   const needsAttention = entries.filter(
     ({ status }) => status === 'NEEDS_ATTENTION',
@@ -79,9 +133,10 @@ export function OutboxPage(): JSX.Element {
         <h1 className="text-2xl font-semibold tracking-tight">Outbox</h1>
         <Button
           className="h-11"
+          data-tour="outbox-send"
           disabled={!waiting.length}
           isPending={isSending}
-          onClick={() => void sendNow()}
+          onClick={guardedSend}
         >
           Send now
         </Button>
@@ -97,19 +152,21 @@ export function OutboxPage(): JSX.Element {
           </AlertDescription>
         </Alert>
       )}
-      {isPending && <Skeleton className="h-28 w-full rounded-xl" />}
-      {!isPending && !entries.length && (
-        <EmptyState
-          title="Nothing waiting"
-          description="Everything you filed has been sent."
+      <div className="space-y-6" data-tour="outbox-entries">
+        {isPending && <Skeleton className="h-28 w-full rounded-xl" />}
+        {!isPending && !entries.length && (
+          <EmptyState
+            title="Nothing waiting"
+            description="Everything you filed has been sent."
+          />
+        )}
+        <EntryGroup
+          title="Needs attention"
+          entries={needsAttention}
+          all={entries}
         />
-      )}
-      <EntryGroup
-        title="Needs attention"
-        entries={needsAttention}
-        all={entries}
-      />
-      <EntryGroup title="Waiting to send" entries={waiting} all={entries} />
+        <EntryGroup title="Waiting to send" entries={waiting} all={entries} />
+      </div>
     </div>
   );
 }
@@ -168,7 +225,18 @@ function EntryCard({
           <div role="note" className="space-y-1 text-sm">
             <p className="font-medium">{error.message}</p>
             {error.details.map((detail, index) => (
-              <p key={`${detail.field}-${index}`}>{detail.message}</p>
+              <p key={`${detail.field}-${index}`}>
+                {detail.field === 'openChecklistId' ? (
+                  <Link
+                    className="font-medium underline"
+                    href={tripUrl(detail.message)}
+                  >
+                    Open that trip
+                  </Link>
+                ) : (
+                  detail.message
+                )}
+              </p>
             ))}
           </div>
         )}
@@ -218,17 +286,23 @@ function DiscardButton({
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
+        <Tutorial {...DISCARD_TUTORIAL} />
         <AlertDialogHeader>
           <AlertDialogTitle>Discard this entry?</AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription data-tour="outbox-discard-effect">
             {dependents.length
               ? 'It will not be sent. Its end trip, waiting in the Outbox, is discarded too.'
               : 'It will not be sent.'}
           </AlertDialogDescription>
+          <TutorialReplayLink
+            id={DISCARD_TUTORIAL.id}
+            className="-ml-3 self-start"
+          />
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep</AlertDialogCancel>
           <AlertDialogAction
+            data-tour="outbox-discard-confirm"
             variant="destructive"
             onClick={() => void discard()}
           >

@@ -213,7 +213,7 @@ export function FuelForm({
         >
           Cancel
         </Button>
-        <Button type="submit" isPending={isSubmitting}>
+        <Button type="submit" isPending={isSubmitting} data-tour="fuel-save">
           {entry ? 'Save changes' : 'Record fuel'}
         </Button>
       </DialogFooter>
@@ -303,7 +303,7 @@ function PurchaseSection({
   }
 
   return (
-    <FormSection title="Purchase">
+    <FormSection title="Purchase" data-tour="fuel-purchase">
       <div className="grid gap-4 sm:grid-cols-2">
         <Controller
           name="purchaseDate"
@@ -441,7 +441,7 @@ function PaymentSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
   const invoiceError = errors.salesInvoice?.message;
   const poError = errors.poNumber?.message;
   return (
-    <FormSection title="Payment">
+    <FormSection title="Payment" data-tour="fuel-payment">
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField id="poNumber" label="PO number" error={poError}>
           <Input
@@ -546,7 +546,7 @@ function ChargeSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
   const siteAreas = useLookupOptions('SITE_AREA', entry?.siteArea);
   const noteError = form.formState.errors.note?.message;
   return (
-    <FormSection title="Charge to">
+    <FormSection title="Charge to" data-tour="fuel-charge">
       <div className="grid gap-4 sm:grid-cols-2">
         <Controller
           name="departmentId"

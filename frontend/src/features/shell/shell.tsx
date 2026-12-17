@@ -46,6 +46,10 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { roleLabels } from '@/features/auth/session';
+import { TakeATourButton } from '@/features/tutorials/take-a-tour';
+import type { TutorialStep } from '@/features/tutorials/tutorial-model';
+import { TutorialProvider } from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import type { Session } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -66,7 +70,7 @@ export function OfficeNavigation({
   const ability = useAbility<ReturnType<typeof createAbility>>();
   const { setOpenMobile } = useSidebar();
   return (
-    <nav aria-label="Office navigation">
+    <nav aria-label="Office navigation" data-tour="navigation">
       {officeNavigation.map(({ label, items }) => {
         const visible = items.filter((item) => canOpen(ability, item));
         if (!visible.length) return null;
@@ -131,6 +135,18 @@ async function leaveToLogin(userId: string): Promise<void> {
   window.location.replace(new URL('/login', window.location.origin));
 }
 
+function signOutSteps(isDriver: boolean): TutorialStep[] {
+  return [
+    {
+      target: 'account-menu',
+      title: 'Sign out of Ignition',
+      body: isDriver
+        ? 'Sign in again with your username and password. If entries still wait in the Outbox, you’re asked first.'
+        : 'Always sign out on a shared computer. Sign in again with your username and password.',
+    },
+  ];
+}
+
 function AccountMenu({ session }: { session: Session }) {
   const { user, csrfToken } = session;
   const fullName = user.firstName + ' ' + user.lastName;
@@ -159,6 +175,18 @@ function AccountMenu({ session }: { session: Session }) {
     if (count) setUnsentCount(count);
     else logout.mutate();
   }
+  const guardedSignOut = useGuardedAction(
+    {
+      id: 'action:account.sign-out',
+      label: 'Sign out',
+      steps: signOutSteps(user.role === 'DRIVER'),
+      // It's in the header on every page; listing it would turn every page replay into a menu.
+      isListed: false,
+    },
+    () => void signOut(),
+  );
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const isSignOutChosen = useRef(false);
 
   return (
     <>
@@ -172,7 +200,12 @@ function AccountMenu({ session }: { session: Session }) {
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="h-11 gap-2 px-2">
+          <Button
+            ref={menuButton}
+            variant="ghost"
+            className="h-11 gap-2 px-2"
+            data-tour="account-menu"
+          >
             <UserAvatar
               firstName={user.firstName}
               lastName={user.lastName}
@@ -189,7 +222,18 @@ function AccountMenu({ session }: { session: Session }) {
             />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuContent
+          align="end"
+          className="min-w-48"
+          onCloseAutoFocus={(event) => {
+            // Sign out is gone once the menu closes, so the tip points at the menu button.
+            if (!isSignOutChosen.current) return;
+            isSignOutChosen.current = false;
+            event.preventDefault();
+            menuButton.current?.focus();
+            guardedSignOut({ currentTarget: menuButton.current });
+          }}
+        >
           <DropdownMenuLabel className="text-xs text-muted-foreground">
             {roleLabels[user.role]}
           </DropdownMenuLabel>
@@ -203,7 +247,9 @@ function AccountMenu({ session }: { session: Session }) {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             disabled={logout.isPending}
-            onSelect={() => void signOut()}
+            onSelect={() => {
+              isSignOutChosen.current = true;
+            }}
           >
             Sign out
           </DropdownMenuItem>
@@ -277,6 +323,8 @@ function OfficeShell({
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 sm:px-5 md:rounded-t-xl">
           <SidebarTrigger
             ref={trigger}
+            // Same anchor as the sidebar nav: it wins only when the sidebar is a closed sheet.
+            data-tour="navigation"
             className="size-11 md:size-8"
             aria-label="Toggle office navigation"
             aria-expanded={isMobile ? openMobile : open}
@@ -289,6 +337,7 @@ function OfficeShell({
             <PlateSearch userId={session.user.id} />
           )}
           <div className="ml-auto flex items-center gap-1">
+            <TakeATourButton />
             {ability.can('read', 'Reminder') && (
               <ReminderBell count={session.counts.expiringItems} />
             )}
@@ -327,7 +376,10 @@ function DriverShell({
               <AppLogoMark className="size-7" /> Ignition
             </Link>
           </Button>
-          <AccountMenu session={session} />
+          <div className="flex items-center gap-1">
+            <TakeATourButton />
+            <AccountMenu session={session} />
+          </div>
         </div>
       </header>
       <main
@@ -342,27 +394,33 @@ function DriverShell({
         aria-label="Driver navigation"
         className="fixed inset-x-0 bottom-0 z-30 border-t bg-background pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-4 gap-1 p-1.5">
-          {driverNavigation.map(({ label, href, icon: Icon }) => {
-            const isCurrent =
-              href === '/m' ? pathname === href : pathname.startsWith(href);
-            return (
-              <Button
-                key={href}
-                asChild
-                variant="ghost"
-                className={cn(
-                  'h-14 flex-col gap-1 px-1 text-xs',
-                  isCurrent && 'bg-accent font-semibold',
-                )}
-              >
-                <Link href={href} aria-current={isCurrent ? 'page' : undefined}>
-                  <Icon aria-hidden className="size-5" />
-                  {label}
-                </Link>
-              </Button>
-            );
-          })}
+        {/* The 8px inset keeps the tutorial outline around the buttons on screen. */}
+        <div className="mx-auto max-w-lg p-2">
+          <div className="grid grid-cols-4 gap-1" data-tour="driver-navigation">
+            {driverNavigation.map(({ label, href, icon: Icon }) => {
+              const isCurrent =
+                href === '/m' ? pathname === href : pathname.startsWith(href);
+              return (
+                <Button
+                  key={href}
+                  asChild
+                  variant="ghost"
+                  className={cn(
+                    'h-14 flex-col gap-1 px-1 text-xs',
+                    isCurrent && 'bg-accent font-semibold',
+                  )}
+                >
+                  <Link
+                    href={href}
+                    aria-current={isCurrent ? 'page' : undefined}
+                  >
+                    <Icon aria-hidden className="size-5" />
+                    {label}
+                  </Link>
+                </Button>
+              );
+            })}
+          </div>
         </div>
       </nav>
     </div>
@@ -381,17 +439,19 @@ export function AuthenticatedShell({
   return (
     <AbilityProvider value={ability}>
       <SkipLink />
-      {session.user.role === 'DRIVER' ? (
-        <DriverShell session={session} pathname={pathname}>
-          {children}
-        </DriverShell>
-      ) : (
-        <SidebarProvider>
-          <OfficeShell session={session} pathname={pathname}>
+      <TutorialProvider userId={session.user.id}>
+        {session.user.role === 'DRIVER' ? (
+          <DriverShell session={session} pathname={pathname}>
             {children}
-          </OfficeShell>
-        </SidebarProvider>
-      )}
+          </DriverShell>
+        ) : (
+          <SidebarProvider>
+            <OfficeShell session={session} pathname={pathname}>
+              {children}
+            </OfficeShell>
+          </SidebarProvider>
+        )}
+      </TutorialProvider>
     </AbilityProvider>
   );
 }

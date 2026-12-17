@@ -22,7 +22,16 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowDownAZ, GripVertical, Pencil } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { createContext, useContext, useId, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table';
@@ -48,6 +57,10 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial, useTutorial } from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import {
@@ -66,10 +79,64 @@ const SCREEN_READER_INSTRUCTIONS = {
 };
 
 // Values only move up and down, so keep the dragged row in its column.
+const LOOKUPS_TUTORIAL = [
+  {
+    target: 'lookups-tabs',
+    title: 'Pick a list',
+    body: 'Each tab is one list that forms offer. Drag a value’s handle to reorder it, rename it with the pencil, or switch it off.',
+  },
+  {
+    target: 'lookups-sort',
+    title: 'Sort the list A–Z',
+    body: 'Replace the current order with alphabetical order. You can still drag values afterwards.',
+  },
+  {
+    target: 'lookups-add',
+    title: 'Add a value',
+    body: 'Type a name and choose Add. It appears at the end of the open list.',
+  },
+];
+
+/** One switch per value, so a menu replay only explains (`isRepeated`). */
+const STATUS_TUTORIAL: TutorialRegistration & { isRepeated: true } = {
+  id: 'action:lookup.status',
+  label: 'Switch a value on or off',
+  isRepeated: true,
+  steps: [
+    {
+      target: 'lookup-status',
+      title: 'Switch the value on or off',
+      body: 'An inactive value stays on past records but isn’t offered for new ones. It saves as soon as you switch it.',
+    },
+  ],
+};
+
+const SORT_TUTORIAL: TutorialRegistration = {
+  id: 'action:lookup.sort',
+  label: 'Sort A–Z',
+  steps: [
+    {
+      target: 'lookups-sort-effect',
+      title: 'Check what sorting does',
+      body: 'Every value moves into A–Z order, replacing the order you dragged.',
+    },
+    {
+      target: 'lookups-sort-confirm',
+      title: 'Sort the list',
+      body: 'Cancel keeps the current order.',
+    },
+  ],
+};
+
 const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 /** `/admin/lookups`: one tab per list, synced to `?type=`. */
 export function LookupsPage({ csrfToken }: { csrfToken: string }) {
+  useTutorial({
+    id: 'page:lookups',
+    label: 'This page',
+    steps: LOOKUPS_TUTORIAL,
+  });
   const router = useRouter();
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const type = toLookupType(useSearchParams().get('type'));
@@ -92,7 +159,11 @@ export function LookupsPage({ csrfToken }: { csrfToken: string }) {
         }
       >
         <div className="flex items-center gap-4 shadow-[inset_0_-1px_0_var(--color-border)]">
-          <TabsList aria-label="Lists" className="min-w-0 flex-1">
+          <TabsList
+            aria-label="Lists"
+            data-tour="lookups-tabs"
+            className="min-w-0 flex-1"
+          >
             {lookupTypes.map(({ value, label }) => (
               <TabsTrigger key={value} value={value}>
                 {label}
@@ -163,28 +234,110 @@ function LookupList({
     onDragCancel: ({ active }) => `Moving ${nameOf(active.id)} was cancelled.`,
   };
 
-  async function run(
-    work: () => Promise<unknown>,
-    done: string,
-  ): Promise<void> {
-    setIsSaving(true);
-    try {
-      await toast
-        .promise(work(), {
-          loading: 'Saving…',
-          success: done,
-          error: (error: unknown) =>
-            error instanceof ApiError
-              ? error.message
-              : 'Unable to reach Ignition. Please try again.',
-        })
-        .unwrap();
-    } catch {
-      // The toast shows the error.
-    } finally {
-      setIsSaving(false);
-    }
-  }
+  const run = useCallback(
+    async (work: () => Promise<unknown>, done: string): Promise<void> => {
+      setIsSaving(true);
+      try {
+        await toast
+          .promise(work(), {
+            loading: 'Saving…',
+            success: done,
+            error: (error: unknown) =>
+              error instanceof ApiError
+                ? error.message
+                : 'Unable to reach Ignition. Please try again.',
+          })
+          .unwrap();
+      } catch {
+        // The toast shows the error.
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [],
+  );
+  const pendingToggle = useRef<(() => void) | null>(null);
+  const guardStatus = useGuardedAction(
+    { ...STATUS_TUTORIAL, isEnabled: rows.length > 0 },
+    () => pendingToggle.current?.(),
+  );
+  // Switches read it when clicked, so the columns needn't change with it.
+  const guardStatusRef = useRef(guardStatus);
+  useEffect(() => {
+    guardStatusRef.current = guardStatus;
+  }, [guardStatus]);
+  // Inline cells remount whenever the columns change, which would clear a rename in progress.
+  const columns = useMemo<ColumnDef<LookupValue>[]>(
+    () => [
+      {
+        id: 'order',
+        header: () => <span className="sr-only">Order</span>,
+        meta: { className: 'w-12 px-2' },
+        cell: ({ row: { original: value } }) => (
+          <DragHandle name={value.name} />
+        ),
+      },
+      {
+        id: 'name',
+        header: 'Name',
+        meta: { className: 'w-full whitespace-normal' },
+        cell: ({ row: { original: value } }) =>
+          editingId === value.id ? (
+            <RenameLookupForm
+              value={value}
+              onSave={save}
+              onDone={() => setEditingId(undefined)}
+            />
+          ) : (
+            <span
+              className={
+                value.isActive ? 'font-medium' : 'text-muted-foreground'
+              }
+            >
+              {value.name}
+            </span>
+          ),
+      },
+      {
+        id: 'active',
+        header: 'Active',
+        cell: ({ row: { original: value } }) => (
+          <Switch
+            data-tour="lookup-status"
+            aria-label={value.name + ' active'}
+            checked={value.isActive}
+            disabled={isSaving}
+            onClick={(event) => {
+              const isActive = !value.isActive;
+              pendingToggle.current = () =>
+                void run(
+                  () => save(value.id, { isActive }),
+                  value.name + (isActive ? ' activated' : ' deactivated'),
+                );
+              guardStatusRef.current(event);
+            }}
+          />
+        ),
+      },
+      {
+        id: 'actions',
+        header: () => <span className="sr-only">Actions</span>,
+        meta: { className: 'w-14 px-2 text-right' },
+        cell: ({ row: { original: value } }) => (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={'Rename ' + value.name}
+            disabled={editingId === value.id}
+            onClick={() => setEditingId(value.id)}
+          >
+            <Pencil aria-hidden />
+          </Button>
+        ),
+      },
+    ],
+    [editingId, isSaving, run, save],
+  );
 
   async function drop({ active, over }: DragEndEvent): Promise<void> {
     if (!over || active.id === over.id) return;
@@ -224,67 +377,6 @@ function LookupList({
         }
       />
     );
-  const columns: ColumnDef<LookupValue>[] = [
-    {
-      id: 'order',
-      header: () => <span className="sr-only">Order</span>,
-      meta: { className: 'w-12 px-2' },
-      cell: ({ row: { original: value } }) => <DragHandle name={value.name} />,
-    },
-    {
-      id: 'name',
-      header: 'Name',
-      meta: { className: 'w-full whitespace-normal' },
-      cell: ({ row: { original: value } }) =>
-        editingId === value.id ? (
-          <RenameLookupForm
-            value={value}
-            onSave={save}
-            onDone={() => setEditingId(undefined)}
-          />
-        ) : (
-          <span
-            className={value.isActive ? 'font-medium' : 'text-muted-foreground'}
-          >
-            {value.name}
-          </span>
-        ),
-    },
-    {
-      id: 'active',
-      header: 'Active',
-      cell: ({ row: { original: value } }) => (
-        <Switch
-          aria-label={value.name + ' active'}
-          checked={value.isActive}
-          disabled={isSaving}
-          onCheckedChange={(isActive) =>
-            void run(
-              () => save(value.id, { isActive }),
-              value.name + (isActive ? ' activated' : ' deactivated'),
-            )
-          }
-        />
-      ),
-    },
-    {
-      id: 'actions',
-      header: () => <span className="sr-only">Actions</span>,
-      meta: { className: 'w-14 px-2 text-right' },
-      cell: ({ row: { original: value } }) => (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={'Rename ' + value.name}
-          disabled={editingId === value.id}
-          onClick={() => setEditingId(value.id)}
-        >
-          <Pencil aria-hidden />
-        </Button>
-      ),
-    },
-  ];
-
   return (
     <>
       {toolbar &&
@@ -411,22 +503,34 @@ function SortDialog({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" size="sm" disabled={disabled}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          data-tour="lookups-sort"
+        >
           <ArrowDownAZ aria-hidden />
           Sort A–Z
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
+        <Tutorial {...SORT_TUTORIAL} />
         <AlertDialogHeader>
           <AlertDialogTitle>Sort {label} A–Z?</AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription data-tour="lookups-sort-effect">
             This replaces the current order. You can still drag values
             afterwards.
           </AlertDialogDescription>
+          <TutorialReplayLink
+            id={SORT_TUTORIAL.id}
+            className="-ml-3 self-start"
+          />
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={onSort}>Sort</AlertDialogAction>
+          <AlertDialogAction onClick={onSort} data-tour="lookups-sort-confirm">
+            Sort
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

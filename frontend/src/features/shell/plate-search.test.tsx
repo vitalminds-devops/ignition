@@ -131,6 +131,18 @@ it('opens with Ctrl+K', async () => {
   expect(await screen.findByRole('dialog')).toBeInTheDocument();
 });
 
+it('ignores a keydown without a key, as browser autofill sends', () => {
+  show(found([]));
+  const errors = vi.fn();
+  window.addEventListener('error', errors);
+
+  document.dispatchEvent(new Event('keydown'));
+
+  window.removeEventListener('error', errors);
+  expect(errors).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
 it('says when no vehicles match', async () => {
   show(found([]));
   const user = userEvent.setup();

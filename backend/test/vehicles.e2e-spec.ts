@@ -297,6 +297,7 @@ it.each([
         startDate: '2026-01-01',
         endDate: '2026-12-31',
         documentFileId: randomUUID(),
+        crDocumentFileId: randomUUID(),
       };
       return companyBody({ initialPeriods: [period, period] });
     },

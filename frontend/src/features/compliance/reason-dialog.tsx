@@ -16,6 +16,9 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 
 const MAX_REASON = 500;
@@ -31,6 +34,7 @@ export function ReasonDialog({
   onOpenChange,
   children,
   onConfirm,
+  tutorial,
 }: {
   title: string;
   description: string;
@@ -41,6 +45,8 @@ export function ReasonDialog({
   onOpenChange: (open: boolean) => void;
   children?: ReactNode;
   onConfirm: (reason: string) => Promise<void>;
+  /** Steps point at `reason` and `reason-confirm`. */
+  tutorial?: TutorialRegistration;
 }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -81,9 +87,13 @@ export function ReasonDialog({
     <Dialog open={open} onOpenChange={changeOpen}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent size="sm">
+        {tutorial && <Tutorial {...tutorial} />}
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
+          {tutorial && (
+            <TutorialReplayLink id={tutorial.id} className="-ml-3 self-start" />
+          )}
         </DialogHeader>
         <DialogBody className="gap-4">
           {message && (
@@ -95,6 +105,7 @@ export function ReasonDialog({
           <FormField id="reason" label="Reason" error={error}>
             <Textarea
               id="reason"
+              data-tour="reason"
               value={reason}
               maxLength={MAX_REASON}
               placeholder="Say what was wrong, e.g. dates entered for the wrong vehicle"
@@ -113,6 +124,7 @@ export function ReasonDialog({
             Cancel
           </Button>
           <Button
+            data-tour="reason-confirm"
             variant={destructive ? 'destructive' : 'default'}
             isPending={isPending}
             onClick={() => void confirm()}

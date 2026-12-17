@@ -20,11 +20,17 @@ const LABELS = {
     title: 'First registration',
     reference: 'Registration number',
     placeholder: '123456789',
+    // AC-09.5: the OR and the CR are separate uploads.
+    documents: [
+      { field: 'documentFileId', label: 'OR' },
+      { field: 'crDocumentFileId', label: 'CR' },
+    ],
   },
   INSURANCE: {
     title: 'First insurance',
     reference: 'Policy number',
     placeholder: 'PC-2026-001234',
+    documents: [{ field: 'documentFileId', label: 'Document' }],
   },
 } as const;
 
@@ -97,21 +103,24 @@ export function FirstPeriodSection({
               />
             ))}
           </div>
-          <Controller
-            name={`${base}.documentFileId`}
-            control={form.control}
-            render={({ field, fieldState }) => (
-              <FileUploadField
-                category="COMPLIANCE_DOCUMENT"
-                complianceType={type}
-                label="Document"
-                csrfToken={csrfToken}
-                value={field.value || null}
-                onChange={(value) => field.onChange(value ?? '')}
-                error={fieldState.error?.message}
-              />
-            )}
-          />
+          {labels.documents.map(({ field: name, label }) => (
+            <Controller
+              key={name}
+              name={`${base}.${name}`}
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <FileUploadField
+                  category="COMPLIANCE_DOCUMENT"
+                  complianceType={type}
+                  label={label}
+                  csrfToken={csrfToken}
+                  value={field.value || null}
+                  onChange={(value) => field.onChange(value ?? '')}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          ))}
         </>
       )}
     </FormSection>

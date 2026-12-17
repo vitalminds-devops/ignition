@@ -8,12 +8,13 @@ import { PlateChip } from '@/components/plate-chip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tutorial, useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDateTime, formatOdometer } from '@/lib/formatters';
 import { endTripUrl, getTrip, tripKeys, tripUrl } from './api';
 import type { Trip } from './api';
 import { InspectionGrid } from './inspection-grid';
-import { TripForm } from './trip-form';
+import { EDIT_TRIP_TUTORIAL, TripForm } from './trip-form';
 import { TripStatus } from './trip-list';
 
 function useTrip(id: string) {
@@ -44,6 +45,34 @@ function TripLoader({
   return children(trip.data);
 }
 
+const TRIP_DETAIL_TUTORIAL = [
+  {
+    target: 'trip-status',
+    title: 'Check the trip status',
+    body: 'Open until you end it, Overdue after a day, then Completed. Needs repair means the inspection found a problem.',
+  },
+  {
+    target: 'trip-end',
+    title: 'End the trip',
+    body: 'When you’re back, tap End trip to record the odometer out.',
+  },
+  {
+    target: 'trip-edit',
+    title: 'Fix a mistake',
+    body: 'While the trip is Open, tap Edit to correct the route, odometer in, or inspection.',
+  },
+  {
+    target: 'trip-summary',
+    title: 'Review the trip',
+    body: 'The route, odometer readings, distance, tools, and remarks.',
+  },
+  {
+    target: 'trip-inspection',
+    title: 'Review the inspection',
+    body: 'What you checked before driving and the result for each item.',
+  },
+];
+
 function canChange(trip: Trip): boolean {
   return trip.status === 'OPEN' && trip.allowedActions.includes('update');
 }
@@ -54,17 +83,35 @@ export function TripDetail({ id }: { id: string }): JSX.Element {
     <TripLoader id={id}>
       {(trip) => (
         <div className="space-y-6">
+          <Tutorial
+            id="page:trip-detail"
+            label="This page"
+            steps={TRIP_DETAIL_TUTORIAL}
+          />
           <div className="space-y-3">
             <h1 className="text-2xl font-semibold tracking-tight">Trip</h1>
             <PlateChip size="lg">{trip.vehicle.plateNumber}</PlateChip>
-            <TripStatus trip={trip} />
+            <div className="w-fit" data-tour="trip-status">
+              <TripStatus trip={trip} />
+            </div>
           </div>
           {canChange(trip) && (
             <div className="grid gap-3">
-              <Button asChild size="lg" className="h-14 text-base">
+              <Button
+                asChild
+                size="lg"
+                className="h-14 text-base"
+                data-tour="trip-end"
+              >
                 <Link href={endTripUrl({ id: trip.id })}>End trip</Link>
               </Button>
-              <Button asChild variant="outline" size="lg" className="h-12">
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="h-12"
+                data-tour="trip-edit"
+              >
                 <Link href={tripUrl(trip.id) + '/edit'}>Edit</Link>
               </Button>
             </div>
@@ -88,7 +135,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function TripSummaryCard({ trip }: { trip: Trip }) {
   return (
-    <Card>
+    <Card data-tour="trip-summary">
       <CardContent>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3">
           <Row label="Started">{formatManilaDateTime(trip.startedAt)}</Row>
@@ -134,7 +181,7 @@ function TripSummaryCard({ trip }: { trip: Trip }) {
 
 function InspectionCard({ trip }: { trip: Trip }) {
   return (
-    <Card>
+    <Card data-tour="trip-inspection">
       <CardContent className="space-y-3">
         <h2 className="text-lg font-semibold">Inspection</h2>
         <InspectionGrid inspection={trip.inspection} />
@@ -151,6 +198,11 @@ export function TripEdit({
   id: string;
   csrfToken: string;
 }): JSX.Element {
+  useTutorial({
+    id: 'page:trip-edit',
+    label: 'This page',
+    steps: EDIT_TRIP_TUTORIAL,
+  });
   return (
     <TripLoader id={id}>
       {(trip) =>

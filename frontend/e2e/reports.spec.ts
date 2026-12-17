@@ -3,8 +3,11 @@ import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { ADMIN_SESSION, apiContext } from './driver-fixtures';
+import { skipTutorials } from './tutorials';
 
 test.use({ storageState: ADMIN_SESSION });
+// The Viewer signs in on this page without the Admin session's seen tutorials.
+test.beforeEach(({ page }) => skipTutorials(page));
 
 // The full-stack browser job installs the backend, which owns the ExcelJS dependency.
 const requireBackend = createRequire(

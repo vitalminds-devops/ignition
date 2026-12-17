@@ -27,6 +27,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getSettings, SEND_TIMES, settingsKeys } from './api';
 import type { SystemSettings } from './api';
 import { ReminderRunStatus } from './reminder-run-status';
@@ -35,8 +36,31 @@ import type { SettingsFormValues } from './schemas';
 
 const FIELDS = ['reminderWindowDays', 'reminderSendTime'] as const;
 
+const SETTINGS_TUTORIAL = [
+  {
+    target: 'settings-reminders',
+    title: 'Set the reminders',
+    body: 'Choose how many days before an expiry it shows as expiring soon, and when the daily email goes out.',
+  },
+  {
+    target: 'settings-save',
+    title: 'Save the changes',
+    body: 'Save changes turns on once you change a value.',
+  },
+  {
+    target: 'settings-run',
+    title: 'Check the last email',
+    body: 'See whether the latest daily reminder email was sent, and when it failed.',
+  },
+];
+
 /** `/admin/settings`: the reminder window and the daily email time. */
 export function SettingsPage({ csrfToken }: { csrfToken: string }) {
+  useTutorial({
+    id: 'page:settings',
+    label: 'This page',
+    steps: SETTINGS_TUTORIAL,
+  });
   const settings = useQuery({
     queryKey: settingsKeys.detail,
     queryFn: ({ signal }) => getSettings(signal),
@@ -148,7 +172,10 @@ export function SettingsForm({
           onSubmit={(event) => void form.handleSubmit(submit)(event)}
           className="space-y-6"
         >
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div
+            data-tour="settings-reminders"
+            className="grid gap-5 sm:grid-cols-2"
+          >
             <FormField
               id="reminderWindowDays"
               label="Reminder window"
@@ -211,7 +238,11 @@ export function SettingsForm({
             <p className="text-sm text-muted-foreground">
               Times use Asia/Manila time.
             </p>
-            <Button type="submit" disabled={isSubmitting || !isDirty}>
+            <Button
+              type="submit"
+              disabled={isSubmitting || !isDirty}
+              data-tour="settings-save"
+            >
               {isSubmitting && <Spinner />}
               {isSubmitting ? 'Saving' : 'Save changes'}
             </Button>

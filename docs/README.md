@@ -36,17 +36,17 @@ A rebuild of the company's fleet management system in Oriental Mindoro, on a new
 
 ## Documents
 
-These document versions form the `1.0.0` release baseline dated 2026-12-15.
+The `1.0.0` release baseline is recorded in the [`v1.0.0` tag](https://github.com/vitalminds-devops/myfi-vms/tree/v1.0.0/docs). This table tracks current document versions.
 
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
-| PRD | [prd.md](prd.md) | Approved | 1.1 | 2026-12-11 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.7 | 2026-12-15 |
-| Data model | [data-model.md](data-model.md) | Approved | 0.2 | 2026-12-11 |
-| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.2 | 2026-12-11 |
-| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.5 | 2026-12-11 |
-| Test plan | [test-plan.md](test-plan.md) | Approved | 0.3 | 2026-12-11 |
-| Build plan | [build-plan.md](build-plan.md) | Approved | 0.11 | 2026-12-08 |
+| PRD | [prd.md](prd.md) | Approved | 3.2 | 2026-12-17 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.10 | 2026-12-17 |
+| Data model | [data-model.md](data-model.md) | Approved | 0.3 | 2026-12-17 |
+| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.3 | 2026-12-17 |
+| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.6 | 2026-12-17 |
+| Test plan | [test-plan.md](test-plan.md) | Approved | 0.4 | 2026-12-17 |
+| Build plan | [build-plan.md](build-plan.md) | Approved | 0.15 | 2026-12-17 |
 
 Statuses progress from Not started to Draft to Approved. Standalone edits to an Approved document return it to Draft for review. Release entries retain the status of the document because the task PRs approved the changes.
 
@@ -77,12 +77,18 @@ Statuses progress from Not started to Draft to Approved. Standalone edits to an 
 | [0010](adr/0010-offline-driver-pwa.md) | Offline driver app: manifest, hand-written service worker, and an IndexedDB outbox | Accepted |
 | [0011](adr/0011-minio-upload-storage.md) | Private upload storage in MinIO | Accepted |
 | [0012](adr/0012-mariadb-snapshot-reader.md) | MariaDB snapshot reader for the legacy migration CLI | Accepted |
+| [0013](adr/0013-browser-tour-preferences.md) | Browser-local tutorial preferences | Accepted |
 
 ## Change requests
 Client requests made after planning, one row each, logged by `/change-request`. Decisions: Already covered, Accepted, Later, Declined, Ask the client.
 
 | Date | Request | Decision | IDs | Tasks |
 |---|---|---|---|---|
+| 2026-12-15 | Guided in-app tutorials. Request relayed by the dev: “Client wants to have a tour feature.” | Accepted | F16, US-44, US-45 | T-7.1 to T-7.4 (M7) |
+| 2026-12-15 | Expand the first version of guided tutorials to all signed-in page types. | Accepted | F16, AC-44.2, AC-44.3, AC-44.6 | T-7.2, T-7.3, T-7.5 to T-7.8 (M7) |
+| 2026-12-15 | Apply the New vehicle example to all signed-in action workflows in the first version. | Accepted | F16, US-45 | T-7.1, T-7.4, T-7.9 to T-7.14 (M7) |
+| 2026-12-17 | Editable JO numbers. Client request relayed by the dev: “Clients wants the JO number to be editable because sometimes the jo number are not in sequence.” Approved scope: optional sequence on create, a **Change JO number** action on any status, year from the date requested, automatic numbers continue after the highest, audited. | Accepted | AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21 | T-8.1 (M8) |
+| 2026-12-17 | Separate OR and CR registration documents. Requested by Ms. Medelyn Magundayao, relayed by the dev: “separate the document/image upload for registration, OR and CR.” Approved scope: each registration period keeps its dates and number and has two required documents, the OR and the CR, each with its own View and Download. Insurance is unchanged. | Accepted | F3, AC-09.1, AC-09.5, AC-11.1, AC-12.5 | T-8.2 (M8) |
 | 2026-11-27 | Use Windows and local PostgreSQL for development, with manual health checks | Accepted | M0 | T-0.14 (#15) |
 | 2026-11-27 | Waive branch protection for the private repository | Accepted | M0 | T-0.1 (#2), T-0.6 (#7) |
 | 2026-12-05 | Compliance document preview and download. Client wording relayed by the dev: “Client wants the view document to be viewable in the system with a spearate download button.” | Accepted | AC-12.2 to AC-12.4 | T-1.12 (M1) |

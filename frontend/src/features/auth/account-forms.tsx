@@ -29,10 +29,47 @@ import {
 } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
 import { clearCachedPages } from '@/features/pwa/service-worker';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { loginSchema, passwordSchema, profileSchema } from './schemas';
 import { loginPath, signedInDestination } from './session';
 import type { Session } from './session';
+
+const PASSWORD_TUTORIAL = [
+  {
+    target: 'password-current',
+    title: 'Enter your current password',
+    body: 'Type the password you signed in with. The eye button shows what you typed.',
+  },
+  {
+    target: 'password-new',
+    title: 'Choose a new password',
+    body: 'Use 10 to 64 characters, leave out your username, and type it twice.',
+  },
+  {
+    target: 'password-save',
+    title: 'Save the new password',
+    body: 'Ignition then continues where you were going.',
+  },
+];
+
+const PROFILE_TUTORIAL = [
+  {
+    target: 'profile-person',
+    title: 'Update your name',
+    body: 'Change your name or job title, then choose Save profile.',
+  },
+  {
+    target: 'profile-password',
+    title: 'Change your password',
+    body: 'Open Change password to replace the one you sign in with.',
+  },
+  {
+    target: 'profile-appearance',
+    title: 'Choose a theme',
+    body: 'Light, Dark, or System applies to your account in this browser.',
+  },
+];
 
 const authMessages: Record<string, string> = {
   INVALID_CREDENTIALS: 'Invalid username or password.',
@@ -233,6 +270,11 @@ export function PasswordForm({
   session: Session;
   next?: string;
 }) {
+  useTutorial({
+    id: 'page:change-password',
+    label: 'This page',
+    steps: PASSWORD_TUTORIAL,
+  });
   const form = useForm({
     resolver: zodResolver(passwordSchema(session.user.username)),
   });
@@ -275,35 +317,40 @@ export function PasswordForm({
     >
       <fieldset disabled={change.isPending} className={authFieldset}>
         <FormError message={errors.root?.message} />
-        <Field
-          label="Current password"
-          registration={form.register('currentPassword')}
-          autoComplete="current-password"
-          maxLength={64}
-          error={errors.currentPassword?.message}
-          password
-          authStyle
-        />
-        <Field
-          label="New password"
-          hint="Use 10 to 64 characters and leave out your username."
-          registration={form.register('newPassword')}
-          autoComplete="new-password"
-          maxLength={64}
-          error={errors.newPassword?.message}
-          password
-          authStyle
-        />
-        <Field
-          label="Confirm new password"
-          registration={form.register('confirmPassword')}
-          autoComplete="new-password"
-          maxLength={64}
-          error={errors.confirmPassword?.message}
-          password
-          authStyle
-        />
+        <div data-tour="password-current">
+          <Field
+            label="Current password"
+            registration={form.register('currentPassword')}
+            autoComplete="current-password"
+            maxLength={64}
+            error={errors.currentPassword?.message}
+            password
+            authStyle
+          />
+        </div>
+        <div data-tour="password-new" className={authFieldset}>
+          <Field
+            label="New password"
+            hint="Use 10 to 64 characters and leave out your username."
+            registration={form.register('newPassword')}
+            autoComplete="new-password"
+            maxLength={64}
+            error={errors.newPassword?.message}
+            password
+            authStyle
+          />
+          <Field
+            label="Confirm new password"
+            registration={form.register('confirmPassword')}
+            autoComplete="new-password"
+            maxLength={64}
+            error={errors.confirmPassword?.message}
+            password
+            authStyle
+          />
+        </div>
         <Button
+          data-tour="password-save"
           className={authSubmit}
           type="submit"
           isPending={change.isPending}
@@ -315,7 +362,13 @@ export function PasswordForm({
   );
 }
 
+/** The Person form on Profile; it also registers the Profile page tutorial. */
 export function ProfileForm({ session }: { session: Session }) {
+  useTutorial({
+    id: 'page:profile',
+    label: 'This page',
+    steps: PROFILE_TUTORIAL,
+  });
   const { user, csrfToken } = session;
   const router = useRouter();
   const form = useForm({

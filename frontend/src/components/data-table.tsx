@@ -11,6 +11,7 @@ import type {
   RowData,
   SortingState,
 } from '@tanstack/react-table';
+import { useMemo } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -59,6 +60,20 @@ function ariaSort<T>(
 }
 
 /**
+ * TanStack only sorts columns with an accessor. Sorting is server-side, so a
+ * display column that opts in gets a placeholder one; its value is never used.
+ */
+function withSortAccessors<T>(columns: ColumnDef<T>[]): ColumnDef<T>[] {
+  return columns.map((column) =>
+    column.enableSorting &&
+    !('accessorKey' in column) &&
+    !('accessorFn' in column)
+      ? { ...column, accessorFn: () => null }
+      : column,
+  );
+}
+
+/**
  * shadcn's data table: TanStack Table on the shadcn Table, bordered, with a
  * pinned first column. Sorting is server-side: pass `sorting` from the URL and
  * `onSortingChange`; columns opt in with `enableSorting: true` and render a
@@ -87,11 +102,12 @@ export function DataTable<T>({
   /** Body row component, e.g. a sortable row; gets the row's id. */
   rowAs?: ComponentType<DataTableRowProps>;
 }) {
+  const tableColumns = useMemo(() => withSortAccessors(columns), [columns]);
   // TanStack Table v8 returns methods read directly during render.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: rows,
-    columns,
+    columns: tableColumns,
     getRowId: rowId,
     getCoreRowModel: getCoreRowModel(),
     defaultColumn: { enableSorting: false },

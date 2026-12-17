@@ -122,6 +122,16 @@ test('J9 Admin creates a Driver login from the driver record; the driver signs i
   await test.step('the driver changes the temporary password and lands on /m', async () => {
     await signIn(driverPage, driver.username, temporaryPassword);
     await expect(driverPage).toHaveURL(/\/change-password/);
+    // TC-44.6: the required change shows its tutorial, which closes to the form.
+    await expect(
+      driverPage.getByRole('dialog', { name: 'Enter your current password' }),
+    ).toContainText('Step 1 of 3');
+    await driverPage.getByRole('button', { name: 'Close tutorial' }).click();
+    await driverPage.getByRole('button', { name: 'Take a tour' }).click();
+    await expect(
+      driverPage.getByRole('dialog', { name: 'Enter your current password' }),
+    ).toContainText('Step 1 of 3');
+    await driverPage.keyboard.press('Escape');
     const newPassword = randomBytes(24).toString('hex');
     await driverPage
       .getByLabel('Current password', { exact: true })
@@ -134,6 +144,11 @@ test('J9 Admin creates a Driver login from the driver record; the driver signs i
       .fill(newPassword);
     await driverPage.getByRole('button', { name: 'Save password' }).click();
     await expect(driverPage).toHaveURL(/\/m$/);
+    // TC-44.3: a new driver's first Home shows its tutorial; its blur hides the page until closed.
+    await expect(
+      driverPage.getByRole('dialog', { name: 'See your assigned vehicle' }),
+    ).toBeVisible();
+    await driverPage.getByRole('button', { name: 'Close tutorial' }).click();
     await expect(
       driverPage.getByRole('heading', { name: 'Home' }),
     ).toBeVisible();

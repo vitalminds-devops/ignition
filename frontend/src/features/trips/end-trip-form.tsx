@@ -250,7 +250,7 @@ export function EndTripForm({
         onSubmit={(event) => void form.handleSubmit(submit)(event)}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <DialogBody className="gap-6">
+        <DialogBody className="gap-6" data-tour="checklist-complete-reading">
           {odometerInLine}
           {fields}
         </DialogBody>
@@ -263,7 +263,11 @@ export function EndTripForm({
           >
             Cancel
           </Button>
-          <Button type="submit" isPending={isSubmitting}>
+          <Button
+            type="submit"
+            isPending={isSubmitting}
+            data-tour="checklist-complete-save"
+          >
             End trip
           </Button>
         </DialogFooter>
@@ -281,7 +285,9 @@ export function EndTripForm({
           <h1 className="text-xl font-semibold tracking-tight">End trip</h1>
           {odometerInLine}
         </div>
-        {fields}
+        <div className="space-y-6" data-tour="end-trip-reading">
+          {fields}
+        </div>
       </div>
       <div className="sticky bottom-0 -mx-4 mt-6 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <Button
@@ -289,6 +295,7 @@ export function EndTripForm({
           size="lg"
           className="h-12 w-full"
           isPending={isSubmitting}
+          data-tour="end-trip-submit"
         >
           End trip
         </Button>

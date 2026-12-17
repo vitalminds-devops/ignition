@@ -224,7 +224,7 @@ export function UserForm({
         <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" isPending={isSubmitting}>
+        <Button type="submit" data-tour="user-save" isPending={isSubmitting}>
           {user ? 'Save changes' : 'Create user'}
         </Button>
       </DialogFooter>
@@ -360,7 +360,7 @@ function SignInSection({ form, isNew }: { form: Form; isNew: boolean }) {
           : undefined
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2" data-tour="user-sign-in">
         <TextField
           form={form}
           name="username"
@@ -407,7 +407,7 @@ function TemporaryPasswordInput({ form }: { form: Form }) {
         </Button>
       }
     >
-      <InputGroup>
+      <InputGroup data-tour="user-temporary-password">
         <InputGroupInput
           id={id}
           type={isVisible ? 'text' : 'password'}
@@ -446,7 +446,7 @@ function AccessSection({
   const roleError = errors.role?.message;
   const isDriver = role === 'DRIVER';
   return (
-    <FormSection title="Access">
+    <FormSection title="Access" data-tour="user-access">
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField id="user-role" label="Role" error={roleError}>
           <Controller

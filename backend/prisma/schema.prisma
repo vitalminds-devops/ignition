@@ -221,13 +221,14 @@ model File {
 
   uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
-  compliancePeriods  CompliancePeriod[] @relation("PeriodDocument")
-  driverLicenseFront Driver?            @relation("DriverLicenseFront")
-  driverLicenseBack  Driver?            @relation("DriverLicenseBack")
-  jobOrderReceipt    JobOrderReceipt?   @relation("ReceiptFile")
-  checklistOdoIn     Checklist?         @relation("ChecklistOdometerIn")
-  checklistOdoOut    Checklist?         @relation("ChecklistOdometerOut")
-  carWash            CarWash?           @relation("CarWashPhoto")
+  compliancePeriods   CompliancePeriod[] @relation("PeriodDocument")
+  crCompliancePeriods CompliancePeriod[] @relation("PeriodCrDocument")
+  driverLicenseFront  Driver?            @relation("DriverLicenseFront")
+  driverLicenseBack   Driver?            @relation("DriverLicenseBack")
+  jobOrderReceipt     JobOrderReceipt?   @relation("ReceiptFile")
+  checklistOdoIn      Checklist?         @relation("ChecklistOdometerIn")
+  checklistOdoOut     Checklist?         @relation("ChecklistOdometerOut")
+  carWash             CarWash?           @relation("CarWashPhoto")
 
   @@index([uploadedById])
   @@index([createdAt])
@@ -318,27 +319,30 @@ model Vehicle {
 }
 
 model CompliancePeriod {
-  id              String         @id @default(uuid()) @db.Uuid
-  vehicleId       String         @map("vehicle_id") @db.Uuid
-  type            ComplianceType
-  referenceNumber String         @map("reference_number") @db.VarChar(50)
-  startDate       DateTime       @map("start_date") @db.Date
-  endDate         DateTime       @map("end_date") @db.Date
-  documentFileId  String         @map("document_file_id") @db.Uuid
-  status          PeriodStatus   @default(ACTIVE)
-  voidReason      String?        @map("void_reason") @db.VarChar(500)
-  voidedAt        DateTime?      @map("voided_at") @db.Timestamptz(3)
-  voidedById      String?        @map("voided_by_id") @db.Uuid
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String         @id @default(uuid()) @db.Uuid
+  vehicleId        String         @map("vehicle_id") @db.Uuid
+  type             ComplianceType
+  referenceNumber  String         @map("reference_number") @db.VarChar(50)
+  startDate        DateTime       @map("start_date") @db.Date
+  endDate          DateTime       @map("end_date") @db.Date
+  documentFileId   String         @map("document_file_id") @db.Uuid
+  crDocumentFileId String?        @map("cr_document_file_id") @db.Uuid
+  status           PeriodStatus   @default(ACTIVE)
+  voidReason       String?        @map("void_reason") @db.VarChar(500)
+  voidedAt         DateTime?      @map("voided_at") @db.Timestamptz(3)
+  voidedById       String?        @map("voided_by_id") @db.Uuid
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  vehicle  Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  document File    @relation("PeriodDocument", fields: [documentFileId], references: [id], onDelete: Restrict)
-  voidedBy User?   @relation("PeriodVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+  vehicle    Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  document   File    @relation("PeriodDocument", fields: [documentFileId], references: [id], onDelete: Restrict)
+  crDocument File?   @relation("PeriodCrDocument", fields: [crDocumentFileId], references: [id], onDelete: Restrict)
+  voidedBy   User?   @relation("PeriodVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
 
   @@index([vehicleId, type, status, endDate])
   @@index([type, status, endDate])
   @@index([documentFileId])
+  @@index([crDocumentFileId])
   @@index([voidedById])
   @@map("compliance_periods")
 }

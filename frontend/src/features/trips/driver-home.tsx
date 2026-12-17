@@ -15,6 +15,7 @@ import type { OpenTrip } from '@/features/outbox/open-trip';
 import { countByStatus, useOutboxEntries } from '@/features/outbox/use-outbox';
 import { useWashVehicles } from '@/features/car-washes/use-wash-vehicles';
 import { IosInstallSteps } from '@/features/pwa/ios-install-steps';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { getVehicle, vehicleKeys } from '@/features/vehicles/api';
 import { listTrips, RECENT_TRIPS, tripKeys } from './api';
 import type { VehicleChoice } from './api';
@@ -22,6 +23,40 @@ import { useOpenTrip, useSiteAreas, useTripContext } from './offline-context';
 import { TripCards } from './trip-list';
 
 const OVERDUE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+// Start trip and End trip never show together, so the tutorial keeps the one on screen.
+const HOME_TUTORIAL = [
+  {
+    target: 'home-outbox',
+    title: 'Check entries on this phone',
+    body: 'Trips and car washes saved without signal wait here. Tap a count to open the Outbox.',
+  },
+  {
+    target: 'home-vehicle',
+    title: 'See your assigned vehicle',
+    body: 'Your vehicle and whether its registration and insurance are current.',
+  },
+  {
+    target: 'home-start-trip',
+    title: 'Start a trip',
+    body: 'Before you drive, tap Start trip to inspect the vehicle and record the odometer.',
+  },
+  {
+    target: 'home-end-trip',
+    title: 'End your trip',
+    body: 'When you’re back, tap End trip to record the odometer out. One trip stays open until you end it.',
+  },
+  {
+    target: 'home-recent-trips',
+    title: 'Look back at your trips',
+    body: 'Tap a trip to see its details and inspection.',
+  },
+  {
+    target: 'driver-navigation',
+    title: 'Move between pages',
+    body: 'Open Home, your trips, car washes, and your vehicle from here.',
+  },
+];
 
 /** `/m`: the assigned vehicle, one big trip button, and recent trips (US-27, US-28). */
 export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
@@ -48,6 +83,10 @@ export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
     return <ErrorState retry={() => void context.refetch()} />;
   return (
     <div className="space-y-8">
+      {/* Registered once loaded, recent trips included: steps whose targets are missing at start are dropped. */}
+      {!recent.isPending && (
+        <Tutorial id="page:home" label="This page" steps={HOME_TUTORIAL} />
+      )}
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold tracking-tight">Home</h1>
         <IosInstallSteps />
@@ -64,9 +103,11 @@ export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
         ) : recent.isError ? (
           <ErrorState retry={() => void recent.refetch()} />
         ) : recent.data.data.length ? (
-          <TripCards trips={recent.data.data} />
+          <TripCards trips={recent.data.data} tourTarget="home-recent-trips" />
         ) : (
-          <EmptyState title="No trips yet" />
+          <div data-tour="home-recent-trips">
+            <EmptyState title="No trips yet" />
+          </div>
         )}
       </section>
     </div>
@@ -83,7 +124,7 @@ function OutboxCounts({
 }) {
   if (!waiting && !needsAttention) return null;
   return (
-    <Card>
+    <Card data-tour="home-outbox">
       <CardContent className="space-y-2">
         <p className="text-sm text-muted-foreground">Outbox on this phone</p>
         <div className="grid grid-cols-2 gap-3">
@@ -106,7 +147,12 @@ function OutboxCounts({
 function TripButton({ open, now }: { open: OpenTrip | null; now: Date }) {
   if (!open)
     return (
-      <Button asChild size="lg" className="h-14 w-full text-base">
+      <Button
+        asChild
+        size="lg"
+        className="h-14 w-full text-base"
+        data-tour="home-start-trip"
+      >
         <Link href="/m/trips/new">Start trip</Link>
       </Button>
     );
@@ -119,7 +165,12 @@ function TripButton({ open, now }: { open: OpenTrip | null; now: Date }) {
           Overdue
         </StatusBadge>
       )}
-      <Button asChild size="lg" className="h-14 w-full text-base">
+      <Button
+        asChild
+        size="lg"
+        className="h-14 w-full text-base"
+        data-tour="home-end-trip"
+      >
         <Link href={endTripHref(open)}>
           End trip · {open.vehicle.plateNumber}
         </Link>
@@ -136,7 +187,7 @@ function AssignedVehicle({ vehicle }: { vehicle: VehicleChoice | null }) {
   });
   if (!vehicle)
     return (
-      <Card>
+      <Card data-tour="home-vehicle">
         <CardContent>
           <p>
             No vehicle assigned. You can still start a trip with an available
@@ -147,7 +198,7 @@ function AssignedVehicle({ vehicle }: { vehicle: VehicleChoice | null }) {
     );
   const compliance = details.data?.compliance;
   return (
-    <Card>
+    <Card data-tour="home-vehicle">
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">Your assigned vehicle</p>
         <PlateChip size="lg">{vehicle.plateNumber}</PlateChip>

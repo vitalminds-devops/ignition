@@ -22,6 +22,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { manilaToday } from '@/lib/formatters';
 import { allMovements, allOptions, ledgerKey, partsKey } from './api';
@@ -43,6 +46,49 @@ type TabState = {
   jobOrderId?: string;
 };
 type TabsState = Record<MovementType, TabState>;
+
+function movementTutorial(
+  type: MovementType,
+  fields: { title: string; body: string },
+): TutorialRegistration {
+  return {
+    id: `action:stock-movement.${labels[type].toLowerCase()}`,
+    label: `${labels[type]} stock`,
+    steps: [
+      {
+        target: 'movement-type',
+        title: 'Choose the movement type',
+        body: 'Receive, Issue, Return, or Adjust. Each type asks for its own details.',
+      },
+      { target: 'movement-fields', ...fields },
+      {
+        target: 'movement-save',
+        title: 'Save the movement',
+        body: 'A saved movement can’t be edited. To fix a mistake, record an adjustment.',
+      },
+    ],
+  };
+}
+
+/** Only the selected type's tutorial is registered (UI flows §6). */
+const MOVEMENT_TUTORIALS: Record<MovementType, TutorialRegistration> = {
+  RECEIVED: movementTutorial('RECEIVED', {
+    title: 'Enter what arrived',
+    body: 'Add the quantity, unit price, vendor, and delivery reference. Stock on hand goes up.',
+  }),
+  ISSUED: movementTutorial('ISSUED', {
+    title: 'Enter what was issued',
+    body: 'Pick the company vehicle and, if there is one, its job order. You can’t issue more than is in stock.',
+  }),
+  RETURNED: movementTutorial('RETURNED', {
+    title: 'Enter what came back',
+    body: 'Pick the vehicle it was issued to and say why. You can return up to what that vehicle still holds.',
+  }),
+  ADJUSTED: movementTutorial('ADJUSTED', {
+    title: 'Enter the correction',
+    body: 'Type a positive or negative change after a count, and the reason. Stock can’t go below zero.',
+  }),
+};
 
 export function RecordMovementButton({
   part,
@@ -75,7 +121,9 @@ export function RecordMovementButton({
     >
       {(trigger || controlledOpen === undefined) && (
         <DialogTrigger asChild>
-          {trigger ?? <Button>Record movement</Button>}
+          {trigger ?? (
+            <Button data-tour="part-record-movement">Record movement</Button>
+          )}
         </DialogTrigger>
       )}
       <DialogContent
@@ -93,6 +141,9 @@ export function RecordMovementButton({
           <DialogDescription>
             {part.name} · {part.currentStock} in stock
           </DialogDescription>
+          {Object.values(MOVEMENT_TUTORIALS).map(({ id }) => (
+            <TutorialReplayLink key={id} id={id} className="-ml-3 self-start" />
+          ))}
         </DialogHeader>
         {open && (
           <MovementForm
@@ -125,6 +176,7 @@ export function MovementForm({
   const id = useId();
   const [key] = useState(() => crypto.randomUUID());
   const [tab, setTab] = useState<MovementType>('RECEIVED');
+  useTutorial(MOVEMENT_TUTORIALS[tab]);
   const [fields, setFields] = useState<TabsState>(() => {
     const date = manilaToday();
     return {
@@ -307,6 +359,8 @@ export function MovementForm({
         value={type}
         forceMount
         className="col-start-1 row-start-1 grid content-start gap-4 data-[state=inactive]:invisible"
+        // Hidden panels still have a box, so only the shown one is an anchor.
+        data-tour={type === tab ? 'movement-fields' : undefined}
       >
         {children}
         <DatePicker
@@ -338,7 +392,11 @@ export function MovementForm({
           setFailure('');
         }}
       >
-        <TabsList aria-label="Movement type" className="mx-6 mb-5 shrink-0">
+        <TabsList
+          aria-label="Movement type"
+          className="mx-6 mb-5 shrink-0"
+          data-tour="movement-type"
+        >
           {types.map((type) => (
             <TabsTrigger key={type} value={type} disabled={pending}>
               {labels[type]}
@@ -499,7 +557,7 @@ export function MovementForm({
         <Button variant="outline" disabled={pending} onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" isPending={pending}>
+        <Button type="submit" isPending={pending} data-tour="movement-save">
           Save movement
         </Button>
       </DialogFooter>

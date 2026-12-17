@@ -20,6 +20,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { UserAvatar } from '@/components/user-avatar';
 import { roleLabels } from '@/features/auth/session';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { AccountStatus } from './account-status';
 import { userKeys, usersPath, userUrl } from './api';
@@ -27,6 +28,29 @@ import type { UserAccount } from './api';
 import { UserActions } from './user-actions';
 
 const SKELETON_ROWS = 5;
+
+const USER_TUTORIAL = [
+  {
+    target: 'user-reset-password',
+    title: 'Reset the password',
+    body: 'Generate a temporary password. The user must change it at the next sign-in.',
+  },
+  {
+    target: 'user-edit',
+    title: 'Edit the user',
+    body: 'Change the name, department, role, or job order approval access.',
+  },
+  {
+    target: 'user-more',
+    title: 'Activate or deactivate',
+    body: 'Open More actions to stop or restore this account’s sign-in.',
+  },
+  {
+    target: 'user-summary',
+    title: 'Check the access',
+    body: 'See the role, approval access, and whether the password is still temporary.',
+  },
+];
 
 export function UserDetails({
   userId,
@@ -37,6 +61,11 @@ export function UserDetails({
   actorId: string;
   csrfToken: string;
 }) {
+  useTutorial({
+    id: 'page:user-detail',
+    label: 'This page',
+    steps: USER_TUTORIAL,
+  });
   const user = useQuery({
     queryKey: userKeys.detail(userId),
     queryFn: ({ signal }) =>
@@ -136,7 +165,7 @@ function UserHeader({
 
 function UserSummary({ user }: { user: UserAccount }) {
   return (
-    <DetailCard>
+    <DetailCard data-tour="user-summary">
       <DetailSection title="Person">
         <DetailRow label="First name">{user.firstName}</DetailRow>
         <DetailRow label="Middle name">{user.middleName}</DetailRow>

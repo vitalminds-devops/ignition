@@ -43,10 +43,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { userKeys, usersPath, userUrl } from './api';
 import type { UserAccount } from './api';
-import { EditUserDialog, TemporaryPasswordField } from './user-form-dialog';
+import {
+  EditUserDialog,
+  TEMPORARY_PASSWORD_TUTORIAL,
+  TemporaryPasswordField,
+} from './user-form-dialog';
 import { generateTemporaryPassword } from './schemas';
 
 interface ActionProps {
@@ -89,9 +96,17 @@ export function UserActions(props: ActionProps) {
       <ResetPasswordDialog
         {...props}
         {...control('reset')}
-        trigger={<Button variant="outline">Reset password</Button>}
+        trigger={
+          <Button variant="outline" data-tour="user-reset-password">
+            Reset password
+          </Button>
+        }
       />
-      <Button ref={editButton} onClick={() => setDialog('edit')}>
+      <Button
+        ref={editButton}
+        data-tour="user-edit"
+        onClick={() => setDialog('edit')}
+      >
         <Pencil aria-hidden /> Edit user
       </Button>
       <DropdownMenu modal={false}>
@@ -101,6 +116,7 @@ export function UserActions(props: ActionProps) {
             variant="outline"
             size="icon"
             aria-label="More actions"
+            data-tour="user-more"
           >
             <Ellipsis aria-hidden />
           </Button>
@@ -205,6 +221,57 @@ function closeAutoFocus(
   };
 }
 
+const DEACTIVATE_TUTORIAL: TutorialRegistration = {
+  id: 'action:user.deactivate',
+  label: 'Deactivate user',
+  steps: [
+    {
+      target: 'user-status-effect',
+      title: 'Check what deactivating does',
+      body: 'They’re signed out and can’t sign in. Their records and history stay.',
+    },
+    {
+      target: 'user-status-confirm',
+      title: 'Deactivate the user',
+      body: 'You can activate them again later. Cancel leaves the account as it is.',
+    },
+  ],
+};
+
+const ACTIVATE_TUTORIAL: TutorialRegistration = {
+  id: 'action:user.activate',
+  label: 'Activate user',
+  steps: [
+    {
+      target: 'user-status-effect',
+      title: 'Check what activating does',
+      body: 'They can sign in again with their current password.',
+    },
+    {
+      target: 'user-status-confirm',
+      title: 'Activate the user',
+      body: 'If they forgot their password, use Reset password next.',
+    },
+  ],
+};
+
+const RESET_PASSWORD_TUTORIAL: TutorialRegistration = {
+  id: 'action:user.reset-password',
+  label: 'Reset password',
+  steps: [
+    {
+      target: 'user-reset-effect',
+      title: 'Check what resetting does',
+      body: 'The user is signed out and must change the new password the next time they sign in.',
+    },
+    {
+      target: 'user-reset-confirm',
+      title: 'Reset the password',
+      body: 'A new temporary password is generated and shown once. Cancel keeps the old one.',
+    },
+  ],
+};
+
 function usePendingAction() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
@@ -225,6 +292,15 @@ function StatusDialog({
   const router = useRouter();
   const action = user.isActive ? 'deactivate' : 'activate';
   const title = user.isActive ? 'Deactivate' : 'Activate';
+  // Chosen on open: a save updates the user while the dialog is still mounted,
+  // which must not start (and use up) the opposite tutorial.
+  const [wasActiveOnOpen, setWasActiveOnOpen] = useState(user.isActive);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setWasActiveOnOpen(user.isActive);
+  }
+  const tutorial = wasActiveOnOpen ? DEACTIVATE_TUTORIAL : ACTIVATE_TUTORIAL;
 
   function changeOpen(next: boolean): void {
     if (state.pending) return;
@@ -260,15 +336,17 @@ function StatusDialog({
     <AlertDialog open={open} onOpenChange={changeOpen}>
       {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
       <AlertDialogContent onCloseAutoFocus={closeAutoFocus(focusOnClose)}>
+        <Tutorial {...tutorial} />
         <AlertDialogHeader>
           <AlertDialogTitle>
             {title} {user.username}?
           </AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription data-tour="user-status-effect">
             {user.isActive
               ? 'This signs them out and prevents them from signing in.'
               : 'This allows them to sign in again.'}
           </AlertDialogDescription>
+          <TutorialReplayLink id={tutorial.id} className="-ml-3 self-start" />
         </AlertDialogHeader>
         {state.message && (
           <Alert variant="destructive">
@@ -278,6 +356,7 @@ function StatusDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={state.pending}>Cancel</AlertDialogCancel>
           <Button
+            data-tour="user-status-confirm"
             variant={user.isActive ? 'destructive' : 'default'}
             isPending={state.pending}
             onClick={() => void confirm()}
@@ -361,13 +440,23 @@ function ResetPasswordDialog({
           if (password) event.preventDefault();
         }}
       >
+        {/* Once the password shows, only its own tutorial applies. */}
+        {!password && <Tutorial {...RESET_PASSWORD_TUTORIAL} />}
         <DialogHeader>
           <DialogTitle>Reset password for {user.username}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription data-tour="user-reset-effect">
             {password
               ? 'Copy this password now. It will be hidden when you close this dialog.'
               : 'This signs the user out. They must change the temporary password next time they sign in.'}
           </DialogDescription>
+          <TutorialReplayLink
+            id={
+              password
+                ? TEMPORARY_PASSWORD_TUTORIAL.id
+                : RESET_PASSWORD_TUTORIAL.id
+            }
+            className="-ml-3 self-start"
+          />
         </DialogHeader>
         {(state.message || password) && (
           <DialogBody className="gap-4">
@@ -394,7 +483,11 @@ function ResetPasswordDialog({
             {closeLabel}
           </Button>
           {!password && (
-            <Button isPending={state.pending} onClick={() => void reset()}>
+            <Button
+              data-tour="user-reset-confirm"
+              isPending={state.pending}
+              onClick={() => void reset()}
+            >
               Reset and generate password
             </Button>
           )}

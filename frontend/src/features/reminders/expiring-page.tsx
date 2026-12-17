@@ -15,6 +15,7 @@ import { PlateChip } from '@/components/plate-chip';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { complianceTypeLabels } from '@/features/compliance/api';
 import { ComplianceStateBadge } from '@/features/compliance/compliance-badge';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
@@ -119,8 +120,21 @@ const columns: ColumnDef<Reminder>[] = [
   },
 ];
 
+const EXPIRING_TUTORIAL = [
+  {
+    target: 'expiring-type',
+    title: 'Choose what to check',
+    body: 'Show registration, insurance, or driver licenses. Expired items come first; open one to renew it.',
+  },
+];
+
 /** `/expiring`: registration, insurance, and licenses that are expiring soon or expired (US-13). */
 export function ExpiringPage() {
+  useTutorial({
+    id: 'page:expiring',
+    label: 'This page',
+    steps: EXPIRING_TUTORIAL,
+  });
   const params = expiringQuery(useSearchParams());
   const router = useRouter();
   const query = params.toString();
@@ -159,7 +173,7 @@ export function ExpiringPage() {
         value={tab}
         onValueChange={(value) => change('kind', value === 'ALL' ? '' : value)}
       >
-        <TabsList aria-label="Reminder type">
+        <TabsList aria-label="Reminder type" data-tour="expiring-type">
           {TABS.map(({ value, label }) => (
             <TabsTrigger key={value} value={value}>
               {label}

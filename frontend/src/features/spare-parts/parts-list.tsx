@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getBrowserApi } from '@/lib/api-client';
 import { formatMoney } from '@/lib/formatters';
 import {
@@ -110,6 +111,19 @@ const baseColumns: ColumnDef<SparePart>[] = [
   },
 ];
 
+const PARTS_TUTORIAL = [
+  {
+    target: 'part-create',
+    title: 'Add a spare part',
+    body: 'Register a part with its unit, minimum stock, and default vendor.',
+  },
+  {
+    target: 'parts-filters',
+    title: 'Find a part',
+    body: 'Search a name or code, filter by status or vendor, or show only parts low on stock.',
+  },
+];
+
 function filters(input: URLSearchParams) {
   const params = new URLSearchParams();
   const search = input.get('q')?.trim();
@@ -140,6 +154,11 @@ export function PartsList({
   canEdit: boolean;
   canRecord: boolean;
 }) {
+  useTutorial({
+    id: 'page:spare-parts',
+    label: 'This page',
+    steps: PARTS_TUTORIAL,
+  });
   const search = useSearchParams();
   const router = useRouter();
   const params = filters(search);
@@ -231,6 +250,7 @@ export function PartsList({
       >
         {canCreate && (
           <Button
+            data-tour="part-create"
             onClick={(event) => {
               opener.current = event.currentTarget;
               setEditing(null);
@@ -240,7 +260,10 @@ export function PartsList({
           </Button>
         )}
       </RecordListHeading>
-      <div className="flex flex-wrap items-center gap-2">
+      <div
+        data-tour="parts-filters"
+        className="flex flex-wrap items-center gap-2"
+      >
         <ListSearch
           value={params.get('q') ?? ''}
           onSearch={(value) => change('q', value)}

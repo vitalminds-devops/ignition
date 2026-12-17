@@ -40,11 +40,13 @@ import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
 import { recordName } from '@/features/maintenance-directory/directory';
 import type { DirectoryRecord } from '@/features/maintenance-directory/directory';
 import { allOptions } from '@/features/spare-parts/api';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
 import { getBrowserApi } from '@/lib/api-client';
 import { manilaToday } from '@/lib/formatters';
 import { jobOrderKeys, jobOrdersPath, jobOrderUrl, SERVICE_TYPES } from './api';
 import type { JobOrder } from './api';
+import { JoNumberInput } from './jo-number-input';
 import { MaterialsEditor } from './materials-editor';
 import { jobOrderFormSchema } from './schemas';
 import type { JobOrderFormValues } from './schemas';
@@ -72,6 +74,7 @@ const FIELDS = [
   'driverId',
   'mechanicId',
   'dateRequested',
+  'numberSeq',
   'odometer',
   'complaint',
   'diagnosis',
@@ -111,6 +114,7 @@ export function formDefaults(
     driverId: order?.driver?.id ?? prefill?.driverId ?? '',
     mechanicId: order?.mechanic?.id ?? '',
     dateRequested: order?.dateRequested ?? manilaToday(),
+    numberSeq: '',
     odometer: order?.odometer ?? prefill?.odometer ?? '',
     complaint: order?.complaint ?? prefill?.complaint ?? '',
     diagnosis: order?.diagnosis ?? '',
@@ -144,6 +148,8 @@ export function jobOrderPayload(
     .filter(
       ([key]) => !dirtyFields || dirtyFields[key as keyof JobOrderFormValues],
     )
+    // A blank JO number takes the next automatic one (AC-17.4).
+    .filter(([key, value]) => key !== 'numberSeq' || value !== '')
     .map(([key, value]) => {
       if (key === 'materials')
         return [
@@ -158,6 +164,7 @@ export function jobOrderPayload(
           })),
         ];
       if (key === 'otherCost') return [key, value || '0'];
+      if (key === 'numberSeq') return [key, Number(value)];
       return [key, OPTIONAL_TO_NULL.has(key) && value === '' ? null : value];
     });
   return Object.fromEntries(entries);
@@ -172,6 +179,35 @@ function errorFields(values: JobOrderFormValues) {
   ] as FieldPath<JobOrderFormValues>[];
 }
 
+const REQUEST_STEP = {
+  target: 'job-order-request',
+  title: 'Describe the request',
+  body: 'Pick the vehicle and service type, then say what is wrong. The driver fills in from the current assignment.',
+};
+const MATERIALS_STEP = {
+  target: 'job-order-materials',
+  title: 'Add materials',
+  body: 'List the parts and supplies. Picking a spare part fills in its name, unit, and last price.',
+};
+const NEW_JOB_ORDER_TUTORIAL = [
+  REQUEST_STEP,
+  MATERIALS_STEP,
+  {
+    target: 'job-order-save',
+    title: 'Save it as a draft',
+    body: 'Creating saves a draft. Submit it for approval from the job order.',
+  },
+];
+const EDIT_JOB_ORDER_TUTORIAL = [
+  REQUEST_STEP,
+  MATERIALS_STEP,
+  {
+    target: 'job-order-save',
+    title: 'Save your changes',
+    body: 'If a change sends the job order back for approval, you are asked to confirm first.',
+  },
+];
+
 /**
  * §4.10: the job order form, the one office form that is a page. Odometer
  * and approval-reset warnings go through the shared confirmation dialog.
@@ -185,6 +221,19 @@ export function JobOrderForm({
   prefill?: JobOrderPrefill;
   csrfToken: string;
 }) {
+  useTutorial(
+    order
+      ? {
+          id: 'page:job-order-edit',
+          label: 'This page',
+          steps: EDIT_JOB_ORDER_TUTORIAL,
+        }
+      : {
+          id: 'page:job-order-new',
+          label: 'This page',
+          steps: NEW_JOB_ORDER_TUTORIAL,
+        },
+  );
   const router = useRouter();
   const queryClient = useQueryClient();
   const form = useForm<JobOrderFormValues>({
@@ -250,7 +299,7 @@ export function JobOrderForm({
           . Saving creates a draft that stays linked to it.
         </p>
       )}
-      <Card>
+      <Card data-tour="job-order-request">
         <CardContent className="space-y-8">
           <RequestSection form={form} order={order} />
           <WorkSection form={form} isEdit={Boolean(order)} />
@@ -275,7 +324,11 @@ export function JobOrderForm({
         >
           Cancel
         </Button>
-        <Button type="submit" isPending={isSubmitting}>
+        <Button
+          type="submit"
+          isPending={isSubmitting}
+          data-tour="job-order-save"
+        >
           {order ? 'Save changes' : 'Create job order'}
         </Button>
       </div>
@@ -462,6 +515,24 @@ function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
             />
           )}
         />
+        {!order && (
+          <Controller
+            name="numberSeq"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <JoNumberInput
+                id="numberSeq"
+                year={form.watch('dateRequested').slice(0, 4)}
+                optional
+                placeholder="Next number"
+                hint="Leave blank for the next number."
+                value={field.value}
+                onChange={field.onChange}
+                error={fieldState.error?.message}
+              />
+            )}
+          />
+        )}
         <Controller
           name="odometer"
           control={form.control}

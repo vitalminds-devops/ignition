@@ -93,14 +93,16 @@ export function FormSection({
   description,
   className,
   children,
+  'data-tour': tour,
 }: {
   title: string;
   description?: string;
   className?: string;
   children: ReactNode;
+  'data-tour'?: string;
 }) {
   return (
-    <FieldSet className={cn('min-w-0 gap-4', className)}>
+    <FieldSet className={cn('min-w-0 gap-4', className)} data-tour={tour}>
       {/* A legend isn't a flex item, so the fieldset gap skips it; its margin sets the space below. */}
       <FieldLegend className={description ? 'mb-1' : 'mb-4'}>
         {title}

@@ -24,6 +24,9 @@ import {
 } from '@/components/ui/input-group';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { roleLabels } from '@/features/auth/session';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { usersPath } from './api';
 import type { UserAccount } from './api';
 import { UserForm } from './user-form';
@@ -62,7 +65,8 @@ export function TemporaryPasswordField({
 
   return (
     <FormField id={id} label={label} error={copyError || undefined}>
-      <InputGroup>
+      <Tutorial {...TEMPORARY_PASSWORD_TUTORIAL} />
+      <InputGroup data-tour="temporary-password">
         <InputGroupInput
           id={id}
           readOnly
@@ -89,6 +93,94 @@ export function TemporaryPasswordField({
   );
 }
 
+const SAVE_USER_STEP = {
+  target: 'user-save',
+  title: 'Create the user',
+  body: 'The temporary password shows once after saving, so give it to them then.',
+};
+
+/** Add user on Users. */
+const CREATE_USER_TUTORIAL: TutorialRegistration = {
+  id: 'action:user.create',
+  label: 'Add user',
+  steps: [
+    {
+      target: 'user-access',
+      title: 'Choose the role',
+      body: 'The role decides what they can see and do. Turn on Can approve job orders for staff who approve them; Drivers can’t.',
+    },
+    {
+      target: 'user-sign-in',
+      title: 'Choose the username',
+      body: 'They sign in with it. Email is optional.',
+    },
+    {
+      target: 'user-temporary-password',
+      title: 'Set a temporary password',
+      body: 'Generate one or type at least 10 characters. They change it the first time they sign in.',
+    },
+    SAVE_USER_STEP,
+  ],
+};
+
+const EDIT_USER_TUTORIAL: TutorialRegistration = {
+  id: 'action:user.edit',
+  label: 'Edit user',
+  steps: [
+    {
+      target: 'user-access',
+      title: 'Change the role or approval access',
+      body: 'Turn Can approve job orders on or off to grant or remove approval. Nobody approves their own job orders.',
+    },
+    {
+      target: 'user-sign-in',
+      title: 'Correct the sign-in details',
+      body: 'A new username takes effect the next time they sign in.',
+    },
+    {
+      target: 'user-save',
+      title: 'Save the changes',
+      body: 'They apply on the user’s next action. The audit log records the change.',
+    },
+  ],
+};
+
+/** Starts wherever a temporary password shows: Add user, Create login, Reset password. */
+export const TEMPORARY_PASSWORD_TUTORIAL: TutorialRegistration = {
+  id: 'action:user.temporary-password',
+  label: 'Copy the temporary password',
+  steps: [
+    {
+      target: 'temporary-password',
+      title: 'Copy the temporary password now',
+      body: 'It shows only here. Give it to the user; they choose their own password the first time they sign in.',
+    },
+  ],
+};
+
+/** Create login on a driver; plain Add user has its own tutorial. */
+const CREATE_LOGIN_TUTORIAL: TutorialRegistration = {
+  id: 'action:driver-login.create',
+  label: 'Create login',
+  steps: [
+    {
+      target: 'user-sign-in',
+      title: 'Choose the username',
+      body: 'The driver signs in with it on their phone. Email is optional for a driver.',
+    },
+    {
+      target: 'user-temporary-password',
+      title: 'Set a temporary password',
+      body: 'Generate one or type at least 10 characters. The driver changes it the first time they sign in.',
+    },
+    {
+      target: 'user-save',
+      title: 'Create the login',
+      body: 'The temporary password shows once after saving, so give it to the driver then.',
+    },
+  ],
+};
+
 /**
  * Add user: the form, then a "User created" step that shows the temporary
  * password once. Outside clicks never close it, so typed values are not lost.
@@ -106,6 +198,7 @@ export function AddUserDialog({
   onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const formTutorial = driver ? CREATE_LOGIN_TUTORIAL : CREATE_USER_TUTORIAL;
   const [created, setCreated] = useState<{
     user: UserAccount;
     password: string;
@@ -121,7 +214,7 @@ export function AddUserDialog({
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         {trigger ?? (
-          <Button>
+          <Button data-tour="user-create">
             <Plus aria-hidden /> Add user
           </Button>
         )}
@@ -142,11 +235,16 @@ export function AddUserDialog({
           />
         ) : (
           <>
+            <Tutorial {...formTutorial} />
             <DialogHeader>
               <DialogTitle>Add user</DialogTitle>
               <DialogDescription>
                 Create an account for office staff or a driver.
               </DialogDescription>
+              <TutorialReplayLink
+                id={formTutorial.id}
+                className="-ml-3 self-start"
+              />
             </DialogHeader>
             <UserForm
               driver={driver}
@@ -181,6 +279,10 @@ function CreatedStep({
           Give {user.firstName} {user.lastName} this temporary password now. It
           won&apos;t be shown again.
         </DialogDescription>
+        <TutorialReplayLink
+          id={TEMPORARY_PASSWORD_TUTORIAL.id}
+          className="-ml-3 self-start"
+        />
       </DialogHeader>
       <DialogBody className="gap-5">
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 rounded-lg bg-muted px-4 py-3 text-sm">
@@ -230,6 +332,7 @@ export function EditUserDialog({
           returnFocus();
         }}
       >
+        <Tutorial {...EDIT_USER_TUTORIAL} />
         <DialogHeader>
           <DialogTitle>
             Edit {user.firstName} {user.lastName}
@@ -237,6 +340,10 @@ export function EditUserDialog({
           <DialogDescription>
             Changes apply on their next action.
           </DialogDescription>
+          <TutorialReplayLink
+            id={EDIT_USER_TUTORIAL.id}
+            className="-ml-3 self-start"
+          />
         </DialogHeader>
         <UserForm
           user={user}

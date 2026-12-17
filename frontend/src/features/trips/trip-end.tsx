@@ -6,11 +6,25 @@ import { EmptyState, ErrorState } from '@/components/page-states';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { useOutboxEntries } from '@/features/outbox/use-outbox';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { EndTripForm } from './end-trip-form';
 import { useOpenTrip } from './offline-context';
 
 const LOADING = <Skeleton className="h-96 w-full rounded-xl" />;
+
+const END_TRIP_TUTORIAL = [
+  {
+    target: 'end-trip-reading',
+    title: 'Enter the odometer out',
+    body: 'Type the reading and take a photo of the odometer. The trip distance updates as you type.',
+  },
+  {
+    target: 'end-trip-submit',
+    title: 'End the trip',
+    body: 'A long trip asks you to confirm first. With no signal, the end waits in the Outbox.',
+  },
+];
 
 /**
  * `/m/trips/end`: one static page for every trip, so it opens offline.
@@ -18,6 +32,11 @@ const LOADING = <Skeleton className="h-96 w-full rounded-xl" />;
  * `?entry=` a queued end trip to edit from Needs attention (AC-43.1).
  */
 export function TripEndPage({ csrfToken }: { csrfToken: string }): JSX.Element {
+  useTutorial({
+    id: 'page:trip-end',
+    label: 'This page',
+    steps: END_TRIP_TUTORIAL,
+  });
   const params = useSearchParams();
   const outbox = useOutboxEntries();
   const id = params.get('id');

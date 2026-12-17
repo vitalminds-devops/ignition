@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, UserPlus, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { PlateChip } from '@/components/plate-chip';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -28,6 +28,8 @@ import { ComplianceStateBadge } from '@/features/compliance/compliance-badge';
 import { ComplianceTab } from '@/features/compliance/compliance-tab';
 import type { CompliancePermissions } from '@/features/compliance/compliance-tab';
 import { ReasonDialog } from '@/features/compliance/reason-dialog';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { getBrowserApi } from '@/lib/api-client';
 import { formatOdometer } from '@/lib/formatters';
 import {
@@ -51,6 +53,7 @@ import { VehicleTripsTab } from './vehicle-trips-tab';
 import { VehicleOverviewTab } from './vehicle-overview-tab';
 import { EditVehicleButton } from './vehicle-form-dialog';
 import { VehicleStatusBadge } from './vehicle-status-badge';
+import { clearStatusSteps, SET_STATUS_TUTORIAL } from './vehicle-tutorials';
 
 export interface ProfilePermissions extends CompliancePermissions {
   canUpdateVehicle: boolean;
@@ -109,6 +112,24 @@ function tabsFor(vehicle: Vehicle, permissions: ProfilePermissions): string[] {
   ].filter(Boolean);
 }
 
+const VEHICLE_PROFILE_TUTORIAL = [
+  {
+    target: 'vehicle-actions',
+    title: 'Act on this vehicle',
+    body: 'Use the actions your role allows here, such as starting a job order, recording fuel, or assigning a driver.',
+  },
+  {
+    target: 'vehicle-sections',
+    title: 'Open a section',
+    body: 'See job orders, trips, car washes, fuel, compliance, parts, and history for this vehicle.',
+  },
+  {
+    target: 'vehicle-range',
+    title: 'Change the period',
+    body: 'Pick From and To dates to change the period this section covers.',
+  },
+];
+
 /** `/vehicles/{id}`: the header, actions, and the tabs whose data exists (UI flows). */
 export function VehicleProfileView({
   vehicle,
@@ -119,6 +140,11 @@ export function VehicleProfileView({
   csrfToken: string;
   permissions: ProfilePermissions;
 }) {
+  useTutorial({
+    id: 'page:vehicle-profile',
+    label: 'This page',
+    steps: VEHICLE_PROFILE_TUTORIAL,
+  });
   const router = useRouter();
   const tabs = tabsFor(vehicle, permissions);
   const params = useSearchParams();
@@ -155,7 +181,7 @@ export function VehicleProfileView({
             });
           }}
         >
-          <TabsList aria-label="Vehicle sections">
+          <TabsList aria-label="Vehicle sections" data-tour="vehicle-sections">
             {tabs.map((value) => (
               <TabsTrigger key={value} value={value}>
                 {TAB_LABELS[value]}
@@ -294,7 +320,10 @@ function ProfileHeader({
         )}
       </div>
       {(canUpdate || canAssign || canRecordFuel || canStartJobOrder) && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          data-tour="vehicle-actions"
+        >
           {canStartJobOrder && (
             <Button asChild variant="outline">
               <Link href={`/job-orders/new?vehicleId=${vehicle.id}`}>
@@ -362,21 +391,52 @@ function ManualStatusMenu({
       error: 'Could not clear the status. Try again.',
     });
   }
+  const guardedClear = useGuardedAction(
+    {
+      id: 'action:vehicle.clear-status',
+      label: 'Clear manual status',
+      steps: clearStatusSteps('vehicle-status-menu'),
+      isEnabled: isManual,
+    },
+    clear,
+  );
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const isClearChosen = useRef(false);
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="More actions">
+          <Button
+            ref={menuButton}
+            variant="ghost"
+            size="icon"
+            aria-label="More actions"
+            data-tour="vehicle-status-menu"
+          >
             <Ellipsis aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            // Clear is gone once the menu closes, so the tip points at the menu button.
+            if (!isClearChosen.current) return;
+            isClearChosen.current = false;
+            event.preventDefault();
+            menuButton.current?.focus();
+            guardedClear({ currentTarget: menuButton.current });
+          }}
+        >
           <DropdownMenuItem onSelect={() => setIsSetting(true)}>
             Set manual status
           </DropdownMenuItem>
           {isManual && (
-            <DropdownMenuItem onSelect={clear}>
+            <DropdownMenuItem
+              onSelect={() => {
+                isClearChosen.current = true;
+              }}
+            >
               Clear manual status
             </DropdownMenuItem>
           )}
@@ -386,6 +446,7 @@ function ManualStatusMenu({
         title={'Set a manual status for ' + vehicle.plateNumber}
         description="A manual status overrides the derived one until you clear it."
         confirmLabel="Set status"
+        tutorial={SET_STATUS_TUTORIAL}
         open={isSetting}
         onOpenChange={setIsSetting}
         onConfirm={(reason) => save({ status, reason })}
@@ -396,7 +457,11 @@ function ManualStatusMenu({
             value={status}
             onValueChange={(value) => setStatus(value as ManualStatus)}
           >
-            <SelectTrigger id="manual-status" className="w-full">
+            <SelectTrigger
+              id="manual-status"
+              className="w-full"
+              data-tour="vehicle-manual-status"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -440,6 +505,7 @@ function RangePicker({
     <div
       role="group"
       aria-label="Date range"
+      data-tour="vehicle-range"
       className="flex flex-wrap items-end gap-2"
     >
       <div className="w-40">
