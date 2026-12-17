@@ -1461,7 +1461,7 @@ paths:
       summary: "Add a period or renewal"
       tags:
         - "Compliance"
-      description: "**Permission:** create CompliancePeriod. **Stories:** US-09, US-10.\n\n422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate."
+      description: "**Permission:** create CompliancePeriod. **Stories:** US-09, US-10.\n\n422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate, when a registration period has no crDocumentFileId or uses the same file for the OR and the CR, or when an insurance period sends crDocumentFileId."
       x-permission: "create CompliancePeriod"
       parameters:
         - name: "vehicleId"
@@ -1504,7 +1504,7 @@ paths:
       summary: "Correct a period"
       tags:
         - "Compliance"
-      description: "**Permission:** update CompliancePeriod. **Stories:** AC-11.1.\n\n422 PERIOD_VOIDED, PERIOD_OVERLAP."
+      description: "**Permission:** update CompliancePeriod. **Stories:** AC-11.1.\n\n422 PERIOD_VOIDED, PERIOD_OVERLAP. 400 when a registration period would still have no CR, the OR and the CR would be the same file, or an insurance period sends crDocumentFileId."
       x-permission: "update CompliancePeriod"
       parameters:
         - name: "periodId"
@@ -5323,6 +5323,10 @@ components:
           "$ref": "#/components/schemas/Date"
         documentFileId:
           "$ref": "#/components/schemas/Uuid"
+          description: "The OR for registration, the policy for insurance"
+        crDocumentFileId:
+          "$ref": "#/components/schemas/Uuid"
+          description: "The CR. Required for REGISTRATION and different from documentFileId; refused for INSURANCE (AC-09.5)"
     CreateCompanyVehicleRequest:
       type: "object"
       required:
@@ -5578,6 +5582,7 @@ components:
         - "status"
         - "coverage"
         - "document"
+        - "crDocument"
         - "voidReason"
         - "voidedAt"
         - "voidedBy"
@@ -5611,6 +5616,12 @@ components:
             - "EXPIRED"
         document:
           "$ref": "#/components/schemas/FileRef"
+          description: "The OR for registration, the policy for insurance"
+        crDocument:
+          description: "The CR for registration (AC-12.5); null for insurance and for registration periods saved before the OR and CR split"
+          oneOf:
+            - "$ref": "#/components/schemas/FileRef"
+            - type: "null"
         voidReason:
           type:
             - "string"
@@ -5642,6 +5653,10 @@ components:
           "$ref": "#/components/schemas/Date"
         documentFileId:
           "$ref": "#/components/schemas/Uuid"
+          description: "Replaces the OR (registration) or the policy (insurance)"
+        crDocumentFileId:
+          "$ref": "#/components/schemas/Uuid"
+          description: "Replaces the CR. Registration only; required when the period has no CR yet (AC-09.5)"
     VoidPeriodRequest:
       type: "object"
       required:

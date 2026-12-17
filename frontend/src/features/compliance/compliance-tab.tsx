@@ -235,7 +235,7 @@ function PeriodRow({
       </ItemContent>
       <ItemActions className="flex-wrap">
         <CoverageText period={period} />
-        <DocumentActions document={period.document} hasTutorials />
+        <PeriodDocuments period={period} />
         {!isVoided && permissions.canUpdate && (
           <PeriodDialog
             vehicleId={vehicleId}
@@ -269,5 +269,43 @@ function PeriodRow({
         )}
       </ItemActions>
     </Item>
+  );
+}
+
+/** AC-12.5: registration shows the OR and the CR separately; insurance keeps one document. */
+function PeriodDocuments({ period }: { period: CompliancePeriod }) {
+  if (period.type === 'INSURANCE')
+    return (
+      <DocumentActions
+        document={period.document}
+        label="Policy"
+        viewLabel="View policy"
+        downloadLabel="Download policy"
+        hasTutorials
+      />
+    );
+  return (
+    <>
+      <DocumentActions
+        document={period.document}
+        label="OR"
+        viewLabel="View OR"
+        downloadLabel="Download OR"
+        hasTutorials
+      />
+      {period.crDocument ? (
+        <DocumentActions
+          document={period.crDocument}
+          label="CR"
+          viewLabel="View CR"
+          downloadLabel="Download CR"
+          hasTutorials
+        />
+      ) : (
+        <span className="text-[13px] text-muted-foreground">
+          CR not uploaded
+        </span>
+      )}
+    </>
   );
 }

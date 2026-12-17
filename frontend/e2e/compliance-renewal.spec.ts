@@ -47,12 +47,12 @@ async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
     expect(data, `an active ${type} lookup is seeded`).toHaveLength(1);
     return data[0].id;
   };
-  const document = async () => {
+  const document = async (name: string) => {
     const upload = await api.post(API + '/files', {
       headers,
       multipart: {
         category: 'COMPLIANCE_DOCUMENT',
-        file: { name: 'or-cr.pdf', mimeType: 'application/pdf', buffer: PDF },
+        file: { name, mimeType: 'application/pdf', buffer: PDF },
       },
     });
     expect(upload.status()).toBe(201);
@@ -64,7 +64,12 @@ async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
     referenceNumber: type.slice(0, 3) + '-' + plateNumber.slice(3),
     startDate,
     endDate,
-    documentFileId: await document(),
+    documentFileId: await document(
+      type === 'REGISTRATION' ? 'or.pdf' : 'policy.pdf',
+    ),
+    ...(type === 'REGISTRATION' && {
+      crDocumentFileId: await document('cr.pdf'),
+    }),
   });
   const vehicle = await api.post(API + '/vehicles', {
     headers,
@@ -119,24 +124,30 @@ test('J5 renews an expiring registration and the vehicle returns to Compliant', 
       name: 'Add registration period',
     });
     await dialog.getByLabel('Registration number').fill('REG-RENEWAL');
-    await dialog.locator('input[type="file"]').setInputFiles({
-      name: 'renewal.pdf',
+    await dialog.getByLabel('OR', { exact: true }).setInputFiles({
+      name: 'renewal-or.pdf',
       mimeType: 'application/pdf',
       buffer: PDF,
     });
-    await expect(dialog.getByText('renewal.pdf')).toBeVisible();
+    await expect(dialog.getByText('renewal-or.pdf')).toBeVisible();
+    await dialog.getByLabel('CR', { exact: true }).setInputFiles({
+      name: 'renewal-cr.pdf',
+      mimeType: 'application/pdf',
+      buffer: PDF,
+    });
+    await expect(dialog.getByText('renewal-cr.pdf')).toBeVisible();
     await checkAccessibility(page);
     await dialog.getByRole('button', { name: 'Add period' }).click();
     await expect(dialog).toBeHidden();
   });
 
-  await test.step('preview the original registration in Ignition and download it separately', async () => {
+  await test.step('preview the OR in Ignition and download the OR and the CR separately', async () => {
     const registration = page.getByRole('region', { name: 'Registration' });
     const current = registration
       .getByRole('listitem')
       .filter({ hasText: 'REG-' + plate.slice(3) });
-    await current.getByRole('button', { name: 'View document' }).click();
-    const preview = page.getByRole('dialog', { name: 'or-cr.pdf' });
+    await current.getByRole('button', { name: 'View OR' }).click();
+    const preview = page.getByRole('dialog', { name: 'or.pdf' });
     await expect(
       preview.getByRole('img', { name: 'PDF page 1' }),
     ).toBeVisible();
@@ -147,10 +158,15 @@ test('J5 renews an expiring registration and the vehicle returns to Compliant', 
     await preview.getByRole('button', { name: 'Close' }).click();
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      current.getByRole('link', { name: 'Download' }).click(),
+      current.getByRole('link', { name: 'Download OR' }).click(),
     ]);
-    expect(download.suggestedFilename()).toBe('or-cr.pdf');
+    expect(download.suggestedFilename()).toBe('or.pdf');
     expect(await readFile(await download.path())).toEqual(PDF);
+    const [crDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      current.getByRole('link', { name: 'Download CR' }).click(),
+    ]);
+    expect(crDownload.suggestedFilename()).toBe('cr.pdf');
   });
 
   await test.step('the renewal shows Upcoming and the badge returns to Compliant', async () => {

@@ -106,6 +106,7 @@ function emptyDraft(type: (typeof FIRST_PERIOD_TYPES)[number]): PeriodDraft {
     include: false,
     referenceNumber: '',
     documentFileId: '',
+    crDocumentFileId: '',
     ...renewalDates([], type),
   };
 }
@@ -125,9 +126,21 @@ export function vehiclePayload(
       ? FIRST_PERIOD_TYPES.filter(
           (type) => values.firstPeriods[type].include,
         ).map((type) => {
-          const { referenceNumber, startDate, endDate, documentFileId } =
-            values.firstPeriods[type];
-          return { type, referenceNumber, startDate, endDate, documentFileId };
+          const {
+            referenceNumber,
+            startDate,
+            endDate,
+            documentFileId,
+            crDocumentFileId,
+          } = values.firstPeriods[type];
+          return {
+            type,
+            referenceNumber,
+            startDate,
+            endDate,
+            documentFileId,
+            ...(type === 'REGISTRATION' && { crDocumentFileId }),
+          };
         })
       : [];
   const body = Object.fromEntries(

@@ -313,6 +313,8 @@ interface VehicleSpec {
   manual?: { status: ManualVehicleStatus; reason: string };
   owner?: { first: string; last: string; department: string };
   registration?: Coverage;
+  /** Registration saved before the OR and CR split: its one file is the OR, with no CR (AC-09.5). */
+  hasNoCr?: boolean;
   insurance?: Coverage;
 }
 
@@ -421,6 +423,7 @@ const VEHICLES: VehicleSpec[] = [
     category: 'Lite Ace',
     company: 'Mindoro Logistics Cooperative',
     registration: 'active',
+    hasNoCr: true,
     insurance: 'active',
   },
   {
@@ -486,34 +489,65 @@ async function createVehicles(ctx: Ctx): Promise<void> {
     });
     ctx.vehicles.set(spec.plate, vehicle.id);
     if (spec.registration)
-      await createPeriods(ctx, spec.plate, 'REGISTRATION', spec.registration);
+      await createPeriods(ctx, {
+        plate: spec.plate,
+        type: 'REGISTRATION',
+        coverage: spec.registration,
+        hasCr: !spec.hasNoCr,
+      });
     if (spec.insurance)
-      await createPeriods(ctx, spec.plate, 'INSURANCE', spec.insurance);
+      await createPeriods(ctx, {
+        plate: spec.plate,
+        type: 'INSURANCE',
+        coverage: spec.insurance,
+        hasCr: false,
+      });
   }
 }
 
 async function createPeriods(
   ctx: Ctx,
-  plate: string,
-  type: ComplianceType,
-  coverage: Coverage,
+  {
+    plate,
+    type,
+    coverage,
+    hasCr,
+  }: {
+    plate: string;
+    type: ComplianceType;
+    coverage: Coverage;
+    hasCr: boolean;
+  },
 ): Promise<void> {
   const prefix = type === 'REGISTRATION' ? 'REG' : 'INS';
+  const plateKey = toPlateKey(plate);
+  // Registration files are the OR and the CR (AC-09.5); insurance has one policy.
+  const documentName =
+    type === 'REGISTRATION' ? `or-${plateKey}.pdf` : `ins-${plateKey}.pdf`;
   for (const [index, [start, end, isVoided]] of COVERAGE[coverage].entries()) {
     const documentFileId = await createFile(
       ctx,
       'COMPLIANCE_DOCUMENT',
-      `${prefix.toLowerCase()}-${toPlateKey(plate)}.pdf`,
+      documentName,
       'fleet.test',
     );
+    const crDocumentFileId = hasCr
+      ? await createFile(
+          ctx,
+          'COMPLIANCE_DOCUMENT',
+          `cr-${plateKey}.pdf`,
+          'fleet.test',
+        )
+      : null;
     await ctx.tx.compliancePeriod.create({
       data: {
         vehicleId: get(ctx.vehicles, plate),
         type,
-        referenceNumber: `${prefix}-${toPlateKey(plate)}-${String(index + 1)}`,
+        referenceNumber: `${prefix}-${plateKey}-${String(index + 1)}`,
         startDate: day(start),
         endDate: day(end),
         documentFileId,
+        crDocumentFileId,
         ...(isVoided
           ? {
               status: 'VOIDED',

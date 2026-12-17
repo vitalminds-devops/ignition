@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import { uploadFile } from '@/components/forms/file-upload';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
@@ -11,6 +12,11 @@ import type { CompliancePeriod } from './api';
 import { PeriodForm, renewalDates } from './period-dialog';
 
 setupRadixDom();
+
+vi.mock('@/components/forms/file-upload', async (load) => ({
+  ...(await load<typeof import('@/components/forms/file-upload')>()),
+  uploadFile: vi.fn(),
+}));
 
 vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
@@ -39,12 +45,21 @@ const current: CompliancePeriod = {
     mimeType: 'application/pdf',
     sizeBytes: 10,
   },
+  crDocument: {
+    id: 'doc-2',
+    originalName: 'cr.pdf',
+    mimeType: 'application/pdf',
+    sizeBytes: 10,
+  },
   voidReason: null,
   voidedAt: null,
   voidedBy: null,
 };
 
-function show(period?: CompliancePeriod): void {
+function show(
+  period?: CompliancePeriod,
+  type: CompliancePeriod['type'] = 'REGISTRATION',
+): void {
   vi.mocked(getBrowserApi).mockReturnValue({
     list: vi.fn(),
     request,
@@ -56,7 +71,7 @@ function show(period?: CompliancePeriod): void {
         <DialogContent>
           <PeriodForm
             vehicleId="vehicle-1"
-            type="REGISTRATION"
+            type={type}
             periods={[current]}
             period={period}
             csrfToken="csrf"
@@ -88,14 +103,64 @@ it('defaults a renewal to the day after the latest end, for one year (§4.6)', (
   );
 });
 
-it('requires the number and the document on create', async () => {
+const pdf = (name: string) =>
+  new File(['%PDF-1.4'], name, { type: 'application/pdf' });
+
+it('requires the number, the OR, and the CR on a new registration (AC-09.5)', async () => {
   show();
   expect(
     screen.getByRole('heading', { name: 'Add registration period' }),
   ).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
   expect(await screen.findByText('Enter the number.')).toBeInTheDocument();
-  expect(screen.getByText('Attach the document.')).toBeInTheDocument();
+  expect(screen.getByText('Attach the OR.')).toBeInTheDocument();
+  expect(screen.getByText('Attach the CR.')).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('sends the OR and the CR as two files on a new registration (AC-09.5)', async () => {
+  vi.mocked(uploadFile)
+    .mockResolvedValueOnce('or-file')
+    .mockResolvedValueOnce('cr-file');
+  request.mockResolvedValueOnce({});
+  show();
+  await userEvent.type(screen.getByLabelText('Registration number'), 'REG-2');
+  await userEvent.upload(screen.getByLabelText('OR'), pdf('or.pdf'));
+  await userEvent.upload(screen.getByLabelText('CR'), pdf('cr.pdf'));
+  await screen.findByText('cr.pdf');
+  await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
+  await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(request).toHaveBeenCalledWith(
+    '/vehicles/vehicle-1/compliance-periods',
+    expect.objectContaining({
+      json: expect.objectContaining({
+        type: 'REGISTRATION',
+        documentFileId: 'or-file',
+        crDocumentFileId: 'cr-file',
+      }) as unknown,
+    }),
+  );
+});
+
+it('keeps one document on a new insurance period', async () => {
+  show(undefined, 'INSURANCE');
+  expect(screen.getByLabelText('Document')).toBeInTheDocument();
+  expect(screen.queryByLabelText('CR')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
+  expect(await screen.findByText('Attach the document.')).toBeInTheDocument();
+});
+
+it('offers optional replacements of the OR and the CR on edit', () => {
+  show(current);
+  expect(screen.getByLabelText('Replace OR (optional)')).toBeInTheDocument();
+  expect(screen.getByLabelText('Replace CR (optional)')).toBeInTheDocument();
+});
+
+it('asks for the CR when editing a period saved without one (AC-09.5)', async () => {
+  show({ ...current, crDocument: null });
+  expect(screen.getByLabelText('CR')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Save period' }));
+  expect(await screen.findByText('Attach the CR.')).toBeInTheDocument();
   expect(request).not.toHaveBeenCalled();
 });
 
@@ -127,4 +192,30 @@ it('shows an overlap under the date fields and keeps the dialog open', async () 
     json: { referenceNumber: 'REG-2' },
   });
   expect(onDone).not.toHaveBeenCalled();
+});
+
+it('keeps Save disabled until both replacement uploads finish', async () => {
+  let finishOr: (id: string) => void = () => undefined;
+  vi.mocked(uploadFile)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOr = resolve;
+        }),
+    )
+    .mockImplementationOnce(() => new Promise(() => undefined));
+  show(current);
+  await userEvent.upload(
+    screen.getByLabelText('Replace OR (optional)'),
+    pdf('or-new.pdf'),
+  );
+  await userEvent.upload(
+    screen.getByLabelText('Replace CR (optional)'),
+    pdf('cr-new.pdf'),
+  );
+  finishOr('or-new');
+  await vi.waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Remove file' })).toBeVisible(),
+  );
+  expect(screen.getByRole('button', { name: 'Save period' })).toBeDisabled();
 });

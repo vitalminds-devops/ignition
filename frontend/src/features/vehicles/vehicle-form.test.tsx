@@ -215,6 +215,7 @@ it('never sends ownership or the other ownership fields on edit', () => {
         startDate: '',
         endDate: '',
         documentFileId: '',
+        crDocumentFileId: '',
       },
       INSURANCE: {
         include: false,
@@ -222,6 +223,7 @@ it('never sends ownership or the other ownership fields on edit', () => {
         startDate: '',
         endDate: '',
         documentFileId: '',
+        crDocumentFileId: '',
       },
     },
   };
@@ -241,6 +243,7 @@ it('sends included first periods with a new Company vehicle (AC-04.4)', () => {
     startDate: '2026-06-01',
     endDate: '2027-05-31',
     documentFileId: 'doc-1',
+    crDocumentFileId: 'doc-2',
   });
   const values = {
     ownership: 'COMPANY' as const,
@@ -267,9 +270,23 @@ it('sends included first periods with a new Company vehicle (AC-04.4)', () => {
         startDate: '2026-06-01',
         endDate: '2027-05-31',
         documentFileId: 'doc-1',
+        crDocumentFileId: 'doc-2',
       },
     ],
   });
+  const insuranceOnly = vehiclePayload({
+    ...values,
+    firstPeriods: { REGISTRATION: draft(false), INSURANCE: draft(true) },
+  });
+  expect(insuranceOnly.initialPeriods).toEqual([
+    {
+      type: 'INSURANCE',
+      referenceNumber: 'REG-1',
+      startDate: '2026-06-01',
+      endDate: '2027-05-31',
+      documentFileId: 'doc-1',
+    },
+  ]);
   expect(vehiclePayload(values, { model: true })).not.toHaveProperty(
     'initialPeriods',
   );
@@ -292,6 +309,29 @@ it('puts first periods on tabs only when creating a Company vehicle', async () =
   show(existing);
   await screen.findByRole('radio', { name: 'Company' });
   expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+});
+
+it('asks for the OR and the CR on the first registration (AC-09.5)', async () => {
+  show();
+  await userEvent.click(
+    await screen.findByRole('tab', { name: 'Registration' }),
+  );
+  await userEvent.click(
+    screen.getByRole('switch', { name: /Add the first registration/ }),
+  );
+  expect(screen.getByLabelText('OR')).toBeInTheDocument();
+  expect(screen.getByLabelText('CR')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('tab', { name: 'Insurance' }));
+  await userEvent.click(
+    screen.getByRole('switch', { name: /Add the first insurance/ }),
+  );
+  expect(screen.getByLabelText('Document')).toBeInTheDocument();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Register vehicle' }),
+  );
+  await userEvent.click(screen.getByRole('tab', { name: 'Registration' }));
+  expect(await screen.findByText('Attach the OR.')).toBeInTheDocument();
+  expect(screen.getByText('Attach the CR.')).toBeInTheDocument();
 });
 
 it('opens the tab with the first invalid field on submit', async () => {

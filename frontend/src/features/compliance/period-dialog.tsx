@@ -68,7 +68,10 @@ export const periodFormSchema = z
     startDate: z.string().min(1, 'Choose the start date.'),
     endDate: z.string().min(1, 'Choose the end date.'),
     documentFileId: z.string(),
+    crDocumentFileId: z.string(),
     isEdit: z.boolean(),
+    isRegistration: z.boolean(),
+    isCrRequired: z.boolean(),
   })
   .refine(
     ({ startDate, endDate }) => !startDate || !endDate || endDate > startDate,
@@ -77,9 +80,22 @@ export const periodFormSchema = z
       error: 'End date must be after the start date',
     },
   )
-  .refine(({ documentFileId, isEdit }) => isEdit || documentFileId, {
-    path: ['documentFileId'],
-    error: 'Attach the document.',
+  .superRefine((values, ctx) => {
+    if (!values.isEdit && !values.documentFileId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['documentFileId'],
+        message: values.isRegistration
+          ? 'Attach the OR.'
+          : 'Attach the document.',
+      });
+    // AC-09.5: also asked for when editing a period saved before the OR and CR split.
+    if (values.isCrRequired && !values.crDocumentFileId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['crDocumentFileId'],
+        message: 'Attach the CR.',
+      });
   });
 
 type PeriodFormValues = z.infer<typeof periodFormSchema>;
@@ -88,7 +104,29 @@ const FIELDS = [
   'startDate',
   'endDate',
   'documentFileId',
+  'crDocumentFileId',
 ] as const;
+
+/** AC-09.5: registration takes the OR and the CR; insurance keeps one document. */
+function documentFields(
+  type: ComplianceType,
+  period?: CompliancePeriod,
+): { name: 'documentFileId' | 'crDocumentFileId'; label: string }[] {
+  if (type === 'INSURANCE')
+    return [
+      {
+        name: 'documentFileId',
+        label: period ? 'Replace document (optional)' : 'Document',
+      },
+    ];
+  return [
+    { name: 'documentFileId', label: period ? 'Replace OR (optional)' : 'OR' },
+    {
+      name: 'crDocumentFileId',
+      label: period?.crDocument ? 'Replace CR (optional)' : 'CR',
+    },
+  ];
+}
 
 function referenceLabel(type: ComplianceType): string {
   return type === 'REGISTRATION' ? 'Registration number' : 'Policy number';
@@ -116,8 +154,14 @@ function addPeriodSteps(type: ComplianceType): TutorialStep[] {
     },
     {
       target: 'period-document',
-      title: 'Attach the document',
-      body: 'Upload the OR/CR or policy as a PDF, JPG, or PNG up to 5 MB.',
+      title:
+        type === 'REGISTRATION'
+          ? 'Attach the OR and the CR'
+          : 'Attach the document',
+      body:
+        type === 'REGISTRATION'
+          ? 'Upload the OR and the CR as separate files, each a PDF, JPG, or PNG up to 5 MB.'
+          : 'Upload the policy as a PDF, JPG, or PNG up to 5 MB.',
     },
     {
       target: 'period-save',
@@ -140,8 +184,8 @@ const EDIT_PERIOD_STEPS: TutorialStep[] = [
   },
   {
     target: 'period-document',
-    title: 'Replace the document if needed',
-    body: 'Leave it empty to keep the current file. A replaced file stays in the history.',
+    title: 'Replace a document if needed',
+    body: 'Leave a file empty to keep the current one. A registration period without a CR needs one. A replaced file stays in the history.',
   },
   {
     target: 'period-save',
@@ -203,7 +247,8 @@ export function PeriodForm({
 }) {
   const queryClient = useQueryClient();
   const [message, setMessage] = useState('');
-  const [isUploading, setIsUploading] = useState(false);
+  // Counts uploads in flight, since registration has two upload fields.
+  const [uploads, setUploads] = useState(0);
   const form = useForm<PeriodFormValues>({
     resolver: zodResolver(periodFormSchema),
     defaultValues: {
@@ -212,7 +257,10 @@ export function PeriodForm({
         ? { startDate: period.startDate, endDate: period.endDate }
         : renewalDates(periods, type)),
       documentFileId: '',
+      crDocumentFileId: '',
       isEdit: Boolean(period),
+      isRegistration: type === 'REGISTRATION',
+      isCrRequired: type === 'REGISTRATION' && !period?.crDocument,
     },
   });
   const { errors, isSubmitting, dirtyFields } = form.formState;
@@ -330,23 +378,28 @@ export function PeriodForm({
             )}
           />
         </div>
-        <Controller
-          name="documentFileId"
-          control={form.control}
-          render={({ field, fieldState }) => (
-            <div data-tour="period-document">
-              <FileUploadField
-                category="COMPLIANCE_DOCUMENT"
-                label={period ? 'Replace document (optional)' : 'Document'}
-                csrfToken={csrfToken}
-                value={field.value || null}
-                onChange={(value) => field.onChange(value ?? '')}
-                onPendingChange={setIsUploading}
-                error={fieldState.error?.message}
-              />
-            </div>
-          )}
-        />
+        <div className="grid gap-4" data-tour="period-document">
+          {documentFields(type, period).map(({ name, label }) => (
+            <Controller
+              key={name}
+              name={name}
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <FileUploadField
+                  category="COMPLIANCE_DOCUMENT"
+                  label={label}
+                  csrfToken={csrfToken}
+                  value={field.value || null}
+                  onChange={(value) => field.onChange(value ?? '')}
+                  onPendingChange={(pending) =>
+                    setUploads((count) => count + (pending ? 1 : -1))
+                  }
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          ))}
+        </div>
       </DialogBody>
       <DialogFooter>
         <Button
@@ -361,7 +414,7 @@ export function PeriodForm({
           type="submit"
           data-tour="period-save"
           isPending={isSubmitting}
-          disabled={isUploading}
+          disabled={uploads > 0}
         >
           {period ? 'Save period' : 'Add period'}
         </Button>

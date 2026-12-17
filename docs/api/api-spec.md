@@ -995,7 +995,8 @@ Vehicles and the vehicle profile (F2).
       "referenceNumber": "…",
       "startDate": "2026-11-24",
       "endDate": "2026-11-24",
-      "documentFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+      "documentFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "crDocumentFileId": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f"
     }
   ]
 }
@@ -1415,7 +1416,7 @@ Registration and insurance (F3).
 #### `GET /vehicles/{vehicleId}/compliance-periods`: List a vehicle's periods
 - Permission: `read CompliancePeriod`
 - Query: `type`, `status`, `page`, `pageSize`, `sort`
-- Notes: Sort: startDate:desc (default).
+- Notes: Sort: startDate:desc (default). `document` is the OR for registration and the policy for insurance; `crDocument` is the CR, or null for insurance and for registration periods saved before the OR and CR split (AC-12.5).
 - Response 200:
 ```json
 {
@@ -1432,7 +1433,15 @@ Registration and insurance (F3).
       "document": {
         "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
         "category": "LICENSE_IMAGE",
-        "originalName": "or-cr-2026.pdf",
+        "originalName": "or-2026.pdf",
+        "mimeType": "application/pdf",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "crDocument": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "category": "LICENSE_IMAGE",
+        "originalName": "cr-2026.pdf",
         "mimeType": "application/pdf",
         "sizeBytes": 482133,
         "hasThumbnail": true
@@ -1457,7 +1466,7 @@ Registration and insurance (F3).
 
 #### `POST /vehicles/{vehicleId}/compliance-periods`: Add a period or renewal
 - Permission: `create CompliancePeriod`
-- Notes: 422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate.
+- Notes: 422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate. Registration takes the OR as `documentFileId` and the CR as `crDocumentFileId`, both required and different (AC-09.5); insurance takes one `documentFileId` and refuses `crDocumentFileId` (400).
 - Request:
 ```json
 {
@@ -1465,7 +1474,8 @@ Registration and insurance (F3).
   "referenceNumber": "…",
   "startDate": "2026-11-24",
   "endDate": "2026-11-24",
-  "documentFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+  "documentFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "crDocumentFileId": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f"
 }
 ```
 - Response 201:
@@ -1483,7 +1493,15 @@ Registration and insurance (F3).
     "document": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "category": "LICENSE_IMAGE",
-      "originalName": "or-cr-2026.pdf",
+      "originalName": "or-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "crDocument": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "cr-2026.pdf",
       "mimeType": "application/pdf",
       "sizeBytes": 482133,
       "hasThumbnail": true
@@ -1501,14 +1519,15 @@ Registration and insurance (F3).
 
 #### `PATCH /compliance-periods/{periodId}`: Correct a period
 - Permission: `update CompliancePeriod`
-- Notes: 422 PERIOD_VOIDED, PERIOD_OVERLAP.
+- Notes: 422 PERIOD_VOIDED, PERIOD_OVERLAP. Send `documentFileId` or `crDocumentFileId` only to replace that file; the replaced file stays in the history. 400 when a registration period would still have no CR (periods saved before the OR and CR split, AC-09.5), when the OR and the CR would be the same file, or when an insurance period sends `crDocumentFileId`.
 - Request:
 ```json
 {
   "referenceNumber": "…",
   "startDate": "2026-11-24",
   "endDate": "2026-11-24",
-  "documentFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+  "documentFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "crDocumentFileId": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f"
 }
 ```
 - Response 200:
@@ -1526,7 +1545,15 @@ Registration and insurance (F3).
     "document": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "category": "LICENSE_IMAGE",
-      "originalName": "or-cr-2026.pdf",
+      "originalName": "or-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "crDocument": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "cr-2026.pdf",
       "mimeType": "application/pdf",
       "sizeBytes": 482133,
       "hasThumbnail": true
@@ -1566,7 +1593,15 @@ Registration and insurance (F3).
     "document": {
       "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
       "category": "LICENSE_IMAGE",
-      "originalName": "or-cr-2026.pdf",
+      "originalName": "or-2026.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "crDocument": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "cr-2026.pdf",
       "mimeType": "application/pdf",
       "sizeBytes": 482133,
       "hasThumbnail": true

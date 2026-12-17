@@ -36,6 +36,7 @@ interface PeriodBody {
   status: string;
   coverage: string | null;
   document: { id: string };
+  crDocument: { id: string } | null;
 }
 interface ComplianceBody {
   overall: string;
@@ -105,19 +106,27 @@ async function addPeriod(
     startDate: string;
     endDate: string;
     documentFileId?: string;
+    /** Registration gets a fresh CR unless one is given; `null` leaves it out. */
+    crDocumentFileId?: string | null;
   },
   status: number,
 ): Promise<request.Response> {
+  const { crDocumentFileId: cr, ...rest } = fields;
   const documentFileId =
     fields.documentFileId ?? (await uploadDocument(session));
+  const crDocumentFileId =
+    cr === undefined && (fields.type ?? 'REGISTRATION') === 'REGISTRATION'
+      ? await uploadDocument(session)
+      : (cr ?? undefined);
   return http()
     .post(`${api}/vehicles/${vehicle.id}/compliance-periods`)
     .set(session)
     .send({
       type: 'REGISTRATION',
       referenceNumber: 'REG-' + randomUUID().slice(0, 8),
-      ...fields,
+      ...rest,
       documentFileId,
+      crDocumentFileId,
     })
     .expect(status);
 }
@@ -182,6 +191,142 @@ it('saves a period with its document and updates compliance (TC-09.1)', async ()
     where: { entityId: period.id, action: 'compliance_period.created' },
   });
   expect(event.entityType).toBe('CompliancePeriod');
+});
+
+it('requires the OR and the CR on a registration period (TC-09.5)', async () => {
+  const fleet = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  const dates = { startDate: '2026-01-01', endDate: '2026-12-31' };
+  const missing = await addPeriod(
+    fleet,
+    vehicle,
+    { ...dates, crDocumentFileId: null },
+    400,
+  );
+  expect(errorOf(missing.body).details).toEqual([
+    { field: 'crDocumentFileId', message: 'Attach the CR.' },
+  ]);
+  const same = await uploadDocument(fleet);
+  const duplicate = await addPeriod(
+    fleet,
+    vehicle,
+    { ...dates, documentFileId: same, crDocumentFileId: same },
+    400,
+  );
+  expect(errorOf(duplicate.body).details).toEqual([
+    {
+      field: 'crDocumentFileId',
+      message: 'Use different files for the OR and the CR.',
+    },
+  ]);
+  const [or, cr] = await Promise.all([
+    uploadDocument(fleet),
+    uploadDocument(fleet),
+  ]);
+  const created = await addPeriod(
+    fleet,
+    vehicle,
+    { ...dates, documentFileId: or, crDocumentFileId: cr },
+    201,
+  );
+  expect(dataOf(created.body)).toMatchObject({
+    document: { id: or },
+    crDocument: { id: cr, category: 'COMPLIANCE_DOCUMENT' },
+  });
+});
+
+it('keeps one document on insurance periods (TC-09.5)', async () => {
+  const fleet = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  const dates = { type: 'INSURANCE', startDate: '2026-01-01' };
+  const refused = await addPeriod(
+    fleet,
+    vehicle,
+    {
+      ...dates,
+      endDate: '2026-12-31',
+      crDocumentFileId: await uploadDocument(fleet),
+    },
+    400,
+  );
+  expect(errorOf(refused.body).details).toEqual([
+    {
+      field: 'crDocumentFileId',
+      message: 'Insurance periods have one document.',
+    },
+  ]);
+  const created = await addPeriod(
+    fleet,
+    vehicle,
+    { ...dates, endDate: '2026-12-31' },
+    201,
+  );
+  const period = dataOf(created.body) as PeriodBody;
+  expect(period.crDocument).toBeNull();
+  const edit = await http()
+    .patch(`${api}/compliance-periods/${period.id}`)
+    .set(fleet)
+    .send({ crDocumentFileId: await uploadDocument(fleet) })
+    .expect(400);
+  expect(errorOf(edit.body).details).toEqual([
+    {
+      field: 'crDocumentFileId',
+      message: 'Insurance periods have one document.',
+    },
+  ]);
+});
+
+it('reads an old registration period with its file as the OR and asks for the CR on edit (TC-09.5)', async () => {
+  const fleet = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  const file = await uploadDocument(fleet);
+  const old = await prisma.compliancePeriod.create({
+    data: {
+      vehicleId: vehicle.id,
+      type: 'REGISTRATION',
+      referenceNumber: 'OLD-1',
+      startDate: new Date('2026-01-01'),
+      endDate: new Date('2026-12-31'),
+      documentFileId: file,
+    },
+  });
+  const list = await http()
+    .get(`${api}/vehicles/${vehicle.id}/compliance-periods`)
+    .set(fleet)
+    .expect(200);
+  expect(dataOf(list.body)).toMatchObject([
+    { id: old.id, document: { id: file }, crDocument: null },
+  ]);
+  const refused = await http()
+    .patch(`${api}/compliance-periods/${old.id}`)
+    .set(fleet)
+    .send({ endDate: '2027-01-15' })
+    .expect(400);
+  expect(errorOf(refused.body).details).toEqual([
+    { field: 'crDocumentFileId', message: 'Attach the CR.' },
+  ]);
+  const sameAsOr = await http()
+    .patch(`${api}/compliance-periods/${old.id}`)
+    .set(fleet)
+    .send({ crDocumentFileId: file })
+    .expect(400);
+  expect(errorOf(sameAsOr.body).details).toEqual([
+    {
+      field: 'crDocumentFileId',
+      message: 'Use different files for the OR and the CR.',
+    },
+  ]);
+  const cr = await uploadDocument(fleet);
+  const saved = await http()
+    .patch(`${api}/compliance-periods/${old.id}`)
+    .set(fleet)
+    .send({ endDate: '2027-01-15', crDocumentFileId: cr })
+    .expect(200);
+  expect(dataOf(saved.body)).toMatchObject({
+    endDate: '2027-01-15',
+    document: { id: file },
+    crDocument: { id: cr },
+  });
 });
 
 it('refuses an end date on or before the start date (TC-09.2)', async () => {
@@ -294,6 +439,17 @@ it('refuses a missing, wrong, reused, or fake document (TC-09.4)', async () => {
     422,
   );
   expect(errorOf(unknown.body).code).toBe('FILE_CATEGORY_MISMATCH');
+  const unknownCr = await addPeriod(
+    fleet,
+    vehicle,
+    {
+      startDate: '2026-01-01',
+      endDate: '2026-06-30',
+      crDocumentFileId: randomUUID(),
+    },
+    422,
+  );
+  expect(errorOf(unknownCr.body).code).toBe('FILE_CATEGORY_MISMATCH');
   const fake = await http()
     .post(api + '/files')
     .set(fleet)
@@ -365,6 +521,24 @@ it('corrects a period and keeps the replaced document (TC-11.1)', async () => {
     endDate: { from: '2026-12-31', to: '2027-01-15' },
     documentFileId: { from: period.document.id, to: replacement },
   });
+  const oldCr = String(period.crDocument?.id);
+  const newCr = await uploadDocument(fleet);
+  const crUpdated = await http()
+    .patch(`${api}/compliance-periods/${period.id}`)
+    .set(fleet)
+    .send({ crDocumentFileId: newCr })
+    .expect(200);
+  expect(dataOf(crUpdated.body)).toMatchObject({
+    document: { id: replacement },
+    crDocument: { id: newCr },
+  });
+  const crEvent = await prisma.auditLog.findFirstOrThrow({
+    where: { entityId: period.id, action: 'compliance_period.updated' },
+    orderBy: { createdAt: 'desc' },
+  });
+  expect(crEvent.changes).toMatchObject({
+    crDocumentFileId: { from: oldCr, to: newCr },
+  });
   await app
     .get(FilesService)
     .removeOrphans(new Date(Date.now() + 3 * 86_400_000));
@@ -372,6 +546,7 @@ it('corrects a period and keeps the replaced document (TC-11.1)', async () => {
     .get(`${api}/files/${period.document.id}`)
     .set(viewer)
     .expect(200);
+  await http().get(`${api}/files/${oldCr}`).set(viewer).expect(200);
 });
 
 it('voids a period, which stops counting, stays listed, and is locked (TC-11.2, TC-BR-10)', async () => {
@@ -449,11 +624,21 @@ it('serves a period document only to roles that may see the vehicle (TC-12.2)', 
     },
     201,
   );
-  const { document } = dataOf(created.body) as PeriodBody;
+  const { document, crDocument } = dataOf(created.body) as PeriodBody;
+  const crId = String(crDocument?.id);
   await http()
     .get(`${api}/files/${document.id}`)
     .set(await sessionFor('VIEWER'))
     .expect(200);
+  await http()
+    .get(`${api}/files/${crId}`)
+    .set(await sessionFor('VIEWER'))
+    .expect(200);
+  const driverCr = await http()
+    .get(`${api}/files/${crId}`)
+    .set(await sessionFor('DRIVER'));
+  expect([403, 404]).toContain(driverCr.status);
+  await http().get(`${api}/files/${crId}`).expect(401);
   await http()
     .get(`${api}/files/${document.id}`)
     .set(await sessionFor('MAINTENANCE_OFFICER'))
@@ -569,6 +754,9 @@ it('saves a new vehicle with its first periods, or nothing (TC-04.4)', async () 
     startDate: '2026-06-01',
     endDate: '2027-05-31',
     documentFileId: documentFileId ?? (await uploadDocument(fleet)),
+    ...(type === 'REGISTRATION' && {
+      crDocumentFileId: await uploadDocument(fleet),
+    }),
   });
   const created = await http()
     .post(api + '/vehicles')

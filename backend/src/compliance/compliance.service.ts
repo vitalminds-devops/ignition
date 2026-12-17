@@ -36,6 +36,7 @@ import {
 } from './compliance-view.js';
 import type { PeriodRecord, PeriodView } from './compliance-view.js';
 import { compareUrgency, matchesFilters } from './compliance-list.js';
+import { periodDocumentsIssue } from './compliance.schemas.js';
 import type {
   CreatePeriodInput,
   ListComplianceQuery,
@@ -45,6 +46,13 @@ import type {
 } from './compliance.schemas.js';
 
 type Tx = Prisma.TransactionClient;
+
+function invalidField(field: string, message: string): ApiException {
+  return new ApiException(400, 'VALIDATION_FAILED', {
+    message: 'Some fields are invalid.',
+    details: [{ field, message }],
+  });
+}
 
 export interface ComplianceRow extends VehicleCompliance {
   vehicle: { id: string; plateNumber: string; brand: string; model: string };
@@ -241,17 +249,15 @@ export class ComplianceService implements VehicleComplianceProvider {
     const before = await this.loadActive(tx, periodId);
     const startDate = input.startDate ?? toDay(before.startDate);
     const endDate = input.endDate ?? toDay(before.endDate);
-    if (endDate <= startDate) {
-      throw new ApiException(400, 'VALIDATION_FAILED', {
-        message: 'Some fields are invalid.',
-        details: [
-          {
-            field: 'endDate',
-            message: 'End date must be after the start date',
-          },
-        ],
-      });
-    }
+    if (endDate <= startDate)
+      throw invalidField('endDate', 'End date must be after the start date');
+    // Older registration periods have no CR, so any edit asks for one (AC-09.5).
+    const documentsIssue = periodDocumentsIssue({
+      type: before.type,
+      documentFileId: input.documentFileId ?? before.documentFileId,
+      crDocumentFileId: input.crDocumentFileId ?? before.crDocumentFileId,
+    });
+    if (documentsIssue) throw invalidField('crDocumentFileId', documentsIssue);
     await this.assertNoOverlap(tx, {
       vehicleId: before.vehicleId,
       type: before.type,
@@ -261,12 +267,18 @@ export class ComplianceService implements VehicleComplianceProvider {
     });
     if (input.documentFileId && input.documentFileId !== before.documentFileId)
       await this.attach(tx, input.documentFileId);
+    if (
+      input.crDocumentFileId &&
+      input.crDocumentFileId !== before.crDocumentFileId
+    )
+      await this.attach(tx, input.crDocumentFileId);
     const after = await saveDates(() =>
       tx.compliancePeriod.update({
         where: { id: periodId },
         data: {
           referenceNumber: input.referenceNumber,
           documentFileId: input.documentFileId,
+          crDocumentFileId: input.crDocumentFileId,
           startDate: input.startDate && fromDay(input.startDate),
           endDate: input.endDate && fromDay(input.endDate),
         },
@@ -309,6 +321,7 @@ export class ComplianceService implements VehicleComplianceProvider {
     await this.vehicles.assertNotDisposed(vehicleId, tx);
     await this.assertNoOverlap(tx, { ...input, vehicleId });
     await this.attach(tx, input.documentFileId);
+    if (input.crDocumentFileId) await this.attach(tx, input.crDocumentFileId);
     return saveDates(() =>
       tx.compliancePeriod.create({
         data: {
@@ -318,6 +331,7 @@ export class ComplianceService implements VehicleComplianceProvider {
           startDate: fromDay(input.startDate),
           endDate: fromDay(input.endDate),
           documentFileId: input.documentFileId,
+          crDocumentFileId: input.crDocumentFileId,
         },
         select: periodSelect,
       }),

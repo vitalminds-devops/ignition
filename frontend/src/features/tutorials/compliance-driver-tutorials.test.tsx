@@ -107,6 +107,15 @@ function period(
       mimeType: 'application/pdf',
       sizeBytes: 100,
     },
+    crDocument:
+      type === 'REGISTRATION'
+        ? {
+            id: documentId + '-cr',
+            originalName: documentId + '-cr.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 100,
+          }
+        : null,
     voidReason: null,
     voidedAt: null,
     voidedBy: null,
@@ -191,15 +200,15 @@ it('downloads the clicked row’s file after the first Download tip', async () =
   vi.stubGlobal('location', { ...window.location, assign });
   const user = userEvent.setup();
   const { registration } = renderCompliance();
-  // The insurance row registers last, so this proves the click's own file wins.
-  await user.click(registration.getByRole('link', { name: 'Download' }));
+  // The OR link and the insurance row register too, so this proves the click's own file wins.
+  await user.click(registration.getByRole('link', { name: 'Download CR' }));
 
   expect(await tip('Download the original')).toBeInTheDocument();
   expect(assign).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Continue' }));
 
   await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
-  expect(assign).toHaveBeenCalledWith('/api/v1/files/or-cr');
+  expect(assign).toHaveBeenCalledWith('/api/v1/files/or-cr-cr');
 });
 
 it('replays Download from Take a tour without downloading', async () => {
