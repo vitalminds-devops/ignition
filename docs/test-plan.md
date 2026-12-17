@@ -1,6 +1,6 @@
 # Test plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.4 · Updated 2026-12-17 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0), UI flows v0.5
+> Status: Approved · Version 0.4 · Updated 2026-12-18 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
 
 ## 1. Strategy
 | Level | Tool | Scope | When it runs |
@@ -691,3 +691,4 @@ Review `Ignition CI` on PRs to `development`, `staging`, and `main` before mergi
 | 0.4 | 2026-12-17 | Update AC-27.3 and TC-27.3 (#243). |
 | 0.4 | 2026-12-17 | Update TC-17.1, TC-BR-19, and TC-BR-21, and add TC-17.4 to TC-17.7 (#254). |
 | 0.4 | 2026-12-17 | Add AC-09.5, AC-12.5, TC-09.5, and TC-12.5, and update TC-09.4, TC-11.1, and TC-12.2 (#255). |
+| 0.4 | 2026-12-18 | Update TC-27.1a to cover checklist filing for vehicles Under repair or Under maintenance and continued rejection of Disposed and Out of service vehicles (#270). |
