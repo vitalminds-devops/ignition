@@ -111,10 +111,14 @@ it('creates twenty concurrent consecutive draft orders and restarts numbering ea
   expect(dataOf(nextYear.body)).toMatchObject({ number: 'JO-2051-0001' });
 });
 
+// Sign-in is rate limited per IP (20 per 15 minutes), so the numbering tests share one session.
+let numberingSession: ReturnType<typeof sessionFor> | undefined;
+const numberingOfficer = () => (numberingSession ??= sessionFor());
+
 async function numberedCreate() {
   const [vehicle, session] = await Promise.all([
     createCompanyVehicle(prisma),
-    sessionFor(),
+    numberingOfficer(),
   ]);
   return (year: number, numberSeq?: unknown, status = 201) =>
     http()
@@ -158,7 +162,10 @@ it('refuses a sequence already used that year without consuming a number', async
 });
 
 it('refuses a duplicate number on change and keeps the old one', async () => {
-  const [create, session] = await Promise.all([numberedCreate(), sessionFor()]);
+  const [create, session] = await Promise.all([
+    numberedCreate(),
+    numberingOfficer(),
+  ]);
   await create(2063, 10);
   const { id } = dataOf((await create(2063, 11)).body) as { id: string };
   const duplicate = await http()
@@ -177,7 +184,10 @@ it('refuses a duplicate number on change and keeps the old one', async () => {
 });
 
 it('changes the number for the year of the current date requested (AC-17.5, AC-17.6)', async () => {
-  const [create, session] = await Promise.all([numberedCreate(), sessionFor()]);
+  const [create, session] = await Promise.all([
+    numberedCreate(),
+    numberingOfficer(),
+  ]);
   const { id } = dataOf((await create(2061)).body) as { id: string };
   await http()
     .patch(`${orders}/${id}`)
@@ -196,7 +206,7 @@ it('changes the number for the year of the current date requested (AC-17.5, AC-1
 it('asks to confirm a JO number far after the last one, on create and change', async () => {
   const [vehicle, session] = await Promise.all([
     createCompanyVehicle(prisma),
-    sessionFor(),
+    numberingOfficer(),
   ]);
   const body = {
     serviceType: 'REPAIR',
