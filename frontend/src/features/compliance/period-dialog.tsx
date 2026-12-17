@@ -247,7 +247,8 @@ export function PeriodForm({
 }) {
   const queryClient = useQueryClient();
   const [message, setMessage] = useState('');
-  const [isUploading, setIsUploading] = useState(false);
+  // Counts uploads in flight, since registration has two upload fields.
+  const [uploads, setUploads] = useState(0);
   const form = useForm<PeriodFormValues>({
     resolver: zodResolver(periodFormSchema),
     defaultValues: {
@@ -390,7 +391,9 @@ export function PeriodForm({
                   csrfToken={csrfToken}
                   value={field.value || null}
                   onChange={(value) => field.onChange(value ?? '')}
-                  onPendingChange={setIsUploading}
+                  onPendingChange={(pending) =>
+                    setUploads((count) => count + (pending ? 1 : -1))
+                  }
                   error={fieldState.error?.message}
                 />
               )}
@@ -411,7 +414,7 @@ export function PeriodForm({
           type="submit"
           data-tour="period-save"
           isPending={isSubmitting}
-          disabled={isUploading}
+          disabled={uploads > 0}
         >
           {period ? 'Save period' : 'Add period'}
         </Button>

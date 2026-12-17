@@ -193,3 +193,29 @@ it('shows an overlap under the date fields and keeps the dialog open', async () 
   });
   expect(onDone).not.toHaveBeenCalled();
 });
+
+it('keeps Save disabled until both replacement uploads finish', async () => {
+  let finishOr: (id: string) => void = () => undefined;
+  vi.mocked(uploadFile)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOr = resolve;
+        }),
+    )
+    .mockImplementationOnce(() => new Promise(() => undefined));
+  show(current);
+  await userEvent.upload(
+    screen.getByLabelText('Replace OR (optional)'),
+    pdf('or-new.pdf'),
+  );
+  await userEvent.upload(
+    screen.getByLabelText('Replace CR (optional)'),
+    pdf('cr-new.pdf'),
+  );
+  finishOr('or-new');
+  await vi.waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Remove file' })).toBeVisible(),
+  );
+  expect(screen.getByRole('button', { name: 'Save period' })).toBeDisabled();
+});
