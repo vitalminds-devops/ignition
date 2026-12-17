@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 3.1 · Updated 2026-12-17 · Owner: nodexmon
+> Status: Approved · Version 3.2 · Updated 2026-12-17 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -578,3 +578,5 @@ Edge cases and errors
 | 3.0 | 2026-12-15 | Expand F16 and US-45 to every authorized action workflow in the first version, as clarified by the dev in the [tour scope discussion](README.md#change-requests). |
 | 3.1 | 2026-12-17 | Let users enter and change job order numbers, because paper job orders aren't always in sequence: change AC-17.1, BR-19, and BR-21, and add AC-17.4 to AC-17.6. The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
 | 3.1 | 2026-12-17 | Split the registration document into separate OR and CR uploads for easier lookup, at the request of Ms. Medelyn Magundayao: change F3, AC-09.1, and AC-11.1, and add AC-09.5, AC-12.5, and an edge case for existing periods. The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
+| 3.2 | 2026-12-17 | Clarify AC-27.3 for a Driver refused by another driver's open checklist (#243). |
+| 3.2 | 2026-12-17 | Add F6 edge cases for a JO number jump warning and the automatic numbering limit (#254). |
