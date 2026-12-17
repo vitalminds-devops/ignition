@@ -167,6 +167,20 @@ it('points Home at Start trip and the navigation when no trip is open', async ()
   ]);
 });
 
+it('keeps the Recent trips step when the trips load after the rest of Home (#252)', async () => {
+  const trips = Promise.withResolvers<ReturnType<typeof page<TripSummary>>>();
+  list.mockReturnValue(trips.promise);
+  renderDriverPage(<DriverHome />);
+  await screen.findByRole('link', { name: 'Start trip' });
+  trips.resolve(page([summary]));
+  await walkSteps([
+    'See your assigned vehicle',
+    'Start a trip',
+    'Look back at your trips',
+    'Move between pages',
+  ]);
+});
+
 it('points Home at End trip while a trip is open', async () => {
   context = { ...noOpenTrip, openChecklist: summary };
   renderDriverPage(<DriverHome />);
