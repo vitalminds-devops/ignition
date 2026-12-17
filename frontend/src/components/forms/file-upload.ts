@@ -1,4 +1,5 @@
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import type { ComplianceType } from '@/features/compliance/api';
 
 export type FileCategory =
   | 'LICENSE_IMAGE'
@@ -110,6 +111,7 @@ export async function uploadFile(
   file: File,
   options: {
     category: FileCategory;
+    complianceType?: ComplianceType;
     csrfToken: string;
     signal: AbortSignal;
     onProgress: (loaded: number, total: number) => void;
@@ -117,7 +119,7 @@ export async function uploadFile(
     onPrepared?: (file: File) => void;
   },
 ): Promise<string> {
-  const { category, csrfToken, signal, onProgress } = options;
+  const { category, complianceType, csrfToken, signal, onProgress } = options;
   const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (
     !UPLOAD_TYPES[category].includes(file.type) ||
@@ -148,6 +150,7 @@ export async function uploadFile(
   const body = new FormData();
   body.set('file', resized);
   body.set('category', category);
+  if (complianceType) body.set('complianceType', complianceType);
   const { id } = await getBrowserApi().upload<{ id: string }>('/files', {
     body,
     csrfToken,

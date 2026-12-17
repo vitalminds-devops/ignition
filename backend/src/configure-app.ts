@@ -52,7 +52,7 @@ export function configureApp(app: NestExpressApplication): void {
   if (config.mode !== 'production') {
     const options = new DocumentBuilder()
       .setTitle('Ignition API')
-      .setVersion('1.0.0')
+      .setVersion('1.0.1')
       .build();
     SwaggerModule.setup('api/docs', app, () =>
       SwaggerModule.createDocument(app, options, {

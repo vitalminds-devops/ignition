@@ -25,9 +25,9 @@ import type { AuthSession } from '#src/auth/sessions.service.js';
 import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { AnyUser, Can, REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { RawResponse } from '#src/common/route-metadata.js';
-import type { FileCategory } from '#src/generated/prisma/client.js';
 import { fileTooLarge, MAX_UPLOAD_BYTES } from './file-content.js';
 import { fileParams, uploadBody } from './files.schemas.js';
+import type { UploadInput } from './files.schemas.js';
 import { FilesService } from './files.service.js';
 
 @Injectable()
@@ -58,23 +58,21 @@ export class FilesController {
     FileInterceptor('file', {
       limits: {
         files: 1,
-        fields: 1,
+        fields: 2,
         fieldSize: 128,
         fileSize: MAX_UPLOAD_BYTES + 1,
       },
     }),
   )
   upload(
-    @Body({ schema: uploadBody }) { category }: { category: FileCategory },
+    @Body({ schema: uploadBody }) input: UploadInput,
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) throw new BadRequestException();
-    return this.files.upload(
-      category,
-      file,
-      this.cls.get<AuthSession>(REQUEST_SESSION).user.id,
-      this.cls.get<AppAbility>(REQUEST_ABILITY),
-    );
+    return this.files.upload(input, file, {
+      userId: this.cls.get<AuthSession>(REQUEST_SESSION).user.id,
+      ability: this.cls.get<AppAbility>(REQUEST_ABILITY),
+    });
   }
 
   @Get(':fileId')
