@@ -97,6 +97,39 @@ test('TC-44.3 New trip shows its tutorial once and keeps the answers', async ({
   await expect(tip).toBeHidden();
 });
 
+test('TC-44.3 Home shows its tutorial once, by tap and by keyboard', async ({
+  page,
+  baseURL,
+}) => {
+  const driver = await seedDriver(baseURL, 'T3');
+  const { userId } = await signInAsDriver(page, driver);
+  // Let the sign-in's Home finish loading first, or it would start the tip and mark it seen again.
+  await expect(page.getByRole('link', { name: 'Start trip' })).toBeVisible();
+  await page.evaluate(
+    (key) => localStorage.removeItem(key),
+    `ignition.tutorial.v1.browser.${userId}.page:home`,
+  );
+  await page.reload();
+  const first = page.getByRole('dialog', { name: 'See your assigned vehicle' });
+  await expect(first).toContainText('Step 1 of 4');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'Start a trip' }),
+  ).toContainText('Step 2 of 4');
+  await page.getByRole('button', { name: 'Next' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('dialog', { name: 'Look back at your trips' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Start trip' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Start trip' })).toBeVisible();
+  await expect(first).toBeHidden();
+});
+
 test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
   page,
   baseURL,

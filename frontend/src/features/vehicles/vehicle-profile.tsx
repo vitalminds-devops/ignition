@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, UserPlus, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { PlateChip } from '@/components/plate-chip';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -29,6 +29,7 @@ import { ComplianceTab } from '@/features/compliance/compliance-tab';
 import type { CompliancePermissions } from '@/features/compliance/compliance-tab';
 import { ReasonDialog } from '@/features/compliance/reason-dialog';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { getBrowserApi } from '@/lib/api-client';
 import { formatOdometer } from '@/lib/formatters';
 import {
@@ -52,6 +53,7 @@ import { VehicleTripsTab } from './vehicle-trips-tab';
 import { VehicleOverviewTab } from './vehicle-overview-tab';
 import { EditVehicleButton } from './vehicle-form-dialog';
 import { VehicleStatusBadge } from './vehicle-status-badge';
+import { clearStatusSteps, SET_STATUS_TUTORIAL } from './vehicle-tutorials';
 
 export interface ProfilePermissions extends CompliancePermissions {
   canUpdateVehicle: boolean;
@@ -389,21 +391,52 @@ function ManualStatusMenu({
       error: 'Could not clear the status. Try again.',
     });
   }
+  const guardedClear = useGuardedAction(
+    {
+      id: 'action:vehicle.clear-status',
+      label: 'Clear manual status',
+      steps: clearStatusSteps('vehicle-status-menu'),
+      isEnabled: isManual,
+    },
+    clear,
+  );
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const isClearChosen = useRef(false);
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="More actions">
+          <Button
+            ref={menuButton}
+            variant="ghost"
+            size="icon"
+            aria-label="More actions"
+            data-tour="vehicle-status-menu"
+          >
             <Ellipsis aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            // Clear is gone once the menu closes, so the tip points at the menu button.
+            if (!isClearChosen.current) return;
+            isClearChosen.current = false;
+            event.preventDefault();
+            menuButton.current?.focus();
+            guardedClear({ currentTarget: menuButton.current });
+          }}
+        >
           <DropdownMenuItem onSelect={() => setIsSetting(true)}>
             Set manual status
           </DropdownMenuItem>
           {isManual && (
-            <DropdownMenuItem onSelect={clear}>
+            <DropdownMenuItem
+              onSelect={() => {
+                isClearChosen.current = true;
+              }}
+            >
               Clear manual status
             </DropdownMenuItem>
           )}
@@ -413,6 +446,7 @@ function ManualStatusMenu({
         title={'Set a manual status for ' + vehicle.plateNumber}
         description="A manual status overrides the derived one until you clear it."
         confirmLabel="Set status"
+        tutorial={SET_STATUS_TUTORIAL}
         open={isSetting}
         onOpenChange={setIsSetting}
         onConfirm={(reason) => save({ status, reason })}
@@ -423,7 +457,11 @@ function ManualStatusMenu({
             value={status}
             onValueChange={(value) => setStatus(value as ManualStatus)}
           >
-            <SelectTrigger id="manual-status" className="w-full">
+            <SelectTrigger
+              id="manual-status"
+              className="w-full"
+              data-tour="vehicle-manual-status"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

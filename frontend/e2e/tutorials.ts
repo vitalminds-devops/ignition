@@ -32,6 +32,11 @@ export const PAGE_TUTORIALS = [
   'page:audit-log',
   'page:profile',
   'page:change-password',
+  'page:home',
+  'page:trips',
+  'page:trip-detail',
+  'page:wash',
+  'page:my-vehicle',
   'page:trip-new',
   'page:trip-edit',
   'page:trip-end',
@@ -41,6 +46,10 @@ export const PAGE_TUTORIALS = [
 
 /** Action tutorials that open with their dialog or on a first Download. Add new `action:` ids here. */
 export const ACTION_TUTORIALS = [
+  'action:vehicle.create',
+  'action:vehicle.edit',
+  'action:vehicle.manual-status',
+  'action:vehicle.clear-status',
   'action:compliance-period.add',
   'action:compliance-period.edit',
   'action:compliance-period.void',

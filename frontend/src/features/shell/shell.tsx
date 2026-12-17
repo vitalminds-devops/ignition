@@ -394,27 +394,33 @@ function DriverShell({
         aria-label="Driver navigation"
         className="fixed inset-x-0 bottom-0 z-30 border-t bg-background pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-4 gap-1 p-1.5">
-          {driverNavigation.map(({ label, href, icon: Icon }) => {
-            const isCurrent =
-              href === '/m' ? pathname === href : pathname.startsWith(href);
-            return (
-              <Button
-                key={href}
-                asChild
-                variant="ghost"
-                className={cn(
-                  'h-14 flex-col gap-1 px-1 text-xs',
-                  isCurrent && 'bg-accent font-semibold',
-                )}
-              >
-                <Link href={href} aria-current={isCurrent ? 'page' : undefined}>
-                  <Icon aria-hidden className="size-5" />
-                  {label}
-                </Link>
-              </Button>
-            );
-          })}
+        {/* The 8px inset keeps the tutorial outline around the buttons on screen. */}
+        <div className="mx-auto max-w-lg p-2">
+          <div className="grid grid-cols-4 gap-1" data-tour="driver-navigation">
+            {driverNavigation.map(({ label, href, icon: Icon }) => {
+              const isCurrent =
+                href === '/m' ? pathname === href : pathname.startsWith(href);
+              return (
+                <Button
+                  key={href}
+                  asChild
+                  variant="ghost"
+                  className={cn(
+                    'h-14 flex-col gap-1 px-1 text-xs',
+                    isCurrent && 'bg-accent font-semibold',
+                  )}
+                >
+                  <Link
+                    href={href}
+                    aria-current={isCurrent ? 'page' : undefined}
+                  >
+                    <Icon aria-hidden className="size-5" />
+                    {label}
+                  </Link>
+                </Button>
+              );
+            })}
+          </div>
         </div>
       </nav>
     </div>

@@ -30,6 +30,8 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
 import { useLookupOptions } from '@/features/lookups/use-lookup-options';
+import type { TutorialStep } from '@/features/tutorials/tutorial-model';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getBrowserApi } from '@/lib/api-client';
 import { vehicleKeys, vehicleUrl } from './api';
 import type { Vehicle } from './api';
@@ -143,6 +145,38 @@ export function vehiclePayload(
 }
 
 type FormTab = 'vehicle' | (typeof FIRST_PERIOD_TYPES)[number];
+// Only the shown tab carries `vehicle-fields`: hidden tabs keep their size, so their anchors would count as shown.
+const CREATE_VEHICLE_STEPS: TutorialStep[] = [
+  {
+    target: 'vehicle-tabs',
+    title: 'Fill in the vehicle and its first coverage',
+    body: 'Vehicle holds the ownership and details. Registration and insurance are optional: add the current OR/CR and policy here, or later from the Compliance tab.',
+  },
+  {
+    target: 'vehicle-fields',
+    title: 'Complete the vehicle',
+    body: 'Pick Company or Personal first, since it changes the fields. Fields not marked optional are required, and what you enter stays when you switch tabs.',
+  },
+  {
+    target: 'vehicle-save',
+    title: 'Register the vehicle',
+    body: 'Saves the vehicle and opens its profile.',
+  },
+];
+
+const EDIT_VEHICLE_STEPS: TutorialStep[] = [
+  {
+    target: 'vehicle-fields',
+    title: 'Change what’s wrong or out of date',
+    body: 'Ownership can’t change after a vehicle is registered. Coverage periods are changed on the Compliance tab.',
+  },
+  {
+    target: 'vehicle-save',
+    title: 'Save the changes',
+    body: 'Only the fields you changed are saved, and the vehicle’s history records them.',
+  },
+];
+
 const TAB_LABELS: Record<FormTab, string> = {
   vehicle: 'Vehicle',
   REGISTRATION: 'Registration',
@@ -173,6 +207,11 @@ export function VehicleForm({
   onSaved: (saved: Vehicle) => void;
   onCancel: () => void;
 }) {
+  useTutorial({
+    id: vehicle ? 'action:vehicle.edit' : 'action:vehicle.create',
+    label: vehicle ? 'Edit vehicle' : 'New vehicle',
+    steps: vehicle ? EDIT_VEHICLE_STEPS : CREATE_VEHICLE_STEPS,
+  });
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<FormTab>('vehicle');
   const form = useForm<VehicleFormValues>({
@@ -223,7 +262,7 @@ export function VehicleForm({
           onValueChange={(value) => setTab(value as FormTab)}
           className="min-h-0 flex-1 gap-0"
         >
-          <TabsList className="mx-6 mb-6 shrink-0">
+          <TabsList className="mx-6 mb-6 shrink-0" data-tour="vehicle-tabs">
             {(Object.keys(TAB_LABELS) as FormTab[]).map((value) => (
               <TabsTrigger key={value} value={value}>
                 {TAB_LABELS[value]}
@@ -231,9 +270,11 @@ export function VehicleForm({
             ))}
           </TabsList>
           <DialogBody className="grid">
-            <TabContent value="vehicle">{vehicleFields}</TabContent>
+            <TabContent value="vehicle" isActive={tab === 'vehicle'}>
+              {vehicleFields}
+            </TabContent>
             {FIRST_PERIOD_TYPES.map((type) => (
-              <TabContent key={type} value={type}>
+              <TabContent key={type} value={type} isActive={tab === type}>
                 <FirstPeriodSection
                   form={form}
                   type={type}
@@ -244,13 +285,15 @@ export function VehicleForm({
           </DialogBody>
         </Tabs>
       ) : (
-        <DialogBody className="gap-8">{vehicleFields}</DialogBody>
+        <DialogBody className="gap-8" data-tour="vehicle-fields">
+          {vehicleFields}
+        </DialogBody>
       )}
       <DialogFooter>
         <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" isPending={isSubmitting}>
+        <Button type="submit" isPending={isSubmitting} data-tour="vehicle-save">
           {vehicle ? 'Save changes' : 'Register vehicle'}
         </Button>
       </DialogFooter>
@@ -266,15 +309,18 @@ export function VehicleForm({
  */
 function TabContent({
   value,
+  isActive,
   children,
 }: {
   value: FormTab;
+  isActive: boolean;
   children: ReactNode;
 }) {
   return (
     <TabsContent
       value={value}
       forceMount
+      data-tour={isActive ? 'vehicle-fields' : undefined}
       className="col-start-1 row-start-1 grid content-start gap-8 data-[state=inactive]:invisible"
     >
       {children}

@@ -914,6 +914,12 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:audit-log`: the filters, and the entries table whose View details expands the changed values.
     - `page:profile`: the Person form, Change password, and Appearance.
     - `page:change-password`: the current password, the new password and its confirmation, and Save password. The page has no app header, so **Take a tour** is a text button under the form, beside Back to profile, and shows during a required change too. Closing the tip leaves the form ready to fill.
+  - Driver record and navigation page tutorials (T-7.3). Each step appears only when its control is shown, and each tutorial starts once its page has loaded:
+    - `page:home`: the Outbox counts (when entries wait), the assigned vehicle (or No vehicle assigned), Start trip or End trip (whichever Home shows), Recent trips, and the bottom navigation. Only this tutorial teaches the driver navigation.
+    - `page:trips`: the trips (or No trips yet) and Load more.
+    - `page:trip-detail`: the trip status, End trip and Edit while the trip is Open, the trip summary, and the inspection. It applies to every trip.
+    - `page:wash`: New car wash and the car washes (or No car washes yet). The New wash sheet over Wash keeps `page:wash-new`.
+    - `page:my-vehicle`: the assigned vehicle with its compliance (or No vehicle assigned), and Recent trips.
   - Driver form and Outbox page tutorials (T-7.8). Each step appears only when its control is on the screen, so a replay mid-form covers the current step. The `?entry=` edits from the Outbox and the old `/m/trips/{id}/end` address use the tutorial of the page they open. Office correction dialogs that reuse these forms aren't covered here:
     - `page:trip-new`: Cancel trip (or Back to Outbox), the step progress, the current step's fields, and Continue or Save trip.
     - `page:trip-edit`: the step progress, the current step's fields, and Continue or Save changes.
@@ -964,6 +970,11 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:outbox.send`: Send now is an immediate action. The first tap shows the tip, and only Continue sends.
     - `action:outbox.discard`: what discarding removes, including a queued end of the same trip, and Discard. **Take a tour** is in its header.
     - `action:app.install`: starts when the iPhone Install Ignition card shows and points at its steps and the X that hides the card. It sits beside the page's own tutorial in **Take a tour**. On Android, Chrome offers the install itself.
+  - Vehicle action tutorials (T-7.4). Equivalent entry points share one ID, and each dialog has **Take a tour** in its header:
+    - `action:vehicle.create`: New vehicle on Vehicles. It starts the first time the Dialog opens, separately from `page:vehicles`. Steps: the Vehicle, Registration, and Insurance tabs (a new Company vehicle only), the fields on the shown tab, which change with Company or Personal, and Register vehicle. No step switches tabs or ownership.
+    - `action:vehicle.edit`: Edit vehicle on the profile and Edit in the Vehicles row menu. Steps: the fields, with ownership locked, and Save changes.
+    - `action:vehicle.manual-status`: Set manual status on the profile and the row menu. Steps: the status, the reason, and Set status.
+    - `action:vehicle.clear-status`: Clear manual status on the profile and the row menu is an immediate action. The first use shows the tip at the menu button, and only Continue clears the status. A replay from the Vehicles **Take a tour** menu only explains it and ends with Done, since it can't tell which row to clear.
   - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts
