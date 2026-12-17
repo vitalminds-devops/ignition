@@ -46,6 +46,10 @@ export const PAGE_TUTORIALS = [
 
 /** Action tutorials that open with their dialog or on a first Download. Add new `action:` ids here. */
 export const ACTION_TUTORIALS = [
+  'action:vehicle.create',
+  'action:vehicle.edit',
+  'action:vehicle.manual-status',
+  'action:vehicle.clear-status',
   'action:compliance-period.add',
   'action:compliance-period.edit',
   'action:compliance-period.void',
