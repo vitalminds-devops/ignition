@@ -64,6 +64,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { allOptions } from '@/features/spare-parts/api';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getBrowserApi } from '@/lib/api-client';
 import { formatManilaDateTime } from '@/lib/formatters';
 
@@ -94,6 +95,19 @@ type UserOption = {
 };
 const pageSizes = [20, 50, 100] as const;
 
+const AUDIT_TUTORIAL = [
+  {
+    target: 'audit-filters',
+    title: 'Narrow the entries',
+    body: 'Filter by who made the change, the record type, the action, or the dates.',
+  },
+  {
+    target: 'audit-entries',
+    title: 'Inspect an entry',
+    body: 'Each row shows who changed which record and when. View details shows the values before and after.',
+  },
+];
+
 function words(value: string) {
   return value.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ');
 }
@@ -104,6 +118,11 @@ function display(value: unknown): string {
 }
 
 export function AuditLog() {
+  useTutorial({
+    id: 'page:audit-log',
+    label: 'This page',
+    steps: AUDIT_TUTORIAL,
+  });
   const pageSizeId = useId();
   const [filters, setFilters] = useState<Filters>({});
   const [draft, setDraft] = useState<Filters>({});
@@ -175,6 +194,7 @@ export function AuditLog() {
       <div
         role="group"
         aria-label="Audit log filters"
+        data-tour="audit-filters"
         className="flex flex-wrap items-end gap-2"
       >
         <div className="grid content-start gap-1.5">
@@ -316,8 +336,9 @@ export function AuditLog() {
           </Button>
         )}
       </div>
+      {/* Every state carries the entries anchor, so its step survives the first load. */}
       {log.isPending ? (
-        <Card>
+        <Card data-tour="audit-entries">
           <CardContent className="space-y-3 pt-6">
             <Skeleton aria-label="Loading audit log" className="h-10 w-full" />
             <Skeleton className="h-12 w-full" />
@@ -326,7 +347,7 @@ export function AuditLog() {
           </CardContent>
         </Card>
       ) : log.isError ? (
-        <Card>
+        <Card data-tour="audit-entries">
           <CardHeader>
             <CardTitle>Could not load audit entries</CardTitle>
             <CardDescription>
@@ -340,7 +361,7 @@ export function AuditLog() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-4">
+        <div data-tour="audit-entries" className="space-y-4">
           <Table
             className="text-left"
             aria-label="Audit entries"

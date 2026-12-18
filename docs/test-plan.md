@@ -1,6 +1,6 @@
 # Test plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.3 · Updated 2026-12-11 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0), UI flows v0.5
+> Status: Approved · Version 0.4 · Updated 2026-12-18 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
 
 ## 1. Strategy
 | Level | Tool | Scope | When it runs |
@@ -58,6 +58,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-09.2 | US-09 | the save is refused with "End date must be after the start date" | TC-09.2 | API |
 | AC-09.3 | US-09 | the save is refused with the conflicting dates shown | TC-09.3 | API |
 | AC-09.4 | US-09 | the save is refused with the reason | TC-09.4 | API |
+| AC-09.5 | US-09 | a registration period needs the OR and the CR as two separate files; insurance keeps one document | TC-09.5 | API, FE unit, E2E |
 | AC-10.1 | US-10 | it's saved and shown as Upcoming until it starts | TC-10.1 | API |
 | AC-10.2 | US-10 | the vehicle isn't flagged as Expiring | TC-10.2 | Unit, API, E2E |
 | AC-11.1 | US-11 | the change is saved, the old document is kept in the history, and the audit trail records the change | TC-11.1 | API |
@@ -66,6 +67,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-12.2 | US-12 | preview and download both enforce the owning record's access rules | TC-12.2 | API |
 | AC-12.3 | US-12 | a PDF, JPG, or PNG previews in the Compliance dialog without starting a download | TC-12.3 | E2E |
 | AC-12.4 | US-12 | the separate Download action saves the original using its original filename | TC-12.4 | E2E |
+| AC-12.5 | US-12 | the OR and the CR each have their own labeled View and Download actions | TC-12.5 | FE unit |
 | AC-13.1 | US-13 | a reminder count shows in the header and links to the "Expiring" page | TC-13.1 | FE unit, API |
 | AC-13.2 | US-13 | every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links… | TC-13.2 | Unit, API (job run against Mailpit) |
 | AC-13.3 | US-13 | no email is sent | TC-13.3 | Unit, API (job run against Mailpit) |
@@ -79,9 +81,12 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-15.1 | US-15 | it's saved, and the entry leaves the "Missing invoice" filter | TC-15.1 | API |
 | AC-15.2 | US-15 | the change is saved and the audit trail records before and after values | TC-15.2 | API |
 | AC-16.1 | US-16 | matching entries show with totals for liters and actual amount | TC-16.1 | API |
-| AC-17.1 | US-17 | a Draft job order is created with the next number `JO-{YYYY}-{NNNN}` for the year requested | TC-17.1 | API |
+| AC-17.1 | US-17 | a Draft job order is created with the number `JO-{YYYY}-{NNNN}` for the year requested: the next one unless a sequence is entered | TC-17.1 | API |
 | AC-17.2 | US-17 | each gets a different number without the user having to resubmit | TC-17.2 | API |
 | AC-17.3 | US-17 | they're warned and asked to confirm | TC-17.3 | API |
+| AC-17.4 | US-17 | an entered sequence numbers the job order for the year requested; blank assigns the next; a used sequence is refused | TC-17.4 | API, FE unit |
+| AC-17.5 | US-17 | the sequence changes on any status for the year of the date requested, status and approval unchanged, audited; a used sequence is refused | TC-17.5 | API, FE unit |
+| AC-17.6 | US-17 | automatic numbers continue after the highest number used that year | TC-17.6 | API |
 | AC-18.1 | US-18 | each line's total and the materials subtotal are computed. The total cost is materials plus other cost | TC-18.1 | Unit, FE unit, API |
 | AC-18.2 | US-18 | the line takes the part's name, unit, and current unit price, and the line is linked to that part | TC-18.2 | FE unit, API |
 | AC-18.3 | US-18 | all changes are saved together, or none are | TC-18.3 | API |
@@ -117,9 +122,9 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-26.5 | US-26 | they're warned and must confirm | TC-26.5 | API |
 | AC-26.6 | US-26 | it lists every assignment with driver, vehicle, start, end, and who assigned and ended it, filterable by… | TC-26.6 | API |
 | AC-27.1 | US-27 | that vehicle and the current date and time are filled in, and the vehicle can't be changed | TC-27.1 | API |
-| AC-27.1a | US-27 | they pick from Company vehicles that aren't Disposed, out of service, or under an open job order | TC-27.1a | API |
+| AC-27.1a | US-27 | they pick from Company vehicles that aren't Disposed or Out of service, including vehicles Under repair or Under maintenance | TC-27.1a | API |
 | AC-27.2 | US-27 | the checklist is saved as Open | TC-27.2 | API, E2E |
-| AC-27.3 | US-27 | it's refused with a link to complete the open one | TC-27.3 | API |
+| AC-27.3 | US-27 | it's refused with a link to complete the open one; another driver's open checklist gives a Driver no link | TC-27.3 | API, FE unit |
 | AC-27.4 | US-27 | the save is refused, and the last reading is shown | TC-27.4 | API |
 | AC-28.1 | US-28 | the checklist becomes Completed and the distance (out minus in) is shown | TC-28.1 | API, E2E |
 | AC-28.2 | US-28 | the save is refused | TC-28.2 | API |
@@ -180,8 +185,18 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-43.2 | US-43 | they're warned with the count; the entries stay and are sent only after the same user signs in | TC-43.2 | FE unit |
 | AC-43.3 | US-43 | sending pauses, the driver is asked to sign in, and the entries are kept | TC-43.3 | FE unit |
 | AC-43.4 | US-43 | the home shows how many are Waiting to send and Need attention, each opening the Outbox | TC-43.4 | FE unit |
+| AC-44.1 | US-44 | the first cue appears and can be dismissed; revisiting the page type leaves it dismissed or completed | TC-44.1 | FE unit |
+| AC-44.2 | US-44 | office page cues cover that page's controls and follow the user's permissions | TC-44.2 | FE unit, E2E |
+| AC-44.4 | US-44 | replay starts at the first cue in the current context | TC-44.4 | FE unit |
+| AC-44.5 | US-44 | the current control and instruction stay sharp over blurred surroundings; subtle motion, none with reduced motion | TC-44.5 | FE unit, manual |
+| AC-44.3 | US-44 | driver page cues show the controls available on that screen | TC-44.3 | FE unit, E2E |
+| AC-44.6 | US-44 | Profile and Change password tutorials explain their controls and can be dismissed to continue the account action | TC-44.6 | FE unit, E2E |
+| AC-45.1 | US-45 | guidance appears in the action's own context; page and action histories are independent; one tutorial at a time | TC-45.1 | FE unit |
+| AC-45.2 | US-45 | the workflow stays open with its values; only its own controls execute it | TC-45.2 | FE unit |
+| AC-45.3 | US-45 | the workflow proceeds normally and offers replay that preserves its state | TC-45.3 | FE unit |
+| AC-45.4 | US-45 | the tutorial explains the action first; it runs only on an explicit Continue, also on replay | TC-45.4 | FE unit |
 
-159 acceptance criteria, 159 covered.
+169 acceptance criteria, 169 covered.
 
 ## 3. Test cases
 ### 3.1 Acceptance test cases
@@ -236,15 +251,17 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-09.1 | AC-09.1 | API, E2E | a Company vehicle | the period is saved and the vehicle's compliance updates |
 | TC-09.2 | AC-09.2 | API | an end date on or before the start date | the save is refused with "End date must be after the start date" |
 | TC-09.3 | AC-09.3 | API | a period that would overlap an existing period of the same type for the vehicle | the save is refused with the conflicting dates shown |
-| TC-09.4 | AC-09.4 | API | a missing document, a file over 5 MB, or a file that isn't really a PDF, JPG, or PNG | the save is refused with the reason |
+| TC-09.4 | AC-09.4 | API | a missing document, a file over 5 MB, or a file that isn't really a PDF, JPG, or PNG, for the OR, the CR, or the insurance document | the save is refused with the reason |
+| TC-09.5 | AC-09.5 | API, FE unit, E2E | a registration period without a CR, with the same file as the OR and the CR, or an insurance period with a CR; and a registration period saved before the OR and CR split | the save is refused on `crDocumentFileId`; with two different files it's saved; an insurance period saves with one document; the old period reads back with its file as the OR and `crDocument` null, and an edit is refused until a CR is attached |
 | TC-10.1 | AC-10.1 | API | a current period that hasn't ended yet | it's saved and shown as Upcoming until it starts |
 | TC-10.2 | AC-10.2 | Unit, API, E2E | a vehicle whose current period expires within the reminder window but which has an Upcoming period covering the day after the current end date | the vehicle isn't flagged as Expiring (unit: BR-08 continuous coverage) |
-| TC-11.1 | AC-11.1 | API | a period | the change is saved, the old document is kept in the history, and the audit trail records the change |
+| TC-11.1 | AC-11.1 | API | a period, including a replaced OR and a replaced CR | the change is saved, each replaced document is kept in the history and still served, and the audit trail records the change |
 | TC-11.2 | AC-11.2 | API | a period entered by mistake | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited |
 | TC-12.1 | AC-12.1 | Unit, API | the compliance page | it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type (unit: BR-08 compliance status calculator) |
-| TC-12.2 | AC-12.2 | API | a period's document is requested through the original-file or image preview route | both routes enforce authentication and owning-record access |
+| TC-12.2 | AC-12.2 | API | a period's document, the OR or the CR, is requested through the original-file or image preview route | both routes enforce authentication and owning-record access |
 | TC-12.3 | AC-12.3 | E2E | View document is chosen on a registration or insurance period, including a voided period | the PDF, JPG, or PNG displays in the dialog without initiating a download |
 | TC-12.4 | AC-12.4 | E2E | Download is chosen independently of View document | the original file downloads with its original filename |
+| TC-12.5 | AC-12.5 | FE unit | a registration period with an OR and a CR, one without a CR, and an insurance period | View OR, Download OR, View CR, and Download CR point at their own files; each is one split button labelled OR or CR; a period without a CR shows "CR not uploaded"; insurance shows View policy and Download policy |
 
 #### F4. Expiry reminders
 | Test case | Covers | Level | Preconditions | Expected |
@@ -270,9 +287,13 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 #### F6. Job orders
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
-| TC-17.1 | AC-17.1 | API | the job order form | a Draft job order is created with the next number `JO-{YYYY}-{NNNN}` for the year requested |
+| TC-17.1 | AC-17.1 | API | the job order form | a Draft job order is created with the number `JO-{YYYY}-{NNNN}` for the year requested: the next one without `numberSeq`, the entered one with it |
 | TC-17.2 | AC-17.2 | API | two job orders saved at the same moment | each gets a different number without the user having to resubmit |
 | TC-17.3 | AC-17.3 | API | an odometer reading lower than the vehicle's latest known odometer | they're warned and asked to confirm |
+| TC-17.4 | AC-17.4 | API, FE unit | a create with `numberSeq` 137, then with a sequence already used that year, then with 0, 10000, "12", or 1.5 | the first is `JO-{YYYY}-0137`; the duplicate returns 409 CONFLICT with a `numberSeq` detail "This JO number is already in use." and consumes no number; invalid values return 400. The form sends a filled JO number as `numberSeq`, omits a blank one, hides the field on edit, and shows the duplicate message on the field |
+| TC-17.5 | AC-17.5 | API, FE unit | Change JO number on Draft, Completed, and Cancelled job orders, after the date requested moved to another year, with a used sequence, and as Fleet Officer or Viewer | the number changes for the year of the current date requested; status, approval, and events don't change; the audit log has `job_order.number_changed` with the old and new number; a used sequence returns 409 and leaves the number unchanged; other roles get 403. `allowedActions` includes `changeNumber` on every status only for users who can edit. The Dialog sends `numberSeq`, shows the duplicate message under the field, and stays open |
+| TC-17.6 | AC-17.6 | API | a job order numbered 0137 by hand (on create or by change) above the counter, then one below it | the next automatic number is 0138, and stays after the highest after the lower one |
+| TC-17.7 | BR-19 | API, FE unit | a JO number more than 100 after the year's last one, on create and on change; then the counter at 9999 and a create with a blank JO number | the first request returns 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) and succeeds when resent with it; the Change JO number Dialog shows the warning and resends on Confirm. The blank create returns 422 JO_NUMBER_LIMIT on `numberSeq` and leaves the counter at 9999 |
 | TC-18.1 | AC-18.1 | Unit, FE unit, API | a job order in Draft | each line's total and the materials subtotal are computed. The total cost is materials plus other cost (unit: Material and total cost math (Decimal); FE unit: MaterialsEditor live totals rounded like the server) |
 | TC-18.2 | AC-18.2 | FE unit, API | a material line | the line takes the part's name, unit, and current unit price, and the line is linked to that part |
 | TC-18.3 | AC-18.3 | API | the materials list | all changes are saved together, or none are |
@@ -316,9 +337,9 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
 | TC-27.1 | AC-27.1 | API | a signed-in Driver with an assigned vehicle | that vehicle and the current date and time are filled in, and the vehicle can't be changed |
-| TC-27.1a | AC-27.1a | API | a signed-in Driver with no assigned vehicle | they pick from Company vehicles that aren't Disposed, out of service, or under an open job order |
+| TC-27.1a | AC-27.1a | API | a signed-in Driver with no assigned vehicle | the picker includes Company vehicles Under repair and Under maintenance, and filing for either succeeds. Disposed and Out of service vehicles are omitted, and filing for either returns 422 VEHICLE_NOT_ALLOWED_FOR_DRIVER |
 | TC-27.2 | AC-27.2 | API, E2E | the checklist | the checklist is saved as Open |
-| TC-27.3 | AC-27.3 | API | a vehicle whose latest checklist is still Open | it's refused with a link to complete the open one |
+| TC-27.3 | AC-27.3 | API, FE unit | a vehicle whose latest checklist is still Open; then the vehicle reassigned to a second driver while the first driver's trip is Open | it's refused with a link to complete the open one. The second driver is refused with no details and a message to ask the motorpool. FE unit: the trip form shows that message with no link, and an Outbox entry refused for the driver's own open trip shows Open that trip instead of the id |
 | TC-27.4 | AC-27.4 | API | an odometer in lower than the vehicle's last odometer out | the save is refused, and the last reading is shown |
 | TC-28.1 | AC-28.1 | API, E2E | my Open checklist | the checklist becomes Completed and the distance (out minus in) is shown |
 | TC-28.2 | AC-28.2 | API | an odometer out lower than the odometer in | the save is refused |
@@ -408,6 +429,22 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-43.4 | AC-43.4 | FE unit | a Driver with waiting and Needs attention entries (and another user's entries) | the driver home shows both counts for this driver only, each linking to `/m/outbox`; hidden when both are zero |
 | TC-43.3 | AC-43.3 | FE unit | waiting entries and `GET /auth/me` (or a later request) returns 401, or 403 `CSRF_TOKEN_INVALID` | sending pauses with the sign-in status; every entry is kept as it was |
 
+#### F16. Guided tutorials
+Shared controls (T-7.1) are tested with sample page, form, confirmation, and immediate-action fixtures. The coverage tasks add cases for real pages and actions.
+
+| Test case | Covers | Level | Preconditions | Expected |
+|---|---|---|---|---|
+| TC-44.1 | AC-44.1 | FE unit | account u1 has not seen `page:demo` in this browser | the first tip appears on mount and the tutorial is marked shown; after a remount it doesn't start; account u2 and the installed-app context still get it; with `localStorage` throwing it shows once for the visit and the page keeps working |
+| TC-44.2 | AC-44.2 | FE unit, E2E | seeded Fleet Officer and Maintenance Officer sessions that haven't seen the office fleet and overview tutorials | the first visit to Dashboard, Expiring, Vehicles, a vehicle profile, Compliance, Drivers, a driver, Assignments, and Reports shows step 1 of that page's tutorial; a revisit shows none; Take a tour replays it from step 1. The Dashboard navigation step points at the sidebar at 1280 px and at the menu button at 390 px. Steps for controls the role lacks (Add vehicle for the Maintenance Officer) are skipped. The same holds for the office activity and maintenance tutorials (T-7.5): Fuel, a fuel entry, Job orders, New job order, a job order, Edit job order, Checklists, a checklist, Car washes, and a car wash. A second record of a detail page type doesn't start its tutorial again. New entry is skipped without fuel create, and the approval tabs without `canApproveJobOrders`. The same holds for the office stock and contacts tutorials (T-7.6): Spare parts, a spare part, Vendors, and Mechanics. With an empty list the filters step still shows; New spare part, Edit details, Record movement, and New vendor or mechanic are skipped for roles that can only read them. The same holds for the administration tutorials (T-7.7) with an Admin session: Users, a user, Lookups, Settings, and Audit log. Sort A–Z is skipped on an empty lookup list, and other roles get the forbidden state and no tutorial |
+| TC-44.4 | AC-44.4 | FE unit | a seen page tutorial; then an open form with its own tutorial | Take a tour starts the page tutorial at step 1; with the form open it replays the form's tutorial; with immediate actions registered it opens a menu of "This page" and each action; focus returns to Take a tour on close |
+| TC-44.3 | AC-44.3 | FE unit, E2E | a driver who hasn't seen the driver form and Outbox tutorials (T-7.8), with the trip context and Outbox read from the phone and no network | the first visit to New trip, Edit trip, End trip, New wash, and Outbox shows step 1 of that page's tutorial; seeing one leaves the others unseen; a revisit shows none. Next, Back, Close, and replay on any trip step keep the entered values and the current step. New wash starts its tip inside the open sheet once the form loads, in both the page and sheet presentations, and its Take a tour button replays it. An empty Outbox still gets its entries step. E2E: a new driver's New trip shows the tip; after picking an Origin, a full replay keeps the choice and step 1; a reload shows no tip. For the driver record pages (T-7.3): Home shows its Start trip step with no open trip and its End trip step with one, plus the navigation step; the first visit to Trips, a trip, Wash, and My vehicle shows step 1, a revisit or a second trip shows none, and Take a tour replays from step 1; empty lists and no assigned vehicle still get their tutorial; the installed-app context gets Home's tutorial again after the browser has seen it. E2E (phone): a new driver's Home shows the tip, Next and Close work by tap and keyboard, and a reload shows no tip |
+| TC-44.6 | AC-44.6 | FE unit, E2E | a seeded driver with a temporary password; an Admin session that hasn't seen Profile | the forced Change password page shows step 1 of its tutorial; Close dismisses it, and the driver fills the form, saves, and lands on `/m`. Take a tour under the form replays it from step 1, in both forced and normal modes. Profile shows step 1 on first visit and none on a revisit |
+| TC-44.5 | AC-44.5 | FE unit, manual | an active tutorial whose second target is not rendered | the tip is a labelled dialog with "Step 1 of N", Back, Next or Done, and Close; missing targets are skipped and none left means no tutorial; blur panels surround the target, absorb clicks, and follow scroll; Esc closes only the tip. Manual: 1440 and 390 px, light and dark, and reduced motion show the same states without animation |
+| TC-45.1 | AC-45.1 | FE unit | a page tutorial active, then a form with `action:demo.create` opens | the action tutorial replaces the page tutorial; a page registering during an action never replaces it; `page:demo` and `action:demo.create` keep separate shown flags |
+| TC-45.2 | AC-45.2 | FE unit | a form Dialog with "ABC 1234" typed, and an AlertDialog | Next, Back, Close, and Done leave the Dialog and AlertDialog open with their values; submit and confirm run only from their own buttons. The same holds for the compliance, driver, and assignment tutorials (T-7.9): the first opening of Add period, New driver, and Assign shows step 1, typed values survive Next, Back, Close, and the header Take a tour replay, and only Add period, Save, or Assign driver saves; Void period, Deactivate driver, and Release driver confirm only from their own buttons; Anonymize driver stays disabled after Done until the last name is typed; a second opening shows no tip; a first Transfer includes its transfer step; a deactivation that updates the open dialog's driver leaves the Activate tutorial unseen. For job orders (T-7.10), the first Return, Start, Hold, Complete, and Cancel dialogs show step 1, keep their typed note or reason through Next, Back, and replay, and confirm only from their own button; Remove receipt removes only from its own button. For T-7.11 to T-7.14, the first New entry, Add invoice, Complete for the driver, Edit checklist, New car wash, New and Edit spare part, Record movement, New vendor, Edit mechanic, Add user, Reset password, Deactivate, Rename, and Discard dialogs show step 1; New entry, Complete for the driver, Record movement, New vendor, and Rename keep their typed values through Close and the Take a tour replay; Add invoice, Add vendor, Reset and generate password, Deactivate user, and Discard save or confirm only from their own button; switching the movement type starts that type's tutorial once; the photo tip shows only where the office opts in; Add user starts its own tutorial and Create login keeps its own; a shown temporary password starts its tutorial and leaves Copy available; the iPhone install card starts its tutorial. For vehicles (T-7.4): the first New vehicle opening shows step 1 even after `page:vehicles` was seen; a plate typed and Company switched to Personal survive Next, Back, Close, Done, and the header Take a tour replay, the Dialog stays open, and only Register vehicle sends `POST /vehicles`; Edit vehicle and Set manual status start their own tutorials and save or confirm only from Save changes or Set status; the first Clear manual status shows its tip and sends `DELETE` only on Continue, and a Take a tour menu replay on Vehicles ends with Done and sends nothing |
+| TC-45.3 | AC-45.3 | FE unit | a seen form tutorial | opening the form again shows no tip; the dialog's Take a tour link replays it from step 1 and keeps typed values |
+| TC-45.4 | AC-45.4 | FE unit | an unseen guarded immediate action (Download PDF) | the first click shows the tutorial and doesn't run; Cancel never runs; a double-clicked Continue runs it once; later clicks run directly; a replay from the Take a tour menu runs it only on Continue. With several Download buttons on screen (T-7.9), a first click on any of them shows the tip on that button and Continue downloads its own file, also after another copy has unmounted; the menu replay ends with Done and downloads nothing. For job orders (T-7.10), a first Submit, Approve, Resume, Print, or Attach receipts shows the tip and doesn't run, Continue runs it once (Print opens the PDF in a new tab, Attach opens the file chooser), and clicking the highlighted button again while the tip is open doesn't run it twice; from a Job orders row menu the tip points at that row's ⋯ button and Continue runs that row's action. For T-7.12 to T-7.14, a first Download .xlsx, Send now, Sign out, or lookup Active switch shows the tip and doesn't run; Continue downloads, sends, signs out, or switches that value once; after a Cancel, the next Download .xlsx runs directly |
+
 ### 3.2 Business-rule and constraint test cases
 | Test case | Covers | Level | Expected |
 |---|---|---|---|
@@ -421,8 +458,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-BR-15 | BR-15 | Unit | km/L with readings before and inside the range, with only in-range readings, and with fewer than two readings (null) |
 | TC-BR-16 | BR-16, BR-25, BR-30, BR-33 | API | No delete endpoints exist for fuel entries, drivers, assignments, car washes, vendors, mechanics, lookups (405/404 on DELETE) |
 | TC-BR-17 | BR-17 | API | Fuel for a Disposed vehicle or an inactive container returns 422 |
-| TC-BR-19 | BR-19 | API | Numbers restart at 0001 per year of dateRequested; number isn't accepted in create or update bodies |
-| TC-BR-21 | BR-21 | API | Completed and Cancelled job orders reject PATCH and material changes (422 JOB_ORDER_LOCKED); receipts can still be attached to Completed |
+| TC-BR-19 | BR-19 | API | Numbers restart at 0001 per year of dateRequested; `number` isn't accepted in create or update bodies, `numberSeq` is accepted on create and by `POST /job-orders/{id}/number` but not in update bodies; changing dateRequested doesn't change the number |
+| TC-BR-21 | BR-21 | API | Completed and Cancelled job orders reject PATCH and material changes (422 JOB_ORDER_LOCKED); receipts can still be attached to Completed, and the number can still be changed on both |
 | TC-BR-22 | BR-22 | API | Completing issues every linked line in one transaction; one short part rolls back the status change and every issue |
 | TC-BR-23 | BR-23 | API | Each transition writes one event with actor, from, to, and note |
 | TC-BR-24 | BR-24 | API, DB | Partial unique indexes reject a second current assignment per driver and per vehicle even when two requests race |
@@ -637,3 +674,21 @@ Review `Ignition CI` on PRs to `development`, `staging`, and `main` before mergi
 | 0.3 | 2026-12-11 | Add in-app driver license and job order receipt previews, original downloads, and coverage. |
 | 0.3 | 2026-12-11 | Document the private MinIO driver, cutover, environment prefixes, and storage verification. See ADR-0011. |
 | 0.3 | 2026-12-11 | Document the office navigation, phone drawer, shared shadcn conventions, and browser coverage. |
+| 0.4 | 2026-12-17 | Add the shared tutorial controls and the F16 coverage TC-44.1, TC-44.4, TC-44.5, and TC-45.1 to TC-45.4 (#223). |
+| 0.4 | 2026-12-17 | Add TC-44.2 for the office fleet and overview page tutorials (#224). |
+| 0.4 | 2026-12-17 | Extend TC-44.3 to the driver record pages; AC-44.3 fully covered (#225). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 to the vehicle actions (#226). |
+| 0.4 | 2026-12-17 | Extend TC-44.2 to the office activity and maintenance pages (#227). |
+| 0.4 | 2026-12-17 | Extend TC-44.2 to the stock and contacts pages (#228). |
+| 0.4 | 2026-12-17 | Add AC-44.6 and TC-44.6, and extend TC-44.2 to the administration pages (#229). |
+| 0.4 | 2026-12-17 | Add TC-44.3 for the driver form and Outbox pages (#230). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 and TC-45.4 to the compliance, driver, and assignment actions (#231). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 and TC-45.4 to the job order actions (#232). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 to the fuel and office activity forms (#233). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 and TC-45.4 to the stock, contacts, and report actions (#234). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 and TC-45.4 to the administration and account actions (#235). |
+| 0.4 | 2026-12-17 | Extend TC-45.2 and TC-45.4 to Discard and Send now (#236). |
+| 0.4 | 2026-12-17 | Update AC-27.3 and TC-27.3 (#243). |
+| 0.4 | 2026-12-17 | Update TC-17.1, TC-BR-19, and TC-BR-21, and add TC-17.4 to TC-17.7 (#254). |
+| 0.4 | 2026-12-17 | Add AC-09.5, AC-12.5, TC-09.5, and TC-12.5, and update TC-09.4, TC-11.1, and TC-12.2 (#255). |
+| 0.4 | 2026-12-18 | Update TC-27.1a to cover checklist filing for vehicles Under repair or Under maintenance and continued rejection of Disposed and Out of service vehicles (#270). |

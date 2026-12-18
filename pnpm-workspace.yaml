@@ -11,6 +11,9 @@ overrides:
   js-beautify@2.0.3>glob: 14.0.7
   mjml-cli@5.4.1>minimatch: 11.0.10
   editorconfig@3.0.2>minimatch: 11.0.10
+  '@nestjs/cli@12.0.15>minimatch': 11.0.13
+  '@prisma/config@7.10.1>effect': 3.22.6
+  'css-what@>=3.0.0 <8.1.0': 8.1.0
 
 allowBuilds:
   '@prisma/engines': true

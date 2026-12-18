@@ -7,6 +7,7 @@ export const WARNING_CODES = [
   'LICENSE_EXPIRED',
   'TRIP_DISTANCE_HIGH',
   'APPROVAL_WILL_RESET',
+  'JO_NUMBER_JUMP',
 ] as const;
 export type WarningCode = (typeof WARNING_CODES)[number];
 

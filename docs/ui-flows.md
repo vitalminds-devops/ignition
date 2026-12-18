@@ -1,6 +1,6 @@
 # UI pages and flows: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.5 · Updated 2026-12-11 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
+> Status: Approved · Version 0.6 · Updated 2026-12-17 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
@@ -252,7 +252,7 @@ app/
 - Header: Breadcrumb (Job orders › New job order, or Job orders › {number} › Edit), then the title.
 - Data: `GET /vehicles?ownership=COMPANY`, `GET /drivers?isActive=true`, `GET /mechanics?isActive=true`, `GET /spare-parts?isActive=true` (part picker). With `?fromChecklist=`, also `GET /checklists/{id}` to prefill (AC-29.2): vehicle, driver, odometer (out if the trip ended, otherwise in), and a complaint such as "From trip checklist 24 Nov 2026: Brakes: Bad; Tires: For repair". The form shows "Linked to trip checklist" and sends `sourceChecklistId`.
 - Action: `POST /job-orders` / `PATCH /job-orders/{id}` (§4.10)
-- Stories: US-17, US-18, AC-21.5, AC-29.2
+- Stories: US-17, US-18, AC-21.5, AC-29.2, AC-17.4
 
 ### `/job-orders/{id}`: Job order detail
 - Roles: anyone who can read job orders
@@ -279,6 +279,7 @@ app/
   | Resume | Button | `POST …/resume` |
   | Complete | Dialog, completion date; lists stock parts that will be issued | `POST …/complete` |
   | Cancel | Dialog with a required reason and a destructive button, like voiding a compliance period | `POST …/cancel` |
+  | Change JO number | Dialog, the `JO-{YYYY}-` prefix from the date requested and a required 4-digit sequence prefilled with the current one; offered on every status, Completed and Cancelled included (AC-17.5) | `POST …/number` |
   | Print | Opens the PDF in a new tab | `GET …/pdf` |
   | Attach receipts | *app* FileUploadField (multi, 1–10) → `POST /files` each, then `POST …/receipts` | |
   | Remove receipt | AlertDialog | `DELETE …/receipts/{receiptId}` |
@@ -287,6 +288,8 @@ app/
   - 409 JOB_ORDER_STATE_CHANGED → toast "This job order was already {status}" and the page refetches (AC-20.3).
   - 422 INSUFFICIENT_STOCK → the Complete dialog lists the short parts with available quantities.
   - 403 on self-approval → toast with the API message.
+  - 409 CONFLICT on Change JO number → "This JO number is already in use." under the field; the Dialog stays open.
+  - 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) on Change JO number or the job order form → the shared confirmation dialog; Confirm resends with the warning.
 - Components: Card, Badge, *app* Stepper, Table, Dialog, AlertDialog, Alert, Tabs, *app* FileUploadField, *app* Timeline
 - Stories: US-19 to US-23, BR-23
 
@@ -414,7 +417,7 @@ app/
 - New trip: a step-by-step form (§4.11): vehicle → odometer and photo → inspection → tools → remarks → review.
 - Trips list: cards (date, plate, Open, Overdue, or Completed, distance), newest first, with "Load more".
 - Trip detail: read-only summary. An open trip offers "Edit" (`/m/trips/{id}/edit`) and **End trip** (`/m/trips/end?id={id}`, odometer out with photo; the old `/m/trips/{id}/end` redirects there). Form pages (`new`, `edit`, `end`) hide the bottom tabs so the sticky action bar owns the bottom of the screen; toasts on phones sit above the tab bar. Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in needs a new photo.
-- Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
+- Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. When the open trip is another driver's, the API sends no id, so the message asks the driver to have the motorpool complete it, with no link. In the Outbox, a refused start shows the same reason, with **Open that trip** for the driver's own open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
 - Components: Card, Form, ToggleGroup (Good / Bad / For repair, large tap targets), *app* CameraField, Progress (steps), Button
 - Stories: US-27, US-28, AC-30.3
 
@@ -508,13 +511,17 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 ### 4.6 Registration or insurance period (Dialog)
 
 On the Compliance timeline, **View document** opens a dialog named for the file. It displays a JPG or PNG image or a paginated PDF. **Download** saves the original separately. Both actions use the private file API, including for voided periods. If the preview fails, the dialog reports the error and the download action remains available on the timeline.
+
+Each period document is one split button: its label (**OR**, **CR**, or **Policy**) opens the preview, and a download icon beside it saves the original. Their accessible names are **View OR** and **Download OR**, **View CR** and **Download CR** (AC-12.5), and **View policy** and **Download policy**. A registration period saved before the OR and CR split shows "CR not uploaded" in place of the CR button.
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Type | Hidden or Select | required | from the section opened |
 | Registration / policy number | Input | required, ≤ 50 | label follows the type |
 | Start date | Date | required | defaults to the day after the latest period's end (renewal) |
 | End date | Date | required, after start | defaults to start + 1 year − 1 day |
-| Document | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on create | category COMPLIANCE_DOCUMENT |
+| OR | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | registration; required on create ("Attach the OR.") | category COMPLIANCE_DOCUMENT; on edit "Replace OR (optional)" |
+| CR | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | registration; required on create, and on edit when the period has no CR yet ("Attach the CR.") | category COMPLIANCE_DOCUMENT; on edit "Replace CR (optional)" when one exists; must differ from the OR (AC-09.5) |
+| Document | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | insurance; required on create | category COMPLIANCE_DOCUMENT; on edit "Replace document (optional)" |
 
 Errors: PERIOD_OVERLAP shows the conflicting dates under the date fields.
 
@@ -570,6 +577,7 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Driver | Combobox (active) | optional | defaults to the current driver |
 | Mechanic | Combobox (active) | optional | |
 | Date requested | Date | required | |
+| JO number | Input, the `JO-{YYYY}-` prefix from the date requested and up to 4 digits | new only, optional, 1–9999 | blank assigns the next number; 409 CONFLICT shows "This JO number is already in use." on the field (AC-17.4) |
 | Odometer | Input decimal | optional | ODOMETER_BELOW_LATEST confirmation |
 | Complaint | Textarea | required, ≤ 5000 | prefilled from flagged checklist items |
 | Diagnosis, work description, remarks | Textarea | ≤ 5000 | |
@@ -874,6 +882,108 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
 - **Forms and dialogs:** follow `DESIGN.md` (Forms, Dialogs). Forms use `FormField`, `FormSection`, and `SwitchField` from `components/forms/form-field.tsx`, mark optional fields "(optional)", and group fields into titled sections. Dialogs are `DialogHeader` → scrolling `DialogBody` → `DialogFooter` (Cancel then the primary action, right-aligned, on a tinted bar), sized `sm`, `md`, or `lg`. Clicking outside never closes a form, and a one-time result (a temporary password) gets its own step. Every office create and edit form is a Dialog; long ones split into tabs that keep one height (`DESIGN.md`, Dialogs). Only the job order form is a page; driver phone forms under `/m` are pages. Lists put Edit and View details in a ⋯ row menu.
 - **Feedback:** sonner toasts for success (short) and unexpected errors (with the request id). Destructive or irreversible actions (deactivate, void, cancel, anonymize, remove receipt) use AlertDialog with a clear verb on the button. A failed save keeps everything entered. Closing a Dialog or Sheet returns focus to the control that opened it.
 - **Permission-aware UI:** menus and buttons use the `/auth/me` rules (`<Can>`). Record-level buttons on job orders and checklists use `allowedActions`. The API still checks every request.
+- **Guided tutorials (F16, US-44, US-45):**
+  - Pages register a `page:` tutorial and workflows an `action:` tutorial, with steps that point at `data-tour` anchors. The first use in this account and browser or installed app starts it. Only one runs at a time, and an action tutorial takes precedence over the page tutorial. Steps whose control isn't shown are skipped, including a control that disappears mid-tutorial. If none remain, the tutorial doesn't start or it ends. A page tutorial whose controls render late starts once they appear, but never while a Dialog is open.
+  - The tip is a popover beside the control: "Step 2 of 4", a title that starts with the action, a short body, Back, Next or Done, and Close. Everything except the control and the tip blurs. Clicks on the blurred area do nothing, and the highlighted control responds only after the tip closes. The tip sits below the control. A control taller than half the window gets the tip beside it when there is room. When a control and a tip below it can't both fit, the control scrolls to just under the header.
+  - **Take a tour** (a help icon) sits in the office header before the reminder bell and in the driver header before the account menu. It shows only when the screen has a tutorial. It replays the open form's tutorial, otherwise the page's. With immediate actions on the page, it opens a menu: "This page" and one item per action. Form Dialogs also carry a **Take a tour** link in their header.
+  - Immediate actions (a download, a print) show their tutorial on first use instead of running. The last tip offers **Cancel** and **Continue**, and only Continue runs the action, after the tip has closed. Replay works the same way, except for an action repeated on the page (a Download per row): its menu replay explains it and ends with Done.
+  - Tutorials never submit, confirm, close a Dialog, or clear entered values. Esc closes only the tip. Focus returns to where it was, or to Take a tour.
+  - Office fleet and overview page tutorials (T-7.2). Each step appears only when its control is shown to the user:
+    - `page:dashboard`: navigation (the sidebar, or the menu button on narrow screens), plate search, the whole Fleet status and Job orders cards, the Compliance status tiles, and the Fuel usage dates, each only when the role sees that card. Only this tutorial teaches navigation.
+    - `page:expiring`: reminder type tabs.
+    - `page:vehicles`: Add vehicle, the Company and Personal tabs, and search and filters.
+    - `page:vehicle-profile`: the vehicle's actions, section tabs, and date range.
+    - `page:compliance`: status tabs, and plate search with the row menu for adding coverage.
+    - `page:drivers`: Add driver, and search and filters.
+    - `page:driver-detail`: Assign and login actions, and section tabs.
+    - `page:assignments`: New assignment and the filters.
+    - `page:reports`: report type, the period and presets, and Preview.
+  - Office activity and maintenance page tutorials (T-7.5). Each step appears only when its control is shown to the user. `/fuel/new`, `/fuel/{id}/edit`, and `/car-washes/new` redirect, so they use the tutorial of the page they redirect to:
+    - `page:fuel`: New entry, the search, dates, and Missing invoice filters, and the totals.
+    - `page:fuel-entry`: Edit and Add invoice, and the entry's details.
+    - `page:job-orders`: New job order, the Awaiting my approval tabs, the status buttons, and the search and dates.
+    - `page:job-order-new`: the request, Add material, and Create job order. Starting from a flagged checklist uses the same tutorial.
+    - `page:job-order-edit`: the request, Add material, and Save changes.
+    - `page:job-order-detail`: the job order's actions, its progress, receipts, and the section tabs.
+    - `page:checklists`: the filters.
+    - `page:checklist-detail`: Create job order, Complete for the driver, Edit, and the odometer readings.
+    - `page:car-washes`: New car wash and the filters.
+    - `page:car-wash-detail`: Edit and the wash details.
+  - Office stock and contacts page tutorials (T-7.6). Each step appears only when its control is shown to the user, and no step points at a table row, so empty lists still get their filters step:
+    - `page:spare-parts`: New spare part, and the search, status, vendor, and Low stock filters.
+    - `page:spare-part-detail`: Edit details, Record movement, the stock facts, and the Stock ledger and History tabs.
+    - `page:vendors`: New vendor, and the search and status filters.
+    - `page:mechanics`: New mechanic, and the search and status filters.
+  - Administration and account page tutorials (T-7.7). Each step appears only when its control is shown to the user. The admin pages show only to Admins, and `/admin/users/new` redirects, so it uses `page:users`:
+    - `page:users`: Add user, and the search, Role, Status, and Approval filters.
+    - `page:user-detail`: Reset password, Edit user, the ⋯ menu with Activate or Deactivate, and the Person, Sign-in, and Access summary.
+    - `page:lookups`: the list tabs, Sort A–Z (only when the list has values), and the add-value form.
+    - `page:settings`: the reminder window and email time, Save, and the last reminder run.
+    - `page:audit-log`: the filters, and the entries table whose View details expands the changed values.
+    - `page:profile`: the Person form, Change password, and Appearance.
+    - `page:change-password`: the current password, the new password and its confirmation, and Save password. The page has no app header, so **Take a tour** is a text button under the form, beside Back to profile, and shows during a required change too. Closing the tip leaves the form ready to fill.
+  - Driver record and navigation page tutorials (T-7.3). Each step appears only when its control is shown, and each tutorial starts once its page has loaded:
+    - `page:home`: the Outbox counts (when entries wait), the assigned vehicle (or No vehicle assigned), Start trip or End trip (whichever Home shows), Recent trips, and the bottom navigation. Only this tutorial teaches the driver navigation.
+    - `page:trips`: the trips (or No trips yet) and Load more.
+    - `page:trip-detail`: the trip status, End trip and Edit while the trip is Open, the trip summary, and the inspection. It applies to every trip.
+    - `page:wash`: New car wash and the car washes (or No car washes yet). The New wash sheet over Wash keeps `page:wash-new`.
+    - `page:my-vehicle`: the assigned vehicle with its compliance (or No vehicle assigned), and Recent trips.
+  - Driver form and Outbox page tutorials (T-7.8). Each step appears only when its control is on the screen, so a replay mid-form covers the current step. The `?entry=` edits from the Outbox and the old `/m/trips/{id}/end` address use the tutorial of the page they open. Office correction dialogs that reuse these forms aren't covered here:
+    - `page:trip-new`: Cancel trip (or Back to Outbox), the step progress, the current step's fields, and Continue or Save trip.
+    - `page:trip-edit`: the step progress, the current step's fields, and Continue or Save changes.
+    - `page:trip-end`: the odometer out, trip distance, and photo, and End trip.
+    - `page:wash-new`: the wash details, photo, and notes, and Record car wash. The page and the sheet over Wash share this tutorial. The sheet covers the driver header, so **Take a tour** is a text button in the sheet header, and the tutorial starts inside the open sheet.
+    - `page:outbox`: Send now, and the entries (or Nothing waiting). No step opens Discard.
+  - Compliance, driver, and assignment action tutorials (T-7.9). Each starts the first time its dialog opens. Every entry point to the same workflow shares one ID, and each form and confirmation has **Take a tour** in its header. Steps point at the fields and the dialog's own submit or confirm button, and are skipped when that control isn't shown:
+    - `action:compliance-period.add`: the number, the dates (filled in for a renewal), the document, and Add period. Registration and insurance share it.
+    - `action:compliance-period.edit`: the number, the dates, Replace document, and Save period.
+    - `action:compliance-period.void`: the reason and Void period.
+    - `action:document.view`: the preview of a compliance document, license image, or job order receipt (T-7.10).
+    - `action:document.download`: Download on a compliance period, license image, or job order receipt (T-7.10). A first click shows the tip on that button, and Continue downloads that file. Replay from the Take a tour menu explains it and ends with Done, without downloading.
+    - `action:driver.create` and `action:driver.edit`: the Person and License tabs, the shown tab's main fields, and Save. Edit opens from the driver page and the Drivers row menu.
+    - `action:driver.deactivate` and `action:driver.activate`: what the change does, and the confirm button. They open from the driver page, the Drivers row, and the Assignments row.
+    - `action:driver.anonymize`: typing the last name, and Anonymize driver.
+    - `action:driver-login.create`: Create login on a driver: the username, the temporary password, and Create user. Add user from Users isn't covered here.
+    - `action:assignment.assign`: the driver, the vehicle, the transfer notice when the driver has a vehicle, the note, and Assign or Transfer driver. It is shared by New assignment, the driver page, the Drivers, Vehicles, and Assignments rows, and the vehicle profile.
+    - `action:assignment.release`: the note and Release driver.
+  - Job order action tutorials (T-7.10). New job order and Edit are pages, so every entry point (Job orders, the vehicle profile and row menu, and a flagged checklist's page and row) uses `page:job-order-new` or `page:job-order-edit`. The other workflows share one ID between the job order page and the Job orders row menu, and appear only when the job order's `allowedActions` include them:
+    - `action:job-order.return`, `.start`, `.hold`, `.complete`, `.cancel`, and `.change-number`: start the first time their dialog opens, with **Take a tour** in its header. They cover the note, reason, date, or JO number, the parts issued from stock (Complete only), and the dialog's confirm button. Change JO number is on the job order page only.
+    - `action:job-order.submit`, `.approve`, `.resume`, and `.print`: immediate actions. On the job order page the first click shows the tip on that button, and only Continue submits, approves, resumes, or opens the PDF in a new tab. From a row menu the tip points at that row's ⋯ button after the menu closes, and Continue runs that row's action. On Job orders a Take a tour menu replay explains it and ends with Done.
+    - `action:job-order-receipt.attach`: Attach receipts. The first click or keypress on it shows the tip, and Continue opens the file chooser. Dropping files isn't guarded.
+    - `action:job-order-receipt.remove`: what removing does, and Remove receipt.
+  - Fuel and office activity action tutorials (T-7.11). Form and confirmation tutorials start the first time their dialog opens, with **Take a tour** in the header. Equivalent entry points share one ID:
+    - `action:fuel-entry.create`: what the fuel is charged to, the purchase and payment, Charge to, and Record fuel. It is shared by New entry on Fuel, Record fuel on the vehicle profile, and the Vehicles row menu.
+    - `action:fuel-entry.edit`: the same sections and Save changes, from the Fuel row menu, the vehicle Fuel tab row menu, and Edit on the entry page.
+    - `action:fuel-entry.invoice`: the sales invoice and Add invoice, from the same three places.
+    - `action:checklist.edit` and `action:checklist.complete`: the office correction and Complete for the driver dialogs, from the checklist page and the Checklists row menu. They cover the form's sections or the odometer out and photo, and Save changes or End trip. The driver pages that reuse these forms keep their page tutorials.
+    - `action:car-wash.create` and `action:car-wash.edit`: the wash details, the photo, and Record car wash or Save changes. The driver New wash keeps `page:wash-new`.
+    - `action:photo.view`: the full photo of a checklist odometer reading or an office car wash. Driver pages don't show it.
+    - Create job order from a flagged checklist opens a page, so it uses `page:job-order-new`.
+  - Stock, contacts, and report action tutorials (T-7.12):
+    - `action:spare-part.create` and `action:spare-part.edit`: the name, the unit and minimum stock (New only), the Active switch (Edit only, which is how a part is activated or deactivated), and Add spare part or Save changes. Edit is shared by the Spare parts row menu and Edit details.
+    - `action:stock-movement.receive`, `.issue`, `.return`, and `.adjust`: Record movement on the part page and the Spare parts row menu. The tutorial follows the selected type: the type tabs, that type's fields, and Save movement. Switching to a type not yet seen starts its tutorial.
+    - `action:vendor.create`, `action:vendor.edit`, `action:mechanic.create`, and `action:mechanic.edit`: the name, the contact details, the Active switch (Edit only), and Add or Save changes. Edit opens from the row menu.
+    - `action:report.export`: Download .xlsx is an immediate action. The first click shows the tip, and only Continue downloads. Preview is part of the page form, so `page:reports` covers it.
+  - Administration and account action tutorials (T-7.13):
+    - `action:user.create`: Add user on Users. It covers the role and the **Can approve job orders** switch, the sign-in, the temporary password, and Create user. Create login on a driver keeps `action:driver-login.create`.
+    - `action:user.edit`: the same fields without the password, including the approval switch, which is how approval access is granted or removed. It is shared by Edit user and the Users row menu.
+    - `action:user.activate`, `action:user.deactivate`, and `action:user.reset-password`: what the change does, and the confirm button. They are shared by the user page and the Users row menu.
+    - `action:user.temporary-password`: starts when a temporary password shows after Add user, Create login, or Reset password, and points at the password and Copy. It is a form tutorial, so the first copy isn't blocked.
+    - `action:lookup.rename`: the name and Save, when the rename form opens. `action:lookup.sort`: what sorting does, and Sort.
+    - The lookup table keeps its rows mounted while a tutorial opens or closes, so a rename in progress keeps its text.
+    - `action:lookup.status`: the Active switch on each value is an immediate action. The first toggle shows the tip on that switch, and only Continue changes it. Reordering by drag saves nothing until the drop, so `page:lookups` explains it.
+    - `action:account.sign-out`: Sign out in the account menu, office and driver. The first use shows the tip on the account menu button after the menu closes, and Continue signs out the same way, including the unsent Outbox warning for Drivers. It sits in the header on every page, so the **Take a tour** menu doesn't list it and page replays stay one tap.
+    - Settings, Profile, Change password, Appearance, and the audit log's View details are page forms or read-only, so their page tutorials cover them.
+  - Driver action tutorials (T-7.14). Start, edit, and end a trip, New wash, and Outbox Edit open pages, so they use their page tutorials. The odometer photo is part of those steps; the camera input isn't guarded:
+    - `action:outbox.send`: Send now is an immediate action. The first tap shows the tip, and only Continue sends.
+    - `action:outbox.discard`: what discarding removes, including a queued end of the same trip, and Discard. **Take a tour** is in its header.
+    - `action:app.install`: starts when the iPhone Install Ignition card shows and points at its steps and the X that hides the card. It sits beside the page's own tutorial in **Take a tour**. On Android, Chrome offers the install itself.
+  - Vehicle action tutorials (T-7.4). Equivalent entry points share one ID, and each dialog has **Take a tour** in its header:
+    - `action:vehicle.create`: New vehicle on Vehicles. It starts the first time the Dialog opens, separately from `page:vehicles`. Steps: the Vehicle, Registration, and Insurance tabs (a new Company vehicle only), the fields on the shown tab, which change with Company or Personal, and Register vehicle. No step switches tabs or ownership.
+    - `action:vehicle.edit`: Edit vehicle on the profile and Edit in the Vehicles row menu. Steps: the fields, with ownership locked, and Save changes.
+    - `action:vehicle.manual-status`: Set manual status on the profile and the row menu. Steps: the status, the reason, and Set status.
+    - `action:vehicle.clear-status`: Clear manual status on the profile and the row menu is an immediate action. The first use shows the tip at the menu button, and only Continue clears the status. A replay from the Vehicles **Take a tour** menu only explains it and ends with Done, since it can't tell which row to clear.
+  - Motion: the tip fades and slides 4 px (240 ms in, 140 ms out), the blur fades, and the control's outline pulses once. Reduced motion shows the same blur and outline without animation.
 
 ### Reference layouts
 
@@ -977,3 +1087,20 @@ None.
 | 0.5 | 2026-12-11 | Document the office navigation, phone drawer, shared shadcn conventions, and browser coverage. |
 | 0.5 | 2026-12-11 | Document the Users search and filter controls, clearing behavior, and styling guidance. |
 | 0.5 | 2026-12-11 | Document the vehicle create and edit dialogs, first-period tabs, list actions, and redirects. |
+| 0.6 | 2026-12-17 | Add the shared Take a tour controls, tips, and immediate-action Continue and Cancel to the "Guided tutorials" note (#223). |
+| 0.6 | 2026-12-17 | List the office fleet and overview page tutorials and the tip placement for tall controls (#224). |
+| 0.6 | 2026-12-17 | List the driver record and navigation page tutorials (#225). |
+| 0.6 | 2026-12-17 | List the vehicle action tutorials (#226). |
+| 0.6 | 2026-12-17 | List the office activity and maintenance page tutorials (#227). |
+| 0.6 | 2026-12-17 | List the office stock and contacts page tutorials (#228). |
+| 0.6 | 2026-12-17 | List the administration and account page tutorials (#229). |
+| 0.6 | 2026-12-17 | List the driver form and Outbox page tutorials (#230). |
+| 0.6 | 2026-12-17 | List the compliance, document, driver, and assignment action tutorials and how repeated actions replay (#231). |
+| 0.6 | 2026-12-17 | List the job order action tutorials and their shared IDs, and cover receipt documents (#232). |
+| 0.6 | 2026-12-17 | List the fuel, office checklist, car wash, and photo view action tutorials (#233). |
+| 0.6 | 2026-12-17 | List the spare part, stock movement, vendor, mechanic, and report export action tutorials (#234). |
+| 0.6 | 2026-12-17 | List the administration and account action tutorials; keep lookup rows mounted and leave Sign out out of the menu (#235). |
+| 0.6 | 2026-12-17 | List the driver Send now, Discard, and install action tutorials (#236). |
+| 0.6 | 2026-12-17 | Cover the no-link open trip message and the Outbox link in Driver trips errors (#243). |
+| 0.6 | 2026-12-17 | Add the optional JO number field and the Change JO number Dialog (#254). |
+| 0.6 | 2026-12-17 | Add the OR and CR upload fields and the split document buttons on the Compliance timeline (#255). |

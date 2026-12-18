@@ -20,9 +20,59 @@ import {
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { directories, formSchema, formValues, saveBody } from './directory';
 import type { Directory, DirectoryRecord, FormValues } from './directory';
+
+function directoryTutorials(
+  singular: string,
+  usedOn: string,
+): Record<'create' | 'edit', TutorialRegistration> {
+  const details = {
+    target: 'directory-details',
+    title: `Enter the ${singular}’s name`,
+    body: 'Add a contact number and address if the office calls or visits them.',
+  };
+  return {
+    create: {
+      id: `action:${singular}.create`,
+      label: `New ${singular}`,
+      steps: [
+        details,
+        {
+          target: 'directory-save',
+          title: `Add the ${singular}`,
+          body: `They can then be picked on ${usedOn}.`,
+        },
+      ],
+    },
+    edit: {
+      id: `action:${singular}.edit`,
+      label: `Edit ${singular}`,
+      steps: [
+        { ...details, title: `Correct the ${singular}’s details` },
+        {
+          target: 'directory-active',
+          title: `Switch it off to retire the ${singular}`,
+          body: 'Past records keep them, but they aren’t offered for new ones. Switch it on to use them again.',
+        },
+        {
+          target: 'directory-save',
+          title: 'Save the changes',
+          body: 'Cancel leaves them as they were.',
+        },
+      ],
+    },
+  };
+}
+
+const TUTORIALS: Record<Directory, ReturnType<typeof directoryTutorials>> = {
+  vendors: directoryTutorials('vendor', 'spare parts and stock deliveries'),
+  mechanics: directoryTutorials('mechanic', 'job orders'),
+};
 
 const PLACEHOLDERS = {
   name: 'Mindoro Auto Supply',
@@ -58,6 +108,7 @@ export function DirectoryFormDialog({
   returnFocus: () => void;
 }) {
   const { singular } = directories[directory];
+  const tutorial = TUTORIALS[directory][record ? 'edit' : 'create'];
   const prefix = useId();
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema(directory)),
@@ -142,6 +193,7 @@ export function DirectoryFormDialog({
           returnFocus();
         }}
       >
+        <Tutorial {...tutorial} />
         <DialogHeader>
           <DialogTitle>
             {record ? 'Edit ' : 'New '}
@@ -150,6 +202,7 @@ export function DirectoryFormDialog({
           <DialogDescription>
             {record ? 'Update' : 'Enter'} the {singular}&apos;s details.
           </DialogDescription>
+          <TutorialReplayLink id={tutorial.id} className="-ml-3 self-start" />
         </DialogHeader>
         <form
           noValidate
@@ -164,16 +217,18 @@ export function DirectoryFormDialog({
                 </AlertDescription>
               </Alert>
             )}
-            {directory === 'vendors' ? (
-              input('name', 'Name')
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {input('firstName', 'First name')}
-                {input('lastName', 'Last name')}
-                {input('middleName', 'Middle name', true)}
-              </div>
-            )}
-            {input('contactNumber', 'Contact number', true)}
+            <div className="grid gap-4" data-tour="directory-details">
+              {directory === 'vendors' ? (
+                input('name', 'Name')
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {input('firstName', 'First name')}
+                  {input('lastName', 'Last name')}
+                  {input('middleName', 'Middle name', true)}
+                </div>
+              )}
+              {input('contactNumber', 'Contact number', true)}
+            </div>
             <FormField
               id={addressId}
               label="Address"
@@ -197,6 +252,7 @@ export function DirectoryFormDialog({
                   name="isActive"
                   render={({ field }) => (
                     <Switch
+                      data-tour="directory-active"
                       id={activeId}
                       checked={field.value}
                       onCheckedChange={field.onChange}
@@ -210,7 +266,11 @@ export function DirectoryFormDialog({
             <Button variant="outline" disabled={isSubmitting} onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" isPending={isSubmitting}>
+            <Button
+              type="submit"
+              isPending={isSubmitting}
+              data-tour="directory-save"
+            >
               {record ? 'Save changes' : 'Add ' + singular}
             </Button>
           </DialogFooter>

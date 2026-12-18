@@ -7,12 +7,17 @@ import { cn } from '@/lib/utils';
 export function DetailCard({
   className,
   children,
+  ...props
 }: {
   className?: string;
   children: ReactNode;
+  'data-tour'?: string;
 }) {
   return (
-    <Card className={cn('gap-0 divide-y overflow-hidden py-0', className)}>
+    <Card
+      {...props}
+      className={cn('gap-0 divide-y overflow-hidden py-0', className)}
+    >
       {children}
     </Card>
   );

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatMoney } from '@/lib/formatters';
 import {
@@ -25,6 +26,29 @@ import { RecordMovementButton } from './movement-dialog';
 import { PartDialog } from './part-dialog';
 import { StockLedger } from './stock-ledger';
 
+const PART_TUTORIAL = [
+  {
+    target: 'part-edit',
+    title: 'Correct the details',
+    body: 'Change the name, unit, minimum stock, or default vendor.',
+  },
+  {
+    target: 'part-record-movement',
+    title: 'Record a stock movement',
+    body: 'Receive, issue, return, or adjust stock. Current stock is the sum of these movements.',
+  },
+  {
+    target: 'part-facts',
+    title: 'Check the stock',
+    body: 'See current and minimum stock, the default vendor, and the last unit price.',
+  },
+  {
+    target: 'part-sections',
+    title: 'Open the ledger or history',
+    body: 'The stock ledger lists every movement; History lists changes to the details.',
+  },
+];
+
 export function PartDetail({
   id,
   csrfToken,
@@ -36,6 +60,11 @@ export function PartDetail({
   canEdit: boolean;
   canRecord: boolean;
 }) {
+  useTutorial({
+    id: 'page:spare-part-detail',
+    label: 'This page',
+    steps: PART_TUTORIAL,
+  });
   const [editing, setEditing] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const query = useQuery({
@@ -98,6 +127,7 @@ export function PartDetail({
             <Button
               ref={opener}
               variant="outline"
+              data-tour="part-edit"
               onClick={() => setEditing(true)}
             >
               Edit details
@@ -108,7 +138,7 @@ export function PartDetail({
           )}
         </div>
       </header>
-      <Card>
+      <Card data-tour="part-facts">
         <CardContent className="space-y-4">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
             {facts.map(([label, value]) => (
@@ -126,7 +156,7 @@ export function PartDetail({
         </CardContent>
       </Card>
       <Tabs defaultValue="ledger">
-        <TabsList aria-label="Spare part sections">
+        <TabsList aria-label="Spare part sections" data-tour="part-sections">
           <TabsTrigger value="ledger">Stock ledger</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>

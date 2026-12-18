@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type { ColumnDef, SortingState } from '@tanstack/react-table';
+import type { SortingState } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/data-table';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo } from 'react';
@@ -21,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { listAllLookups, lookupKeys } from '@/features/lookups/api';
 import type { LookupType } from '@/features/lookups/api';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { formatOdometer } from '@/lib/formatters';
 import {
@@ -193,6 +195,24 @@ function useFilterOptions(type: LookupType) {
   return (query.data ?? []).map(({ id, name }) => ({ value: id, label: name }));
 }
 
+const VEHICLES_TUTORIAL = [
+  {
+    target: 'vehicle-create',
+    title: 'Register a vehicle',
+    body: 'Add a company or personal vehicle with its details and first coverage.',
+  },
+  {
+    target: 'vehicles-ownership',
+    title: 'Switch between company and personal',
+    body: 'Company vehicles are the fleet. Personal vehicles are staff-owned and fueled by the company.',
+  },
+  {
+    target: 'vehicles-filters',
+    title: 'Narrow the list',
+    body: 'Search a plate, brand, or model, or filter by status, compliance, category, company, or partner.',
+  },
+];
+
 /** `/vehicles`: Company and Personal tabs, with filters and paging in the URL. */
 export function VehiclesList({
   canCreate,
@@ -209,6 +229,11 @@ export function VehiclesList({
   canCreateJobOrder?: boolean;
   csrfToken: string;
 }) {
+  useTutorial({
+    id: 'page:vehicles',
+    label: 'This page',
+    steps: VEHICLES_TUTORIAL,
+  });
   const params = vehiclesQuery(useSearchParams());
   const router = useRouter();
   const isPersonal = params.get('ownership') === 'PERSONAL';
@@ -291,7 +316,7 @@ export function VehiclesList({
           )
         }
       >
-        <TabsList aria-label="Ownership">
+        <TabsList aria-label="Ownership" data-tour="vehicles-ownership">
           <TabsTrigger value="COMPANY">Company</TabsTrigger>
           <TabsTrigger value="PERSONAL">Personal</TabsTrigger>
         </TabsList>
@@ -302,6 +327,7 @@ export function VehiclesList({
           <div
             role="group"
             aria-label="Vehicle filters"
+            data-tour="vehicles-filters"
             className="flex flex-wrap items-center gap-2"
           >
             <ListSearch

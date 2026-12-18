@@ -40,12 +40,21 @@ const current: CompliancePeriod = {
     mimeType: 'application/pdf',
     sizeBytes: 10,
   },
+  crDocument: {
+    id: 'doc-2',
+    originalName: 'cr.pdf',
+    mimeType: 'application/pdf',
+    sizeBytes: 10,
+  },
   voidReason: null,
   voidedAt: null,
   voidedBy: null,
 };
 
-function show(period?: CompliancePeriod) {
+function show(
+  period?: CompliancePeriod,
+  initialType: ComplianceType = 'REGISTRATION',
+) {
   vi.mocked(getBrowserApi).mockReturnValue({
     list: vi.fn(),
     request,
@@ -68,7 +77,7 @@ function show(period?: CompliancePeriod) {
       </Dialog>
     </QueryClientProvider>
   );
-  const { rerender } = render(view('REGISTRATION'));
+  const { rerender } = render(view(initialType));
   return (type: ComplianceType) => rerender(view(type));
 }
 
@@ -92,14 +101,64 @@ it('defaults a renewal to the day after the latest end, for one year (§4.6)', (
   );
 });
 
-it('requires the number and the document on create', async () => {
+const pdf = (name = 'renewal.pdf') =>
+  new File(['%PDF-1.4'], name, { type: 'application/pdf' });
+
+it('requires the number, the OR, and the CR on a new registration (AC-09.5)', async () => {
   show();
   expect(
     screen.getByRole('heading', { name: 'Add registration period' }),
   ).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
   expect(await screen.findByText('Enter the number.')).toBeInTheDocument();
-  expect(screen.getByText('Attach the document.')).toBeInTheDocument();
+  expect(screen.getByText('Attach the OR.')).toBeInTheDocument();
+  expect(screen.getByText('Attach the CR.')).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('sends the OR and the CR as two files on a new registration (AC-09.5)', async () => {
+  upload
+    .mockResolvedValueOnce({ id: 'or-file' })
+    .mockResolvedValueOnce({ id: 'cr-file' });
+  request.mockResolvedValueOnce({});
+  show();
+  await userEvent.type(screen.getByLabelText('Registration number'), 'REG-2');
+  await userEvent.upload(screen.getByLabelText('OR'), pdf('or.pdf'));
+  await userEvent.upload(screen.getByLabelText('CR'), pdf('cr.pdf'));
+  await screen.findByText('cr.pdf');
+  await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
+  await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(request).toHaveBeenCalledWith(
+    '/vehicles/vehicle-1/compliance-periods',
+    expect.objectContaining({
+      json: expect.objectContaining({
+        type: 'REGISTRATION',
+        documentFileId: 'or-file',
+        crDocumentFileId: 'cr-file',
+      }) as unknown,
+    }),
+  );
+});
+
+it('keeps one document on a new insurance period', async () => {
+  show(undefined, 'INSURANCE');
+  expect(screen.getByLabelText('Document')).toBeInTheDocument();
+  expect(screen.queryByLabelText('CR')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
+  expect(await screen.findByText('Attach the document.')).toBeInTheDocument();
+});
+
+it('offers optional replacements of the OR and the CR on edit', () => {
+  show(current);
+  expect(screen.getByLabelText('Replace OR (optional)')).toBeInTheDocument();
+  expect(screen.getByLabelText('Replace CR (optional)')).toBeInTheDocument();
+});
+
+it('asks for the CR when editing a period saved without one (AC-09.5)', async () => {
+  show({ ...current, crDocument: null });
+  expect(screen.getByLabelText('CR')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Save period' }));
+  expect(await screen.findByText('Attach the CR.')).toBeInTheDocument();
   expect(request).not.toHaveBeenCalled();
 });
 
@@ -133,16 +192,31 @@ it('shows an overlap under the date fields and keeps the dialog open', async () 
   expect(onDone).not.toHaveBeenCalled();
 });
 
-const pdf = () =>
-  new File(['fixture'], 'renewal.pdf', { type: 'application/pdf' });
+it('keeps Save disabled until both replacement uploads finish', async () => {
+  const orUpload = Promise.withResolvers<{ id: string }>();
+  upload
+    .mockReturnValueOnce(orUpload.promise)
+    .mockReturnValueOnce(new Promise(() => undefined));
+  show(current);
+  await userEvent.upload(
+    screen.getByLabelText('Replace OR (optional)'),
+    pdf('or-new.pdf'),
+  );
+  await userEvent.upload(
+    screen.getByLabelText('Replace CR (optional)'),
+    pdf('cr-new.pdf'),
+  );
+  await act(async () => orUpload.resolve({ id: 'or-new' }));
+  await vi.waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Remove file' })).toBeVisible(),
+  );
+  expect(screen.getByRole('button', { name: 'Save period' })).toBeDisabled();
+});
 
 it('uploads replacement documents with the period type and submits their file id', async () => {
   upload.mockResolvedValueOnce({ id: 'replacement-id' });
   show(current);
-  await userEvent.upload(
-    screen.getByLabelText('Replace document (optional)'),
-    pdf(),
-  );
+  await userEvent.upload(screen.getByLabelText('Replace OR (optional)'), pdf());
   await screen.findByText('renewal.pdf');
   const body = upload.mock.calls[0][1].body as FormData;
   expect(body.get('category')).toBe('COMPLIANCE_DOCUMENT');
@@ -163,7 +237,7 @@ it.each([false, true])(
       .mockReturnValueOnce(oldUpload.promise)
       .mockResolvedValueOnce({ id: 'insurance-id' });
     const changeType = show();
-    await userEvent.upload(screen.getByLabelText('Document'), pdf());
+    await userEvent.upload(screen.getByLabelText('OR'), pdf());
     if (!pending) {
       await act(async () => oldUpload.resolve({ id: 'registration-id' }));
       expect(screen.getByText('renewal.pdf')).toBeInTheDocument();

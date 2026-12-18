@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
 import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import {
   assignmentKeys,
@@ -57,6 +58,19 @@ function useFilterOptions() {
   };
 }
 
+const ASSIGNMENTS_TUTORIAL = [
+  {
+    target: 'assignment-create',
+    title: 'Assign a driver',
+    body: 'Pick a driver and a company vehicle to start an assignment.',
+  },
+  {
+    target: 'assignments-filters',
+    title: 'Filter assignments',
+    body: 'Narrow by driver, vehicle, current assignments only, or the date they started.',
+  },
+];
+
 /** `/assignments`: every assignment, filterable by driver, vehicle, current, and date (AC-26.6). */
 export function AssignmentsList({
   canChange,
@@ -67,6 +81,11 @@ export function AssignmentsList({
   canDeactivateDriver: boolean;
   csrfToken: string;
 }) {
+  useTutorial({
+    id: 'page:assignments',
+    label: 'This page',
+    steps: ASSIGNMENTS_TUTORIAL,
+  });
   const params = assignmentsQuery(useSearchParams());
   const router = useRouter();
   const query = params.toString();
@@ -131,7 +150,7 @@ export function AssignmentsList({
             csrfToken={csrfToken}
             title="New assignment"
             trigger={
-              <Button>
+              <Button data-tour="assignment-create">
                 <Plus aria-hidden />
                 New assignment
               </Button>
@@ -142,6 +161,7 @@ export function AssignmentsList({
       <div
         role="group"
         aria-label="Assignment filters"
+        data-tour="assignments-filters"
         className="flex flex-wrap items-end gap-2"
       >
         <DataTableFacetedFilter

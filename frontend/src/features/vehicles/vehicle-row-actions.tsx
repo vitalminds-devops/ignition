@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/select';
 import { AssignDialog } from '@/features/assignments/assign-dialog';
 import { RecordFuelButton } from '@/features/fuel/fuel-dialogs';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { getBrowserApi } from '@/lib/api-client';
 import {
   DropdownMenu,
@@ -40,6 +41,7 @@ import {
 } from './api';
 import type { Vehicle } from './api';
 import { EditVehicleDialog } from './vehicle-form-dialog';
+import { clearStatusSteps, SET_STATUS_TUTORIAL } from './vehicle-tutorials';
 
 /** The ⋯ menu in each Vehicles row; Edit returns focus to the menu button. */
 export function VehicleRowActions({
@@ -94,6 +96,18 @@ export function VehicleRowActions({
       error: 'Could not clear the status. Try again.',
     });
   }
+  const guardedClear = useGuardedAction(
+    {
+      id: 'action:vehicle.clear-status',
+      label: 'Clear manual status',
+      steps: clearStatusSteps('vehicle-row-menu'),
+      // A replay from Take a tour can't tell which row to clear.
+      isRepeated: true,
+      isEnabled: canSetManualStatus && Boolean(vehicle.manualStatusReason),
+    },
+    clearManualStatus,
+  );
+  const isClearChosen = useRef(false);
   return (
     <>
       <DropdownMenu modal={false}>
@@ -103,11 +117,23 @@ export function VehicleRowActions({
             variant="ghost"
             size="icon-sm"
             aria-label={'Actions for ' + vehicle.plateNumber}
+            data-tour="vehicle-row-menu"
           >
             <Ellipsis aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuContent
+          align="end"
+          className="min-w-48"
+          onCloseAutoFocus={(event) => {
+            // Clear is gone once the menu closes, so the tip points at the menu button.
+            if (!isClearChosen.current) return;
+            isClearChosen.current = false;
+            event.preventDefault();
+            menuButton.current?.focus();
+            guardedClear({ currentTarget: menuButton.current });
+          }}
+        >
           {canStartJobOrder && (
             <DropdownMenuItem asChild>
               <Link href={`/job-orders/new?vehicleId=${vehicle.id}`}>
@@ -136,7 +162,11 @@ export function VehicleRowActions({
             </DropdownMenuItem>
           )}
           {canSetManualStatus && vehicle.manualStatusReason && (
-            <DropdownMenuItem onSelect={clearManualStatus}>
+            <DropdownMenuItem
+              onSelect={() => {
+                isClearChosen.current = true;
+              }}
+            >
               Clear manual status
             </DropdownMenuItem>
           )}
@@ -185,6 +215,7 @@ export function VehicleRowActions({
           title={'Set a manual status for ' + vehicle.plateNumber}
           description="A manual status overrides the derived one until you clear it."
           confirmLabel="Set status"
+          tutorial={SET_STATUS_TUTORIAL}
           open={isSettingStatus}
           onOpenChange={setIsSettingStatus}
           onConfirm={(reason) =>
@@ -204,6 +235,7 @@ export function VehicleRowActions({
               <SelectTrigger
                 id={'manual-status-' + vehicle.id}
                 className="w-full"
+                data-tour="vehicle-manual-status"
               >
                 <SelectValue />
               </SelectTrigger>

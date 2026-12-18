@@ -18,6 +18,9 @@ import {
   getBrowserApi,
 } from '@/lib/api-client';
 import { MANILA_TIME_ZONE, manilaToday } from '@/lib/formatters';
+import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
+import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ReportPreview } from './report-preview';
 import type { ReportPreviewData } from './report-preview';
 import { reportLabels } from './report-types';
@@ -27,7 +30,42 @@ type Choice = Pick<Vehicle, 'id' | 'plateNumber'>;
 const xlsxType =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
+const REPORTS_TUTORIAL = [
+  {
+    target: 'reports-criteria',
+    title: 'Choose a report',
+    body: 'Pick the report type, its From and To dates, and a vehicle when the report needs one.',
+  },
+  {
+    target: 'reports-presets',
+    title: 'Use a preset period',
+    body: 'Fill the dates with this month or last month in one step.',
+  },
+  {
+    target: 'reports-run',
+    title: 'Preview or download',
+    body: 'Preview the report here, or download it as an Excel file.',
+  },
+];
+
+const EXPORT_TUTORIAL: TutorialRegistration = {
+  id: 'action:report.export',
+  label: 'Download report',
+  steps: [
+    {
+      target: 'report-download',
+      title: 'Download the report',
+      body: 'Saves this report for the chosen dates as an Excel file (.xlsx). Preview report shows it here instead.',
+    },
+  ],
+};
+
 export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
+  useTutorial({
+    id: 'page:reports',
+    label: 'This page',
+    steps: REPORTS_TUTORIAL,
+  });
   const [type, setType] = useState<ReportType | ''>('');
   const [vehicleId, setVehicleId] = useState('');
   const [from, setFrom] = useState<string | null>(null);
@@ -97,6 +135,10 @@ export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
       setPending(false);
     }
   }
+  const guardedDownload = useGuardedAction(
+    EXPORT_TUTORIAL,
+    () => void download(),
+  );
 
   return (
     <section className="min-w-0 space-y-5">
@@ -110,7 +152,10 @@ export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
               if (ready && !previewing) preview.mutate(previewPath);
             }}
           >
-            <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1.25fr]">
+            <div
+              className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1.25fr]"
+              data-tour="reports-criteria"
+            >
               <Combobox
                 label="Report type"
                 options={reportTypes.map((value) => ({
@@ -183,6 +228,7 @@ export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
               <div
                 role="group"
                 aria-label="Date presets"
+                data-tour="reports-presets"
                 className="flex flex-wrap items-center gap-2"
               >
                 <Button
@@ -219,12 +265,16 @@ export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
                   </Button>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="flex flex-wrap items-center gap-2"
+                data-tour="reports-run"
+              >
                 <Button
                   type="button"
                   variant="outline"
                   disabled={!ready || pending}
-                  onClick={() => void download()}
+                  data-tour="report-download"
+                  onClick={guardedDownload}
                 >
                   {pending ? (
                     <LoaderCircle aria-hidden className="animate-spin" />

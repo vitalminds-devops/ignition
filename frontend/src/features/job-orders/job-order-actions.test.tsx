@@ -10,6 +10,7 @@ import { setupRadixDom } from '@/test/radix';
 import type { JobOrder } from './api';
 import { JobOrderActions } from './job-order-actions';
 import { JobOrderReceipts } from './job-order-receipts';
+import { order } from './test-fixtures';
 
 setupRadixDom();
 
@@ -25,62 +26,6 @@ vi.mock('@/lib/api-client', async (load) => ({
   getBrowserApi: vi.fn(),
 }));
 
-const money = (amount: string) => ({ amount, currency: 'PHP' as const });
-function order(status: JobOrder['status'], allowedActions: string[]): JobOrder {
-  return {
-    id: 'jo-1',
-    number: 'JO-2026-0007',
-    status,
-    serviceType: 'REPAIR',
-    vehicle: {
-      id: 'vehicle-1',
-      plateNumber: 'NBC 1234',
-      brand: 'Mitsubishi',
-      model: 'L300',
-    },
-    mechanic: null,
-    dateRequested: '2026-11-20',
-    complaint: 'Brakes',
-    totalCost: money('900.00'),
-    submittedAt: null,
-    createdAt: '2026-11-20T01:00:00.000Z',
-    driver: null,
-    sourceChecklistId: null,
-    dateStarted: '2026-11-21',
-    dateCompleted: null,
-    odometer: null,
-    diagnosis: null,
-    workDescription: null,
-    materials: [
-      {
-        id: 'line-1',
-        lineNo: 1,
-        description: 'Brake pads',
-        quantity: '2.00',
-        unit: 'Set',
-        unitPrice: money('450.00'),
-        lineTotal: money('900.00'),
-        sparePart: { id: 'part-1', code: 'BRK-01', name: 'Brake pads' },
-        remarks: null,
-      },
-    ],
-    materialsCost: money('900.00'),
-    otherCost: money('0.00'),
-    remarks: null,
-    returnNote: null,
-    holdReason: null,
-    cancelReason: null,
-    createdBy: { id: 'user-1', name: 'Ana Reyes' },
-    submittedBy: null,
-    approvedBy: null,
-    approvedAt: null,
-    completedBy: null,
-    completedAt: null,
-    receiptCount: 0,
-    allowedActions,
-    updatedAt: '2026-11-20T01:00:00.000Z',
-  };
-}
 const request = vi.fn();
 let client: QueryClient;
 
@@ -219,4 +164,120 @@ it('requires a reason before cancelling', async () => {
     await within(dialog).findByText('Enter a reason.'),
   ).toBeInTheDocument();
   expect(request).not.toHaveBeenCalled();
+});
+
+it('shows Change JO number only when allowed, including on a cancelled order', () => {
+  show(order('CANCELLED', ['changeNumber']));
+  expect(
+    screen.getByRole('button', { name: 'Change JO number' }),
+  ).toBeInTheDocument();
+  cleanup();
+  show(order('CANCELLED', []));
+  expect(
+    screen.queryByRole('button', { name: 'Change JO number' }),
+  ).not.toBeInTheDocument();
+});
+
+async function openChangeNumber() {
+  show(order('COMPLETED', ['changeNumber']));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Change JO number' }),
+  );
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Change JO number',
+  });
+  return { dialog, input: within(dialog).getByLabelText('JO number') };
+}
+
+it('changes the JO number and refreshes the job order', async () => {
+  request.mockResolvedValueOnce({
+    ...order('COMPLETED', ['changeNumber']),
+    number: 'JO-2026-0137',
+  });
+  const { dialog, input } = await openChangeNumber();
+  expect(input).toHaveValue('0007');
+  expect(within(dialog).getByText('JO-2026-')).toBeInTheDocument();
+  await userEvent.clear(input);
+  await userEvent.type(input, '0137');
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Change JO number' }),
+  );
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenCalledWith('/job-orders/jo-1/number', {
+      method: 'POST',
+      json: { numberSeq: 137 },
+      csrfToken: 'csrf',
+    }),
+  );
+  expect(toast.success).toHaveBeenCalledWith('JO-2026-0137 saved.');
+  expect(client.invalidateQueries).toHaveBeenCalled();
+  await vi.waitFor(() => expect(dialog).not.toBeInTheDocument());
+});
+
+it('shows a duplicate JO number in the dialog and keeps it open', async () => {
+  const message = 'This JO number is already in use.';
+  request.mockRejectedValueOnce(
+    new ApiError(409, {
+      code: 'CONFLICT',
+      message,
+      details: [{ field: 'numberSeq', message }],
+    }),
+  );
+  const { dialog, input } = await openChangeNumber();
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Change JO number' }),
+  );
+  await vi.waitFor(() => expect(input).toHaveAccessibleDescription(message));
+  expect(dialog).toBeInTheDocument();
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('asks for a JO number from 1 to 9999', async () => {
+  const { dialog, input } = await openChangeNumber();
+  const confirm = within(dialog).getByRole('button', {
+    name: 'Change JO number',
+  });
+  await userEvent.clear(input);
+  await userEvent.click(confirm);
+  expect(input).toHaveAccessibleDescription('Enter a JO number.');
+  await userEvent.type(input, '0000');
+  await userEvent.click(confirm);
+  expect(input).toHaveAccessibleDescription('Use 1 to 9999.');
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('asks to confirm a far-off JO number and resends with the warning', async () => {
+  const message =
+    'JO-2026-0999 is more than 100 after the last JO number used in 2026 (JO-2026-0012). Check it before saving.';
+  request
+    .mockRejectedValueOnce(
+      new ApiError(422, {
+        code: 'CONFIRMATION_REQUIRED',
+        message: 'Please confirm to continue.',
+        details: [{ code: 'JO_NUMBER_JUMP', field: 'numberSeq', message }],
+      }),
+    )
+    .mockResolvedValueOnce({
+      ...order('COMPLETED', ['changeNumber']),
+      number: 'JO-2026-0999',
+    });
+  const { dialog, input } = await openChangeNumber();
+  await userEvent.clear(input);
+  await userEvent.type(input, '0999');
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Change JO number' }),
+  );
+  const confirm = await screen.findByRole('alertdialog');
+  expect(confirm).toHaveTextContent(message);
+  await userEvent.click(
+    within(confirm).getByRole('button', { name: 'Confirm and save' }),
+  );
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenLastCalledWith('/job-orders/jo-1/number', {
+      method: 'POST',
+      json: { numberSeq: 999, confirmWarnings: ['JO_NUMBER_JUMP'] },
+      csrfToken: 'csrf',
+    }),
+  );
+  expect(toast.success).toHaveBeenCalledWith('JO-2026-0999 saved.');
 });

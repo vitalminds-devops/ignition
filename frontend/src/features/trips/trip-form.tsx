@@ -35,6 +35,7 @@ import { EmptyState } from '@/components/page-states';
 import { useDriverUserId } from '@/features/outbox/driver-user';
 import { findOpenTrip } from '@/features/outbox/open-trip';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import {
   QUEUED_MESSAGE,
   queueEntry,
@@ -210,12 +211,61 @@ export function TripForm({
   );
 }
 
+const PROGRESS_STEP = {
+  target: 'trip-progress',
+  title: 'Follow the six steps',
+  body: 'Vehicle and trip, odometer in, inspection, tools, remarks, then review. The bar shows how far you are.',
+};
+/** Anchors for the office correction's `action:checklist.edit` steps, by section. */
+const OFFICE_SECTION_TOURS = [
+  'checklist-fix-trip',
+  'checklist-fix-odometer',
+  'checklist-fix-inspection',
+];
+
+const NEW_TRIP_TUTORIAL = [
+  {
+    target: 'trip-cancel',
+    title: 'Leave without filing',
+    body: 'Nothing is filed until you save on the last step. Back to Outbox shows here instead when you fix a waiting entry.',
+  },
+  PROGRESS_STEP,
+  {
+    target: 'trip-step',
+    title: 'Answer this step',
+    body: 'Fill in what this step asks. The odometer step needs a photo of the odometer. Your answers stay when you go back.',
+  },
+  {
+    target: 'trip-actions',
+    title: 'Continue, then save the trip',
+    body: 'Continue checks this step first. Save trip on the last step starts the trip. With no signal, it waits in the Outbox.',
+  },
+];
+export const EDIT_TRIP_TUTORIAL = [
+  PROGRESS_STEP,
+  {
+    target: 'trip-step',
+    title: 'Correct an answer',
+    body: 'The vehicle stays the same. A changed odometer reading needs a new photo.',
+  },
+  {
+    target: 'trip-actions',
+    title: 'Save your changes',
+    body: 'Continue to the last step, then tap Save changes. The trip stays open.',
+  },
+];
+
 /**
  * `/m/trips/new`, and `?entry={localId}` to edit a queued start (AC-43.1). The
  * context comes from the saved copy offline (AC-42.6), and a trip that's open on
  * the server or waiting in the outbox blocks a new one.
  */
 function NewTripForm({ csrfToken }: { csrfToken: string }): JSX.Element {
+  useTutorial({
+    id: 'page:trip-new',
+    label: 'This page',
+    steps: NEW_TRIP_TUTORIAL,
+  });
   const context = useTripContext();
   const outbox = useOutboxEntries();
   const entryId = useSearchParams().get('entry');
@@ -426,8 +476,12 @@ function TripSteps({
       setFailure('network');
       return;
     }
-    if (error.code === 'CHECKLIST_OPEN_EXISTS') {
-      setOpenTripId(error.details[0]?.message ?? null);
+    // Without an id the open trip is another driver's, so only the API's message shows.
+    const openId = error.details.find(
+      ({ field }) => field === 'openChecklistId',
+    )?.message;
+    if (error.code === 'CHECKLIST_OPEN_EXISTS' && openId) {
+      setOpenTripId(openId);
       return;
     }
     if (error.code === 'ODOMETER_BELOW_PREVIOUS') {
@@ -497,7 +551,11 @@ function TripSteps({
         <DialogBody className="gap-8">
           {alerts}
           {tripSteps.slice(0, -1).map(({ title }, index) => (
-            <section key={title} className="space-y-4">
+            <section
+              key={title}
+              className="space-y-4"
+              data-tour={OFFICE_SECTION_TOURS[index]}
+            >
               <h3 className="text-base font-semibold">{title}</h3>
               <StepBody
                 step={index}
@@ -526,7 +584,11 @@ function TripSteps({
           >
             Cancel
           </Button>
-          <Button type="submit" isPending={form.formState.isSubmitting}>
+          <Button
+            type="submit"
+            isPending={form.formState.isSubmitting}
+            data-tour="checklist-fix-save"
+          >
             Save changes
           </Button>
         </DialogFooter>
@@ -541,7 +603,13 @@ function TripSteps({
     >
       <div className="flex-1 space-y-6">
         {!trip && (
-          <Button asChild variant="ghost" size="sm" className="-ml-2">
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="-ml-2"
+            data-tour="trip-cancel"
+          >
             <Link href={editing ? '/m/outbox' : '/m'}>
               <ArrowLeft aria-hidden />{' '}
               {editing ? 'Back to Outbox' : 'Cancel trip'}
@@ -550,18 +618,20 @@ function TripSteps({
         )}
         <StepHeader step={step} headingRef={heading} />
         {alerts}
-        <StepBody
-          step={step}
-          form={form}
-          csrfToken={csrfToken}
-          trip={trip}
-          choices={choices}
-          lockedVehicle={trip?.vehicle ?? vehicles?.assignedVehicle ?? null}
-          lastOut={lastOut}
-          photo={
-            !trip && userId ? { value: photo, onChange: setPhoto } : undefined
-          }
-        />
+        <div data-tour="trip-step">
+          <StepBody
+            step={step}
+            form={form}
+            csrfToken={csrfToken}
+            trip={trip}
+            choices={choices}
+            lockedVehicle={trip?.vehicle ?? vehicles?.assignedVehicle ?? null}
+            lastOut={lastOut}
+            photo={
+              !trip && userId ? { value: photo, onChange: setPhoto } : undefined
+            }
+          />
+        </div>
       </div>
       <ActionBar
         step={step}
@@ -658,7 +728,7 @@ function StepHeader({
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-tour="trip-progress">
       <h1
         ref={headingRef}
         tabIndex={-1}
@@ -711,6 +781,8 @@ function ActionBar({
         <Button
           key="save"
           type="submit"
+          // On the button, not the full-width bar, so the outline stays on screen.
+          data-tour="trip-actions"
           size="lg"
           className={step > 0 ? 'h-12 flex-[4]' : 'h-12 flex-1'}
           isPending={isSubmitting}
@@ -720,6 +792,7 @@ function ActionBar({
       ) : (
         <Button
           key="continue"
+          data-tour="trip-actions"
           type="button"
           size="lg"
           className={step > 0 ? 'h-12 flex-[4]' : 'h-12 flex-1'}

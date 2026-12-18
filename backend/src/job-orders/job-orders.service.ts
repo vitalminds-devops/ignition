@@ -1,6 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
-import { randomUUID } from 'node:crypto';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -14,6 +13,12 @@ import { ChecklistsService } from '#src/checklists/checklists.service.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
 import { approvalQueueWhere } from './approval-queue.js';
+import {
+  claimOrderNumber,
+  lastOrderNumber,
+  numberJumpWarnings,
+  saveNumber,
+} from './job-order-numbers.js';
 import { isLocked, resetForScopeChange } from './job-order-transitions.js';
 import {
   detailInclude,
@@ -23,6 +28,7 @@ import {
 } from './job-order-view.js';
 import type { DetailOrder } from './job-order-view.js';
 import type {
+  ChangeNumber,
   MaterialInput,
   OrderCreate,
   OrderList,
@@ -120,43 +126,50 @@ export class JobOrdersService {
       dateRequested,
       odometer,
       otherCost,
+      numberSeq: enteredSeq,
       ...details
     } = input;
     await this.requireVehicle(tx, details.vehicleId);
     if (sourceChecklistId)
       await this.checkSourceChecklist(tx, sourceChecklistId, details.vehicleId);
     await this.checkPeople(tx, details.driverId, details.mechanicId);
+    const numberYear = Number(dateRequested.slice(0, 4));
     assertConfirmed(
-      await this.odometerWarnings(tx, details.vehicleId, odometer),
+      [
+        ...(await this.odometerWarnings(tx, details.vehicleId, odometer)),
+        ...numberJumpWarnings(
+          numberYear,
+          await lastOrderNumber(tx, numberYear),
+          enteredSeq,
+        ),
+      ],
       confirmWarnings,
     );
     const lines = await this.lines(tx, materials ?? [], []);
     const totals = orderCosts(lines, new Prisma.Decimal(otherCost ?? 0));
-    const numberYear = Number(dateRequested.slice(0, 4));
-    const numberSeq = await nextOrderNumber(tx, numberYear);
-    const number =
-      'JO-' +
-      dateRequested.slice(0, 4) +
-      '-' +
-      String(numberSeq).padStart(4, '0');
-    const after = await tx.jobOrder.create({
-      data: {
-        ...details,
-        sourceChecklistId,
-        dateRequested: new Date(dateRequested),
-        odometer,
-        ...totals,
-        createdById,
-        number,
-        numberYear,
-        numberSeq,
-        materials: { create: lines },
-        events: {
-          create: { action: 'CREATE', toStatus: 'DRAFT', actorId: createdById },
+    const numbering = await claimOrderNumber(tx, numberYear, enteredSeq);
+    const after = await saveNumber(() =>
+      tx.jobOrder.create({
+        data: {
+          ...details,
+          sourceChecklistId,
+          dateRequested: new Date(dateRequested),
+          odometer,
+          ...totals,
+          createdById,
+          ...numbering,
+          materials: { create: lines },
+          events: {
+            create: {
+              action: 'CREATE',
+              toStatus: 'DRAFT',
+              actorId: createdById,
+            },
+          },
         },
-      },
-      include: detailInclude,
-    });
+        include: detailInclude,
+      }),
+    );
     return this.audited(after);
   }
 
@@ -266,6 +279,27 @@ export class JobOrdersService {
       if (vehicleId !== before.vehicleId)
         await this.vehicles.recalculateStatus(vehicleId, tx);
     }
+    return this.audited(after, before);
+  }
+
+  /** AC-17.5: any status; only the number changes, for the year requested. */
+  async changeNumber(id: string, { numberSeq, confirmWarnings }: ChangeNumber) {
+    const tx = this.audit.getTransaction();
+    await tx.$queryRaw`SELECT id FROM job_orders WHERE id = ${id}::uuid FOR UPDATE`;
+    const before = await this.find(tx, id);
+    const year = before.dateRequested.getUTCFullYear();
+    assertConfirmed(
+      numberJumpWarnings(year, await lastOrderNumber(tx, year), numberSeq),
+      confirmWarnings,
+    );
+    const numbering = await claimOrderNumber(tx, year, numberSeq);
+    const after = await saveNumber(() =>
+      tx.jobOrder.update({
+        where: { id },
+        data: numbering,
+        include: detailInclude,
+      }),
+    );
     return this.audited(after, before);
   }
 
@@ -446,19 +480,4 @@ function inactiveReference(field: string, message: string) {
     message,
     details: [{ field, message }],
   });
-}
-
-async function nextOrderNumber(tx: Tx, year: number): Promise<number> {
-  await tx.$executeRaw`
-    INSERT INTO document_counters (id, type, year, last_value, updated_at)
-    VALUES (${randomUUID()}::uuid, 'JOB_ORDER', ${year}, 0, CURRENT_TIMESTAMP)
-    ON CONFLICT (type, year) DO NOTHING
-  `;
-  const [counter] = await tx.$queryRaw<{ last_value: number }[]>`
-    UPDATE document_counters
-    SET last_value = last_value + 1, updated_at = CURRENT_TIMESTAMP
-    WHERE type = 'JOB_ORDER' AND year = ${year}
-    RETURNING last_value
-  `;
-  return counter.last_value;
 }

@@ -14,6 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
 import { vehiclesPath } from './api';
 import type { Vehicle } from './api';
 import { VehicleForm } from './vehicle-form';
@@ -25,7 +26,7 @@ export function AddVehicleDialog({ csrfToken }: { csrfToken: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
+        <Button data-tour="vehicle-create">
           <Plus aria-hidden />
           New vehicle
         </Button>
@@ -39,6 +40,10 @@ export function AddVehicleDialog({ csrfToken }: { csrfToken: string }) {
           <DialogDescription>
             Register a Company vehicle or a staff-owned Personal vehicle.
           </DialogDescription>
+          <TutorialReplayLink
+            id="action:vehicle.create"
+            className="-ml-3 self-start"
+          />
         </DialogHeader>
         <VehicleForm
           csrfToken={csrfToken}
@@ -114,6 +119,10 @@ export function EditVehicleDialog({
           <DialogDescription>
             Update the vehicle&apos;s details.
           </DialogDescription>
+          <TutorialReplayLink
+            id="action:vehicle.edit"
+            className="-ml-3 self-start"
+          />
         </DialogHeader>
         <VehicleForm
           vehicle={vehicle}

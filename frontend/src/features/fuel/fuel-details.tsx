@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import {
   formatLiters,
@@ -34,6 +35,18 @@ import type { FuelEntry } from './api';
 import { AddInvoiceDialog, EditFuelDialog } from './fuel-dialogs';
 
 const mono = 'font-mono';
+const FUEL_ENTRY_TUTORIAL = [
+  {
+    target: 'fuel-entry-actions',
+    title: 'Correct this entry',
+    body: 'Edit the purchase, or add the sales invoice once it arrives.',
+  },
+  {
+    target: 'fuel-entry-details',
+    title: 'Review the purchase',
+    body: 'See what was bought, how it was paid, and which department it is charged to.',
+  },
+];
 
 /** `/fuel/{id}`: one fuel purchase; Edit opens the §4.9 Dialog. */
 export function FuelDetails({
@@ -45,6 +58,11 @@ export function FuelDetails({
   csrfToken: string;
   canUpdate: boolean;
 }) {
+  useTutorial({
+    id: 'page:fuel-entry',
+    label: 'This page',
+    steps: FUEL_ENTRY_TUTORIAL,
+  });
   const entry = useQuery({
     queryKey: fuelKeys.detail(fuelEntryId),
     queryFn: ({ signal }) => getFuelEntry(fuelEntryId, signal),
@@ -120,7 +138,7 @@ function FuelView({
           </p>
         </div>
         {canUpdate && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" data-tour="fuel-entry-actions">
             {!entry.salesInvoice && (
               <AddInvoiceDialog
                 entry={entry}
@@ -146,7 +164,7 @@ function FuelView({
           </div>
         )}
       </header>
-      <DetailCard>
+      <DetailCard data-tour="fuel-entry-details">
         <DetailSection title="Purchase">
           <DetailRow label="Purchase date">
             {formatManilaDate(entry.purchaseDate)}

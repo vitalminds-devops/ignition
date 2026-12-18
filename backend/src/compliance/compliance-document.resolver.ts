@@ -3,20 +3,25 @@ import { accessibleBy } from '#src/authz/casl-prisma.js';
 import type { FileOwnerResolver } from '#src/files/file-owner.registry.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
 
-/** Periods that use, or once used, a document. Replaced documents stay referenced (BR-10, AC-11.1). */
+/** Periods that use, or once used, a file as their OR, CR, or policy. Replaced documents stay referenced (BR-10, AC-11.1). */
 async function periodIdsFor(
   fileId: string,
   tx: Prisma.TransactionClient,
 ): Promise<string[]> {
   const [current, replaced] = await Promise.all([
     tx.compliancePeriod.findMany({
-      where: { documentFileId: fileId },
+      where: {
+        OR: [{ documentFileId: fileId }, { crDocumentFileId: fileId }],
+      },
       select: { id: true },
     }),
     tx.auditLog.findMany({
       where: {
         entityType: 'CompliancePeriod',
-        changes: { path: ['documentFileId', 'from'], equals: fileId },
+        OR: [
+          { changes: { path: ['documentFileId', 'from'], equals: fileId } },
+          { changes: { path: ['crDocumentFileId', 'from'], equals: fileId } },
+        ],
       },
       select: { entityId: true },
     }),

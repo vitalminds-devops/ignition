@@ -5,8 +5,23 @@ import { useState, useSyncExternalStore } from 'react';
 import type { JSX } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import type { TutorialStep } from '@/features/tutorials/tutorial-model';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
 
 const DISMISSED_KEY = 'ignition:ios-install-dismissed';
+
+const INSTALL_STEPS: TutorialStep[] = [
+  {
+    target: 'install-steps',
+    title: 'Add Ignition to your Home Screen',
+    body: 'Tap Share in Safari’s toolbar, then Add to Home Screen. Ignition then opens from its own icon, like an app.',
+  },
+  {
+    target: 'install-dismiss',
+    title: 'Hide these steps if you don’t need them',
+    body: 'Tap X and the card won’t show again on this phone.',
+  },
+];
 
 interface InstallEnvironment {
   userAgent: string;
@@ -73,7 +88,14 @@ export function IosInstallSteps(): JSX.Element | null {
   }
 
   return (
-    <Alert className="relative pr-12">
+    <Alert className="relative pr-12" data-tour="install-steps">
+      {/* A page-kind tip: it starts with the card and sits beside the page's in Take a tour. */}
+      <Tutorial
+        id="action:app.install"
+        label="Install Ignition"
+        kind="page"
+        steps={INSTALL_STEPS}
+      />
       <Share aria-hidden />
       <AlertTitle>Install Ignition</AlertTitle>
       <AlertDescription>Tap Share, then Add to Home Screen.</AlertDescription>
@@ -82,6 +104,7 @@ export function IosInstallSteps(): JSX.Element | null {
         size="icon"
         className="absolute top-1.5 right-1.5"
         aria-label="Dismiss install steps"
+        data-tour="install-dismiss"
         onClick={dismiss}
       >
         <X aria-hidden />

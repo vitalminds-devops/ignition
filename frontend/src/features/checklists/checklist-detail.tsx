@@ -31,10 +31,40 @@ import type { OdometerPhoto } from '@/features/trips/api';
 import { EndTripForm } from '@/features/trips/end-trip-form';
 import { inspectionItems, resultLabels } from '@/features/trips/api';
 import { TripForm } from '@/features/trips/trip-form';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import { Tutorial, useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDateTime, formatOdometer } from '@/lib/formatters';
 import { checklistsPath } from './api';
+import { PHOTO_VIEW_TUTORIAL } from '@/features/car-washes/car-wash-photo';
 import { ChecklistBadges } from './checklist-columns';
+import {
+  COMPLETE_CHECKLIST_TUTORIAL,
+  EDIT_CHECKLIST_TUTORIAL,
+} from './checklist-tutorials';
+
+const CHECKLIST_TUTORIAL = [
+  {
+    target: 'checklist-job-order',
+    title: 'Create a job order',
+    body: 'Turn the reported issues into a draft job order linked to this checklist.',
+  },
+  {
+    target: 'checklist-complete',
+    title: 'Complete for the driver',
+    body: 'End the trip with the odometer out when the driver could not.',
+  },
+  {
+    target: 'checklist-edit',
+    title: 'Correct the checklist',
+    body: 'Fix what the driver entered while the trip is still open.',
+  },
+  {
+    target: 'checklist-odometer',
+    title: 'Check the odometer',
+    body: 'Compare each reading with the photo it was taken from.',
+  },
+];
 
 /** `/checklists/{id}`: trip facts, inspection, photos, and office actions. */
 export function ChecklistDetail({
@@ -46,6 +76,11 @@ export function ChecklistDetail({
   csrfToken: string;
   canCreateJobOrder: boolean;
 }): JSX.Element {
+  useTutorial({
+    id: 'page:checklist-detail',
+    label: 'This page',
+    steps: CHECKLIST_TUTORIAL,
+  });
   const [dialog, setDialog] = useState<'edit' | 'complete' | null>(null);
   const [photoOpen, setPhotoOpen] = useState<'in' | 'out' | null>(null);
   const checklist = useQuery({
@@ -144,7 +179,7 @@ export function ChecklistDetail({
         </div>
         <div className="flex flex-wrap gap-2">
           {canCreateJobOrder && trip.hasIssues && (
-            <Button asChild>
+            <Button asChild data-tour="checklist-job-order">
               <Link href={'/job-orders/new?fromChecklist=' + trip.id}>
                 <ClipboardPlus aria-hidden />
                 Create job order
@@ -152,13 +187,21 @@ export function ChecklistDetail({
             </Button>
           )}
           {canUpdate && (
-            <Button variant="outline" onClick={() => setDialog('complete')}>
+            <Button
+              variant="outline"
+              onClick={() => setDialog('complete')}
+              data-tour="checklist-complete"
+            >
               <Route aria-hidden />
               Complete for the driver
             </Button>
           )}
           {canUpdate && (
-            <Button variant="outline" onClick={() => setDialog('edit')}>
+            <Button
+              variant="outline"
+              onClick={() => setDialog('edit')}
+              data-tour="checklist-edit"
+            >
               <Pencil aria-hidden />
               Edit
             </Button>
@@ -201,7 +244,7 @@ export function ChecklistDetail({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card data-tour="checklist-odometer">
             <CardHeader>
               <CardTitle>Odometer readings</CardTitle>
             </CardHeader>
@@ -246,6 +289,7 @@ export function ChecklistDetail({
                             />
                           </Button>
                           <DialogContent size="lg">
+                            <Tutorial {...PHOTO_VIEW_TUTORIAL} />
                             <DialogHeader>
                               <DialogTitle>
                                 {label} · {value && formatOdometer(value)}
@@ -253,9 +297,14 @@ export function ChecklistDetail({
                               <DialogDescription>
                                 The photo the reading was taken from.
                               </DialogDescription>
+                              <TutorialReplayLink
+                                id={PHOTO_VIEW_TUTORIAL.id}
+                                className="-ml-3 self-start"
+                              />
                             </DialogHeader>
                             {/* eslint-disable-next-line @next/next/no-img-element -- private file behind the session cookie */}
                             <img
+                              data-tour="photo-view"
                               crossOrigin="use-credentials"
                               src={filePreviewUrl(photo.id)}
                               alt={`${label} photo`}
@@ -347,11 +396,16 @@ export function ChecklistDetail({
           size="lg"
           onPointerDownOutside={(event) => event.preventDefault()}
         >
+          <Tutorial {...EDIT_CHECKLIST_TUTORIAL} />
           <DialogHeader>
             <DialogTitle>Edit checklist</DialogTitle>
             <DialogDescription>
               A changed odometer reading needs a new photo.
             </DialogDescription>
+            <TutorialReplayLink
+              id={EDIT_CHECKLIST_TUTORIAL.id}
+              className="-ml-3 self-start"
+            />
           </DialogHeader>
           {dialog === 'edit' && (
             <TripForm
@@ -371,11 +425,16 @@ export function ChecklistDetail({
           size="md"
           onPointerDownOutside={(event) => event.preventDefault()}
         >
+          <Tutorial {...COMPLETE_CHECKLIST_TUTORIAL} />
           <DialogHeader>
             <DialogTitle>Complete for the driver</DialogTitle>
             <DialogDescription>
               Record the odometer out with a photo of the odometer.
             </DialogDescription>
+            <TutorialReplayLink
+              id={COMPLETE_CHECKLIST_TUTORIAL.id}
+              className="-ml-3 self-start"
+            />
           </DialogHeader>
           {dialog === 'complete' && (
             <EndTripForm

@@ -51,12 +51,16 @@ export function allowedOrderActions(
   },
   ability?: AppAbility,
 ) {
-  if (!ability || order.status === 'CANCELLED') return [];
+  if (!ability) return [];
   const canEdit = ability.can('update', 'JobOrder');
+  // The number stays changeable on locked job orders (BR-19, BR-21).
+  if (order.status === 'CANCELLED')
+    return canEdit ? ['changeNumber' as const] : [];
   if (order.status === 'COMPLETED')
-    return canEdit ? ['attachReceipt' as const] : [];
-  const actions: ('update' | 'attachReceipt' | 'removeReceipt' | Transition)[] =
-    canEdit ? ['update'] : [];
+    return canEdit ? ['changeNumber' as const, 'attachReceipt' as const] : [];
+  const actions: (
+    'update' | 'changeNumber' | 'attachReceipt' | 'removeReceipt' | Transition
+  )[] = canEdit ? ['update', 'changeNumber'] : [];
   for (const action of Object.keys(transitions) as Transition[]) {
     if (!nextStatus(order.status, action)) continue;
     const allowed =

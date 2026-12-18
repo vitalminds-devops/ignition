@@ -108,7 +108,8 @@ export function PlateSearch({ userId }: { userId: string }): JSX.Element {
 
   useEffect(() => {
     function toggleOnShortcut(event: KeyboardEvent): void {
-      if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey))
+      // Modifiers first: autofill fires keydown events with no `key` at all.
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k')
         return;
       event.preventDefault();
       setIsOpen((wasOpen) => !wasOpen);
@@ -165,6 +166,7 @@ export function PlateSearch({ userId }: { userId: string }): JSX.Element {
     <>
       <Button
         ref={trigger}
+        data-tour="plate-search"
         variant="secondary"
         onClick={() => setIsOpen(true)}
         aria-keyshortcuts="Control+K Meta+K"

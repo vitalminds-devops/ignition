@@ -252,7 +252,10 @@ export function CarWashForm({
 
   const fields = (
     <div className="grid gap-6">
-      <FormSection title="Wash details">
+      <FormSection
+        title="Wash details"
+        data-tour={office ? 'car-wash-details' : undefined}
+      >
         <div className="grid gap-4">
           <Controller
             control={form.control}
@@ -339,14 +342,17 @@ export function CarWashForm({
           </FormField>
         </div>
       </FormSection>
-      <FormSection title="Photo">
+      <FormSection
+        title="Photo"
+        data-tour={office ? 'car-wash-photo' : undefined}
+      >
         <Controller
           control={form.control}
           name="photoFileId"
           render={({ field, fieldState }) => (
             <div className="space-y-2">
               {wash && field.value === wash.photo.id && (
-                <CarWashPhoto photo={wash.photo} />
+                <CarWashPhoto photo={wash.photo} hasTutorial={office} />
               )}
               <CameraField
                 category="CAR_WASH_PHOTO"
@@ -405,6 +411,8 @@ export function CarWashForm({
         className={office ? undefined : 'h-12 flex-1'}
         disabled={isUploading}
         isPending={isSubmitting}
+        // On the button, not the full-width bar, so the outline stays on screen.
+        data-tour={office ? 'car-wash-save' : 'wash-actions'}
       >
         {wash ? 'Save changes' : 'Record car wash'}
       </Button>
@@ -427,7 +435,12 @@ export function CarWashForm({
         </>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto pb-4">{fields}</div>
+          <div
+            className="min-h-0 flex-1 overflow-y-auto pb-4"
+            data-tour="wash-fields"
+          >
+            {fields}
+          </div>
           <div className="-mx-4 flex shrink-0 gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {actions}
           </div>

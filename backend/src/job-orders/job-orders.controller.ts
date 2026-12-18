@@ -22,6 +22,7 @@ import { JobOrderReceiptsService } from './job-order-receipts.service.js';
 import { renderJobOrderPdf } from './job-order-pdf.js';
 import {
   attachReceiptsSchema,
+  changeNumberSchema,
   returnOrderSchema,
   reasonSchema,
   startOrderSchema,
@@ -33,6 +34,7 @@ import {
   orderUpdateSchema,
 } from './job-orders.schemas.js';
 import type {
+  ChangeNumber,
   OrderCreate,
   OrderList,
   OrderUpdate,
@@ -77,6 +79,17 @@ export class JobOrdersController {
     @Body({ schema: orderUpdateSchema }) input: OrderUpdate,
   ) {
     return this.orders.update(orderId, input);
+  }
+
+  @Post(':jobOrderId/number')
+  @HttpCode(200)
+  @Can('update', 'JobOrder')
+  @Audit('job_order.number_changed')
+  changeNumber(
+    @Param(...id) orderId: string,
+    @Body({ schema: changeNumberSchema }) input: ChangeNumber,
+  ) {
+    return this.orders.changeNumber(orderId, input);
   }
 
   @Post(':jobOrderId/submit')

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/data-table';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowUpRight,
@@ -35,6 +35,12 @@ import type { TripSummary } from '@/features/trips/api';
 import { formatManilaDateTime, formatOdometer } from '@/lib/formatters';
 import { checklistUrl } from './api';
 import { TripForm } from '@/features/trips/trip-form';
+import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
+import { Tutorial } from '@/features/tutorials/tutorial-provider';
+import {
+  COMPLETE_CHECKLIST_TUTORIAL,
+  EDIT_CHECKLIST_TUTORIAL,
+} from './checklist-tutorials';
 
 const LINK_CLASS =
   'rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -159,6 +165,8 @@ function ChecklistRowActions({
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setDialog] = useState<'edit' | 'complete' | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const tutorial =
+    dialog === 'edit' ? EDIT_CHECKLIST_TUTORIAL : COMPLETE_CHECKLIST_TUTORIAL;
   const detail = useQuery({
     queryKey: tripKeys.detail(trip.id),
     queryFn: ({ signal }) => getTrip(trip.id, signal),
@@ -227,6 +235,7 @@ function ChecklistRowActions({
             }}
             onPointerDownOutside={(event) => event.preventDefault()}
           >
+            <Tutorial {...tutorial} />
             <DialogHeader>
               <DialogTitle>
                 {dialog === 'edit'
@@ -238,6 +247,10 @@ function ChecklistRowActions({
                   Record the odometer out with a photo of the odometer.
                 </DialogDescription>
               )}
+              <TutorialReplayLink
+                id={tutorial.id}
+                className="-ml-3 self-start"
+              />
             </DialogHeader>
             {dialog === 'edit' ? (
               <TripForm

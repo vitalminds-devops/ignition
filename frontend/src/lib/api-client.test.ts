@@ -15,9 +15,10 @@ import { ApiError, getBrowserApi } from './api-client';
 const apiBase = 'https://ignition.test/api/v1';
 const server = setupServer();
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 beforeEach(() => vi.stubEnv('NEXT_PUBLIC_API_URL', apiBase));
 afterEach(() => {
+  vi.restoreAllMocks();
   server.resetHandlers();
   vi.unstubAllEnvs();
 });
@@ -70,11 +71,11 @@ describe('API client', () => {
   });
 
   it('adds credentials, request id and CSRF to JSON mutations', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
     server.use(
       http.post(`${apiBase}/vehicles`, async ({ request }) =>
         HttpResponse.json({
           data: {
-            credentials: request.credentials,
             requestId: request.headers.get('X-Request-Id'),
             csrfToken: request.headers.get('X-CSRF-Token'),
             contentType: request.headers.get('Content-Type'),
@@ -89,8 +90,11 @@ describe('API client', () => {
       csrfToken: 'sample-csrf',
       json: { plate: 'TEST-001' },
     });
+    expect(fetch).toHaveBeenCalledWith(
+      `${apiBase}/vehicles`,
+      expect.objectContaining({ credentials: 'include' }),
+    );
     expect(result).toEqual({
-      credentials: 'include',
       csrfToken: 'sample-csrf',
       contentType: 'application/json',
       requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),

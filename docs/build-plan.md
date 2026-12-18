@@ -1,12 +1,13 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.11 · Updated 2026-12-08 · Based on PRD v1.0, tech design v0.5, data model v0.1, API spec v0.1 (contract 1.0.0), UI flows v0.4, test plan v0.2
+> Status: Approved · Version 0.16 · Updated 2026-12-17 · Based on PRD v3.3, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
 
 ## 1. Approach
 - **Slicing:** priority modules first.
   - M0 lays the foundation.
   - M1 to M5 each deliver a usable vertical slice (backend, frontend, tests) that runs in local development and can be shown on staging: vehicles and papers, then drivers and fuel, then maintenance, then the drivers' phone flows, then dashboard and reports.
   - M6 hardens and releases. Go-live comes after M6. The legacy system keeps running until then, and stays read-only afterwards.
+  - M7 adds guided tutorials after 1.0. One shared implementation supports page and action tutorials grouped by area.
 - **Team:** one to three developers, varying over time. Tasks are listed in a workable order for one person. The "Depends on" column shows what can run in parallel when more people join; after M0, the backend and frontend tasks of a milestone can usually be split between people.
 - **Cadence:** no sprints and no fixed dates. Work goes milestone by milestone, and target dates are set at sprint planning if needed.
 - **Task size:** one PR each, half a day to two days. Every task:
@@ -25,6 +26,8 @@
 | M4 | Drivers' phone flows | Driver logins, trip checklists, car washes, flagged checklist to job order | TBD | US-27 to US-32 and AC-03.3 accepted; J2, J6, J9 pass on phone profiles |
 | M5 | Insight | Dashboard, report previews and Excel exports, audit log, nightly consistency check | TBD | US-38 to US-40 accepted; J8 passes |
 | M6 | Hardening and release | NFRs verified, UAT signed off, production live | TBD | Test plan §6 targets met; UAT signed off by the dev; production smoke tests pass; go-live checklist done |
+| M7 | Post-1.0 onboarding | First-use tutorials for every signed-in page type and authorized action workflow | TBD | The coverage inventory matches the shipped pages and action workflows. US-44 and US-45 pass, including replay, reduced motion, input preservation, and no action execution without explicit user input |
+| M8 | Post-1.0 changes | Client changes requested after go-live, shipped in the next release | TBD | Each task's acceptance criteria accepted in development |
 
 ## 3. Tasks
 
@@ -767,6 +770,129 @@
   - [ ] Production smoke tests pass, monitors are green, and the go-live checklist is done.
 - **Refs:** tech design §10, §11, PRD §9 risks, deploy runbook. The dev deploys; Claude never touches servers.
 
+### M7. Post-1.0 onboarding
+
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-7.1 | Shared controls and tutorial preferences | frontend | T-0.12 | AC-44.1, AC-44.4, AC-44.5, US-45, ADR-0013 | #223 |
+| T-7.2 | Office fleet and overview tutorials | frontend | T-7.1, T-1.6, T-1.10, T-2.4, T-5.2, T-5.9 | AC-44.2, UI flows §1 and §3 | #224 |
+| T-7.3 | Driver records and navigation tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.9 | AC-44.3, UI flows §1 and §3 | #225 |
+| T-7.4 | Vehicle action tutorials | frontend | T-7.1, T-1.6, T-1.8 | US-45, UI flows §4.3–4.4 | #226 |
+| T-7.5 | Office activity and maintenance tutorials | frontend | T-7.1, T-2.6, T-3.8, T-3.9, T-4.5, T-4.7 | AC-44.2, UI flows §3 | #227 |
+| T-7.6 | Stock and contacts tutorials | frontend | T-7.1, T-3.2, T-3.4 | AC-44.2, UI flows §3 | #228 |
+| T-7.7 | Administration and account tutorials | frontend | T-7.1, T-0.12, T-1.2, T-1.4, T-5.6 | AC-44.2, AC-44.6, UI flows §3 | #229 |
+| T-7.8 | Driver forms and Outbox tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.12 | AC-44.3, UI flows §3 | #230 |
+| T-7.9 | Compliance, driver, and assignment action tutorials | frontend | T-7.1, T-1.10, T-2.4, T-6.8 | US-45, UI flows §4.6–4.8 | #231 |
+| T-7.10 | Job order action tutorials | frontend | T-7.1, T-3.9, T-4.5 | US-45, UI flows §3, §4.10, §5 | #232 |
+| T-7.11 | Fuel and office activity action tutorials | frontend | T-7.1, T-2.6, T-4.5, T-4.7 | US-45, UI flows §4.9, §4.11–4.12 | #233 |
+| T-7.12 | Stock, contacts, and report action tutorials | frontend | T-7.1, T-3.2, T-3.4, T-5.9 | US-45, UI flows §3, §4.13–4.15 | #234 |
+| T-7.13 | Administration and account action tutorials | frontend | T-7.1, T-1.2, T-1.4, T-5.6 | US-45, UI flows §3, §4.1–4.2 | #235 |
+| T-7.14 | Driver form, install, and Outbox action tutorials | frontend | T-7.1, T-4.4, T-4.7, T-6.12 | US-45, UI flows §3, §4.11–4.12 | #236 |
+
+#### T-7.1: Shared controls and tutorial preferences
+- **What:** Build shared shadcn/Radix cues, first-use state, in-context replay, blur, and CSS motion. Support existing forms, confirmations, and immediate actions through the same registration scheme.
+- **Acceptance criteria:**
+  - [ ] First visit, revisit, and replay behave independently for each account and tutorial in the browser or installed app. Page and action IDs are distinct.
+  - [ ] The current target and instruction stay sharp. Opening, switching tips, and closing use subtle motion. Reduced motion presents the same states with no animation.
+  - [ ] Keyboard controls allow progression and dismissal, preserve usable focus, and handle unavailable targets and browser storage failures.
+  - [ ] Test that opening, closing, and replaying an action tutorial preserve input and leave action execution to the user's explicit choice. Cover an immediate action, a form, and a confirmation.
+- **Refs:** AC-44.1, AC-44.4, AC-44.5, US-45, ADR-0013.
+
+#### T-7.2: Office fleet and overview tutorials
+- **What:** Cover Dashboard, Expiring, Vehicles, Vehicle profile, Compliance, Drivers, Driver detail, Assignments, and Reports.
+- **Acceptance criteria:**
+  - [ ] Verify independent first visits and replay on the supported pages. Cover desktop sidebar and narrow-screen navigation, and skip controls unavailable to the signed-in role.
+- **Refs:** AC-44.2, UI flows §1 and §3.
+
+#### T-7.3: Driver records and navigation tutorials
+- **What:** Cover Home, Trips, Trip detail, Wash, and My vehicle. Use the available Start trip or End trip control on Home.
+- **Acceptance criteria:**
+  - [ ] Verify both Home states, all five page tutorials, phone touch and keyboard behavior, independent first visits, and replay in the browser and installed-app context.
+- **Refs:** AC-44.3, UI flows §1 and §3.
+
+#### T-7.4: Vehicle action tutorials
+- **What:** Add first-use tutorials for New vehicle, Edit vehicle, and setting or clearing manual status. New vehicle establishes the shared form example.
+- **Acceptance criteria:**
+  - [ ] The first authorized opening starts the form tutorial independently of the Vehicles page. Later openings offer manual replay.
+  - [ ] Back, Next, dismissal, and completion preserve entered values and leave the dialog open. Only the normal form submit saves a vehicle.
+  - [ ] Edit and status changes use separate action tutorials and leave the existing form and confirmation controls in charge.
+- **Refs:** US-45, UI flows §4.3.
+
+#### T-7.5: Office activity and maintenance tutorials
+- **What:** Cover Fuel and Fuel entry detail, the four Job order pages, Checklists and Checklist detail, and Car washes and Car wash detail.
+- **Acceptance criteria:**
+  - [ ] Verify each page has its own tour, detail tours share their page-type ID across records, and create or edit cues appear only where permitted.
+- **Refs:** AC-44.2, UI flows §3.
+
+#### T-7.6: Stock and contacts tutorials
+- **What:** Cover Spare parts, Spare part detail and ledger, Vendors, and Mechanics.
+- **Acceptance criteria:**
+  - [ ] Verify guidance remains usable on empty lists and respects read-only access to stock and contact records.
+- **Refs:** AC-44.2, UI flows §3.
+
+#### T-7.7: Administration and account tutorials
+- **What:** Cover Users, User detail, Lookups, Settings, Audit log, Profile, and Change password.
+- **Acceptance criteria:**
+  - [ ] Verify admin guidance uses the current permissions. Verify Profile and Change password can be toured and dismissed, including during a required password change.
+- **Refs:** AC-44.2, AC-44.6, UI flows §3.
+
+#### T-7.8: Driver forms and Outbox tutorials
+- **What:** Cover New trip, Edit trip, End trip, New wash, and Outbox. Share New wash history between the page and sheet presentations.
+- **Acceptance criteria:**
+  - [ ] Verify separate first visits for the trip forms and Outbox. Verify tutorial steps preserve entered form values and work with the controls available in cached driver pages.
+- **Refs:** AC-44.3, UI flows §3.
+
+#### T-7.9 to T-7.14: Remaining action workflows
+- **What:** Use the [action coverage inventory](superpowers/specs/2026-12-15-guided-tour-design.md#action-coverage) and the actual UI entry points for the assigned area. Register each permitted workflow and reuse the tutorial ID from equivalent controls.
+- **Acceptance criteria:**
+  - [ ] Each signed-in workflow in the assigned area has first-use guidance and in-context replay. Permissions still decide which users can start it.
+  - [ ] Cover first use, repeat use, replay, cancellation, and retained form values where applicable. For immediate, destructive, or audited actions, verify that guidance advances the workflow only through explicit user input and its original controls.
+- **Refs:** US-45 and the UI flows sections listed in the task table.
+
+### M8. Post-1.0 changes
+
+| ID | Task | Area | Depends on | Refs | Issue |
+|---|---|---|---|---|---|
+| T-8.1 | Editable job order numbers | backend, frontend | T-3.5, T-3.6, T-3.9, T-7.10 | AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21 | #254 |
+| T-8.2 | Separate OR and CR registration documents | backend, frontend | T-1.7, T-1.8, T-1.12, T-7.4, T-7.9 | AC-09.1, AC-09.5, AC-11.1, AC-12.5 | #255 |
+| T-8.3 | Checklist picker includes vehicles under repair or maintenance | backend | T-4.2 | AC-27.1a | #270 |
+
+#### T-8.1: Editable job order numbers
+- **What:**
+  - Create accepts an optional sequence; blank keeps the automatic next number. The year always comes from the date requested.
+  - A **Change JO number** action for users who can edit job orders, on every status including Completed and Cancelled. It changes only the number, never the status or approval, and is audited with the old and new number. No schema change: the audit log carries the history.
+  - The per-year counter rises to at least any hand-entered sequence in the same transaction, so automatic numbers continue after the highest one (AC-17.6).
+  - A duplicate within the year returns 409 `CONFLICT` with a `number` field detail, shown on the field.
+  - The New job order form gets an optional JO number field. The detail page gets the action's Dialog, and the job order action tutorials (T-7.10) cover it.
+- **Acceptance criteria:**
+  - [ ] API tests: create with and without a sequence, duplicate on create and on change, change on Completed and Cancelled job orders, status and approval unchanged, the audit entry, 403 for roles that can't edit job orders, and the next automatic number after a hand-entered one.
+  - [ ] TC-17.1, TC-BR-19, and TC-NUM-01 still pass, updated for the new rule.
+  - [ ] Component tests for the optional form field, the Change JO number Dialog, and the duplicate message.
+- **Refs:** AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21, `createJobOrder`, US-45.
+
+#### T-8.2: Separate OR and CR registration documents
+- **What:**
+  - Registration periods hold two required documents, the OR and the CR, in place of the single document. Insurance periods keep one. The period's dates, number, and compliance rules don't change.
+  - Schema change (needs the dev's OK in the task plan): a second document reference on the period. Existing registration periods keep their file as the OR, with the CR empty until the period is next edited.
+  - The period create and edit forms, including the New vehicle form's initial periods, take the two uploads for registration. Each document keeps the existing file checks and access rules (ADR-0004).
+  - The Compliance tab shows separate labeled View and Download actions for the OR and the CR. The vehicle and compliance tutorials (T-7.4, T-7.9) follow the new fields.
+- **Acceptance criteria:**
+  - [ ] API tests: registration create and edit refuse a missing OR or CR, insurance still takes one document, a replaced document stays in the history, each file is served only through the existing access check, and existing single-document periods read back with the file as the OR.
+  - [ ] TC-09.x and TC-12.x still pass, updated for the two documents.
+  - [ ] Component tests for the two upload fields and the separate View and Download actions.
+- **Refs:** AC-09.1, AC-09.4, AC-09.5, AC-11.1, AC-12.2 to AC-12.5, ADR-0004, US-45.
+
+#### T-8.3: Checklist picker includes vehicles under repair or maintenance
+- **What:**
+  - The trip vehicle rule (`tripEligibleWhere` in the vehicles service) stops excluding Under repair and Under maintenance. It still excludes Personal, Disposed, and Out of service vehicles. The same rule drives both the `GET /checklists/new-context` choices and the check on create, so they stay in step.
+  - Office roles filing a checklist get the same wider list. Drivers with an assigned vehicle are unchanged (AC-27.1).
+  - The phone's saved vehicle list for offline filing (AC-42.6) picks up the change on its next online refresh. No frontend change is expected.
+  - No schema or API shape change. The car wash picker already lists these vehicles (AC-31.1).
+- **Acceptance criteria:**
+  - [ ] API tests: a Driver with no assignment sees and can file for an Under repair and an Under maintenance vehicle; Disposed and Out of service vehicles are still missing from the list and refused with `VEHICLE_NOT_ALLOWED_FOR_DRIVER`.
+  - [ ] TC-27.1a still passes, updated for the new rule.
+- **Refs:** AC-27.1a, AC-27.1, AC-42.6, `GET /checklists/new-context`.
+
 ## 4. Definition of done (every task)
 - Code follows the team standards. Typecheck, lint, tests, and build pass.
 - New logic has tests, including the test plan cases listed in its Refs. Affected Playwright specs pass.
@@ -821,3 +947,9 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.9 | 2026-12-08 | Sprint planning: add M6 task T-6.7 (#171) so report exports stop blocking the API under load; T-6.5 depends on it. |
 | 0.10 | 2026-12-08 | Add M6 task T-6.8 for clearer driver login linking under PRD v0.4; T-6.5 depends on it. |
 | 0.11 | 2026-12-08 | Add M6 tasks T-6.9 to T-6.12 for the installable, offline driver app under PRD v1.0 and tech design v0.5; T-6.5 depends on T-6.12. |
+| 0.12 | 2026-12-15 | Add M7 and T-7.1 to T-7.4 for the page and New vehicle tutorials in PRD v1.2. Approved by the dev on 2026-12-15. |
+| 0.13 | 2026-12-15 | Expand M7 to all signed-in page types under PRD v2.0. Update T-7.2 and T-7.3, and add T-7.5 to T-7.8. Approved by the dev on 2026-12-15. |
+| 0.14 | 2026-12-15 | Expand the first version to all signed-in action workflows under PRD v3.0. Update T-7.1 and T-7.4 and add T-7.9 to T-7.14. Approved by the dev on 2026-12-15. |
+| 0.15 | 2026-12-17 | Add M8 and T-8.1 for editable job order numbers under PRD v3.1. Approved by the dev on 2026-12-17. |
+| 0.15 | 2026-12-17 | Add T-8.2 for separate OR and CR registration documents under PRD v3.1. Approved by the dev on 2026-12-17. |
+| 0.16 | 2026-12-17 | Add T-8.3 so the checklist vehicle picker includes vehicles under repair or maintenance, under PRD v3.3. Approved by the dev on 2026-12-17. |

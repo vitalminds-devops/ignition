@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type { ColumnDef, SortingState } from '@tanstack/react-table';
+import type { SortingState } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/data-table';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
@@ -20,6 +21,7 @@ import { Badge } from '@/components/ui/badge';
 import { ListSearch } from '@/components/list-search';
 import { Button } from '@/components/ui/button';
 import { roleLabels } from '@/features/auth/session';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { AccountStatus } from './account-status';
 import {
@@ -33,6 +35,19 @@ import {
 import type { UserAccount } from './api';
 import { UserRowActions } from './user-actions';
 import { AddUserDialog } from './user-form-dialog';
+
+const USERS_TUTORIAL = [
+  {
+    target: 'user-create',
+    title: 'Add a user',
+    body: 'Create an account with its role and department. Ignition shows a temporary password once.',
+  },
+  {
+    target: 'users-filters',
+    title: 'Find a user',
+    body: 'Search a name or username, or filter by role, status, or job order approval.',
+  },
+];
 
 const FILTER_KEYS = ['q', 'role', 'isActive', 'canApproveJobOrders'];
 const DEFAULT_SORT = 'lastName:asc';
@@ -149,6 +164,7 @@ function getColumns({
 }
 
 export function UsersList({ actorId, csrfToken }: SessionProps) {
+  useTutorial({ id: 'page:users', label: 'This page', steps: USERS_TUTORIAL });
   const params = usersQuery(useSearchParams());
   const router = useRouter();
   const searchInput = useRef<HTMLInputElement>(null);
@@ -210,6 +226,7 @@ export function UsersList({ actorId, csrfToken }: SessionProps) {
       <div
         role="group"
         aria-label="User filters"
+        data-tour="users-filters"
         className="flex flex-wrap items-center gap-2"
       >
         <ListSearch

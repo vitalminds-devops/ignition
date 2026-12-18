@@ -11,12 +11,26 @@ import {
 } from '@/components/page-states';
 import { PlateChip } from '@/components/plate-chip';
 import { vehicleUrl } from '@/features/vehicles/api';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
 import { carWashKeys, carWashesPath, getCarWash } from './api';
 import type { CarWash } from './api';
 import { CarWashDialog } from './car-wash-dialog';
 import { CarWashPhoto } from './car-wash-photo';
+
+const CAR_WASH_TUTORIAL = [
+  {
+    target: 'car-wash-edit',
+    title: 'Correct the record',
+    body: 'Fix the wash details or replace its photo.',
+  },
+  {
+    target: 'car-wash-details',
+    title: 'Review the wash',
+    body: 'See the vehicle, driver, location, notes, and photo.',
+  },
+];
 
 export function CarWashDetail({
   initial,
@@ -27,6 +41,11 @@ export function CarWashDetail({
   csrfToken: string;
   canUpdate: boolean;
 }): JSX.Element {
+  useTutorial({
+    id: 'page:car-wash-detail',
+    label: 'This page',
+    steps: CAR_WASH_TUTORIAL,
+  });
   const id = initial.id;
   const wash = useQuery({
     queryKey: carWashKeys.detail(id),
@@ -56,7 +75,7 @@ export function CarWashDetail({
         </div>
         {canUpdate && <CarWashDialog csrfToken={csrfToken} wash={record} />}
       </header>
-      <DetailCard>
+      <DetailCard data-tour="car-wash-details">
         <DetailSection title="Wash details">
           <DetailRow label="Vehicle">
             <Link href={vehicleUrl(record.vehicle.id)}>
@@ -70,7 +89,11 @@ export function CarWashDetail({
           </DetailRow>
           <DetailRow label="Recorded by">{record.createdBy.name}</DetailRow>
           <DetailRow label="Photo">
-            <CarWashPhoto photo={record.photo} className="size-24" />
+            <CarWashPhoto
+              photo={record.photo}
+              className="size-24"
+              hasTutorial
+            />
           </DetailRow>
         </DetailSection>
       </DetailCard>

@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ColumnDef, SortingState } from '@tanstack/react-table';
+import type { SortingState } from '@tanstack/react-table';
+import type { ColumnDef } from '@/components/data-table';
 import { Ellipsis, Pencil, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
@@ -20,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { StatusBadge } from '@/components/status-badge';
+import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
   directories,
@@ -36,6 +38,33 @@ const statuses = [
   { value: 'all', label: 'All' },
 ];
 
+const DIRECTORY_TUTORIALS = {
+  vendors: [
+    {
+      target: 'directory-create',
+      title: 'Add a vendor',
+      body: 'Record a supplier with its code and contact details.',
+    },
+    {
+      target: 'directory-filters',
+      title: 'Find a vendor',
+      body: 'Search a name or code, or show active, inactive, or all vendors.',
+    },
+  ],
+  mechanics: [
+    {
+      target: 'directory-create',
+      title: 'Add a mechanic',
+      body: 'Record a mechanic and their contact details.',
+    },
+    {
+      target: 'directory-filters',
+      title: 'Find a mechanic',
+      body: 'Search a name, or show active, inactive, or all mechanics.',
+    },
+  ],
+};
+
 export function DirectoryList({
   directory,
   canManage,
@@ -45,6 +74,11 @@ export function DirectoryList({
   canManage: boolean;
   csrfToken: string;
 }) {
+  useTutorial({
+    id: `page:${directory}`,
+    label: 'This page',
+    steps: DIRECTORY_TUTORIALS[directory],
+  });
   const { title, singular, sort } = directories[directory];
   const path = '/' + directory;
   const router = useRouter();
@@ -174,6 +208,7 @@ export function DirectoryList({
         {canManage && (
           <Button
             ref={createButton}
+            data-tour="directory-create"
             onClick={(event) => {
               opener.current = event.currentTarget;
               setEditing(null);
@@ -183,7 +218,10 @@ export function DirectoryList({
           </Button>
         )}
       </RecordListHeading>
-      <div className="flex flex-wrap items-center gap-2">
+      <div
+        data-tour="directory-filters"
+        className="flex flex-wrap items-center gap-2"
+      >
         <ListSearch
           value={query.get('q') ?? ''}
           onSearch={(value) => change('q', value)}
