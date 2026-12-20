@@ -1169,6 +1169,13 @@ for (const committed of [false, true]) {
     test.slow();
     const driver = await seedDriver(baseURL, 'J11');
     await signInAsDriver(page, driver);
+    // This test covers frozen outbox replay, not service-worker pre-caching.
+    // Warm the forms through normal navigation so a slow background cache fill
+    // cannot make the offline replay setup time out in CI.
+    await page.goto('/m/trips/new');
+    await page.goto('/m/trips/end');
+    await page.goto('/m/outbox');
+    await page.goto('/m');
     await waitForTripPages(page);
     await context.setOffline(true);
     await page.getByRole('link', { name: 'Start trip' }).click();
