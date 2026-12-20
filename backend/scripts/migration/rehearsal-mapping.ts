@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { fromDay } from '#src/compliance/compliance-view.js';
+import {
+  exceedsCharacterLimit,
+  LOOKUP_KEY_LIMIT,
+} from '#src/common/normalized-key.js';
 import { toE164Mobile, toLicenseKey } from '#src/drivers/driver-rules.js';
 import { toPlateKey, deriveStatus } from '#src/vehicles/vehicle-status.js';
 import type {
@@ -182,6 +186,22 @@ function required<T>(value: T | null | undefined, key: string): T {
 }
 
 const optional = (value: string | null) => value?.trim() || null;
+export function rehearsalLookupName(label: string | null, sourceField: string) {
+  const name = optional(label);
+  if (!name) return null;
+  const nameKey = name.toLowerCase();
+  if (
+    name.includes('\0') ||
+    exceedsCharacterLimit(name, LOOKUP_KEY_LIMIT) ||
+    exceedsCharacterLimit(nameKey, LOOKUP_KEY_LIMIT)
+  ) {
+    throw new InspectionError(
+      `Correct ${sourceField}: lookup names and normalized keys must fit ${String(LOOKUP_KEY_LIMIT)} characters and cannot contain a null character.`,
+      4,
+    );
+  }
+  return { name, nameKey };
+}
 const optionalNumber = (value: string | null) =>
   /^(?:n\/?a|none|-)$/i.test(value?.trim() ?? '') ? null : optional(value);
 const ref = (table: string, id: string | null) =>
@@ -234,10 +254,11 @@ export function mapRehearsal(input: {
   function lookup(
     type: Prisma.LookupValueCreateManyInput['type'],
     label: string | null,
+    sourceField: string,
   ) {
-    const name = optional(label);
-    if (!name) return null;
-    const nameKey = name.toLowerCase();
+    const values = rehearsalLookupName(label, sourceField);
+    if (!values) return null;
+    const { name, nameKey } = values;
     const key = `${type}:${nameKey}`;
     const id = destinationId(`lookup:${key}`);
     if (!lookups.has(key)) lookups.set(key, { id, type, name, nameKey });
@@ -347,7 +368,7 @@ export function mapRehearsal(input: {
     lastName: row.lastName,
     birthdate: fromDay(row.birthdate),
     contactNumber: toE164Mobile(row.contact) ?? row.contact,
-    partnerId: lookup('PARTNER', row.partner),
+    partnerId: lookup('PARTNER', row.partner, `drivers.partner (${row.id})`),
     licenseNumber: row.license,
     licenseKey: toLicenseKey(row.license),
     licenseType:
@@ -448,12 +469,21 @@ export function mapRehearsal(input: {
       plateKey: toPlateKey(row.plate),
       brand: row.brand,
       model: row.model,
-      companyId: lookup('VEHICLE_COMPANY', company.name),
+      companyId: lookup(
+        'VEHICLE_COMPANY',
+        company.name,
+        `vehicle_companies.name (${company.id})`,
+      ),
       categoryId: lookup(
         'VEHICLE_CATEGORY',
         required(detail.category, `category:${row.id}`),
+        `company_vehicles.category (${detail.id})`,
       ),
-      partnerId: lookup('PARTNER', detail.partner),
+      partnerId: lookup(
+        'PARTNER',
+        detail.partner,
+        `company_vehicles.partner (${detail.id})`,
+      ),
       mvNumber: optionalNumber(detail.mvNumber),
       orNumber: optionalNumber(detail.orNumber),
       hasTopLoad: row.topLoad === 1,

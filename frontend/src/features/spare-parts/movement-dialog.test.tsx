@@ -32,7 +32,7 @@ const part: SparePart = {
   isActive: true,
 };
 
-function show() {
+function show(currentStock = part.currentStock) {
   const list = vi.fn().mockImplementation((path: string) =>
     Promise.resolve({
       data: path.startsWith('/vehicles')
@@ -48,7 +48,7 @@ function show() {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <RecordMovementButton part={part} csrfToken="csrf" />
+      <RecordMovementButton part={{ ...part, currentStock }} csrfToken="csrf" />
     </QueryClientProvider>,
   );
 }
@@ -98,7 +98,7 @@ it.each([
     await userEvent.click(
       screen.getByRole('button', { name: 'Record movement' }),
     );
-      await userEvent.click(screen.getByRole('tab', { name: tab }));
+    await userEvent.click(screen.getByRole('tab', { name: tab }));
     await userEvent.click(
       screen.getByRole('button', { name: 'Save movement' }),
     );
@@ -165,4 +165,39 @@ it('shows server stock changes on the quantity field and retains the entered iss
   await userEvent.click(screen.getByRole('button', { name: 'Save movement' }));
   expect(quantity).toHaveAccessibleDescription('Available stock: 0.80.');
   expect(quantity).toHaveValue('1.00');
+});
+
+it('shows the limit for a stale balance and lets the server accept the receipt', async () => {
+  request.mockResolvedValueOnce({});
+  show('9999999998.75');
+  const save = await receive();
+  expect(screen.getByText(/with the displayed balance/i)).toBeVisible();
+  expect(save).toBeEnabled();
+  await userEvent.click(save);
+  expect(request).toHaveBeenCalledWith(
+    '/stock-movements',
+    expect.objectContaining({
+      json: expect.objectContaining({ quantity: '1.25', type: 'RECEIVED' }),
+    }),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('shows a transaction-time upper limit error and retains the receipt', async () => {
+  const message = 'The resulting stock cannot exceed 9,999,999,999.99.';
+  request.mockRejectedValueOnce(
+    new ApiError(400, {
+      code: 'VALIDATION_FAILED',
+      message,
+      details: [{ field: 'quantity', message }],
+    }),
+  );
+  show('9999999998.74');
+  const save = await receive();
+  expect(screen.queryByText(/with the displayed balance/i)).toBeNull();
+  await userEvent.click(save);
+  const panel = within(screen.getByRole('tabpanel', { name: 'Receive' }));
+  const quantity = panel.getByLabelText('Quantity', { exact: true });
+  expect(quantity).toHaveValue('1.25');
+  expect(quantity).toHaveAccessibleDescription(message);
 });

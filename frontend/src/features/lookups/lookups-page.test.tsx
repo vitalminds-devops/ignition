@@ -161,7 +161,7 @@ function layOutRows(): void {
   );
 }
 
-it('drags a value down with the keyboard and renumbers the changed values', async () => {
+it('drags a value down with the keyboard and saves one complete snapshot', async () => {
   layOutRows();
   const third = value({ name: 'Roxas', sortOrder: 2 });
   list.mockResolvedValue(page([first, second, third]));
@@ -171,21 +171,22 @@ it('drags a value down with the keyboard and renumbers the changed values', asyn
   await userEvent.keyboard(' ');
   await userEvent.keyboard('{ArrowDown}');
   await userEvent.keyboard(' ');
-  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  expect(request).toHaveBeenCalledWith('/lookups/' + second.id, {
-    method: 'PATCH',
-    json: { sortOrder: 0 },
-    csrfToken: 'csrf',
-  });
-  expect(request).toHaveBeenCalledWith('/lookups/' + first.id, {
-    method: 'PATCH',
-    json: { sortOrder: 1 },
+  expect(request).toHaveBeenCalledExactlyOnceWith('/lookups/reorder', {
+    method: 'POST',
+    json: {
+      type: 'DEPARTMENT',
+      order: [
+        [second.id, 1],
+        [first.id, 0],
+        [third.id, 2],
+      ],
+    },
     csrfToken: 'csrf',
   });
   vi.restoreAllMocks();
 });
 
-it('sorts a list A–Z in natural order after confirming, saving only values that moved', async () => {
+it('sorts a list A–Z in natural order after confirming, including names in the snapshot', async () => {
   const site10 = value({ name: 'Site 10', sortOrder: 0 });
   const site2 = value({ name: 'site 2', sortOrder: 1, isActive: false });
   const alpha = value({ name: 'Alpha', sortOrder: 2 });
@@ -198,22 +199,18 @@ it('sorts a list A–Z in natural order after confirming, saving only values tha
   const dialog = await screen.findByRole('alertdialog');
   expect(within(dialog).getByText('Sort Departments A–Z?')).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Sort' }));
-  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  expect(request).toHaveBeenCalledWith('/lookups/' + alpha.id, {
-    method: 'PATCH',
-    json: { sortOrder: 0 },
+  expect(request).toHaveBeenCalledExactlyOnceWith('/lookups/reorder', {
+    method: 'POST',
+    json: {
+      type: 'DEPARTMENT',
+      order: [
+        [alpha.id, 2, 'Alpha'],
+        [site2.id, 1, 'site 2'],
+        [site10.id, 0, 'Site 10'],
+      ],
+    },
     csrfToken: 'csrf',
   });
-  expect(request).toHaveBeenCalledWith('/lookups/' + site10.id, {
-    method: 'PATCH',
-    json: { sortOrder: 2 },
-    csrfToken: 'csrf',
-  });
-  // site 2 already sits at position 1, so it isn't saved.
-  expect(request).not.toHaveBeenCalledWith(
-    '/lookups/' + site2.id,
-    expect.anything(),
-  );
 });
 
 it('saves nothing when sorting is cancelled', async () => {

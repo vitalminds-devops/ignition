@@ -199,6 +199,14 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 169 acceptance criteria, 169 covered.
 
 ## 3. Test cases
+
+### Create and edit validation boundaries
+
+- Verify assignments at 500 and 501 characters, including a transfer with a 20-character destination plate and rollback on a failed transfer. Check that both dialogs announce the limit and keep the note on a rejected save.
+- Verify normalized key widths with case expansion, unchanged imported identities, and migration preflight. Exercise lookup overflow, rollback, large or stale bulk reorder snapshots, permissions, and individual audit history.
+- Pin the server clock across a Manila/UTC date boundary for manual dates. Exercise omitted and cleared dates, corrected historical records, trip timestamp ties and repeated wall times, and compliance renewal near year 9999.
+- Verify that decimal limits and warning confirmations retain the form draft. Compare fuel prices returned by the API, shown in the preview, and read back from the workbook at the spreadsheet precision boundary.
+- Exercise mobile replay across midnight, a network interruption during submission, and concurrent Retry, Discard, and edit. Verify the original key and capture, the photo reference, and the linkage between queued trip starts and ends.
 ### 3.1 Acceptance test cases
 Each test case follows its AC's Given/When/Then. Preconditions are created with factories (§7). API cases assert the HTTP status, the response body, and the database state; error cases assert the error `code`.
 

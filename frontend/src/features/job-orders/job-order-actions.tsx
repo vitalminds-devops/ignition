@@ -36,7 +36,8 @@ import {
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { getPublicEnv } from '@/lib/env';
-import { manilaToday } from '@/lib/formatters';
+import { manilaToday, parseCalendarDay } from '@/lib/formatters';
+import { useManilaToday } from '@/lib/use-manila-today';
 import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { jobOrderKeys, jobOrderUrl, getJobOrder } from './api';
@@ -626,7 +627,18 @@ export function TransitionDialog({
 }) {
   const spec = DIALOGS[action];
   const isDate = spec.field.kind === 'date';
-  const [value, setValue] = useState(isDate ? manilaToday() : '');
+  const completionDraftKey = `ignition.job-order.completion-date.${order.id}`;
+  const [value, setValue] = useState(() => {
+    if (!isDate) return '';
+    const draft =
+      action === 'complete' && typeof window !== 'undefined'
+        ? sessionStorage.getItem(completionDraftKey)
+        : null;
+    return draft || manilaToday();
+  });
+  const today = useManilaToday();
+  const dateRef = useRef<HTMLButtonElement>(null);
+  const [restoreStart, setRestoreStart] = useState(false);
   const [error, setError] = useState('');
   const [problem, setProblem] = useState<{
     message: string;
@@ -643,11 +655,18 @@ export function TransitionDialog({
           ? 'Choose the date.'
           : `Enter a ${spec.field.label.toLowerCase()}.`,
       );
+    if (isDate && (!parseCalendarDay(trimmed) || trimmed > manilaToday())) {
+      dateRef.current?.focus();
+      setError('Choose today or an earlier date from year 0001 through 9999.');
+      return;
+    }
     setError('');
     setProblem(null);
     setIsPending(true);
     try {
-      await run(action, { [spec.field.name]: trimmed });
+      const result = await run(action, { [spec.field.name]: trimmed });
+      if (action === 'complete' && result === 'done')
+        sessionStorage.removeItem(completionDraftKey);
       onClose();
     } catch (failure) {
       setIsPending(false);
@@ -656,6 +675,18 @@ export function TransitionDialog({
           message: 'Unable to reach Ignition. Please try again.',
           lines: [],
         });
+      if (failure.code === 'JOB_ORDER_START_DATE_REQUIRED') {
+        setRestoreStart(true);
+        return;
+      }
+      const fieldError = failure.details.find(
+        ({ field }) => field === spec.field.name,
+      );
+      if (fieldError) {
+        setError(fieldError.message);
+        dateRef.current?.focus();
+        return;
+      }
       // INSUFFICIENT_STOCK lists every short part; receive stock, then retry.
       setProblem({
         message: failure.message,
@@ -673,7 +704,8 @@ export function TransitionDialog({
       <DatePicker
         label={spec.field.label}
         value={value}
-        max={manilaToday()}
+        max={today}
+        ref={dateRef}
         onChange={(next) => setValue(next ?? '')}
         error={error}
       />
@@ -706,6 +738,28 @@ export function TransitionDialog({
           />
         </DialogHeader>
         <DialogBody className="gap-4">
+          {restoreStart && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {order.allowedActions.includes('update') ? (
+                  <>
+                    Restore the start date before completing the order.{' '}
+                    <Link
+                      className="font-medium underline"
+                      href={jobOrderUrl(order.id) + '/edit'}
+                      onClick={() =>
+                        sessionStorage.setItem(completionDraftKey, value)
+                      }
+                    >
+                      Edit the start date
+                    </Link>
+                  </>
+                ) : (
+                  'Ask a colleague with permission to edit the order to restore its start date.'
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
           {problem && (
             <Alert variant="destructive">
               <AlertDescription>

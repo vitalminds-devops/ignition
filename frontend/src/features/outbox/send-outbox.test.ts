@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api-client';
 import type { OutboxStore, QueuedEntry } from './outbox-store';
+import { sameEntryRevision } from './outbox-store';
 import { sendOutbox } from './send-outbox';
 import type { SendDependencies } from './send-outbox';
 
@@ -10,23 +11,26 @@ const session = { user: { id: DRIVER_ID }, csrfToken: 'csrf-fresh' };
 function memoryStore(initial: QueuedEntry[]): OutboxStore & {
   entries: QueuedEntry[];
 } {
-  const store = {
+  const store: OutboxStore & { entries: QueuedEntry[] } = {
     entries: initial,
     list: async () => [...store.entries].sort((a, b) => a.seq - b.seq),
-    put: async (entry: QueuedEntry) => {
-      store.entries = [
-        ...store.entries.filter(({ seq }) => seq !== entry.seq),
-        entry,
-      ];
+    update: async (expected, changes) => {
+      const current = store.entries.find(({ seq }) => seq === expected.seq);
+      if (!sameEntryRevision(current, expected)) return;
+      const entry = { ...current, ...changes, revision: crypto.randomUUID() };
+      store.entries = store.entries.map((row) =>
+        row.seq === expected.seq ? entry : row,
+      );
+      return entry;
     },
-    settle: async (seq: number, updated: QueuedEntry[]) => {
-      const changed = new Set(updated.map((entry) => entry.seq));
-      store.entries = [
-        ...store.entries.filter(
-          (entry) => entry.seq !== seq && !changed.has(entry.seq),
-        ),
-        ...updated,
-      ];
+    settle: async (entry, id) => {
+      store.entries = store.entries
+        .filter(({ seq }) => seq !== entry.seq)
+        .map((row) =>
+          row.startLocalId === entry.localId && row.userId === entry.userId
+            ? { ...row, startLocalId: null, checklistId: id }
+            : row,
+        );
     },
   };
   return store;
@@ -140,6 +144,36 @@ it('joins a send that is already running instead of starting another', async () 
   expect(recordCalls()).toHaveLength(1);
 });
 
+it('re-reads the queue when Retry happens after a send has read its snapshot', async () => {
+  const pending = entry({ seq: 2, status: 'NEEDS_ATTENTION' });
+  const store = memoryStore([entry(), pending]);
+  const first = Promise.withResolvers<{ id: string }>();
+  respondWith(first.promise, { id: 'retried' });
+  const sending = sendOutbox({ store, api });
+  await vi.waitFor(() => expect(recordCalls()).toHaveLength(1));
+  await store.update(pending, { status: 'WAITING', error: null });
+  const retry = sendOutbox({ store, api }, true);
+  first.resolve({ id: 'first' });
+  await expect(sending).resolves.toBe('DONE');
+  await expect(retry).resolves.toBe('DONE');
+  expect(recordCalls()).toHaveLength(2);
+  expect(store.entries).toEqual([]);
+});
+
+it('lets discard win while a photo is uploading and never recreates the entry', async () => {
+  const store = memoryStore([entry({ photos: [photo()] })]);
+  const uploading = Promise.withResolvers<{ id: string }>();
+  upload.mockReturnValue(uploading.promise);
+  respondWith({ id: 'unexpected' });
+  const sending = sendOutbox({ store, api });
+  await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce());
+  store.entries = [];
+  uploading.resolve({ id: 'uploaded' });
+  await expect(sending).resolves.toBe('DONE');
+  expect(recordCalls()).toHaveLength(0);
+  expect(store.entries).toEqual([]);
+});
+
 it('sends an end trip after its offline start, with the start server id', async () => {
   const store = memoryStore([
     entry({ seq: 1, kind: 'START_TRIP', localId: 'start-local' }),
@@ -164,7 +198,7 @@ it('sends an end trip after its offline start, with the start server id', async 
   expect(store.entries).toEqual([]);
 });
 
-it('keeps the start server id on a waiting end trip when sending stops', async () => {
+it('keeps the start server id on an unresolved end trip when sending stops', async () => {
   const store = memoryStore([
     entry({ seq: 1, kind: 'START_TRIP', localId: 'start-local' }),
     entry({ seq: 2, kind: 'END_TRIP', startLocalId: 'start-local' }),
@@ -178,7 +212,7 @@ it('keeps the start server id on a waiting end trip when sending stops', async (
       seq: 2,
       checklistId: 'checklist-9',
       startLocalId: null,
-      status: 'WAITING',
+      status: 'SUBMITTING',
     }),
   ]);
 });
@@ -239,7 +273,7 @@ it('does not resend entries that need attention', async () => {
   expect(request).not.toHaveBeenCalled();
 });
 
-it('stops on a network error and keeps that entry and the rest waiting', async () => {
+it('stops on a network error and keeps the attempted entry submitting and the rest waiting', async () => {
   const store = memoryStore([entry({ seq: 1 }), entry({ seq: 2 })]);
   respondWith(new TypeError('Failed to fetch'));
 
@@ -247,7 +281,7 @@ it('stops on a network error and keeps that entry and the rest waiting', async (
 
   expect(recordCalls()).toHaveLength(1);
   expect(store.entries.map(({ status }) => status)).toEqual([
-    'WAITING',
+    'SUBMITTING',
     'WAITING',
   ]);
 });
@@ -258,7 +292,52 @@ it('stops while the server still saves the same key', async () => {
 
   await expect(sendOutbox({ store, api })).resolves.toBe('RETRY_LATER');
 
-  expect(store.entries[0].status).toBe('WAITING');
+  expect(store.entries[0].status).toBe('SUBMITTING');
+});
+
+it('replays an unreadable save response with the original upload, capture and key', async () => {
+  const original = entry({ photos: [photo('uploaded-wash')] });
+  const store = memoryStore([original]);
+  respondWith(refusal(200, 'INVALID_RESPONSE'), { id: 'saved-wash' });
+
+  await expect(sendOutbox({ store, api })).resolves.toBe('RETRY_LATER');
+  expect(store.entries[0]).toMatchObject({ ...original, status: 'SUBMITTING' });
+  await expect(sendOutbox({ store, api })).resolves.toBe('DONE');
+
+  expect(recordCalls()).toHaveLength(2);
+  expect(recordCalls()[1]).toEqual(recordCalls()[0]);
+  expect(recordCalls()[0][1]).toMatchObject({
+    headers: { 'Idempotency-Key': original.idempotencyKey },
+    json: { capturedAt: original.capturedAt, photoId: 'uploaded-wash' },
+  });
+  expect(upload).not.toHaveBeenCalled();
+  expect(store.entries).toEqual([]);
+});
+
+it('pauses an unreadable HTTP 401 response for sign-in', async () => {
+  const original = entry();
+  const store = memoryStore([original]);
+  respondWith(refusal(401, 'INVALID_RESPONSE'));
+
+  await expect(sendOutbox({ store, api })).resolves.toBe('SIGN_IN_NEEDED');
+  expect(store.entries).toMatchObject([original]);
+});
+
+it('keeps an ambiguous photo reference and continues with other entries', async () => {
+  const original = entry({ photos: [photo('unverifiable-wash')] });
+  const store = memoryStore([original, entry({ seq: 2 })]);
+  respondWith(refusal(422, 'FILE_CATEGORY_MISMATCH'), { id: 'next-wash' });
+
+  await expect(sendOutbox({ store, api })).resolves.toBe('DONE');
+  expect(store.entries).toMatchObject([
+    {
+      ...original,
+      status: 'NEEDS_ATTENTION',
+      error: { code: 'FILE_CATEGORY_MISMATCH' },
+    },
+  ]);
+  expect(upload).not.toHaveBeenCalled();
+  expect(recordCalls()).toHaveLength(2);
 });
 
 it('pauses for sign-in when the session has expired and keeps the entries', async () => {
@@ -277,7 +356,7 @@ it('pauses for sign-in when the session expires during a send', async () => {
 
   await expect(sendOutbox({ store, api })).resolves.toBe('SIGN_IN_NEEDED');
 
-  expect(store.entries).toEqual([entry({ seq: 2 })]);
+  expect(store.entries).toMatchObject([entry({ seq: 2 })]);
 });
 
 it('leaves another user’s entries untouched', async () => {
@@ -346,7 +425,7 @@ it('pauses for sign-in when a newer sign-in replaced the session mid-send', asyn
 
   await expect(sendOutbox({ store, api })).resolves.toBe('SIGN_IN_NEEDED');
 
-  expect(store.entries).toEqual([entry()]);
+  expect(store.entries).toMatchObject([entry()]);
 });
 
 it('moves an end trip without its checklist to Needs attention and sends the next', async () => {

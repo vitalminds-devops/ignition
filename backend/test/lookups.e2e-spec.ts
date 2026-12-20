@@ -200,6 +200,289 @@ it('creates a trimmed value after the last sortOrder of its type and audits it',
   expect(event.entityType).toBe('LookupValue');
 });
 
+it('bounds the normalized lookup name and leaves an unchanged historical key intact', async () => {
+  const session = await sessionFor('ADMIN');
+  const exact = 'İ'.repeat(50);
+  const oversized = exact + 'a';
+  const embeddedNull = await http()
+    .post(lookups)
+    .set(session)
+    .send({ type: 'PARTNER', name: 'North\0Yard' })
+    .expect(400);
+  expect(errorOf(embeddedNull.body).details).toMatchObject([{ field: 'name' }]);
+  const failure = await http()
+    .post(lookups)
+    .set(session)
+    .send({ type: 'PARTNER', name: oversized })
+    .expect(400);
+  expect(errorOf(failure.body).details).toMatchObject([{ field: 'name' }]);
+  const created = await http()
+    .post(lookups)
+    .set(session)
+    .send({ type: 'PARTNER', name: exact })
+    .expect(201);
+  const { id } = dataOf(created.body) as { id: string };
+  const url = `${lookups}/${id}`;
+  const edit = await http()
+    .patch(url)
+    .set(session)
+    .send({ name: oversized })
+    .expect(400);
+  expect(errorOf(edit.body).details).toMatchObject([{ field: 'name' }]);
+  await prisma.lookupValue.update({ where: { id }, data: { name: oversized } });
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ name: oversized, isActive: false })
+    .expect(200);
+  await expect(
+    prisma.lookupValue.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({ nameKey: exact.toLowerCase() });
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ name: 'x' + exact.slice(1) + 'y' })
+    .expect(200);
+});
+
+it('compacts a full rank range in database order, including inactive ties', async () => {
+  const session = await sessionFor('ADMIN');
+  const type = 'CONTAINER';
+  const max = 2_147_483_647;
+  const fixedAt = new Date('2020-01-01T00:00:00Z');
+  const [first, alpha, beta, other] = await Promise.all([
+    createLookupValue(prisma, {
+      type,
+      name: 'First',
+      sortOrder: 0,
+      updatedAt: fixedAt,
+    }),
+    createLookupValue(prisma, {
+      type,
+      name: 'Alpha',
+      sortOrder: max,
+      updatedAt: fixedAt,
+    }),
+    createLookupValue(prisma, {
+      type,
+      name: 'Beta',
+      sortOrder: max,
+      isActive: false,
+      updatedAt: fixedAt,
+    }),
+    createLookupValue(prisma, {
+      type: 'SITE_AREA',
+      sortOrder: max,
+      updatedAt: fixedAt,
+    }),
+  ]);
+  const response = await http()
+    .post(lookups)
+    .set(session)
+    .send({ type, name: 'Appended' })
+    .expect(201);
+  const { id } = dataOf(response.body) as { id: string };
+  expect(dataOf(response.body)).toMatchObject({ sortOrder: 3 });
+  const ranks = await prisma.lookupValue.findMany({
+    where: { type },
+    orderBy: { sortOrder: 'asc' },
+  });
+  expect(ranks.map((row) => [row.id, row.sortOrder])).toEqual([
+    [first.id, 0],
+    [alpha.id, 1],
+    [beta.id, 2],
+    [id, 3],
+  ]);
+  expect(ranks[0].updatedAt).toEqual(fixedAt);
+  expect(ranks[1].updatedAt).not.toEqual(fixedAt);
+  expect(ranks[2].updatedAt).not.toEqual(fixedAt);
+  await expect(
+    prisma.lookupValue.findUniqueOrThrow({ where: { id: other.id } }),
+  ).resolves.toMatchObject({ sortOrder: max, updatedAt: fixedAt });
+  await expect(
+    prisma.auditLog.findFirstOrThrow({
+      where: { entityId: id },
+    }),
+  ).resolves.toMatchObject({
+    action: 'lookup.created',
+    metadata: { compaction: { type, updatedRows: 2 } },
+  });
+});
+
+it('applies a full reorder and rejects a stale alphabetical snapshot after a rename', async () => {
+  const session = await sessionFor('ADMIN');
+  const type = 'VEHICLE_COMPANY';
+  const entries = await prisma.lookupValue.createManyAndReturn({
+    data: Array.from({ length: 105 }, (_, sortOrder) => ({
+      type,
+      sortOrder,
+      name: `Company ${String(sortOrder)}`,
+      nameKey: `company ${String(sortOrder)}`,
+    })),
+  });
+  const next = entries.toSorted((a, b) => b.sortOrder - a.sortOrder);
+  const path = `${lookups}/reorder`;
+  const snapshot = next.map(({ id, sortOrder, name }) => [id, sortOrder, name]);
+  await http()
+    .patch(`${lookups}/${next[0].id}`)
+    .set(session)
+    .send({ name: 'Renamed' })
+    .expect(200);
+  await http()
+    .post(path)
+    .set(session)
+    .send({ type, order: snapshot })
+    .expect(409);
+  expect(
+    await prisma.auditLog.count({
+      where: { entityId: { in: next.map(({ id }) => id) } },
+    }),
+  ).toBe(1);
+  const order = next.map(({ id, sortOrder }) => [id, sortOrder]);
+  await http().post(path).set(session).send({ type, order }).expect(200);
+  const sorted = await prisma.lookupValue.findMany({
+    where: { type },
+    orderBy: { sortOrder: 'asc' },
+  });
+  expect(sorted.map(({ id }) => id)).toEqual(next.map(({ id }) => id));
+  expect(
+    await prisma.auditLog.count({
+      where: {
+        action: 'lookup.updated',
+        entityId: { in: next.map(({ id }) => id) },
+      },
+    }),
+  ).toBe(105);
+});
+
+it('rolls back compaction and audit when the append fails on a duplicate name', async () => {
+  const session = await sessionFor('ADMIN');
+  const type = 'CONTAINER';
+  const original = await createLookupValue(prisma, {
+    type,
+    sortOrder: 2_147_483_647,
+    updatedAt: new Date('2020-01-01T00:00:00Z'),
+  });
+  const auditCount = await prisma.auditLog.count();
+  await http()
+    .post(lookups)
+    .set(session)
+    .send({ type, name: original.name })
+    .expect(409);
+  expect(
+    await prisma.lookupValue.findUnique({ where: { id: original.id } }),
+  ).toEqual(original);
+  expect(await prisma.auditLog.count()).toBe(auditCount);
+});
+
+it('serializes an overflow append and reorder of the same lookup type', async () => {
+  const session = await sessionFor('ADMIN');
+  const type = 'CONTAINER';
+  await Promise.all([
+    createLookupValue(prisma, { type, sortOrder: 0 }),
+    createLookupValue(prisma, { type, sortOrder: 2_147_483_647 }),
+  ]);
+  const before = await prisma.lookupValue.findMany({
+    where: { type },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+  });
+  const desired = before.toReversed();
+  const [reorder, append] = await Promise.all([
+    http()
+      .post(`${lookups}/reorder`)
+      .set(session)
+      .send({
+        type,
+        order: desired.map(({ id, sortOrder }) => [id, sortOrder]),
+      }),
+    http()
+      .post(lookups)
+      .set(session)
+      .send({ type, name: uniqueName() })
+      .expect(201),
+  ]);
+  expect([200, 409]).toContain(reorder.status);
+  if (reorder.status === 409)
+    expect(errorOf(reorder.body).code).toBe('LOOKUP_ORDER_CHANGED');
+  const created = dataOf(append.body) as { id: string };
+  const rows = await prisma.lookupValue.findMany({
+    where: { type },
+    orderBy: { sortOrder: 'asc' },
+  });
+  const expected = reorder.status === 200 ? desired : before;
+  expect(rows.map(({ id, sortOrder }) => [id, sortOrder])).toEqual([
+    ...expected.map(({ id }, rank) => [id, rank]),
+    [created.id, before.length],
+  ]);
+  const audits = await prisma.auditLog.findMany({
+    where: {
+      action: 'lookup.updated',
+      entityId: { in: before.map(({ id }) => id) },
+    },
+    select: { entityId: true },
+  });
+  expect(audits.map(({ entityId }) => entityId).sort()).toEqual(
+    reorder.status === 200
+      ? desired
+          .filter(({ sortOrder }, index) => sortOrder !== index)
+          .map(({ id }) => id)
+          .sort()
+      : [],
+  );
+});
+
+it('refuses unauthorized, duplicate, mixed-type and oversized reorders before writing', async () => {
+  const [admin, viewer] = await Promise.all([
+    sessionFor('ADMIN'),
+    sessionFor('VIEWER'),
+  ]);
+  const type = 'CONTAINER';
+  const [first, other] = await Promise.all([
+    createLookupValue(prisma, { type, sortOrder: 10 }),
+    createLookupValue(prisma, { type: 'DEPARTMENT', sortOrder: 20 }),
+  ]);
+  const path = `${lookups}/reorder`;
+  const own = [first.id, first.sortOrder];
+  const auditCount = await prisma.auditLog.count();
+  await http()
+    .post(path)
+    .set(viewer)
+    .send({ type, order: [own] })
+    .expect(403);
+  await http()
+    .post(path)
+    .set(admin)
+    .send({ type, order: [own, own] })
+    .expect(400);
+  await http()
+    .post(path)
+    .set(admin)
+    .send({
+      type,
+      order: [[other.id, other.sortOrder]],
+    })
+    .expect(409);
+  await http()
+    .post(path)
+    .set(admin)
+    .send({
+      type,
+      order: Array.from({ length: 8_000 }, () => [
+        randomUUID(),
+        0,
+        'x'.repeat(100),
+      ]),
+    })
+    .expect(413);
+  expect(
+    await prisma.lookupValue.findUnique({ where: { id: first.id } }),
+  ).toEqual(first);
+  expect(
+    await prisma.lookupValue.findUnique({ where: { id: other.id } }),
+  ).toEqual(other);
+  expect(await prisma.auditLog.count()).toBe(auditCount);
+});
+
 it('keeps a sortOrder given on create', async () => {
   const session = await sessionFor('ADMIN');
   const response = await http()

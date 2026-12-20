@@ -23,6 +23,7 @@ export const tripFormSchema = z.object({
   startedAt: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Enter the date and time.'),
+  startOffset: z.string(),
   originSiteId: z.string().min(1, 'Choose where the trip starts.'),
   destinationSiteId: z.string().min(1, 'Choose where the trip goes.'),
   odometerIn: reading,

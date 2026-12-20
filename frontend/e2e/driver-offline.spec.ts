@@ -243,7 +243,7 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
     await expect(page).toHaveURL(/\/m\/trips\/new\?entry=/);
     await next(page);
     await page.getByLabel(/^Odometer in/).fill('2100.5');
-    await expect(page.getByText('Saved on this phone')).toBeVisible();
+    await expect(page.getByText('Uploaded', { exact: true })).toBeVisible();
     await next(page); // to the inspection, kept from the entry
     await next(page); // to the tools
     await next(page); // to the remarks, kept from the entry

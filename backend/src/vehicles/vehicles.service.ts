@@ -32,6 +32,7 @@ import {
 } from './vehicle-compliance.registry.js';
 import type { InitialPeriod } from './vehicle-compliance.registry.js';
 import { deriveStatus, toPlateKey } from './vehicle-status.js';
+import { checkedKey, PLATE_KEY_LIMIT } from '#src/common/normalized-key.js';
 import {
   toAuditSnapshot,
   toVehicleView,
@@ -220,7 +221,11 @@ export class VehiclesService {
     initialPeriods?: InitialPeriod[];
   }): Promise<AuditedResult<VehicleView>> {
     const tx = this.audit.getTransaction();
-    const plateKey = toPlateKey(input.plateNumber);
+    const plateKey = checkedKey(
+      toPlateKey(input.plateNumber),
+      'plateNumber',
+      PLATE_KEY_LIMIT,
+    );
     await assertPlateFree(tx, plateKey);
     await this.lookups.assertReferences(tx, lookupReferences(input));
     const record = await savePlate(() =>
@@ -242,9 +247,14 @@ export class VehiclesService {
     const before = await this.loadForChange(tx, vehicleId);
     assertOwnershipFields(before, input);
     const plateKey =
-      input.plateNumber === undefined
+      input.plateNumber === undefined ||
+      input.plateNumber === before.plateNumber
         ? undefined
-        : toPlateKey(input.plateNumber);
+        : checkedKey(
+            toPlateKey(input.plateNumber),
+            'plateNumber',
+            PLATE_KEY_LIMIT,
+          );
     if (plateKey) await assertPlateFree(tx, plateKey, vehicleId);
     await this.lookups.assertReferences(
       tx,

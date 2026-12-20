@@ -249,6 +249,12 @@ it('releases a driver with a note and refuses a second release (TC-26.3)', async
     expect.objectContaining({ field: 'note' }),
   );
   await expect(statusOf(vehicle)).resolves.toBe('ASSIGNED');
+  const nullNote = await http()
+    .post(url)
+    .set(session)
+    .send({ note: 'First\0second' })
+    .expect(400);
+  expect(errorOf(nullNote.body).details).toMatchObject([{ field: 'note' }]);
   const response = await http()
     .post(url)
     .set(session)

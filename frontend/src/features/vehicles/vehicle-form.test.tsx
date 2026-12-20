@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
@@ -30,6 +30,7 @@ const lookups: Record<string, { id: string; name: string }[]> = {
   DEPARTMENT: [{ id: ids.department, name: 'Calapan' }],
 };
 const request = vi.fn();
+const upload = vi.fn();
 const list = vi.fn().mockImplementation((path: string) => {
   const type = new URL(path, 'http://x').searchParams.get('type') ?? '';
   const data = lookups[type] ?? [];
@@ -64,10 +65,13 @@ const existing: Vehicle = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  request.mockReset();
+  upload.mockReset();
+  vi.useRealTimers();
 });
 
 function show(vehicle?: Vehicle): void {
-  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload });
   render(
     <QueryClientProvider
       client={
@@ -113,6 +117,63 @@ it('requires the fields of the chosen ownership', async () => {
   expect(screen.getByText('Choose a department.')).toBeInTheDocument();
   expect(screen.queryByText('Choose a category.')).not.toBeInTheDocument();
   expect(request).not.toHaveBeenCalled();
+});
+
+it('opens Insurance and focuses the start date for an Insurance-only API error', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+  const documentId = 'b3285cd9-897b-4e76-a45e-eb0be9e9ea2d';
+  const message = 'Use a date from year 0001 through 9999.';
+  upload.mockResolvedValueOnce({ id: documentId });
+  request.mockRejectedValueOnce(
+    new ApiError(400, {
+      code: 'VALIDATION_FAILED',
+      message: 'Some fields are invalid.',
+      details: [{ field: 'initialPeriods.0.startDate', message }],
+    }),
+  );
+  show();
+  await userEvent.type(screen.getByLabelText('Plate number'), 'NEW 999');
+  await userEvent.type(screen.getByLabelText('Brand'), 'Toyota');
+  await userEvent.type(screen.getByLabelText('Model'), 'Hilux');
+  await userEvent.click(screen.getByRole('button', { name: /^Company/ }));
+  await userEvent.click(
+    await screen.findByRole('option', { name: 'Motorpool' }),
+  );
+  await chooseSelectOption('Category', 'Pickup');
+  await userEvent.click(screen.getByRole('tab', { name: 'Insurance' }));
+  await userEvent.click(
+    screen.getByRole('switch', { name: 'Add the first insurance' }),
+  );
+  await userEvent.type(screen.getByLabelText('Policy number'), 'POL-999');
+  await userEvent.upload(
+    screen.getByLabelText('Document'),
+    new File(['%PDF'], 'insurance.pdf', { type: 'application/pdf' }),
+  );
+  await screen.findByText('Uploaded');
+  await userEvent.click(screen.getByRole('tab', { name: 'Vehicle' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Register vehicle' }),
+  );
+
+  expect(request).toHaveBeenCalledWith(
+    '/vehicles',
+    expect.objectContaining({
+      json: expect.objectContaining({
+        initialPeriods: [
+          expect.objectContaining({
+            type: 'INSURANCE',
+            startDate: '2026-12-20',
+            documentFileId: documentId,
+          }),
+        ],
+      }),
+    }),
+  );
+  const start = await screen.findByRole('button', { name: 'Start date' });
+  await waitFor(() => expect(start).toHaveFocus());
+  expect(start).toHaveAccessibleDescription(expect.stringContaining(message));
+  expect(screen.getByText('insurance.pdf')).toBeVisible();
 });
 
 it('registers a Company vehicle and shows a taken plate on its field', async () => {

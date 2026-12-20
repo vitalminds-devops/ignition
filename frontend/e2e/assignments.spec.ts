@@ -147,6 +147,16 @@ test('J7 assigns, transfers, and releases a driver; vehicle status follows', asy
     await expect(
       dialog.getByText(`from ${first.plateNumber}.`, { exact: false }),
     ).toBeVisible();
+    const note = dialog.getByLabel(/Note/);
+    await expect(note).toHaveAccessibleDescription(
+      'Use 500 characters or fewer.',
+    );
+    await expect(note).toHaveAttribute('maxlength', '500');
+    const fullNote = 'Transfer to the afternoon route. '.padEnd(500, 'x');
+    await note.fill(fullNote);
+    await note.press('End');
+    await note.press('z');
+    await expect(note).toHaveValue(fullNote);
     await dialog.getByRole('button', { name: 'Transfer driver' }).click();
     await expect(dialog).toBeHidden();
     await expectStatus(page, first.id, 'Available');
@@ -159,7 +169,12 @@ test('J7 assigns, transfers, and releases a driver; vehicle status follows', asy
     await current.getByRole('button', { name: /^Actions for / }).click();
     await page.getByRole('menuitem', { name: 'Release' }).click();
     const dialog = page.getByRole('alertdialog');
-    await dialog.getByLabel(/Note/).fill('Back to the motorpool');
+    const note = dialog.getByLabel(/Note/);
+    await expect(note).toHaveAccessibleDescription(
+      'Use 500 characters or fewer.',
+    );
+    await expect(note).toHaveAttribute('maxlength', '500');
+    await note.fill('Back to the motorpool');
     await checkAccessibility(page);
     await dialog.getByRole('button', { name: 'Release driver' }).click();
     await expect(dialog).toBeHidden();

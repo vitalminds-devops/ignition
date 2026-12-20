@@ -61,7 +61,7 @@ import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
 import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
 import { Tutorial, useTutorial } from '@/features/tutorials/tutorial-provider';
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
-import { ApiError } from '@/lib/api-client';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import {
   listAllLookups,
@@ -77,6 +77,9 @@ const SCREEN_READER_INSTRUCTIONS = {
   draggable:
     'To move a value, press Space, then use the up and down arrow keys. Press Space again to drop it, or Escape to cancel.',
 };
+const REORDER_LIMIT = 1024 * 1024;
+const REORDER_LIMIT_MESSAGE =
+  'This list exceeds the 1 MB reorder limit. The current order has been reloaded.';
 
 // Values only move up and down, so keep the dragged row in its column.
 const LOOKUPS_TUTORIAL = [
@@ -355,15 +358,48 @@ function LookupList({
       toast.info('Already sorted A–Z');
       return;
     }
-    await saveOrder(sorted, label + ' sorted A–Z');
+    await saveOrder(sorted, label + ' sorted A–Z', true);
   }
 
-  async function saveOrder(next: LookupValue[], done: string): Promise<void> {
-    // Show the new order right away; the saves' refetch confirms it.
-    queryClient.setQueryData(lookupKeys.list(type, false), next);
-    await run(() => Promise.all(renumber(next, save)), done);
-    // A failed save must not leave the optimistic order on screen.
-    await queryClient.invalidateQueries({ queryKey: lookupKeys.all });
+  async function saveOrder(
+    next: LookupValue[],
+    done: string,
+    includeNames = false,
+  ): Promise<void> {
+    const json = {
+      type,
+      order: next.map(({ id, sortOrder, name }) =>
+        includeNames ? [id, sortOrder, name] : [id, sortOrder],
+      ),
+    };
+    await run(async () => {
+      try {
+        if (
+          new TextEncoder().encode(JSON.stringify(json)).byteLength >
+          REORDER_LIMIT
+        ) {
+          throw new ApiError(413, {
+            code: 'PAYLOAD_TOO_LARGE',
+            message: REORDER_LIMIT_MESSAGE,
+          });
+        }
+        await getBrowserApi().request('/lookups/reorder', {
+          method: 'POST',
+          json,
+          csrfToken,
+        });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 413) {
+          throw new ApiError(413, {
+            code: error.code,
+            message: REORDER_LIMIT_MESSAGE,
+          });
+        }
+        throw error;
+      } finally {
+        await queryClient.invalidateQueries({ queryKey: lookupKeys.all });
+      }
+    }, done);
   }
 
   if (values.error instanceof ApiError && values.error.status === 403)
@@ -534,15 +570,5 @@ function SortDialog({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
-}
-
-/** Saves sortOrder = position for every value whose order changed. */
-export function renumber(
-  rows: LookupValue[],
-  save: ReturnType<typeof useSaveLookup>,
-): Promise<LookupValue>[] {
-  return rows.flatMap((value, index) =>
-    value.sortOrder === index ? [] : [save(value.id, { sortOrder: index })],
   );
 }

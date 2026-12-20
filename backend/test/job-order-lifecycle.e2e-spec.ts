@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { manilaDate } from '#src/compliance/compliance-status.js';
 import { createCompanyVehicle } from './factories/vehicle.factory.js';
 import { dataOf, errorOf } from './response-body.js';
-import { http, prisma, sessionFor } from './stock-api-harness.js';
+import { http, pinClock, prisma, sessionFor } from './stock-api-harness.js';
 
 const orders = '/api/v1/job-orders';
 
@@ -93,6 +93,68 @@ it('rejects self-approval and settles simultaneous decisions once', async () => 
     (await prisma.vehicle.findUniqueOrThrow({ where: { id: vehicle.id } }))
       .derivedStatus,
   ).toBe('UNDER_REPAIR');
+});
+
+it('checks effective Start and Complete dates using Manila today before lifecycle writes', async () => {
+  const now = new Date('2026-11-29T16:00:00.000Z');
+  pinClock(now);
+  const [author, approver] = await Promise.all([
+    sessionFor(),
+    sessionFor('VIEWER', true),
+  ]);
+  const { id, path } = await fixture(author);
+  await approve(path, author, approver);
+  const start = (json?: object) =>
+    http()
+      .post(path + '/start')
+      .set(author)
+      .send(json);
+  const complete = (dateCompleted: string) =>
+    http()
+      .post(path + '/complete')
+      .set(author)
+      .send({ dateCompleted });
+  const rejectStart = await start({ dateStarted: '2026-12-01' }).expect(400);
+  expect(errorOf(rejectStart.body).details).toMatchObject([
+    { field: 'dateStarted' },
+  ]);
+
+  await prisma.jobOrder.update({
+    where: { id },
+    data: { dateCompleted: new Date('2026-11-29') },
+  });
+  const tooLate = await start({}).expect(400);
+  expect(errorOf(tooLate.body).details).toMatchObject([
+    { field: 'dateStarted' },
+  ]);
+  const patch = (json: object) => http().patch(path).set(author).send(json);
+  await patch({ dateCompleted: null }).expect(200);
+  const started = await start({}).expect(200);
+  expect(dataOf(started.body)).toMatchObject({ dateStarted: manilaDate(now) });
+  for (const day of ['2026-11-29', '2026-12-01', '0000-01-01']) {
+    const response = await complete(day).expect(400);
+    expect(errorOf(response.body).details).toMatchObject([
+      { field: 'dateCompleted' },
+    ]);
+  }
+  await patch({ dateStarted: null }).expect(200);
+  const noStart = await complete(manilaDate(now)).expect(422);
+  expect(errorOf(noStart.body)).toMatchObject({
+    code: 'JOB_ORDER_START_DATE_REQUIRED',
+  });
+  await expect(
+    prisma.jobOrder.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({ status: 'IN_PROGRESS', dateStarted: null });
+  expect(
+    await prisma.jobOrderEvent.count({
+      where: { jobOrderId: id, action: 'COMPLETE' },
+    }),
+  ).toBe(0);
+  expect(await prisma.stockMovement.count({ where: { jobOrderId: id } })).toBe(
+    0,
+  );
+  await patch({ dateStarted: manilaDate(now) }).expect(200);
+  await complete(manilaDate(now)).expect(200);
 });
 
 it('validates lifecycle request bodies and applies the route permissions', async () => {

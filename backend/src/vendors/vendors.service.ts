@@ -5,6 +5,7 @@ import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
 import type { AuthSession } from '#src/auth/sessions.service.js';
 import { ApiException } from '#src/common/api-error.js';
+import { checkedKey, VENDOR_KEY_LIMIT } from '#src/common/normalized-key.js';
 import { PrismaClient, Prisma } from '#src/generated/prisma/client.js';
 import type { Vendor } from '#src/generated/prisma/client.js';
 import type { CreateInput, ListQuery, UpdateInput } from './vendors.schemas.js';
@@ -63,7 +64,14 @@ export class VendorsService {
     const tx = this.audit.getTransaction();
     const after = await saveName(() =>
       tx.vendor.create({
-        data: { ...input, nameKey: input.name.toLowerCase() },
+        data: {
+          ...input,
+          nameKey: checkedKey(
+            input.name.toLowerCase(),
+            'name',
+            VENDOR_KEY_LIMIT,
+          ),
+        },
         omit,
       }),
     );
@@ -72,11 +80,16 @@ export class VendorsService {
 
   async update(id: string, input: UpdateInput) {
     const tx = this.audit.getTransaction();
+    await tx.$queryRaw`SELECT id FROM vendors WHERE id = ${id}::uuid FOR UPDATE`;
     const before = await this.get(id, tx);
+    const nameKey =
+      input.name === undefined || input.name === before.name
+        ? undefined
+        : checkedKey(input.name.toLowerCase(), 'name', VENDOR_KEY_LIMIT);
     const after = await saveName(() =>
       tx.vendor.update({
         where: { id },
-        data: { ...input, nameKey: input.name?.toLowerCase() },
+        data: { ...input, nameKey },
         omit,
       }),
     );

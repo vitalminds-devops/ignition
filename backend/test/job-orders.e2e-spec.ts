@@ -11,10 +11,51 @@ import {
   uniquePlate,
 } from './factories/vehicle.factory.js';
 import { dataOf, errorOf } from './response-body.js';
-import { http, prisma, sessionFor } from './stock-api-harness.js';
+import { http, pinClock, prisma, sessionFor } from './stock-api-harness.js';
 
 const orders = '/api/v1/job-orders';
 const movements = '/api/v1/stock-movements';
+
+it('uses stored dates for partial PATCH and accepts clearing an editable date', async () => {
+  pinClock(new Date('2026-11-29T16:00:00.000Z'));
+  const [vehicle, session] = await Promise.all([
+    createCompanyVehicle(prisma),
+    sessionFor(),
+  ]);
+  const created = await http()
+    .post(orders)
+    .set(session)
+    .send({
+      serviceType: 'REPAIR',
+      vehicleId: vehicle.id,
+      dateRequested: '2026-11-29',
+      complaint: 'Dates',
+    })
+    .expect(201);
+  const { id } = dataOf(created.body) as { id: string };
+  const patch = (json: object) =>
+    http().patch(`${orders}/${id}`).set(session).send(json);
+  await patch({ dateStarted: '2026-11-30' }).expect(200);
+  const tooEarly = await patch({ dateCompleted: '2026-11-29' }).expect(400);
+  expect(errorOf(tooEarly.body).details).toMatchObject([
+    { field: 'dateCompleted' },
+  ]);
+  const future = await patch({ dateStarted: '2026-12-01' }).expect(400);
+  expect(errorOf(future.body).details).toMatchObject([
+    { field: 'dateStarted' },
+  ]);
+  await prisma.jobOrder.update({
+    where: { id },
+    data: { dateStarted: new Date('2026-12-01') },
+  });
+  await patch({
+    remarks: 'Existing dates can be corrected separately.',
+  }).expect(200);
+  const cleared = await patch({ dateStarted: null }).expect(200);
+  expect(dataOf(cleared.body)).toMatchObject({ dateStarted: null });
+  await patch({ dateCompleted: '2026-11-30' }).expect(200);
+  await patch({ dateStarted: '2026-11-30' }).expect(200);
+});
 
 it('refuses personal and disposed vehicles and unavailable references', async () => {
   const [session, disposed, department, company] = await Promise.all([

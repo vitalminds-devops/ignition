@@ -78,7 +78,7 @@ function show(entries: QueuedEntry[]) {
 }
 
 beforeEach(() => {
-  vi.mocked(discardOutboxEntries).mockResolvedValue();
+  vi.mocked(discardOutboxEntries).mockResolvedValue(true);
 });
 
 afterEach(() => {
@@ -149,7 +149,7 @@ it('discards a start trip together with its waiting end trip after asking', asyn
     within(dialog).getByRole('button', { name: 'Discard' }),
   );
 
-  expect(discardOutboxEntries).toHaveBeenCalledWith([1, 2]);
+  expect(discardOutboxEntries).toHaveBeenCalledWith(refusedStart);
 });
 
 it('keeps the entry when the driver chooses Keep', async () => {

@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import type { FieldErrors, UseFormReturn } from 'react-hook-form';
@@ -32,7 +32,8 @@ import { useLookupOptions } from '@/features/lookups/use-lookup-options';
 import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getBrowserApi } from '@/lib/api-client';
-import { manilaToday } from '@/lib/formatters';
+import { shiftCalendarDay } from '@/lib/formatters';
+import { useManilaToday } from '@/lib/use-manila-today';
 import { driverKeys, driversPath, driverUrl, licenseTypeLabels } from './api';
 import type { Driver, LicenseType } from './api';
 import { driverFormSchema, LICENSE_FIELDS, PERSON_FIELDS } from './schemas';
@@ -150,13 +151,20 @@ export function DriverForm({
 }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<FormTab>('person');
+  const [focusField, setFocusField] = useState<{
+    field: keyof DriverFormInput;
+  }>();
   const [uploads, setUploads] = useState(0);
-  const schema = useMemo(() => driverFormSchema(manilaToday()), []);
+  const schema = useMemo(() => driverFormSchema(driver), [driver]);
   const form: Form = useForm<DriverFormInput, unknown, DriverFormValues>({
     resolver: zodResolver(schema),
     defaultValues: defaults(driver),
   });
   const { isSubmitting, dirtyFields } = form.formState;
+  const { setFocus } = form;
+  useEffect(() => {
+    if (focusField) setFocus(focusField.field);
+  }, [focusField, tab, setFocus]);
   useTutorial({
     id: driver ? 'action:driver.edit' : 'action:driver.create',
     label: driver ? 'Edit driver' : 'New driver',
@@ -165,6 +173,8 @@ export function DriverForm({
 
   async function submit(values: DriverFormValues): Promise<void> {
     const json = driverPayload(values, driver ? dirtyFields : undefined);
+    if (driver && values.licenseNumber === driver.licenseNumber.trim())
+      delete json.licenseNumber;
     if (driver && !Object.keys(json).length) {
       onCancel();
       return;
@@ -182,8 +192,12 @@ export function DriverForm({
       toast.success(driver ? 'Driver saved' : 'Driver added');
       onSaved(saved);
     } catch (error) {
-      showFormError(error, FIELDS, form.setError);
-      setTab(tabWithError(form.formState.errors));
+      showFormError(error, FIELDS, form.setError, (field) => {
+        setTab(
+          PERSON_FIELDS.some((name) => name === field) ? 'person' : 'license',
+        );
+        setFocusField({ field });
+      });
     }
   }
 
@@ -267,7 +281,7 @@ function TabContent({
 
 function PersonFields({ form, driver }: { form: Form; driver?: Driver }) {
   const partners = useLookupOptions('PARTNER', driver?.partner);
-  const today = manilaToday();
+  const today = useManilaToday();
   const contactError = form.formState.errors.contactNumber?.message;
   return (
     <FormSection title="Person">
@@ -283,9 +297,10 @@ function PersonFields({ form, driver }: { form: Form; driver?: Driver }) {
           render={({ field, fieldState }) => (
             <DatePicker
               label="Birthdate"
+              ref={field.ref}
               value={field.value}
               onChange={(value) => field.onChange(value ?? '')}
-              max={today}
+              max={shiftCalendarDay(today, -1)}
               yearRange={[OLDEST_BIRTH_YEAR, Number(today.slice(0, 4))]}
               error={fieldState.error?.message}
             />
@@ -479,12 +494,25 @@ function TextField({
   className?: string;
 }) {
   const error = form.formState.errors[name]?.message;
+  const hint =
+    name === 'licenseNumber'
+      ? 'Use 30 characters or fewer.'
+      : 'Use 100 characters or fewer.';
   return (
-    <FormField id={name} label={label} optional={optional} error={error}>
+    <FormField
+      id={name}
+      label={label}
+      optional={optional}
+      error={error}
+      hint={hint}
+    >
       <Input
         id={name}
         aria-invalid={Boolean(error)}
-        aria-describedby={describedBy(name, { error })}
+        aria-describedby={describedBy(name, {
+          error,
+          hint: error ? undefined : hint,
+        })}
         className={className}
         placeholder={PLACEHOLDERS[name]}
         {...form.register(name)}

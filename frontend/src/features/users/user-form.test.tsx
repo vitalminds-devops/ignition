@@ -68,10 +68,11 @@ function show(
   user?: UserAccount,
   drivers: object[] = [FREE_DRIVER, LINKED_DRIVER],
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  list = listWith(drivers),
 ): (next: UserAccount) => void {
   vi.mocked(getBrowserApi).mockReturnValue({
     request,
-    list: vi.fn().mockImplementation(listWith(drivers)),
+    list: vi.fn().mockImplementation(list),
     upload: vi.fn(),
   });
   const view = render(
@@ -201,6 +202,32 @@ it('shows drivers with another login as "Has login" and disabled (AC-03.7)', asy
       .getByRole('option', { name: 'Maria L. Santos' })
       .getAttribute('aria-disabled'),
   ).toBe('false');
+});
+
+it('submits an eligible driver from page two when page one has only linked drivers', async () => {
+  request.mockResolvedValue({ ...account, role: 'DRIVER' });
+  show(undefined, undefined, undefined, (path) => {
+    if (!path.startsWith('/drivers')) return listWith([])(path);
+    const page = path.includes('page=2') ? 2 : 1;
+    return Promise.resolve({
+      data: page === 1 ? [LINKED_DRIVER] : [FREE_DRIVER],
+      meta: { page, pageSize: 100, totalItems: 101, totalPages: 2 },
+    });
+  });
+  await chooseSelectOption('Role', 'Driver');
+  await chooseDriver();
+  await userEvent.type(screen.getByLabelText('Username'), 'maria.santos');
+  await userEvent.type(
+    screen.getByLabelText('Temporary password'),
+    'LongPassword123!',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Create user' }));
+  expect(request).toHaveBeenCalledWith(
+    '/users',
+    expect.objectContaining({
+      json: expect.objectContaining({ driverId: DRIVER_ID }),
+    }),
+  );
 });
 
 it('keeps a Driver user’s own driver selectable (AC-03.7)', async () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -13,6 +13,8 @@ import { showFormError } from '@/components/forms/form-errors';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/page-states';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
   DialogBody,
@@ -29,17 +31,17 @@ import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { vehicleKeys } from '@/features/vehicles/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { manilaToday } from '@/lib/formatters';
-import { complianceKeys, complianceTypeLabels } from './api';
+import {
+  manilaToday,
+  parseCalendarDay,
+  shiftCalendarDay,
+} from '@/lib/formatters';
+import {
+  complianceKeys,
+  complianceTypeLabels,
+  latestActivePeriod,
+} from './api';
 import type { CompliancePeriod, ComplianceType } from './api';
-
-const DAY_MS = 86_400_000;
-
-export function addDays(day: string, days: number): string {
-  return new Date(Date.parse(day + 'T00:00:00Z') + days * DAY_MS)
-    .toISOString()
-    .slice(0, 10);
-}
 
 /** §4.6 defaults: start the day after the latest end (renewal), end one year later less a day. */
 export function renewalDates(
@@ -52,12 +54,22 @@ export function renewalDates(
     .map((period) => period.endDate)
     .sort()
     .at(-1);
-  const startDate = latestEnd ? addDays(latestEnd, 1) : today;
-  const nextYear =
-    String(Number(startDate.slice(0, 4)) + 1) + startDate.slice(4);
-  return { startDate, endDate: addDays(nextYear, -1) };
+  const startDate = latestEnd ? shiftCalendarDay(latestEnd, 1) : today;
+  if (!startDate) return { startDate: '', endDate: '' };
+  const end = parseCalendarDay(startDate);
+  if (!end) return { startDate: '', endDate: '' };
+  end.setUTCFullYear(end.getUTCFullYear() + 1);
+  end.setUTCDate(end.getUTCDate() - 1);
+  if (end.getUTCFullYear() > 9999) return { startDate: '', endDate: '' };
+  return { startDate, endDate: end.toISOString().slice(0, 10) };
 }
 
+const periodDay = z
+  .string()
+  .refine(
+    (day) => !!parseCalendarDay(day),
+    'Enter a date from year 0001 through 9999 (YYYY-MM-DD).',
+  );
 export const periodFormSchema = z
   .strictObject({
     referenceNumber: z
@@ -65,8 +77,8 @@ export const periodFormSchema = z
       .trim()
       .min(1, 'Enter the number.')
       .max(50, 'Use 50 characters or fewer.'),
-    startDate: z.string().min(1, 'Choose the start date.'),
-    endDate: z.string().min(1, 'Choose the end date.'),
+    startDate: periodDay,
+    endDate: periodDay,
     documentFileId: z.string(),
     crDocumentFileId: z.string(),
     isEdit: z.boolean(),
@@ -215,16 +227,24 @@ export function PeriodDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent>
-        {open && (
-          <PeriodForm
-            vehicleId={vehicleId}
-            type={type}
-            periods={periods}
-            period={period}
-            csrfToken={csrfToken}
-            onDone={() => setOpen(false)}
-          />
-        )}
+        {open &&
+          (period ? (
+            <PeriodForm
+              vehicleId={vehicleId}
+              type={type}
+              periods={periods}
+              period={period}
+              csrfToken={csrfToken}
+              onDone={() => setOpen(false)}
+            />
+          ) : (
+            <RenewalPeriodForm
+              vehicleId={vehicleId}
+              type={type}
+              csrfToken={csrfToken}
+              onDone={() => setOpen(false)}
+            />
+          ))}
       </DialogContent>
     </Dialog>
   );
@@ -237,6 +257,31 @@ interface PeriodFormProps {
   period?: CompliancePeriod;
   csrfToken: string;
   onDone: () => void;
+}
+
+export function RenewalPeriodForm(
+  props: Omit<PeriodFormProps, 'period' | 'periods'>,
+) {
+  return (
+    <LatestPeriodForm key={`${props.vehicleId}:${props.type}`} {...props} />
+  );
+}
+
+function LatestPeriodForm(props: Omit<PeriodFormProps, 'period' | 'periods'>) {
+  const { vehicleId, type } = props;
+  const query = useQuery({
+    queryKey: complianceKeys.latestPeriod(vehicleId, type),
+    queryFn: ({ signal }) => latestActivePeriod(vehicleId, type, signal),
+    retry: false,
+    refetchOnMount: 'always',
+  });
+  const [initial, setInitial] = useState<CompliancePeriod[]>();
+  if (!initial && query.isSuccess && query.isFetchedAfterMount) {
+    setInitial(query.data ? [query.data] : []);
+  }
+  if (initial) return <PeriodForm {...props} periods={initial} />;
+  if (query.isError) return <ErrorState retry={() => void query.refetch()} />;
+  return <Skeleton aria-label="Loading periods" className="m-6 h-40" />;
 }
 
 export function PeriodForm(props: PeriodFormProps) {
@@ -261,13 +306,15 @@ function PeriodFormFields({
   const [message, setMessage] = useState('');
   // Counts uploads in flight, since registration has two upload fields.
   const [uploads, setUploads] = useState(0);
+  const dates = period
+    ? { startDate: period.startDate, endDate: period.endDate }
+    : renewalDates(periods, type);
+  const [typeDates] = useState(!dates.startDate || !dates.endDate);
   const form = useForm<PeriodFormValues>({
     resolver: zodResolver(periodFormSchema),
     defaultValues: {
       referenceNumber: period?.referenceNumber ?? '',
-      ...(period
-        ? { startDate: period.startDate, endDate: period.endDate }
-        : renewalDates(periods, type)),
+      ...dates,
       documentFileId: '',
       crDocumentFileId: '',
       isEdit: Boolean(period),
@@ -307,6 +354,9 @@ function PeriodFormFields({
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: complianceKeys.periods(vehicleId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: complianceKeys.latestPeriods(vehicleId),
         }),
         queryClient.invalidateQueries({ queryKey: complianceKeys.boards }),
         queryClient.invalidateQueries({
@@ -352,6 +402,7 @@ function PeriodFormFields({
           id="referenceNumber"
           label={referenceLabel(type)}
           error={errors.referenceNumber?.message}
+          hint="Use 50 characters or fewer."
         >
           <Input
             id="referenceNumber"
@@ -360,35 +411,59 @@ function PeriodFormFields({
             aria-invalid={Boolean(errors.referenceNumber)}
             aria-describedby={describedBy('referenceNumber', {
               error: errors.referenceNumber?.message,
+              hint: errors.referenceNumber
+                ? undefined
+                : 'Use 50 characters or fewer.',
             })}
             {...form.register('referenceNumber')}
           />
         </FormField>
+        {typeDates && (
+          <Alert>
+            <AlertDescription>
+              The next renewal falls outside years 0001 through 9999. Enter both
+              dates from the document.
+            </AlertDescription>
+          </Alert>
+        )}
         <div className="grid gap-4 sm:grid-cols-2" data-tour="period-dates">
-          <Controller
-            name="startDate"
-            control={form.control}
-            render={({ field, fieldState }) => (
-              <DatePicker
-                label="Start date"
-                value={field.value}
-                onChange={(value) => field.onChange(value ?? '')}
-                error={fieldState.error?.message}
+          {(['startDate', 'endDate'] as const).map((name) => {
+            const label = name === 'startDate' ? 'Start date' : 'End date';
+            return (
+              <Controller
+                key={name}
+                name={name}
+                control={form.control}
+                render={({ field, fieldState }) =>
+                  typeDates ? (
+                    <FormField
+                      id={name}
+                      label={label}
+                      error={fieldState.error?.message}
+                    >
+                      <Input
+                        {...field}
+                        id={name}
+                        placeholder="YYYY-MM-DD"
+                        aria-invalid={!!fieldState.error}
+                        aria-describedby={describedBy(name, {
+                          error: fieldState.error?.message,
+                        })}
+                      />
+                    </FormField>
+                  ) : (
+                    <DatePicker
+                      label={label}
+                      value={field.value}
+                      ref={field.ref}
+                      onChange={(value) => field.onChange(value ?? '')}
+                      error={fieldState.error?.message}
+                    />
+                  )
+                }
               />
-            )}
-          />
-          <Controller
-            name="endDate"
-            control={form.control}
-            render={({ field, fieldState }) => (
-              <DatePicker
-                label="End date"
-                value={field.value}
-                onChange={(value) => field.onChange(value ?? '')}
-                error={fieldState.error?.message}
-              />
-            )}
-          />
+            );
+          })}
         </div>
         <div className="grid gap-4" data-tour="period-document">
           {documentFields(type, period).map(({ name, label }) => (

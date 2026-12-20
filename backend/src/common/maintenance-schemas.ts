@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { toE164Mobile } from '#src/drivers/driver-rules.js';
-import { booleanQuerySchema, paginationQuerySchema } from './schemas.js';
+import {
+  booleanQuerySchema,
+  databaseText,
+  paginationQuerySchema,
+} from './schemas.js';
 
 export const maintenanceListSchema = paginationQuerySchema.extend({
   isActive: booleanQuerySchema.optional(),
@@ -8,7 +12,7 @@ export const maintenanceListSchema = paginationQuerySchema.extend({
 });
 
 export const maintenanceContactFields = {
-  address: z.string().trim().max(255).nullish(),
+  address: databaseText.trim().max(255).nullish(),
   contactNumber: z
     .string()
     .regex(/^(09\d{9}|\+639\d{9})$/)

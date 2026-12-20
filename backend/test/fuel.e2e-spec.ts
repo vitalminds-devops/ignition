@@ -4,7 +4,15 @@ import { Test } from '@nestjs/testing';
 import { argon2id, hash } from 'argon2';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { AppModule } from '#src/app.module.js';
 import { CLOCK } from '#src/common/clock.js';
 import { configureApp } from '#src/configure-app.js';
@@ -27,8 +35,8 @@ const api = '/api/v1';
 const fuel = api + '/fuel-entries';
 const origin = 'http://localhost:3000';
 const password = 'example-current-password-42';
-// Noon in Manila on 30 Nov 2026; the list defaults to November 2026.
-const NOW = new Date('2026-11-30T04:00:00.000Z');
+// Midnight in Manila on 30 Nov 2026; UTC is still on the previous day.
+const NOW = new Date('2026-11-29T16:00:00.000Z');
 let app: NestExpressApplication;
 let passwordHash: string;
 let station: LookupValue;
@@ -121,6 +129,96 @@ function record(session: Session, body: Record<string, unknown>) {
 it('returns 401 without a session', async () => {
   await http().get(fuel).expect(401);
   await http().post(fuel).set('Origin', origin).send({}).expect(401);
+});
+
+it('accepts a purchase on Manila today and reports tomorrow or year zero on the date field', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  const created = await record(
+    session,
+    vehicleBody(vehicle, {
+      purchaseDate: '2026-11-30',
+      actualAmount: '9999999999999999.99',
+      liters: '0.008',
+    }),
+  ).expect(201);
+  const entry = dataOf(created.body) as FuelBody;
+  expect(entry.pricePerLiter.amount).toBe('1249999999999999998.75');
+  const url = `${fuel}/${entry.id}`;
+  for (const purchaseDate of ['2026-12-01', '0000-01-01']) {
+    const create = await record(
+      session,
+      vehicleBody(vehicle, { purchaseDate }),
+    ).expect(400);
+    const edit = await http()
+      .patch(url)
+      .set(session)
+      .send({ purchaseDate })
+      .expect(400);
+    for (const response of [create, edit]) {
+      expect(errorOf(response.body).details).toMatchObject([
+        { field: 'purchaseDate' },
+      ]);
+    }
+  }
+  await prisma.fuelEntry.update({
+    where: { id: entry.id },
+    data: { purchaseDate: new Date('2026-12-01') },
+  });
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ note: 'Legacy entry' })
+    .expect(200);
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ purchaseDate: '2026-11-30' })
+    .expect(200);
+});
+
+it('keeps a concurrent odometer correction when saving only the note', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  const created = await record(session, vehicleBody(vehicle)).expect(201);
+  const { id } = dataOf(created.body) as FuelBody;
+  const { pending } = await prisma.$transaction(async (tx) => {
+    const [connection] = await tx.$queryRaw<{ pid: number }[]>`
+      SELECT pg_backend_pid() AS pid
+    `;
+    await tx.fuelEntry.update({ where: { id }, data: { odometer: '1015.0' } });
+    const pending = http()
+      .patch(`${fuel}/${id}`)
+      .set(session)
+      .send({ note: 'Updated after the correction' })
+      .expect(200)
+      .then((response) => response);
+    await vi.waitFor(
+      async () => {
+        const [result] = await prisma.$queryRaw<{ waiting: boolean }[]>`
+        SELECT EXISTS (
+          SELECT FROM pg_stat_activity AS activity
+          WHERE ${connection.pid}::integer = ANY (pg_blocking_pids(activity.pid))
+        ) AS waiting
+      `;
+        expect(result.waiting).toBe(true);
+      },
+      { timeout: 2_000 },
+    );
+    return { pending };
+  });
+
+  expect(dataOf((await pending).body)).toMatchObject({
+    note: 'Updated after the correction',
+    odometer: '1015.0',
+  });
+  const event = await prisma.auditLog.findFirstOrThrow({
+    where: { entityId: id, action: 'fuel_entry.updated' },
+  });
+  expect(event.changes).toMatchObject({
+    note: { from: null, to: 'Updated after the correction' },
+  });
+  expect(event.changes).not.toHaveProperty('odometer');
 });
 
 it('records a vehicle fill-up with price per liter and feeds the latest odometer (TC-14.1, TC-14.6)', async () => {

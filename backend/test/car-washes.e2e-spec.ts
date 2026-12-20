@@ -139,6 +139,44 @@ function record(session: Session, body: Record<string, unknown>) {
   return http().post(carWashes).set(session).send(body);
 }
 
+it('validates manual wash days in Manila and uses the accepted capture day for replay', async () => {
+  clockNow = new Date('2026-11-29T15:58:00.000Z');
+  const { session } = await driverLogin();
+  const vehicle = await createCompanyVehicle(prisma);
+  const input = await washBody(session, vehicle, { washDate: '2026-11-29' });
+  for (const washDate of ['2026-11-30', '0000-01-01']) {
+    const response = await record(session, { ...input, washDate }).expect(400);
+    expect(errorOf(response.body).details).toMatchObject([
+      { field: 'washDate' },
+    ]);
+  }
+  const saved = await record(session, input).expect(201);
+  const { id, photo } = dataOf(saved.body) as CarWashBody;
+  clockNow = new Date('2026-11-29T16:10:00.000Z');
+  const patch = (json: object) =>
+    http().patch(`${carWashes}/${id}`).set(session).send(json);
+  const invalid = await patch({ washDate: '2026-12-01' }).expect(400);
+  expect(errorOf(invalid.body).details).toMatchObject([{ field: 'washDate' }]);
+  const corrected = await patch({ washDate: '2026-11-30' }).expect(200);
+  expect(dataOf(corrected.body)).toMatchObject({
+    washDate: '2026-11-30',
+    photo,
+  });
+
+  clockNow = new Date('2026-11-29T15:58:00.000Z');
+  const replay = await washBody(session, vehicle);
+  const early = await record(session, {
+    ...replay,
+    capturedAt: '2026-11-29T16:04:00.000Z',
+  }).expect(422);
+  expect(errorOf(early.body).code).toBe('CAPTURED_AT_OUT_OF_RANGE');
+  const accepted = await record(session, {
+    ...replay,
+    capturedAt: '2026-11-29T16:02:00.000Z',
+  }).expect(201);
+  expect(dataOf(accepted.body)).toMatchObject({ washDate: '2026-11-30' });
+});
+
 async function personalVehicle(): Promise<Vehicle> {
   const department = await createLookupValue(prisma, { type: 'DEPARTMENT' });
   const plateNumber = uniquePlate();

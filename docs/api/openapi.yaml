@@ -6,6 +6,10 @@ info:
   license:
     name: "Proprietary"
   description: "REST API for Ignition (Vehicle Management System). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md."
+  x-write-validation:
+    manualDates: "Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance dates use years 0001 through 9999. Fuel purchases, car washes, and job order work dates may be dated through today in Asia/Manila. Driver birthdates must precede today. Date errors include the affected field."
+    jobOrderDates: "Start defaults to Manila today. Complete requires a stored start on or before the completion date. PATCH compares changed dates with effective stored values and supports explicit null where the request schema permits it."
+    tripDates: "A manual trip start cannot be after server time or recorded completion. An online end attempted before a recorded start returns TRIP_START_IN_FUTURE. Offline replay retains capturedAt and may return CAPTURED_AT_OUT_OF_RANGE with detail code FUTURE, EXPIRED, or BEFORE_START."
 servers:
   - url: "/api/v1"
     description: "Relative to each environment's host"
@@ -642,6 +646,67 @@ paths:
           "$ref": "#/components/responses/NotFound"
         "409":
           "$ref": "#/components/responses/Conflict"
+  "/lookups/reorder":
+    post:
+      operationId: "reorderLookups"
+      summary: "Save the order of an entire lookup type"
+      tags:
+        - "Lookups"
+      description: "Submit all active and inactive lookup IDs once in the desired order with their observed ranks. Include observed names for alphabetical sorting. The server assigns ranks from zero and audits changed rows in one transaction."
+      x-permission: "manage Lookup"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required: ["type", "order"]
+              additionalProperties: false
+              properties:
+                type:
+                  "$ref": "#/components/schemas/LookupType"
+                order:
+                  type: "array"
+                  items:
+                    type: "array"
+                    minItems: 2
+                    maxItems: 3
+                    prefixItems:
+                      - "$ref": "#/components/schemas/Uuid"
+                      - type: "integer"
+                        minimum: 0
+                        maximum: 2147483647
+                      - type: "string"
+                        maxLength: 100
+                    items: false
+      responses:
+        "200":
+          description: "Saved"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required: ["data"]
+                properties:
+                  data:
+                    type: "object"
+                    required: ["updatedRows"]
+                    properties:
+                      updatedRows:
+                        type: "integer"
+                        minimum: 0
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          description: "LOOKUP_ORDER_CHANGED. Reload the list before retrying."
+        "413":
+          description: "The JSON request exceeds 1 MB."
   "/vendors":
     get:
       operationId: "listVendors"
@@ -2794,9 +2859,10 @@ paths:
       summary: "Change JO number"
       tags:
         - "JobOrders"
-      description: "**Permission:** update JobOrder. **Stories:** AC-17.5, AC-17.6, BR-19, BR-21.
+      description: |-
+        **Permission:** update JobOrder. **Stories:** AC-17.5, AC-17.6, BR-19, BR-21.
 
-Allowed in every status, including COMPLETED and CANCELLED. Sets the number to JO-{YYYY}-{NNNN}, where YYYY is the year of the current dateRequested and NNNN is numberSeq. Changes only the number, never the status or approval, and raises that year's counter so automatic numbers continue after it. Audited as job_order.number_changed with the old and new number. 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year. 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) when numberSeq is more than 100 after the year's last JO number."
+        Allowed in every status, including COMPLETED and CANCELLED. Sets the number to JO-{YYYY}-{NNNN}, where YYYY is the year of the current dateRequested and NNNN is numberSeq. Changes only the number, never the status or approval, and raises that year's counter so automatic numbers continue after it. Audited as job_order.number_changed with the old and new number. 409 CONFLICT (field numberSeq, "This JO number is already in use.") when the number is already used that year. 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) when numberSeq is more than 100 after the year's last JO number.
       x-permission: "update JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -4900,6 +4966,7 @@ components:
         sortOrder:
           type: "integer"
           minimum: 0
+          maximum: 2147483647
     UpdateLookupRequest:
       type: "object"
       additionalProperties: false
@@ -4911,6 +4978,7 @@ components:
         sortOrder:
           type: "integer"
           minimum: 0
+          maximum: 2147483647
         isActive:
           type: "boolean"
     Vendor:

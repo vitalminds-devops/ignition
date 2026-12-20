@@ -8,9 +8,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { DriverUserProvider } from '@/features/outbox/driver-user';
 import { saveOfflineCopy } from '@/features/outbox/offline-copy';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
-import { getBrowserApi } from '@/lib/api-client';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { setupRadixDom } from '@/test/radix';
+import type { CarWash } from './api';
 import { CarWashForm } from './car-wash-form';
 import { carWashFormSchema } from './schemas';
+
+setupRadixDom();
 
 const vehicle = {
   id: '6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10',
@@ -62,6 +66,7 @@ vi.mock('@/components/forms/file-upload-field', () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 function renderForm(
@@ -139,6 +144,132 @@ it('requires the photo and rejects a future wash date', () => {
   ]);
 });
 
+it.each([200, 401, 400])(
+  'keeps the original attempt across Manila midnight for a save response with status %i',
+  async (status) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const attemptedAt = '2026-12-20T15:59:58.000Z';
+    vi.setSystemTime(new Date(attemptedAt));
+    vi.mocked(shouldQueue).mockResolvedValue(false);
+    vi.mocked(queueEntry).mockResolvedValue();
+    const message = 'Correct the location.';
+    const request = vi.fn().mockImplementation(async () => {
+      vi.setSystemTime(new Date('2026-12-20T16:00:01.000Z'));
+      throw new ApiError(status, {
+        code: status === 400 ? 'VALIDATION_FAILED' : 'INVALID_RESPONSE',
+        message,
+        details: status === 400 ? [{ field: 'location', message }] : [],
+      });
+    });
+    vi.mocked(getBrowserApi).mockReturnValue({
+      request,
+      list: vi.fn().mockResolvedValue({ data: [], meta: { totalPages: 0 } }),
+      upload: vi.fn(),
+    });
+    renderForm(
+      {
+        mode: 'driver',
+        assignedVehicle: vehicle,
+        csrfToken: 'csrf',
+        onSaved: vi.fn(),
+        onCancel: vi.fn(),
+      },
+      true,
+    );
+    await userEvent.type(screen.getByLabelText('Location'), 'Motorpool');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Upload CAR_WASH_PHOTO' }),
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Record car wash' }),
+    );
+
+    const key = request.mock.calls[0][1].headers['Idempotency-Key'];
+    if (status === 200) {
+      expect(queueEntry).toHaveBeenCalledWith(
+        'user-driver',
+        expect.objectContaining({
+          idempotencyKey: key,
+          payload: expect.objectContaining({ washDate: '2026-12-20' }),
+        }),
+        undefined,
+        attemptedAt,
+      );
+    } else {
+      expect(queueEntry).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Location')).toHaveValue('Motorpool');
+      if (status === 401)
+        expect(screen.getByRole('link', { name: 'Sign in' })).toBeVisible();
+      else expect(screen.getByText(message)).toBeVisible();
+    }
+  },
+);
+
+it('updates a legacy wash without rewriting its date or photo, then corrects the date', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+  const person = {
+    id: 'dd8dc1df-5a33-4f08-96bc-8c43c4857f1b',
+    name: 'Juan Cruz',
+  };
+  const wash: CarWash = {
+    id: 'wash-1',
+    vehicle,
+    driver: person,
+    washDate: '2026-12-21',
+    location: 'Yard',
+    notes: null,
+    photo: {
+      id: photoId,
+      originalName: 'wash.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: 100,
+      category: 'CAR_WASH_PHOTO',
+      hasThumbnail: false,
+    },
+    createdBy: person,
+    createdAt: '2026-12-20T11:00:00Z',
+    updatedAt: '2026-12-20T11:00:00Z',
+  };
+  const request = vi.fn().mockResolvedValue(wash);
+  vi.mocked(getBrowserApi).mockReturnValue({
+    request,
+    list: vi.fn().mockResolvedValue({ data: [], meta: { totalPages: 0 } }),
+    upload: vi.fn(),
+  });
+  renderForm({
+    mode: 'office',
+    wash,
+    csrfToken: 'csrf',
+    onSaved: vi.fn(),
+    onCancel: vi.fn(),
+  });
+  const location = screen.getByLabelText('Location');
+  await userEvent.clear(location);
+  await userEvent.type(location, 'Motorpool');
+  const save = screen.getByRole('button', { name: 'Save changes' });
+  await userEvent.click(save);
+  expect(request).toHaveBeenLastCalledWith(
+    '/car-washes/wash-1',
+    expect.objectContaining({
+      method: 'PATCH',
+      json: { location: 'Motorpool' },
+    }),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Wash date' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: /December 20th, 2026/ }),
+  );
+  await userEvent.click(save);
+  expect(request).toHaveBeenLastCalledWith(
+    '/car-washes/wash-1',
+    expect.objectContaining({
+      method: 'PATCH',
+      json: { location: 'Motorpool', washDate: '2026-12-20' },
+    }),
+  );
+});
+
 it('keeps the car wash and its photo on the phone without signal', async () => {
   const user = userEvent.setup();
   vi.mocked(shouldQueue).mockResolvedValue(true);
@@ -190,5 +321,6 @@ it('keeps the car wash and its photo on the phone without signal', async () => {
       startLocalId: null,
     },
     undefined,
+    expect.any(String),
   );
 });

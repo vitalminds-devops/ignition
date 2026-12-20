@@ -153,6 +153,49 @@ it('returns 401 without a session', async () => {
     .expect(401);
 });
 
+it('rejects year zero on create and correction and stores calendar days through year 9999', async () => {
+  const fleet = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  const type = 'INSURANCE';
+  const documentFileId = await uploadDocument(fleet, type);
+  const refused = await addPeriod(
+    fleet,
+    vehicle,
+    {
+      type,
+      documentFileId,
+      startDate: '0000-01-01',
+      endDate: '9999-12-31',
+    },
+    400,
+  );
+  expect(errorOf(refused.body).details).toMatchObject([{ field: 'startDate' }]);
+  const saved = await addPeriod(
+    fleet,
+    vehicle,
+    {
+      type,
+      documentFileId,
+      startDate: '1800-05-17',
+      endDate: '9999-12-31',
+    },
+    201,
+  );
+  expect(dataOf(saved.body)).toMatchObject({
+    startDate: '1800-05-17',
+    endDate: '9999-12-31',
+  });
+  const { id } = dataOf(saved.body) as PeriodBody;
+  const correction = await http()
+    .patch(`${api}/compliance-periods/${id}`)
+    .set(fleet)
+    .send({ startDate: '0000-01-01' })
+    .expect(400);
+  expect(errorOf(correction.body).details).toMatchObject([
+    { field: 'startDate' },
+  ]);
+});
+
 it('saves a period with its document and updates compliance (TC-09.1)', async () => {
   const fleet = await sessionFor('FLEET_OFFICER');
   const vehicle = await createCompanyVehicle(prisma);
@@ -791,6 +834,29 @@ it('saves a new vehicle with its first periods, or nothing (TC-04.4)', async () 
   expect(errorOf(mismatch.body).code).toBe('FILE_CATEGORY_MISMATCH');
   expect(
     await prisma.vehicle.count({ where: { plateNumber: failing.plateNumber } }),
+  ).toBe(0);
+  const invalidInsurance = {
+    ...(await period('INSURANCE')),
+    startDate: '0000-01-01',
+  };
+  const insuranceOnly = body([invalidInsurance]);
+  const invalidDate = await http()
+    .post(api + '/vehicles')
+    .set(fleet)
+    .send(insuranceOnly)
+    .expect(400);
+  expect(errorOf(invalidDate.body).details).toMatchObject([
+    { field: 'initialPeriods.0.startDate' },
+  ]);
+  expect(
+    await prisma.vehicle.count({
+      where: { plateNumber: insuranceOnly.plateNumber },
+    }),
+  ).toBe(0);
+  expect(
+    await prisma.compliancePeriod.count({
+      where: { documentFileId: invalidInsurance.documentFileId },
+    }),
   ).toBe(0);
   await http()
     .post(api + '/vehicles')

@@ -14,6 +14,11 @@
 - **Idempotency:** `POST /fuel-entries`, `/checklists`, `/checklists/{checklistId}/complete`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 8 days returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a key reused on another endpoint gets 422 `IDEMPOTENCY_KEY_REUSED`; a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
 - **Rate limits:** `POST /auth/login`: 5 attempts per 15 minutes per username and 20 per IP, then 429 `RATE_LIMITED`.
 - **Request ids:** send `X-Request-Id` or one is generated; it's echoed on every response and in error bodies.
+- **Manual dates:** Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance period dates must use calendar years 0001–9999. Fuel purchases, car washes, and job order work dates may be dated through today in Asia/Manila. Driver birthdates must precede today. An omitted PATCH field keeps its stored value. When a changed date depends on another field, validation compares it with that field's effective value. Date validation errors identify the field in `details`.
+- **Trip dates:** An online trip start must be at or before server time. A corrected start must also be at or before the stored completion and preserve historical odometer comparisons. Online End Trip returns 422 `TRIP_START_IN_FUTURE` when the server clock precedes the stored start and can be retried when it reaches that time.
+- **Offline capture:** Start Trip, End Trip, and car wash replay use the original `capturedAt`. The server accepts captures up to seven days old and up to five minutes ahead. For car washes, the saved wash date is the capture's Manila calendar day. A 422 `CAPTURED_AT_OUT_OF_RANGE` includes a `capturedAt` detail with code `FUTURE`, `EXPIRED`, or `BEFORE_START`.
+- **Text keys:** A normalized plate, license number, vendor name, or lookup name may contain up to 20, 50, 150, or 100 Unicode code points respectively. A failed bound returns a detail on the submitted field. Supported database-backed text fields reject embedded NUL characters.
+- **Workbook precision:** Fuel PO amount, actual amount, and price per liter use numeric cells for values with up to 15 significant digits. Larger values are written as exact text to preserve centavos. Spreadsheet sorting and formulas may handle those cells as text.
 
 ## 2. Endpoint summary
 
@@ -35,6 +40,7 @@
 | PATCH | `/settings` | Update system settings | `manage Setting` | BR-09 |
 | GET | `/lookups` | List lookup values | `read Lookup (all roles)` | US-37 |
 | POST | `/lookups` | Add a lookup value | `manage Lookup` | US-37 |
+| POST | `/lookups/reorder` | Save the order of a full lookup type | `manage Lookup` | US-37 |
 | PATCH | `/lookups/{lookupId}` | Rename, reorder, or deactivate a lookup value | `manage Lookup` | US-37 |
 | GET | `/vendors` | List vendors | `read Vendor` | US-36 |
 | POST | `/vendors` | Create a vendor | `manage Vendor` | US-36 |
@@ -591,7 +597,8 @@ Admin-managed lists (F11).
 
 #### `POST /lookups`: Add a lookup value
 - Permission: `manage Lookup`
-- Notes: The name is unique within its type, ignoring case and surrounding spaces: 409 CONFLICT with a `name` field detail. sortOrder defaults to the highest in the type plus 1.
+- The name is unique within its type, ignoring case and surrounding spaces. Duplicates return 409 `CONFLICT` with a `name` detail. An omitted `sortOrder` appends after the highest rank in the type. If the highest rank is 2,147,483,647, the server compacts active and inactive ranks in ascending rank, name, and ID order within the same transaction. The create audit event records the type and number of changed ranks.
+
 - Request:
 ```json
 {
@@ -640,6 +647,10 @@ Admin-managed lists (F11).
 ```
 - Errors: 400, 401, 403, 404, 409
 - Stories: US-37
+
+#### `POST /lookups/reorder` saves the full order
+
+Send `{ "type": "SITE_AREA", "order": [[id, observedRank], ...] }` with every lookup ID of that type in the desired order, including inactive rows. Include the observed name as the third tuple item for Sort A–Z. Each ID must be unique. The server assigns consecutive ranks from zero and audits each changed lookup. A stale or mixed-type snapshot returns 409 `LOOKUP_ORDER_CHANGED`. Reload the list before retrying. The full request must fit within the 1 MB JSON body limit. A successful response is `{ "data": { "updatedRows": 2 } }`.
 
 ### Vendors
 Vendors (F11).

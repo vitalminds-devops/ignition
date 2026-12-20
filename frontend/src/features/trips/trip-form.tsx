@@ -14,7 +14,7 @@ import { Combobox } from '@/components/forms/combobox';
 import { DecimalInput } from '@/components/forms/decimal-input';
 import { CameraField } from '@/components/forms/file-upload-field';
 import { showFormError } from '@/components/forms/form-errors';
-import { FormField } from '@/components/forms/form-field';
+import { FormField, FormSection } from '@/components/forms/form-field';
 import { useIdempotencyKey } from '@/components/forms/use-idempotency-key';
 import { PlateChip } from '@/components/plate-chip';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -33,6 +33,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/page-states';
 import { useDriverUserId } from '@/features/outbox/driver-user';
+import {
+  OutboxDraftNotice,
+  SignInToSave,
+} from '@/features/outbox/outbox-draft-notice';
+import { OutboxDraftError } from '@/features/outbox/outbox-recovery';
 import { findOpenTrip } from '@/features/outbox/open-trip';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
@@ -43,13 +48,14 @@ import {
   toOutboxPhoto,
 } from '@/features/outbox/queue-entry';
 import type { PickedPhoto } from '@/features/outbox/queue-entry';
-import { isNetworkError } from '@/features/outbox/send-outbox';
-import { useOutboxEntries } from '@/features/outbox/use-outbox';
+import { isUncertainSave, needsSignIn } from '@/features/outbox/send-outbox';
+import { useOutboxDraft, useOutboxEntries } from '@/features/outbox/use-outbox';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
   formatManilaDateTime,
   formatOdometer,
-  fromManilaDateTimeInput,
+  manilaDateTimeOccurrences,
+  manilaOffsetName,
   toManilaDateTimeInput,
 } from '@/lib/formatters';
 import {
@@ -83,11 +89,11 @@ const NEW_TOOL = {
 } as const;
 
 function defaults(trip?: Trip, vehicle?: VehicleChoice | null): TripFormValues {
+  const start = trip ? new Date(trip.startedAt) : new Date();
   return {
     vehicleId: trip?.vehicle.id ?? vehicle?.id ?? '',
-    startedAt: toManilaDateTimeInput(
-      trip ? new Date(trip.startedAt) : new Date(),
-    ),
+    startedAt: toManilaDateTimeInput(start),
+    startOffset: trip ? manilaOffsetName(start) : '',
     originSiteId: trip?.origin.id ?? '',
     destinationSiteId: trip?.destination.id ?? '',
     odometerIn: trip?.odometerIn ?? '',
@@ -107,10 +113,29 @@ function defaults(trip?: Trip, vehicle?: VehicleChoice | null): TripFormValues {
   };
 }
 
-function toBody(values: TripFormValues) {
+function resolveStart(
+  values: TripFormValues,
+  original?: string,
+): string | undefined {
+  if (original) {
+    const date = new Date(original);
+    if (
+      values.startedAt === toManilaDateTimeInput(date) &&
+      values.startOffset === manilaOffsetName(date)
+    ) {
+      return original;
+    }
+  }
+  const occurrences = manilaDateTimeOccurrences(values.startedAt);
+  return occurrences.length === 1
+    ? occurrences[0].instant
+    : occurrences.find(({ offset }) => offset === values.startOffset)?.instant;
+}
+
+function toBody(values: TripFormValues, original?: string) {
   return {
     vehicleId: values.vehicleId,
-    startedAt: fromManilaDateTimeInput(values.startedAt),
+    startedAt: resolveStart(values, original),
     originSiteId: values.originSiteId,
     destinationSiteId: values.destinationSiteId,
     odometerIn: values.odometerIn,
@@ -145,7 +170,8 @@ function entryDefaults(
   const body = entry.payload as unknown as StartTripBody;
   return {
     vehicleId: assigned?.id ?? body.vehicleId,
-    startedAt: toManilaDateTimeInput(new Date(body.startedAt ?? Date.now())),
+    startedAt: toManilaDateTimeInput(new Date(entry.capturedAt)),
+    startOffset: manilaOffsetName(new Date(entry.capturedAt)),
     originSiteId: body.originSiteId,
     destinationSiteId: body.destinationSiteId,
     odometerIn: body.odometerIn,
@@ -168,9 +194,10 @@ function entryDefaults(
 function changedBody(
   values: TripFormValues,
   dirty: Partial<Record<keyof TripFormValues, unknown>>,
+  originalStart: string,
 ) {
   const body = {
-    ...toBody(values),
+    ...toBody(values, originalStart),
     odometerOut: values.odometerOut || undefined,
     odometerOutPhotoId: values.odometerOutPhotoId || undefined,
   };
@@ -179,7 +206,9 @@ function changedBody(
       ([key, value]) =>
         key !== 'vehicleId' &&
         value !== undefined &&
-        dirty[key as keyof TripFormValues],
+        (key === 'startedAt'
+          ? Date.parse(String(value)) !== Date.parse(originalStart)
+          : dirty[key as keyof TripFormValues]),
     ),
   );
 }
@@ -271,6 +300,11 @@ function NewTripForm({ csrfToken }: { csrfToken: string }): JSX.Element {
   const context = useTripContext();
   const outbox = useOutboxEntries();
   const entryId = useSearchParams().get('entry');
+  const { entry: editing, blocked } = useOutboxDraft(
+    outbox.entries,
+    entryId,
+    'START_TRIP',
+  );
   if (context.isPending || outbox.isPending)
     return <Skeleton className="h-96 w-full rounded-xl" />;
   if (context.isError)
@@ -281,9 +315,6 @@ function NewTripForm({ csrfToken }: { csrfToken: string }): JSX.Element {
         </AlertDescription>
       </Alert>
     );
-  const editing = outbox.entries.find(
-    ({ localId, kind }) => localId === entryId && kind === 'START_TRIP',
-  );
   if (entryId && !editing)
     return <EmptyState title="This entry is no longer in the Outbox" />;
   const open = findOpenTrip(context.data.openChecklist, outbox.entries);
@@ -297,9 +328,11 @@ function NewTripForm({ csrfToken }: { csrfToken: string }): JSX.Element {
     );
   return (
     <TripSteps
+      key={editing?.localId}
       csrfToken={csrfToken}
       vehicles={context.data}
       editing={editing}
+      blocked={blocked}
     />
   );
 }
@@ -337,11 +370,39 @@ function vehicleRefOf(
   return { id, plateNumber, brand, model };
 }
 
+function manualTripStartSchema(trip?: Trip) {
+  return tripFormSchema.superRefine((values, context) => {
+    const start = resolveStart(values, trip?.startedAt);
+    if (start && start === trip?.startedAt) return;
+    const issue = (message: string) =>
+      context.addIssue({
+        code: 'custom',
+        path: ['startedAt'],
+        message,
+      });
+    if (!start) {
+      issue(
+        manilaDateTimeOccurrences(values.startedAt).length > 1
+          ? 'Choose the UTC offset for this repeated time.'
+          : 'Enter a valid date and time in Manila.',
+      );
+    } else if (Date.parse(start) > Date.now()) {
+      issue('Choose a trip start at or before the current time.');
+    } else if (
+      trip?.completedAt &&
+      Date.parse(start) > Date.parse(trip.completedAt)
+    ) {
+      issue('Choose a start at or before the recorded completion.');
+    }
+  });
+}
+
 function TripSteps({
   csrfToken,
   trip,
   vehicles,
   editing,
+  blocked,
   onDone,
   onCancel,
 }: {
@@ -350,6 +411,7 @@ function TripSteps({
   vehicles?: Pick<NewTripContext, 'assignedVehicle' | 'availableVehicles'>;
   /** A queued start trip being edited from Needs attention. */
   editing?: QueuedEntry;
+  blocked?: string;
   onDone?: (saved: Trip) => void;
   onCancel?: () => void;
 }): JSX.Element {
@@ -362,11 +424,17 @@ function TripSteps({
   const [step, setStep] = useState(0);
   const [failure, setFailure] = useState<'network' | string | null>(null);
   const [openTripId, setOpenTripId] = useState<string | null>(null);
+  const [signInNeeded, setSignInNeeded] = useState(false);
   const [photo, setPhoto] = useState<PickedPhoto | undefined>(
-    editing?.photos[0] && { file: editing.photos[0].file, fileId: null },
+    editing?.photos[0] && {
+      file: editing.photos[0].file,
+      fileId: editing.photos[0].fileId,
+    },
   );
   const form = useForm<TripFormValues>({
-    resolver: zodResolver(tripFormSchema),
+    resolver: zodResolver(
+      editing ? tripFormSchema : manualTripStartSchema(trip),
+    ),
     defaultValues: editing
       ? entryDefaults(editing, crypto.randomUUID(), vehicles?.assignedVehicle)
       : defaults(trip, vehicles?.assignedVehicle),
@@ -385,11 +453,14 @@ function TripSteps({
   }, [step, isOffice]);
 
   /** AC-42.1: the same checks ran; the entry and its photo wait on the phone. */
-  async function queueStart(values: TripFormValues): Promise<void> {
+  async function queueStart(
+    values: TripFormValues,
+    capturedAt: string,
+  ): Promise<void> {
     if (!userId || !photo) throw new Error('Only a driver can queue a trip.');
     // The photo id is added at send time, once the photo is uploaded.
     const payload = Object.fromEntries(
-      Object.entries(toBody(values)).filter(
+      Object.entries(toBody(values, editing?.capturedAt)).filter(
         ([key]) => key !== 'odometerInPhotoId',
       ),
     );
@@ -413,6 +484,7 @@ function TripSteps({
         startLocalId: null,
       },
       editing,
+      capturedAt,
     );
     toast.success(QUEUED_MESSAGE);
     router.push(editing ? '/m/outbox' : '/m');
@@ -422,31 +494,41 @@ function TripSteps({
     setFailure(null);
     setOpenTripId(null);
     const canQueue = !trip && !!userId && !!photo;
+    if (blocked) return;
     if (canQueue && (editing || (await shouldQueue(userId, [photo])))) {
-      await queueStart(values);
+      await queueStart(values, editing?.capturedAt ?? new Date().toISOString());
       return;
     }
+    const attemptedAt = new Date().toISOString();
     try {
       await saveOnline(values);
     } catch (error) {
-      if (!canQueue || !isNetworkError(error)) throw error;
+      if (!canQueue || !isUncertainSave(error)) throw error;
       // Lost signal mid-save: the same Idempotency-Key and photo id go in the outbox.
-      await queueStart(values);
+      await queueStart(values, attemptedAt);
     }
   }
 
   async function saveOnline(values: TripFormValues): Promise<void> {
+    const token = signInNeeded
+      ? (await getBrowserApi().request<{ csrfToken: string }>('/auth/me'))
+          .csrfToken
+      : csrfToken;
     const saved = await getBrowserApi().request<Trip>(
       trip ? checklistUrl(trip.id) : '/checklists',
       trip
         ? {
             method: 'PATCH',
-            csrfToken,
-            json: changedBody(values, form.formState.dirtyFields),
+            csrfToken: token,
+            json: changedBody(
+              values,
+              form.formState.dirtyFields,
+              trip.startedAt,
+            ),
           }
         : {
             method: 'POST',
-            csrfToken,
+            csrfToken: token,
             json: toBody(values),
             headers: { 'Idempotency-Key': idempotencyKey },
           },
@@ -474,6 +556,14 @@ function TripSteps({
   }
 
   function handleSaveError(error: unknown): void {
+    if (needsSignIn(error)) {
+      setSignInNeeded(true);
+      return;
+    }
+    if (error instanceof OutboxDraftError) {
+      setFailure(error.message);
+      return;
+    }
     if (!(error instanceof ApiError)) {
       setFailure('network');
       return;
@@ -486,7 +576,10 @@ function TripSteps({
       setOpenTripId(openId);
       return;
     }
-    if (error.code === 'ODOMETER_BELOW_PREVIOUS') {
+    if (
+      error.code === 'ODOMETER_BELOW_PREVIOUS' &&
+      !error.details.some(({ field }) => field === 'startedAt')
+    ) {
       setStep(1);
       form.setError('odometerIn', { message: error.message });
       return;
@@ -568,7 +661,9 @@ function TripSteps({
           </section>
           {OFFICE_TRIP_SECTIONS.map(({ step, tour }) => (
             <section key={step} className="space-y-4" data-tour={tour}>
-              <h3 className="text-base font-semibold">{tripSteps[step].title}</h3>
+              <h3 className="text-base font-semibold">
+                {tripSteps[step].title}
+              </h3>
               <StepBody
                 step={step}
                 form={form}
@@ -604,7 +699,11 @@ function TripSteps({
   return (
     <form
       noValidate
-      onSubmit={(event) => void form.handleSubmit(submit)(event)}
+      onSubmit={(event) =>
+        void form.handleSubmit(submit, (errors) => {
+          if (errors.startedAt) setStep(0);
+        })(event)
+      }
       className="flex min-h-[calc(100svh-5rem)] flex-col"
     >
       <div className="flex-1 space-y-6">
@@ -623,6 +722,8 @@ function TripSteps({
           </Button>
         )}
         <StepHeader step={step} headingRef={heading} />
+        {signInNeeded && <SignInToSave />}
+        {blocked && <OutboxDraftNotice message={blocked} photo={photo?.file} />}
         {alerts}
         <div data-tour={step === 0 ? undefined : 'trip-step'}>
           <StepBody
@@ -633,6 +734,8 @@ function TripSteps({
             choices={choices}
             lockedVehicle={trip?.vehicle ?? vehicles?.assignedVehicle ?? null}
             lastOut={lastOut}
+            capturedAt={editing?.capturedAt}
+            blocked={!!blocked}
             photo={
               !trip && userId ? { value: photo, onChange: setPhoto } : undefined
             }
@@ -647,6 +750,7 @@ function TripSteps({
         isEdit={!!trip}
         onBack={() => setStep(step - 1)}
         onNext={() => void goNext()}
+        blocked={!!blocked}
       />
     </form>
   );
@@ -758,6 +862,7 @@ function ActionBar({
   isEdit,
   onBack,
   onNext,
+  blocked = false,
 }: {
   step: number;
   isLast: boolean;
@@ -766,6 +871,7 @@ function ActionBar({
   isEdit: boolean;
   onBack: () => void;
   onNext: () => void;
+  blocked?: boolean;
 }) {
   const saveLabel = hasFailed ? 'Retry' : isEdit ? 'Save changes' : 'Save trip';
   return (
@@ -792,6 +898,7 @@ function ActionBar({
           size="lg"
           className={step > 0 ? 'h-12 flex-[4]' : 'h-12 flex-1'}
           isPending={isSubmitting}
+          disabled={blocked}
         >
           {saveLabel}
         </Button>
@@ -820,6 +927,8 @@ function StepBody({
   lockedVehicle,
   lastOut,
   photo,
+  capturedAt,
+  blocked,
 }: {
   step: number;
   form: Form;
@@ -829,9 +938,18 @@ function StepBody({
   lockedVehicle: { plateNumber: string; brand: string; model: string } | null;
   lastOut?: string | null;
   photo?: KeptPhoto;
+  capturedAt?: string;
+  blocked?: boolean;
 }): JSX.Element {
   if (step === 0)
-    return <VehicleStep form={form} choices={choices} locked={lockedVehicle} />;
+    return (
+      <VehicleStep
+        form={form}
+        choices={choices}
+        locked={lockedVehicle}
+        capturedAt={capturedAt}
+      />
+    );
   if (step === 1)
     return (
       <OdometerStep
@@ -840,12 +958,13 @@ function StepBody({
         lastOut={lastOut}
         isEdit={!!trip}
         photo={photo}
+        blocked={blocked}
       />
     );
   if (step === 2) return <InspectionAnswers form={form} />;
   if (step === 3) return <ToolsStep form={form} />;
   if (step === 4) return <RemarksStep form={form} />;
-  return <ReviewStep form={form} />;
+  return <ReviewStep form={form} capturedAt={capturedAt} />;
 }
 
 function useSiteOptions() {
@@ -863,12 +982,15 @@ function VehicleStep({
   form,
   choices,
   locked,
+  capturedAt,
 }: {
   form: Form;
   choices: VehicleChoice[];
   locked: { plateNumber: string; brand: string; model: string } | null;
+  capturedAt?: string;
 }) {
   const sites = useSiteOptions();
+  const startOffset = useWatch({ control: form.control, name: 'startOffset' });
   return (
     <div className="space-y-5">
       {locked ? (
@@ -897,13 +1019,28 @@ function VehicleStep({
           )}
         />
       )}
-      <Controller
-        name="startedAt"
-        control={form.control}
-        render={({ field, fieldState }) => (
-          <TripStartedAtField {...field} error={fieldState.error?.message} />
-        )}
-      />
+      {capturedAt ? (
+        <FormSection title="Captured trip start (Manila time)">
+          <p>{formatManilaDateTime(capturedAt)}</p>
+        </FormSection>
+      ) : (
+        <Controller
+          name="startedAt"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <TripStartedAtField
+              {...field}
+              offset={startOffset}
+              onOffsetChange={(offset) => form.setValue('startOffset', offset)}
+              onChange={(value) => {
+                form.setValue('startOffset', '');
+                field.onChange(value);
+              }}
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+      )}
       {(['originSiteId', 'destinationSiteId'] as const).map((name) => (
         <Controller
           key={name}
@@ -932,6 +1069,7 @@ function OdometerStep({
   isEdit,
   photo,
   photoLabel = 'Photo of the odometer',
+  blocked,
 }: {
   form: Form;
   csrfToken: string;
@@ -939,6 +1077,7 @@ function OdometerStep({
   isEdit: boolean;
   photo?: KeptPhoto;
   photoLabel?: string;
+  blocked?: boolean;
 }) {
   return (
     <div className="space-y-5">
@@ -967,6 +1106,7 @@ function OdometerStep({
         control={form.control}
         render={({ field, fieldState }) => (
           <CameraField
+            disabled={blocked}
             category="ODOMETER_PHOTO"
             label={photoLabel}
             csrfToken={csrfToken}
@@ -1148,7 +1288,7 @@ function RemarksStep({ form }: { form: Form }) {
   );
 }
 
-function ReviewStep({ form }: { form: Form }) {
+function ReviewStep({ form, capturedAt }: { form: Form; capturedAt?: string }) {
   const values = form.getValues();
   const flagged = inspectionItems.filter(
     ({ key }) => values.inspection[key] !== 'GOOD',
@@ -1172,9 +1312,7 @@ function ReviewStep({ form }: { form: Form }) {
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3">
         <dt className="text-muted-foreground">Started</dt>
         <dd>
-          {formatManilaDateTime(
-            fromManilaDateTimeInput(values.startedAt) ?? '',
-          )}
+          {formatManilaDateTime(capturedAt ?? resolveStart(values) ?? '')}
         </dd>
         <dt className="text-muted-foreground">Odometer in</dt>
         <dd className="font-mono">{formatOdometer(values.odometerIn)}</dd>

@@ -96,8 +96,12 @@ afterEach(() => {
   request.mockReset();
 });
 
-function show(props: { entry?: FuelEntry } = {}): void {
-  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+function show(props: { entry?: FuelEntry } = {}, listApi = list): void {
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: listApi,
+    request,
+    upload: vi.fn(),
+  });
   render(
     <QueryClientProvider
       client={
@@ -161,17 +165,27 @@ it('sends only the chosen consumer, with the other side as null', () => {
   });
 });
 
-it('keeps decimals to their places and shows the price per liter live (decimal inputs)', async () => {
+it('retains an over-precision draft, blocks submission, and updates the price once corrected', async () => {
   show();
   const actual = screen.getByRole('textbox', { name: 'Actual amount (PHP)' });
-  await userEvent.type(actual, '1985.405');
-  expect(actual).toHaveValue('1985.40');
+  await userEvent.type(actual, '1985.40');
   const liters = screen.getByRole('textbox', { name: 'Liters' });
-  await userEvent.type(liters, '38.2505');
+  await userEvent.type(liters, '38.250');
   expect(liters).toHaveValue('38.250');
   expect(screen.getByText('₱51.91 per liter')).toBeInTheDocument();
-  await userEvent.type(screen.getByLabelText('Odometer (km)'), '12.34');
-  expect(screen.getByLabelText('Odometer (km)')).toHaveValue('12.3');
+  const user = userEvent.setup();
+  await user.click(actual);
+  await user.keyboard('{Control>}a{/Control}');
+  await user.paste('1985.405');
+  expect(actual).toHaveValue('1985.405');
+  await user.click(screen.getByRole('button', { name: 'Record fuel' }));
+  expect(
+    await screen.findByText('Use up to 16 whole digits and 2 decimals.'),
+  ).toBeVisible();
+  expect(request).not.toHaveBeenCalled();
+  await user.clear(actual);
+  await user.type(actual, '1985.40');
+  expect(screen.getByText('₱51.91 per liter')).toBeInTheDocument();
 });
 
 it('refuses zero amounts before sending', async () => {
@@ -195,6 +209,47 @@ it('shows the last fuel odometer and fills the driver from the vehicle', async (
   ).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /^Driver/ })).toHaveTextContent(
     'Juan D. Cruz',
+  );
+});
+
+it('submits the assigned driver from a page-two vehicle when the driver list omits them', async () => {
+  const paginated = vi.fn().mockImplementation((path: string) => {
+    const url = new URL(path, 'http://x');
+    if (url.pathname === '/drivers') {
+      return Promise.resolve({ data: [], meta: { totalPages: 0 } });
+    }
+    if (url.pathname === '/vehicles' && !url.searchParams.has('ownership')) {
+      return Promise.resolve({
+        data: url.searchParams.get('page') === '2' ? [vehicle] : [],
+        meta: { totalPages: 2 },
+      });
+    }
+    return list(path);
+  });
+  request.mockResolvedValueOnce(entry);
+  show({}, paginated);
+  await choose(/^Vehicle/, 'NBC 1234 · Mitsubishi L300');
+  expect(screen.getByRole('button', { name: /^Driver/ })).toHaveTextContent(
+    'Juan D. Cruz',
+  );
+  await userEvent.type(screen.getByLabelText('Odometer (km)'), '48300');
+  await userEvent.type(screen.getByLabelText('PO number'), 'PO-9');
+  for (const name of ['PO amount (PHP)', 'Actual amount (PHP)']) {
+    await userEvent.type(screen.getByRole('textbox', { name }), '100');
+  }
+  await userEvent.type(screen.getByRole('textbox', { name: 'Liters' }), '2');
+  await choose(/^Department/, 'Operations');
+  await choose(/^Site area/, 'Calapan');
+  await chooseSelectOption('Fuel station', 'Petron Calapan');
+  await userEvent.click(screen.getByRole('button', { name: 'Record fuel' }));
+  expect(request).toHaveBeenCalledWith(
+    '/fuel-entries',
+    expect.objectContaining({
+      json: expect.objectContaining({
+        vehicleId: vehicle.id,
+        driverId: driver.id,
+      }),
+    }),
   );
 });
 

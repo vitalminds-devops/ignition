@@ -475,6 +475,49 @@ it('exports approved orders, receipts, materials, and per-vehicle fuel efficienc
   );
   expect(fuel.getWorksheet('Fuel entries')?.getCell('J7').value).toBe(40);
   expect(fuel.getWorksheet('Fuel efficiency')?.getCell('D7').value).toBe(7.5);
+
+  await prisma.fuelEntry.createMany({
+    data: [
+      {
+        ...fields,
+        poNumber: 'PRECISION-EXACT',
+        purchaseDate: new Date('2026-11-02'),
+        odometer: 191,
+        actualAmount: '9999999999999999.99',
+        liters: '0.008',
+      },
+      {
+        ...fields,
+        poNumber: 'PRECISION-ROUND-TRIP',
+        purchaseDate: new Date('2026-11-03'),
+        odometer: 192,
+        actualAmount: '1234567890123456.00',
+        liters: '1.000',
+      },
+      {
+        ...fields,
+        poNumber: 'PRECISION-NUMERIC',
+        purchaseDate: new Date('2026-11-04'),
+        odometer: 193,
+        actualAmount: '1234567890123.45',
+        liters: '1.000',
+      },
+    ],
+  });
+  const preciseFuel = await workbookOf(
+    exportReport('fuel-entries', office.Cookie, {
+      vehicleId,
+      from: '2026-11-02',
+    }),
+  );
+  const prices = preciseFuel
+    .getWorksheet('Fuel entries')
+    ?.getColumn('J').values;
+  expect(prices?.slice(7)).toEqual([
+    1234567890123.45,
+    '1234567890123456.00',
+    '1249999999999999998.75',
+  ]);
 });
 
 it('TC-39.3 accepts 50,000 data rows and rejects 50,001 before auditing or streaming', async () => {

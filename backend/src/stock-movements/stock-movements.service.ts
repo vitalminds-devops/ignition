@@ -308,8 +308,15 @@ export class StockMovementsService {
       });
     }
     if (stockAfter.gt(maxStock)) {
+      const message = 'The resulting stock cannot exceed 9,999,999,999.99.';
       throw new ApiException(400, 'VALIDATION_FAILED', {
-        message: 'The resulting stock is too large.',
+        message,
+        details: [
+          {
+            field: input.type === 'ADJUSTED' ? 'quantityChange' : 'quantity',
+            message,
+          },
+        ],
       });
     }
 

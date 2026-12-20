@@ -2,11 +2,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { addOutboxEntry, outboxStore } from './outbox-store';
 import type { QueuedEntry } from './outbox-store';
-import { queueEntry, shouldQueue } from './queue-entry';
+import { queueEntry, retryQueuedCapture, shouldQueue } from './queue-entry';
 import type { QueueInput } from './queue-entry';
 
 vi.mock('./outbox-store', () => ({
-  outboxStore: { list: vi.fn(), put: vi.fn(), settle: vi.fn() },
+  outboxStore: { list: vi.fn(), update: vi.fn(), settle: vi.fn() },
   addOutboxEntry: vi.fn(),
 }));
 const sendOutbox = vi.hoisted(() => vi.fn());
@@ -104,6 +104,9 @@ it('adds a new entry with the form key and capture time, then sends', async () =
 
 it('puts an edited entry back as Waiting in its place with a new key and photos to upload', async () => {
   const entry = stored();
+  vi.mocked(outboxStore.update).mockImplementation(
+    async (expected, changes) => ({ ...expected, ...changes }),
+  );
 
   await queueEntry(
     DRIVER_ID,
@@ -111,16 +114,67 @@ it('puts an edited entry back as Waiting in its place with a new key and photos 
     entry,
   );
 
-  const [saved] = vi.mocked(outboxStore.put).mock.calls[0];
-  expect(saved).toMatchObject({
+  const [expected, saved] = vi.mocked(outboxStore.update).mock.calls[0];
+  expect(expected).toMatchObject({
     seq: 4,
     localId: 'local-4',
     capturedAt: '2026-12-07T01:00:00.000Z',
+  });
+  expect(saved).toMatchObject({
     payload: { location: 'Port' },
     status: 'WAITING',
     error: null,
   });
   expect(saved.idempotencyKey).not.toBe('form-key');
-  expect(saved.photos[0].fileId).toBeNull();
+  expect(saved.photos?.[0].fileId).toBeNull();
   expect(addOutboxEntry).not.toHaveBeenCalled();
 });
+
+it('retries a legacy capture error without rewriting the original attempt', async () => {
+  const entry = stored({
+    error: {
+      code: 'CAPTURED_AT_OUT_OF_RANGE',
+      message: 'Capture rejected.',
+      details: [],
+    },
+  });
+  vi.mocked(outboxStore.update).mockImplementation(
+    async (expected, changes) => ({
+      ...expected,
+      ...changes,
+    }),
+  );
+  await expect(retryQueuedCapture(entry)).resolves.toBe(true);
+  expect(outboxStore.update).toHaveBeenCalledWith(entry, {
+    status: 'WAITING',
+    error: null,
+  });
+});
+
+it.each(['FILE_CATEGORY_MISMATCH', 'CAPTURED_AT_OUT_OF_RANGE'])(
+  'refuses replacement of an entry requiring office correction (%s)',
+  async (code) => {
+    const entry = stored({
+      error: {
+        code,
+        message: 'Needs correction.',
+        details:
+          code === 'CAPTURED_AT_OUT_OF_RANGE'
+            ? [
+                {
+                  field: 'capturedAt',
+                  code: 'BEFORE_START',
+                  message: 'Capture before start.',
+                },
+              ]
+            : [],
+      },
+    });
+    await expect(queueEntry(DRIVER_ID, input, entry)).rejects.toThrow(
+      'Contact the office',
+    );
+    expect(outboxStore.update).not.toHaveBeenCalled();
+    expect(addOutboxEntry).not.toHaveBeenCalled();
+    expect(sendOutbox).not.toHaveBeenCalled();
+  },
+);

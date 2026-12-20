@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -80,6 +81,7 @@ async function enter(reading: string): Promise<void> {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.useRealTimers();
 });
 
 it('shows the distance as the reading is typed', async () => {
@@ -145,7 +147,11 @@ it('shows ODOMETER_OUT_BELOW_IN on the reading', async () => {
   ).toBeTruthy();
 });
 
-function showOffline(trip: { id: string | null; odometerIn: string }) {
+function showOffline(trip: {
+  id: string | null;
+  odometerIn: string;
+  startedAt?: string;
+}) {
   vi.mocked(shouldQueue).mockResolvedValue(true);
   vi.mocked(queueEntry).mockResolvedValue();
   const request = vi.fn();
@@ -167,6 +173,35 @@ function showOffline(trip: { id: string | null; odometerIn: string }) {
   );
   return request;
 }
+
+it('keeps a new early offline end draft and queues it when the local clock reaches the start', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const startedAt = '2026-12-20T01:04:00.000Z';
+  vi.setSystemTime(new Date('2026-12-20T01:00:00.000Z'));
+  const request = showOffline({ id: null, odometerIn: '48231.5', startedAt });
+  await enter('48302');
+  const save = screen.getByRole('button', { name: 'End trip' });
+  await userEvent.click(save);
+  expect(
+    await screen.findByText(/when the recorded trip starts/),
+  ).toBeVisible();
+  expect(screen.getByLabelText(/^Odometer out/)).toHaveValue('48302');
+  expect(queueEntry).not.toHaveBeenCalled();
+
+  vi.setSystemTime(new Date(startedAt));
+  await userEvent.click(save);
+  expect(queueEntry).toHaveBeenCalledWith(
+    'user-driver',
+    expect.objectContaining({
+      startLocalId: 'start-1',
+      payload: { odometerOut: '48302' },
+      photos: [expect.objectContaining({ file: PHOTO })],
+    }),
+    undefined,
+    startedAt,
+  );
+  expect(request).not.toHaveBeenCalled();
+});
 
 it('keeps an end trip on the phone without signal, waiting for its queued start', async () => {
   const request = showOffline({ id: null, odometerIn: '48231.5' });
@@ -196,6 +231,7 @@ it('keeps an end trip on the phone without signal, waiting for its queued start'
       startLocalId: 'start-1',
     },
     undefined,
+    expect.any(String),
   );
 });
 
@@ -222,6 +258,7 @@ it('confirms a trip over 1,000 km on the phone before queueing it', async () => 
         confirmWarnings: ['TRIP_DISTANCE_HIGH'],
       }),
       undefined,
+      expect.any(String),
     ),
   );
 });

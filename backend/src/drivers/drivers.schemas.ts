@@ -1,13 +1,15 @@
 import { z } from 'zod';
 import {
   booleanQuerySchema,
+  databaseText,
   idSchema,
   paginationQuerySchema,
+  storedDaySchema,
 } from '#src/common/schemas.js';
 import { LicenseType } from '#src/generated/prisma/enums.js';
 import { toE164Mobile } from './driver-rules.js';
 
-const nameSchema = z.string().trim().min(1).max(100);
+const nameSchema = databaseText.trim().min(1).max(100);
 const daySchema = z.iso.date();
 const contactNumberSchema = z
   .string()
@@ -25,13 +27,12 @@ const contactNumberSchema = z
 
 const driverFields = {
   firstName: nameSchema,
-  middleName: z.string().trim().max(100).nullable().optional(),
+  middleName: databaseText.trim().max(100).nullable().optional(),
   lastName: nameSchema,
-  birthdate: daySchema,
+  birthdate: storedDaySchema,
   contactNumber: contactNumberSchema,
   partnerId: idSchema.nullable().optional(),
-  licenseNumber: z
-    .string()
+  licenseNumber: databaseText
     .trim()
     .min(1)
     .max(30)

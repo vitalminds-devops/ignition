@@ -65,20 +65,35 @@ export class AuditService {
 
   async record(tx: Prisma.TransactionClient, event: AuditEvent): Promise<void> {
     await tx.auditLog.create({
-      data: {
-        action: event.action,
-        actorId: event.actorId,
-        entityType: event.entityType,
-        entityId: event.entityId,
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- nestjs-cls types getId() as string, but it is undefined outside a request
-        requestId: this.cls.getId()?.slice(0, 64),
-        changes: buildAuditDiff(event.before, event.after),
-        metadata: event.metadata
-          ? sanitizeAuditRecord(event.metadata)
-          : undefined,
-      },
+      data: this.writeData(event),
       select: { id: true },
     });
+  }
+
+  async recordMany(
+    tx: Prisma.TransactionClient,
+    events: AuditEvent[],
+  ): Promise<void> {
+    if (events.length) {
+      await tx.auditLog.createMany({
+        data: events.map((event) => this.writeData(event)),
+      });
+    }
+  }
+
+  private writeData(event: AuditEvent): Prisma.AuditLogCreateManyInput {
+    return {
+      action: event.action,
+      actorId: event.actorId,
+      entityType: event.entityType,
+      entityId: event.entityId,
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- nestjs-cls types getId() as string, but it is undefined outside a request
+      requestId: this.cls.getId()?.slice(0, 64),
+      changes: buildAuditDiff(event.before, event.after),
+      metadata: event.metadata
+        ? sanitizeAuditRecord(event.metadata)
+        : undefined,
+    };
   }
 
   // Decorated handlers use this client for every write in the audited operation.

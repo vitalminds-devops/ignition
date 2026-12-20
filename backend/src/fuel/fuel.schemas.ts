@@ -2,8 +2,10 @@ import { z } from 'zod';
 import { confirmWarningsSchema } from '#src/common/confirmations.js';
 import {
   booleanQuerySchema,
+  databaseText,
   idSchema,
   paginationQuerySchema,
+  storedDaySchema,
 } from '#src/common/schemas.js';
 import { FuelConsumerType } from '#src/generated/prisma/enums.js';
 
@@ -25,7 +27,7 @@ function positiveDecimal(places: keyof typeof DECIMAL_PATTERNS, label: string) {
 }
 
 const fuelFields = {
-  purchaseDate: z.iso.date(),
+  purchaseDate: storedDaySchema,
   consumerType: z.enum(FuelConsumerType),
   vehicleId: idSchema.nullable().optional(),
   containerId: idSchema.nullable().optional(),
@@ -35,16 +37,16 @@ const fuelFields = {
     .regex(/^\d{1,9}(\.\d)?$/, 'Use a reading with up to one decimal.')
     .nullable()
     .optional(),
-  poNumber: z.string().trim().min(1).max(50),
+  poNumber: databaseText.trim().min(1).max(50),
   poAmount: positiveDecimal(2, 'The PO amount'),
   actualAmount: positiveDecimal(2, 'The actual amount'),
   liters: positiveDecimal(3, 'Liters'),
-  salesInvoice: z.string().trim().max(50).nullable().optional(),
+  salesInvoice: databaseText.trim().max(50).nullable().optional(),
   fuelStationId: idSchema,
   departmentId: idSchema,
   siteAreaId: idSchema,
   driverId: idSchema.nullable().optional(),
-  note: z.string().trim().max(2000).nullable().optional(),
+  note: databaseText.trim().max(2000).nullable().optional(),
   confirmWarnings: confirmWarningsSchema,
 };
 

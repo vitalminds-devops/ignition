@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
@@ -144,6 +144,26 @@ it('shows a license number already in use on its field (AC-25.2)', async () => {
   expect(screen.getByRole('tab', { name: 'License' })).toHaveAttribute(
     'aria-selected',
     'true',
+  );
+});
+
+it('opens the Person tab and focuses Birthdate for a server field error', async () => {
+  const message = 'Choose a birthdate before today.';
+  request.mockRejectedValueOnce(
+    new ApiError(400, {
+      code: 'VALIDATION_FAILED',
+      message: 'Some fields are invalid.',
+      details: [{ field: 'birthdate', message }],
+    }),
+  );
+  show(fullDriver);
+  await userEvent.click(screen.getByRole('tab', { name: 'License' }));
+  await userEvent.type(screen.getByLabelText('License number'), '0');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  const birthdate = await screen.findByRole('button', { name: 'Birthdate' });
+  await waitFor(() => expect(birthdate).toHaveFocus());
+  expect(birthdate).toHaveAccessibleDescription(
+    expect.stringContaining(message),
   );
 });
 

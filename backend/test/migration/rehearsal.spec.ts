@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   destinationId,
   historicalTimestamp,
+  rehearsalLookupName,
   resolveBusinessId,
   sourceTimestamp,
   sourceTimestamps,
@@ -14,6 +15,16 @@ import {
 import { fromDay, toDay } from '../../src/compliance/compliance-view.js';
 
 describe('disposable rehearsal', () => {
+  it('bounds generated lookup keys using the effective source name', () => {
+    const source = 'vehicle_companies.name (42)';
+    const name = 'İ'.repeat(50);
+    expect(rehearsalLookupName('  ' + name + '  ', source)).toEqual({
+      name,
+      nameKey: name.toLowerCase(),
+    });
+    expect(() => rehearsalLookupName(name + 'x', source)).toThrow(source);
+    expect(() => rehearsalLookupName('A\0B', source)).toThrow(source);
+  });
   const reader = {
     url: 'postgresql://reader:example@127.0.0.1:55432/vms_migration_rehearsal?schema=public',
     database: 'vms_migration_rehearsal',

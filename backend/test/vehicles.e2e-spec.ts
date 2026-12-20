@@ -241,6 +241,51 @@ it('refuses a plate already in use, ignoring case, spaces, and dashes (TC-04.3, 
     .expect(200);
 });
 
+it('bounds the normalized plate on create and PATCH', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const exact = 'A' + 'ß'.repeat(9) + '1';
+  const oversized = exact + '2';
+  const failure = await http()
+    .post(vehicles)
+    .set(session)
+    .send(companyBody({ plateNumber: oversized }))
+    .expect(400);
+  expect(errorOf(failure.body).details).toMatchObject([
+    { field: 'plateNumber' },
+  ]);
+  const created = await http()
+    .post(vehicles)
+    .set(session)
+    .send(companyBody({ plateNumber: exact }))
+    .expect(201);
+  const { id } = dataOf(created.body) as VehicleBody;
+  const url = `${vehicles}/${id}`;
+  const edit = await http()
+    .patch(url)
+    .set(session)
+    .send({ plateNumber: oversized })
+    .expect(400);
+  expect(errorOf(edit.body).details).toMatchObject([{ field: 'plateNumber' }]);
+  await prisma.vehicle.update({
+    where: { id },
+    data: { plateNumber: oversized },
+  });
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ plateNumber: oversized, brand: 'Isuzu' })
+    .expect(200);
+  const corrected = 'B' + exact.slice(1);
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ plateNumber: corrected })
+    .expect(200);
+  await expect(
+    prisma.vehicle.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({ plateKey: corrected.toUpperCase() });
+});
+
 it('checks lookup types and active values on save', async () => {
   const session = await sessionFor('FLEET_OFFICER');
   const inactive = await createLookupValue(prisma, {

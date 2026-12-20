@@ -88,8 +88,13 @@ function show(
     order?: JobOrder;
     prefill?: Parameters<typeof JobOrderForm>[0]['prefill'];
   } = {},
+  listApi = list,
 ): void {
-  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: listApi,
+    request,
+    upload: vi.fn(),
+  });
   render(
     <QueryClientProvider
       client={
@@ -100,6 +105,43 @@ function show(
     </QueryClientProvider>,
   );
 }
+
+it('submits a page-two vehicle and its assigned driver even when the driver is outside the picker results', async () => {
+  const assigned = { id: 'driver-2', name: 'Juan D. Cruz' };
+  const loadedVehicle = { ...order.vehicle, currentDriver: assigned };
+  const paginated = vi.fn().mockImplementation((path: string) => {
+    const url = new URL(path, 'http://x');
+    if (url.pathname !== '/vehicles') return list(path);
+    return Promise.resolve({
+      data: url.searchParams.get('page') === '2' ? [loadedVehicle] : [],
+      meta: { totalPages: 2 },
+    });
+  });
+  request.mockResolvedValueOnce(order);
+  show({}, paginated);
+  await userEvent.click(
+    await screen.findByRole('button', { name: /^Vehicle/ }),
+  );
+  await userEvent.click(
+    await screen.findByRole('option', { name: /NBC 1234/ }),
+  );
+  expect(screen.getByRole('button', { name: /^Driver/ })).toHaveTextContent(
+    assigned.name,
+  );
+  await userEvent.type(screen.getByLabelText('Complaint'), 'Change oil');
+  await userEvent.click(
+    screen.getByRole('button', { name: /Create job order/ }),
+  );
+  expect(request).toHaveBeenCalledWith(
+    '/job-orders',
+    expect.objectContaining({
+      json: expect.objectContaining({
+        vehicleId: loadedVehicle.id,
+        driverId: assigned.id,
+      }),
+    }),
+  );
+});
 
 it('fills a line from the picked part and totals the materials live', async () => {
   show();

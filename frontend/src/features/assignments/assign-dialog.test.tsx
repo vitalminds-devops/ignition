@@ -57,10 +57,24 @@ function page(data: unknown[]) {
 }
 
 /** The driver has `current`; NEW 222 is free. */
-function mockApi(driverCurrent: Assignment | null = current): void {
+function mockApi(
+  driverCurrent: Assignment | null = current,
+  vehicleOnPageTwo = false,
+): void {
   list.mockImplementation((path: string) => {
-    if (path.startsWith('/vehicles'))
+    if (path.startsWith('/vehicles')) {
+      if (vehicleOnPageTwo) {
+        const number = new URLSearchParams(path.split('?')[1]).has('page')
+          ? 2
+          : 1;
+        const result = page(number === 1 ? [] : [freeVehicle]);
+        return Promise.resolve({
+          ...result,
+          meta: { ...result.meta, page: number, totalPages: 2 },
+        });
+      }
       return Promise.resolve(page([freeVehicle]));
+    }
     if (path.includes('driverId=driver-1'))
       return Promise.resolve(page(driverCurrent ? [driverCurrent] : []));
     return Promise.resolve(page([]));
@@ -150,7 +164,7 @@ it.each(['assign', 'release'] as const)(
 );
 
 it('sends the current assignment ids it loaded and says it is a transfer (AC-26.2, AC-26.4)', async () => {
-  mockApi();
+  mockApi(current, true);
   request.mockResolvedValueOnce({ ...current, id: 'assignment-new' });
   showFromDriverPage();
   await pickVehicleAndSave();

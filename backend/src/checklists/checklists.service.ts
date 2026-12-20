@@ -53,6 +53,19 @@ const kmFormat = new Intl.NumberFormat('en-PH', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
+const tripStartFormat = new Intl.DateTimeFormat('en-PH', {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+  timeZone: 'Asia/Manila',
+});
+
+function assertManualStart(start: Date, now: Date): void {
+  if (start > now)
+    throw invalid(
+      'startedAt',
+      'Choose a trip start at or before the current time.',
+    );
+}
 
 export interface VehicleChoice extends VehicleRef {
   lastOdometerOut: string | null;
@@ -171,7 +184,9 @@ export class ChecklistsService {
   ): Promise<AuditedResult<ChecklistView>> {
     const tx = this.audit.getTransaction();
     const { user } = this.session();
-    if (input.capturedAt) assertCapturedAt(input.capturedAt, this.clock());
+    const now = this.clock();
+    if (input.capturedAt) assertCapturedAt(input.capturedAt, now);
+    else assertManualStart(input.startedAt, now);
     const driverId = await this.resolveDriver(tx, input.driverId);
     ForbiddenError.from(this.ability()).throwUnlessCan(
       'create',
@@ -234,8 +249,13 @@ export class ChecklistsService {
       'update',
       subject('Checklist', before),
     );
-    if (input.capturedAt)
-      assertCapturedAt(input.capturedAt, this.clock(), before.startedAt);
+    const now = this.clock();
+    if (input.capturedAt) {
+      assertCapturedAt(input.capturedAt, now, before.startedAt);
+    } else if (now < before.startedAt) {
+      const message = `Try again at ${tripStartFormat.format(before.startedAt)} Manila time, when the recorded trip starts.`;
+      throw new ApiException(422, 'TRIP_START_IN_FUTURE', { message });
+    }
     const odometerOut = new Prisma.Decimal(input.odometerOut);
     assertOutNotBelowIn(before.odometerIn, odometerOut);
     const distance = tripDistance(before.odometerIn, odometerOut);
@@ -248,7 +268,7 @@ export class ChecklistsService {
         odometerOut,
         odometerOutPhotoId: input.odometerOutPhotoId,
         distance,
-        completedAt: input.capturedAt ?? this.clock(),
+        completedAt: input.capturedAt ?? now,
       },
       select: checklistSelect,
     });
@@ -267,7 +287,19 @@ export class ChecklistsService {
       subject('Checklist', before),
     );
     const { confirmWarnings, inspection, tools, ...fields } = input;
-    const distance = await this.checkReadings(tx, before, input);
+    const startChanged =
+      input.startedAt !== undefined &&
+      input.startedAt.getTime() !== before.startedAt.getTime();
+    if (startChanged && input.startedAt) {
+      assertManualStart(input.startedAt, this.clock());
+      if (before.completedAt && input.startedAt > before.completedAt) {
+        throw invalid(
+          'startedAt',
+          'Choose a start at or before the recorded completion.',
+        );
+      }
+    }
+    const distance = await this.checkReadings(tx, before, input, startChanged);
     if (distance) assertConfirmed(warningsFor(distance), confirmWarnings);
     await assertLookupReferences(tx, [
       {
@@ -309,6 +341,7 @@ export class ChecklistsService {
     tx: Tx,
     before: ChecklistRecord,
     input: UpdateChecklistInput,
+    startChanged: boolean,
   ): Promise<Prisma.Decimal | undefined> {
     if (
       before.status === 'OPEN' &&
@@ -331,15 +364,40 @@ export class ChecklistsService {
     const odometerIn = input.odometerIn
       ? new Prisma.Decimal(input.odometerIn)
       : before.odometerIn;
-    if (isInChanged) {
-      await assertOdometerIn(tx, before.vehicle.id, odometerIn, {
-        startedBefore: input.startedAt ?? before.startedAt,
-        exceptId: before.id,
-      });
+    if (isInChanged || startChanged) {
+      await assertOdometerIn(
+        tx,
+        before.vehicle.id,
+        odometerIn,
+        {
+          startedBefore: input.startedAt ?? before.startedAt,
+          exceptId: before.id,
+        },
+        startChanged ? 'startedAt' : 'odometerIn',
+      );
     }
     const odometerOut = input.odometerOut
       ? new Prisma.Decimal(input.odometerOut)
       : before.odometerOut;
+    if (startChanged && input.startedAt && input.startedAt < before.startedAt) {
+      const later = await tx.checklist.findFirst({
+        where: {
+          vehicleId: before.vehicle.id,
+          id: { not: before.id },
+          startedAt: { gt: input.startedAt, lte: before.startedAt },
+          odometerIn: {
+            lt: Prisma.Decimal.max(odometerIn, odometerOut ?? odometerIn),
+          },
+        },
+        select: { id: true },
+      });
+      if (later) {
+        throw invalid(
+          'startedAt',
+          'This start would put a higher odometer reading before a later trip.',
+        );
+      }
+    }
     if (!odometerOut || (!isInChanged && !isOutChanged)) return undefined;
     assertOutNotBelowIn(odometerIn, odometerOut);
     return tripDistance(odometerIn, odometerOut);
@@ -387,9 +445,18 @@ export class ChecklistsService {
     tx: Tx,
     checklistId: string,
   ): Promise<ChecklistRecord> {
+    const accessible = { AND: [this.readScope(), { id: checklistId }] };
+    const trip = await tx.checklist.findFirst({
+      where: accessible,
+      select: { vehicleId: true },
+    });
+    if (!trip) throw new NotFoundException();
+    // Create already takes the vehicle lock. Corrections and completions
+    // acquire it before the checklist so histories are read after prior writes.
+    await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${trip.vehicleId}::uuid FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM checklists WHERE id = ${checklistId}::uuid FOR UPDATE`;
     const record = await tx.checklist.findFirst({
-      where: { AND: [this.readScope(), { id: checklistId }] },
+      where: accessible,
       select: checklistSelect,
     });
     if (!record) throw new NotFoundException();
@@ -587,13 +654,20 @@ async function assertOdometerIn(
   vehicleId: string,
   odometerIn: Prisma.Decimal,
   earlier?: EarlierTrips,
+  field: 'startedAt' | 'odometerIn' = 'odometerIn',
 ): Promise<void> {
   const last = (await lastReadings(tx, [vehicleId], earlier)).get(vehicleId);
   if (!last || odometerIn.gte(last)) return;
   throw new ApiException(422, 'ODOMETER_BELOW_PREVIOUS', {
     message: `The last odometer out is ${kmFormat.format(last.toNumber())} km.`,
     details: [
-      { field: 'odometerIn', message: 'Enter at least the last odometer out.' },
+      {
+        field,
+        message:
+          field === 'startedAt'
+            ? 'Choose a start that keeps this reading at or above the earlier readings.'
+            : 'Enter at least the last odometer out.',
+      },
     ],
   });
 }

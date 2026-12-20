@@ -16,8 +16,17 @@ import { CameraField } from '@/components/forms/file-upload-field';
 import { showFormError } from '@/components/forms/form-errors';
 import { useIdempotencyKey } from '@/components/forms/use-idempotency-key';
 import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { useDriverUserId } from '@/features/outbox/driver-user';
+import {
+  OutboxDraftNotice,
+  SignInToSave,
+} from '@/features/outbox/outbox-draft-notice';
+import {
+  OutboxDraftError,
+  outboxEditorBlock,
+} from '@/features/outbox/outbox-recovery';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import {
   QUEUED_MESSAGE,
@@ -26,9 +35,9 @@ import {
   toOutboxPhoto,
 } from '@/features/outbox/queue-entry';
 import type { PickedPhoto } from '@/features/outbox/queue-entry';
-import { isNetworkError } from '@/features/outbox/send-outbox';
+import { isUncertainSave, needsSignIn } from '@/features/outbox/send-outbox';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { formatOdometer } from '@/lib/formatters';
+import { formatManilaDateTime, formatOdometer } from '@/lib/formatters';
 import { checklistUrl, tripKeys, tripUrl } from './api';
 import type { VehicleRef } from './api';
 import { endTripSchema } from './schemas';
@@ -86,13 +95,15 @@ export function EndTripForm({
   csrfToken,
   trip,
   queue,
+  blocked,
   onDone,
   onCancel,
 }: {
   csrfToken: string;
   /** `id` is null for a trip started offline that's still in the outbox. */
-  trip: { id: string | null; odometerIn: string };
+  trip: { id: string | null; odometerIn: string; startedAt?: string };
   queue?: EndTripQueue;
+  blocked?: string;
   /** Office Dialogs close instead of navigating to the driver's trip page. */
   onDone?: () => void;
   onCancel?: () => void;
@@ -102,8 +113,14 @@ export function EndTripForm({
   const userId = useDriverUserId();
   const idempotencyKey = useIdempotencyKey();
   const editing = queue?.editing;
+  const editBlock = blocked ?? (editing && outboxEditorBlock(editing));
+  const [failure, setFailure] = useState('');
+  const [signInNeeded, setSignInNeeded] = useState(false);
   const [photo, setPhoto] = useState<PickedPhoto | undefined>(
-    editing?.photos[0] && { file: editing.photos[0].file, fileId: null },
+    editing?.photos[0] && {
+      file: editing.photos[0].file,
+      fileId: editing.photos[0].fileId,
+    },
   );
   const form = useForm<EndTripValues>({
     resolver: zodResolver(endTripSchema),
@@ -116,7 +133,10 @@ export function EndTripForm({
   const distance = liveDistance(trip.odometerIn, odometerOut);
   const canQueue = !!queue && !!userId && !!photo;
 
-  async function queueEnd(json: EndTripBody): Promise<void> {
+  async function queueEnd(
+    json: EndTripBody,
+    capturedAt: string,
+  ): Promise<void> {
     if (!queue || !userId || !photo)
       throw new Error('Only a driver can queue.');
     const warning = !json.confirmWarnings?.length
@@ -136,15 +156,20 @@ export function EndTripForm({
         startLocalId: queue.startLocalId,
       },
       editing,
+      capturedAt,
     );
     toast.success(QUEUED_MESSAGE);
     router.push(editing ? '/m/outbox' : '/m');
   }
 
   async function endOnline(id: string, json: EndTripBody): Promise<void> {
+    const token = signInNeeded
+      ? (await getBrowserApi().request<{ csrfToken: string }>('/auth/me'))
+          .csrfToken
+      : csrfToken;
     await getBrowserApi().request(checklistUrl(id) + '/complete', {
       method: 'POST',
-      csrfToken,
+      csrfToken: token,
       json,
       headers: { 'Idempotency-Key': idempotencyKey },
     });
@@ -159,19 +184,32 @@ export function EndTripForm({
       canQueue &&
       (!!editing || !trip.id || (await shouldQueue(userId, [photo])));
     if (isQueued || !trip.id) {
-      await queueEnd(json);
+      const capturedAt = editing?.capturedAt ?? new Date().toISOString();
+      if (
+        !editing &&
+        trip.startedAt &&
+        Date.parse(capturedAt) < Date.parse(trip.startedAt)
+      ) {
+        throw new OutboxDraftError(
+          `Try again at ${formatManilaDateTime(trip.startedAt)} Manila time, when the recorded trip starts.`,
+        );
+      }
+      await queueEnd(json, capturedAt);
       return;
     }
+    const attemptedAt = new Date().toISOString();
     try {
       await endOnline(trip.id, json);
     } catch (error) {
-      if (!canQueue || !isNetworkError(error)) throw error;
+      if (!canQueue || !isUncertainSave(error)) throw error;
       // Lost signal mid-save: the same Idempotency-Key and photo id go in the outbox.
-      await queueEnd(json);
+      await queueEnd(json, attemptedAt);
     }
   });
 
   async function submit(values: EndTripValues): Promise<void> {
+    if (editBlock) return;
+    setFailure('');
     if (distanceTenths(trip.odometerIn, values.odometerOut) < 0) {
       form.setError('odometerOut', {
         message: `Enter at least the odometer in, ${formatOdometer(trip.odometerIn)}.`,
@@ -181,8 +219,18 @@ export function EndTripForm({
     try {
       await confirmation.submit(values);
     } catch (error) {
-      showFormError(error, FIELDS, form.setError);
+      showSaveError(error);
     }
+  }
+
+  function showSaveError(error: unknown): void {
+    if (needsSignIn(error)) setSignInNeeded(true);
+    else if (
+      error instanceof OutboxDraftError ||
+      (error instanceof ApiError && error.code === 'TRIP_START_IN_FUTURE')
+    ) {
+      setFailure(error.message);
+    } else showFormError(error, FIELDS, form.setError);
   }
 
   const odometerInLine = (
@@ -193,6 +241,18 @@ export function EndTripForm({
   );
   const fields = (
     <>
+      {editing && (
+        <p>Captured {formatManilaDateTime(editing.capturedAt)} Manila time</p>
+      )}
+      {editBlock && (
+        <OutboxDraftNotice message={editBlock} photo={photo?.file} />
+      )}
+      {signInNeeded && <SignInToSave />}
+      {failure && (
+        <Alert variant="destructive">
+          <AlertDescription>{failure}</AlertDescription>
+        </Alert>
+      )}
       <Controller
         name="odometerOut"
         control={form.control}
@@ -215,6 +275,7 @@ export function EndTripForm({
         control={form.control}
         render={({ field, fieldState }) => (
           <CameraField
+            disabled={!!editBlock}
             category="ODOMETER_PHOTO"
             label="Photo of the odometer"
             csrfToken={csrfToken}
@@ -236,7 +297,7 @@ export function EndTripForm({
         onCancel={confirmation.cancel}
         onError={(error) => {
           confirmation.cancel();
-          showFormError(error, FIELDS, form.setError);
+          showSaveError(error);
         }}
       />
     </>
@@ -266,6 +327,7 @@ export function EndTripForm({
           <Button
             type="submit"
             isPending={isSubmitting}
+            disabled={!!editBlock}
             data-tour="checklist-complete-save"
           >
             End trip
@@ -295,6 +357,7 @@ export function EndTripForm({
           size="lg"
           className="h-12 w-full"
           isPending={isSubmitting}
+          disabled={!!editBlock}
           data-tour="end-trip-submit"
         >
           End trip

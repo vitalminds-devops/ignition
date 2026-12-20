@@ -1,5 +1,4 @@
-const AMOUNT = /^\d+(\.\d{1,2})?$/;
-const LITERS = /^\d+(\.\d{1,3})?$/;
+import { FUEL_AMOUNT, FUEL_LITERS } from './schemas';
 
 /**
  * AC-14.6 shown live: actual ÷ liters rounded half up to the centavo, in
@@ -10,10 +9,10 @@ export function previewPricePerLiter(
   actualAmount: string,
   liters: string,
 ): string | null {
-  if (!AMOUNT.test(actualAmount) || !LITERS.test(liters)) return null;
+  if (!FUEL_AMOUNT.test(actualAmount) || !FUEL_LITERS.test(liters)) return null;
   const centavos = toScaled(actualAmount, 2);
   const milliliters = toScaled(liters, 3);
-  if (milliliters === 0n) return null;
+  if (centavos === 0n || milliliters === 0n) return null;
   // centavos / (milliliters / 1000) = centavos per liter; ×10 more for rounding.
   const tenths = (centavos * 1000n * 10n) / milliliters;
   const rounded = (tenths + 5n) / 10n;

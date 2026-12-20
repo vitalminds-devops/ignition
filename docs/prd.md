@@ -485,6 +485,13 @@ Edge cases and errors
 - **AC-45.4** Given a permitted action runs immediately when selected, when the user first invokes it, then the tutorial explains what will happen before the action runs. The user can explicitly continue or cancel. On replay, the action runs only if the user explicitly chooses to continue.
 
 ## 6. Non-functional requirements
+
+### Create and edit validation
+
+- Assignment and release notes accept up to 500 characters. Transfer history retains the full note and destination plate.
+- Manual fuel, wash, and job order work dates are limited to today in Asia/Manila. Driver birthdates must be before today. Job order completion requires a start date and can occur on the same day as the start.
+- A trip start correction must preserve the recorded completion and later trips' odometer comparisons. When an accepted offline start is ahead of server time, the driver can finish online once the server reaches that start.
+- A mobile entry keeps its original capture time and submission key during recovery. Drivers can retry future captures. For expired captures, captures before the trip start, or an upload the server cannot confirm is safe to reuse, they can keep or discard the draft and contact the office for correction.
 | ID | Category | Requirement |
 |---|---|---|
 | NFR-01 | Performance | 95% of page data loads and saves under 500 ms, and reports for one year of data under 10 s, at 50 concurrent users with 100 vehicles and 5 years of data. |

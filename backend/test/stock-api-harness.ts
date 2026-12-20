@@ -3,8 +3,9 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { argon2id, hash } from 'argon2';
 import request from 'supertest';
-import { afterAll, beforeAll } from 'vitest';
+import { afterAll, afterEach, beforeAll } from 'vitest';
 import { AppModule } from '#src/app.module.js';
+import { CLOCK } from '#src/common/clock.js';
 import { configureApp } from '#src/configure-app.js';
 import type { UserRole } from '#src/generated/prisma/client.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
@@ -18,16 +19,28 @@ const origin = 'http://localhost:3000';
 const password = 'example-maintenance-test-password';
 let app: NestExpressApplication | undefined;
 let passwordHash: string;
+let clockNow: Date | undefined;
 
 beforeAll(async () => {
   const module = await Test.createTestingModule({
     imports: [AppModule],
-  }).compile();
+  })
+    .overrideProvider(CLOCK)
+    .useValue(() => clockNow ?? new Date())
+    .compile();
   app = module.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
   passwordHash = await hash(password, { type: argon2id });
 });
+
+afterEach(() => {
+  clockNow = undefined;
+});
+
+export function pinClock(now: Date): void {
+  clockNow = now;
+}
 
 afterAll(async () => {
   await app?.close();
