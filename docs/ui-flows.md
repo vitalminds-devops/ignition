@@ -370,6 +370,7 @@ app/
 ### `/admin/audit-log`
 - Roles: Admin
 - Data: `GET /audit-logs` (actor, record type, action, date range)
+- Date filters: From and To use the shared calendar with month and year dropdowns. Each filter can be cleared independently, and the selected dates are inclusive in Asia/Manila.
 - Actions: expand a row to see before/after values (masked)
 - Components: DataTable, Collapsible, Combobox, Popover + Calendar
 - Stories: US-40
@@ -591,12 +592,14 @@ On an approved job order, a scope or cost change returns APPROVAL_WILL_RESET as 
 ### 4.11 Trip checklist (driver steps; office uses the same fields on one page)
 | Step | Fields | Validation |
 |---|---|---|
-| 1. Vehicle and trip | Vehicle (locked to the assigned one, or picked from `availableVehicles`), date and time (default now), origin and destination (SITE_AREA), driver (office only) | all required |
+| 1. Vehicle and trip | Vehicle (locked to the assigned one, or picked from `availableVehicles`), trip start in Manila time (default now, with a calendar and separate hour and minute dropdowns), origin and destination (SITE_AREA), driver (office only) | all required |
 | 2. Odometer in | Reading (decimal, ≥ the last odometer out, shown as a hint) and photo (CameraField, JPG, PNG, WEBP ≤ 10 MB) | both required |
 | 3. Inspection | 11 items: brakes, lights, oil, water, battery, air, gas, engine, tires, tools, self, each a ToggleGroup of Good / Bad / For repair (no default, so the driver must choose) | all 11 required |
 | 4. Tools carried | Up to 20 rows: name (≤ 100), quantity (≥ 1), condition, notes (≤ 500) | optional |
 | 5. Remarks | Remarks (required, ≤ 2000), comments (≤ 2000) | |
 | 6. Review | Summary, with a warning if any item is Bad or For repair ("Maintenance will be notified") | submit → `POST /checklists` |
+
+For an offline trip started through the Outbox, the server uses the phone's capture timestamp as the start time when the entry syncs.
 
 **End trip** (`POST /checklists/{id}/complete`): odometer out (≥ odometer in) and photo, with the distance shown live. TRIP_DISTANCE_HIGH arrives as a confirmation.
 

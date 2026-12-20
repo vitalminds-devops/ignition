@@ -70,6 +70,7 @@ import { InspectionStep } from './inspection-field';
 import { useSiteAreas, useTripContext } from './offline-context';
 import { MAX_TOOLS, tripFormSchema, tripSteps } from './schemas';
 import type { TripFormValues } from './schemas';
+import { TripStartedAtField } from './trip-started-at-field';
 
 type Form = UseFormReturn<TripFormValues>;
 type Field = FieldPath<TripFormValues>;
@@ -618,7 +619,7 @@ function TripSteps({
         )}
         <StepHeader step={step} headingRef={heading} />
         {alerts}
-        <div data-tour="trip-step">
+        <div data-tour={step === 0 ? undefined : 'trip-step'}>
           <StepBody
             step={step}
             form={form}
@@ -863,7 +864,6 @@ function VehicleStep({
   locked: { plateNumber: string; brand: string; model: string } | null;
 }) {
   const sites = useSiteOptions();
-  const { errors } = form.formState;
   return (
     <div className="space-y-5">
       {locked ? (
@@ -892,19 +892,13 @@ function VehicleStep({
           )}
         />
       )}
-      <FormField
-        id="trip-started-at"
-        label="Date and time"
-        error={errors.startedAt?.message}
-      >
-        <Input
-          id="trip-started-at"
-          type="datetime-local"
-          className="h-12 text-base"
-          aria-invalid={!!errors.startedAt}
-          {...form.register('startedAt')}
-        />
-      </FormField>
+      <Controller
+        name="startedAt"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <TripStartedAtField {...field} error={fieldState.error?.message} />
+        )}
+      />
       {(['originSiteId', 'destinationSiteId'] as const).map((name) => (
         <Controller
           key={name}

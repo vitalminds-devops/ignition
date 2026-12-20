@@ -8,8 +8,8 @@ import {
 import { CalendarDays } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { useId, useState } from 'react';
-import type { JSX } from 'react';
-import { describedBy, FormField } from './form-field';
+import type { JSX, Ref } from 'react';
+import { FormField } from './form-field';
 import { Button } from '@/components/ui/button';
 import {
   formatManilaDate,
@@ -22,41 +22,63 @@ export function DatePicker({
   label,
   value,
   onChange,
+  onBlur,
   min,
   max,
   disabled,
   error,
+  clearable,
+  required = false,
+  ref,
   yearRange,
 }: {
   label: string;
   value?: string | null;
   onChange: (date: string | null) => void;
+  onBlur?: () => void;
   min?: string;
   max?: string;
   disabled?: boolean;
   error?: string;
-  /** Adds month and year dropdowns for dates far from today, like birthdates. */
+  clearable?: boolean;
+  required?: boolean;
+  ref?: Ref<HTMLButtonElement>;
+  /** Overrides the default years offered in the calendar, e.g. for birthdates. */
   yearRange?: [number, number];
 }): JSX.Element {
   const id = useId();
+  const valueId = `${id}-value`;
   const [open, setOpen] = useState(false);
   const selected = value ? parseManilaDate(value) : undefined;
   const minDate = min ? parseManilaDate(min) : undefined;
   const maxDate = max ? parseManilaDate(max) : undefined;
+  const currentYear = Number(manilaToday().slice(0, 4));
+  const referenceYear =
+    (selected ?? minDate ?? maxDate)?.getFullYear() ?? currentYear;
+  const [firstYear, lastYear] = yearRange ?? [
+    Math.min(currentYear - 100, referenceYear),
+    Math.max(currentYear + 25, referenceYear),
+  ];
+  const startMonth = minDate ?? parseManilaDate(`${firstYear}-01-01`);
+  const endMonth = maxDate ?? parseManilaDate(`${lastYear}-12-01`);
   return (
     <FormField id={id} label={label} error={error}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
             id={id}
+            ref={ref}
+            onBlur={onBlur}
             variant="secondary"
             disabled={disabled}
             aria-invalid={!!error}
-            aria-describedby={describedBy(id, { error })}
+            aria-describedby={error ? `${valueId} ${id}-error` : valueId}
             className="h-11 w-full justify-start rounded-lg px-4 font-normal active:scale-100 aria-invalid:border aria-invalid:border-danger aria-invalid:bg-danger-tint sm:h-10"
           >
             <CalendarDays aria-hidden />
-            {selected ? formatManilaDate(selected) : 'Choose a date'}
+            <span id={valueId}>
+              {selected ? formatManilaDate(selected) : 'Choose a date'}
+            </span>
           </Button>
         </PopoverTrigger>
         <PopoverContent
@@ -67,24 +89,38 @@ export function DatePicker({
         >
           <Calendar
             mode="single"
+            required={required}
             timeZone={MANILA_TIME_ZONE}
-            {...(yearRange && {
-              captionLayout: 'dropdown' as const,
-              startMonth: new Date(yearRange[0], 0),
-              endMonth: new Date(yearRange[1], 11),
-            })}
+            captionLayout="dropdown"
+            startMonth={startMonth}
+            endMonth={endMonth}
             autoFocus
             selected={selected}
-            defaultMonth={selected ?? minDate ?? maxDate}
+            defaultMonth={selected}
             disabled={[
               ...(minDate ? [{ before: minDate }] : []),
               ...(maxDate ? [{ after: maxDate }] : []),
             ]}
-            onSelect={(date) => {
+            onSelect={(date: Date | undefined) => {
               onChange(date ? manilaToday(date) : null);
               setOpen(false);
             }}
           />
+          {clearable && !required && selected && (
+            <div className="border-t px-3 py-2">
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                onClick={() => {
+                  onChange(null);
+                  setOpen(false);
+                }}
+              >
+                Clear date
+              </Button>
+            </div>
+          )}
         </PopoverContent>
       </Popover>
     </FormField>

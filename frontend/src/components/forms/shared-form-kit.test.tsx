@@ -376,6 +376,28 @@ it('picks the Manila calendar day and respects a date bound', async () => {
   expect(select).toHaveBeenCalledWith('2026-11-25');
 });
 
+it('jumps to a different year and month in an ordinary date picker', async () => {
+  const user = userEvent.setup();
+  const select = vi.fn();
+  render(
+    <DatePicker
+      label="Purchase date"
+      value="2026-11-24"
+      max="2026-11-30"
+      onChange={select}
+    />,
+  );
+
+  const trigger = screen.getByLabelText('Purchase date');
+  await user.click(trigger);
+  await user.selectOptions(screen.getByLabelText('Choose the Year'), '2000');
+  await user.selectOptions(screen.getByLabelText('Choose the Month'), 'Feb');
+  expect(select).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: /February 29th, 2000/ }));
+  expect(select).toHaveBeenCalledExactlyOnceWith('2000-02-29');
+  expect(trigger).toHaveFocus();
+});
+
 it('shows a date error on the field and links it to the trigger', () => {
   render(
     <DatePicker
@@ -386,7 +408,9 @@ it('shows a date error on the field and links it to the trigger', () => {
   );
   const trigger = screen.getByLabelText('Expiry date');
   expect(trigger).toHaveAttribute('aria-invalid', 'true');
-  expect(trigger).toHaveAccessibleDescription('Enter the expiry date.');
+  expect(trigger).toHaveAccessibleDescription(
+    'Choose a date Enter the expiry date.',
+  );
   expect(screen.getByRole('alert')).toHaveTextContent('Enter the expiry date.');
 });
 

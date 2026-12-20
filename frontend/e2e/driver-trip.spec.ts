@@ -80,7 +80,10 @@ test('TC-44.3 New trip shows its tutorial once and keeps the answers', async ({
   await expect(tip).toBeVisible();
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('button', { name: 'Next' }).click();
-  await page.getByRole('button', { name: 'Next' }).click();
+  const answerTip = page.getByRole('dialog', { name: 'Answer this step' });
+  const answerNext = answerTip.getByRole('button', { name: 'Next' });
+  await expect(answerNext).toBeInViewport({ ratio: 0.95 });
+  await answerNext.click();
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(
     page.getByRole('dialog', { name: 'Continue, then save the trip' }),

@@ -9,9 +9,9 @@ import { outboxStore } from '@/features/outbox/outbox-store';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { setupRadixDom } from '@/test/radix';
+import { chooseSelectOption, setupRadixDom } from '@/test/radix';
 import { inspectionItems } from './api';
-import type { NewTripContext } from './api';
+import type { NewTripContext, Trip } from './api';
 import { TripForm } from './trip-form';
 
 setupRadixDom();
@@ -89,16 +89,30 @@ const sites = [
 
 function show(
   post: (path: string, options: unknown) => Promise<unknown>,
-  { asDriver = false, entries = [] as QueuedEntry[] } = {},
+  {
+    asDriver = false,
+    entries = [] as QueuedEntry[],
+    trip,
+  }: {
+    asDriver?: boolean;
+    entries?: QueuedEntry[];
+    trip?: Trip;
+  } = {},
 ) {
   vi.mocked(outboxStore.list).mockResolvedValue(entries);
   vi.mocked(queueEntry).mockResolvedValue();
   vi.mocked(saveOfflineCopy).mockResolvedValue();
-  const form = <TripForm csrfToken="csrf" />;
+  const form = (
+    <TripForm
+      csrfToken="csrf"
+      trip={trip}
+      onDone={trip ? vi.fn() : undefined}
+    />
+  );
   const request = vi
     .fn()
     .mockImplementation((path: string, options?: { method?: string }) =>
-      options?.method === 'POST'
+      options?.method === 'POST' || options?.method === 'PATCH'
         ? post(path, options)
         : Promise.resolve(context),
     );
@@ -171,6 +185,52 @@ it('stays on a step until its answers are in', async () => {
   await next();
   expect(await screen.findByText('Choose where the trip starts.')).toBeTruthy();
   expect(screen.getByText(/Step 1 of 6/)).toBeTruthy();
+});
+
+it('corrects the trip date and time to the selected Manila minute', async () => {
+  const actor = { id: 'driver-1', name: 'Test Driver' };
+  const trip: Trip = {
+    id: 'trip-1',
+    vehicle: context.assignedVehicle!,
+    driver: actor,
+    startedAt: '2026-11-24T01:30:00.000Z',
+    status: 'OPEN',
+    isOverdue: false,
+    hasIssues: false,
+    origin: sites[0],
+    destination: sites[1],
+    odometerIn: '48300.5',
+    odometerOut: null,
+    distance: null,
+    odometerInPhoto: { id: 'photo-1', hasThumbnail: false },
+    odometerOutPhoto: null,
+    completedAt: null,
+    inspection: Object.fromEntries(
+      inspectionItems.map(({ key }) => [key, 'GOOD']),
+    ) as Trip['inspection'],
+    tools: [],
+    remarks: 'Ready to go',
+    comments: null,
+    createdBy: actor,
+    allowedActions: ['edit'],
+  };
+  const save = vi.fn().mockResolvedValue(trip);
+  show(save, { trip });
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Date' }));
+  await user.click(screen.getByRole('button', { name: /November 25th, 2026/ }));
+  await chooseSelectOption('Hour', '12 AM');
+  await chooseSelectOption('Minute', '07');
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  await vi.waitFor(() =>
+    expect(save).toHaveBeenCalledWith('/checklists/trip-1', {
+      method: 'PATCH',
+      csrfToken: 'csrf',
+      json: { startedAt: '2026-11-24T16:07:00.000Z' },
+    }),
+  );
 });
 
 it(
