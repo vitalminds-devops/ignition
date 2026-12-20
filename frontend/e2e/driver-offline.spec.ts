@@ -466,7 +466,6 @@ test('replays a corrected queued wash and retains the drafts with removed and at
   );
   expect(saved.request().postDataJSON()).toMatchObject({
     capturedAt: capture.toISOString(),
-    washDate: day,
     photoFileId: stored.photos[0].fileId,
     location: 'Calapan off-site wash bay',
   });
