@@ -43,10 +43,11 @@ async function fixture(
 }
 
 it('rejects self-approval and settles simultaneous decisions once', async () => {
-  const [submitter, a, b] = await Promise.all([
+  const [submitter, a, b, viewer] = await Promise.all([
     sessionFor('MAINTENANCE_OFFICER', true),
     sessionFor('VIEWER', true),
     sessionFor('FLEET_OFFICER', true),
+    sessionFor('VIEWER'),
   ]);
   const { path, id, vehicle } = await fixture(submitter);
   const submitted = await http()
@@ -54,6 +55,21 @@ it('rejects self-approval and settles simultaneous decisions once', async () => 
     .set(submitter)
     .expect(200);
   expect(dataOf(submitted.body)).toMatchObject({ status: 'FOR_APPROVAL' });
+  const [queue, ownList, viewerList] = await Promise.all([
+    http()
+      .get(orders + '?awaitingMyApproval=true')
+      .set(a)
+      .expect(200),
+    http().get(orders).set(submitter).expect(200),
+    http().get(orders).set(viewer).expect(200),
+  ]);
+  expect(dataOf(queue.body)).toMatchObject([
+    { id, approvalActions: ['approve', 'return'] },
+  ]);
+  expect(dataOf(ownList.body)).toMatchObject([
+    { id, approvalActions: ['return'] },
+  ]);
+  expect(dataOf(viewerList.body)).toMatchObject([{ id, approvalActions: [] }]);
   const self = await http()
     .post(path + '/approve')
     .set(submitter)

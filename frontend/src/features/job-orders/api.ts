@@ -45,6 +45,7 @@ export interface JobOrderListItem {
   totalCost: Money;
   submittedAt: string | null;
   createdAt: string;
+  approvalActions?: ('approve' | 'return')[];
 }
 
 export interface JobOrderMaterial {

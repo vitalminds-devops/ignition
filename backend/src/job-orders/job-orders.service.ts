@@ -25,7 +25,11 @@ import {
   numberJumpWarnings,
   saveNumber,
 } from './job-order-numbers.js';
-import { isLocked, resetForScopeChange } from './job-order-transitions.js';
+import {
+  allowedApprovalActions,
+  isLocked,
+  resetForScopeChange,
+} from './job-order-transitions.js';
 import {
   detailInclude,
   detailView,
@@ -110,8 +114,12 @@ export class JobOrdersService {
       ),
       this.prisma.jobOrder.count({ where }),
     ]);
+    const ability = this.ability();
     return {
-      items: rows.map(listView),
+      items: rows.map((order) => ({
+        ...listView(order),
+        approvalActions: allowedApprovalActions(order, ability),
+      })),
       meta: {
         page,
         pageSize,

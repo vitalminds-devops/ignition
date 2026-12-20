@@ -43,6 +43,18 @@ export function isLocked(status: JobOrderStatus) {
   return status === 'COMPLETED' || status === 'CANCELLED';
 }
 
+export function allowedApprovalActions(
+  order: { status: JobOrderStatus; submittedById: string | null },
+  ability?: AppAbility,
+) {
+  if (order.status !== 'FOR_APPROVAL' || !ability) return [];
+  return (['approve', 'return'] as const).filter((action) =>
+    action === 'approve'
+      ? ability.can(action, subject('JobOrder', order))
+      : ability.can(action, 'JobOrder'),
+  );
+}
+
 export function allowedOrderActions(
   order: {
     status: JobOrderStatus;
@@ -61,14 +73,13 @@ export function allowedOrderActions(
   const actions: (
     'update' | 'changeNumber' | 'attachReceipt' | 'removeReceipt' | Transition
   )[] = canEdit ? ['update', 'changeNumber'] : [];
+  const approvalActions = allowedApprovalActions(order, ability);
   for (const action of Object.keys(transitions) as Transition[]) {
     if (!nextStatus(order.status, action)) continue;
     const allowed =
-      action === 'approve'
-        ? ability.can(action, subject('JobOrder', order))
-        : action === 'return'
-          ? ability.can(action, 'JobOrder')
-          : canEdit;
+      action === 'approve' || action === 'return'
+        ? approvalActions.includes(action)
+        : canEdit;
     if (allowed) actions.push(action);
   }
   if (canEdit) {
