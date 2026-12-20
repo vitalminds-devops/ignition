@@ -35,6 +35,7 @@ import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
   ASSIGNMENT_CHANGED_MESSAGE,
   assignmentKeys,
+  assignmentNoteHint,
   assignmentsPath,
   getCurrentAssignment,
 } from './api';
@@ -49,7 +50,7 @@ const PICKER_QUERY = {
 const schema = z.object({
   driverId: z.string().min(1, 'Choose a driver.'),
   vehicleId: z.string().min(1, 'Choose a vehicle.'),
-  note: z.string().trim().max(500, 'Use 500 characters or fewer.'),
+  note: z.string().trim().max(500, assignmentNoteHint),
 });
 type Values = z.infer<typeof schema>;
 
@@ -221,6 +222,18 @@ function AssignForm({
       setIsChanged(true);
       return;
     }
+    const noteDetail =
+      error instanceof ApiError
+        ? error.details.find(({ field }) => field === 'note')
+        : undefined;
+    if (noteDetail) {
+      form.setError(
+        'note',
+        { message: noteDetail.message },
+        { shouldFocus: true },
+      );
+      return;
+    }
     setMessage(
       error instanceof ApiError
         ? error.message
@@ -357,7 +370,13 @@ function AssignForm({
             {driverCurrent.data.vehicle.plateNumber}.
           </p>
         )}
-        <FormField id="assignment-note" label="Note" optional error={noteError}>
+        <FormField
+          id="assignment-note"
+          label="Note"
+          optional
+          hint={assignmentNoteHint}
+          error={noteError}
+        >
           <Textarea
             id="assignment-note"
             data-tour="assign-note"
@@ -367,6 +386,7 @@ function AssignForm({
             aria-invalid={Boolean(noteError)}
             aria-describedby={describedBy('assignment-note', {
               error: noteError,
+              hint: noteError ? undefined : assignmentNoteHint,
             })}
             {...form.register('note')}
           />

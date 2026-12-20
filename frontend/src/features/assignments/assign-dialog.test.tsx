@@ -85,7 +85,7 @@ function showFromDriverPage(): void {
   );
 }
 
-async function pickVehicleAndSave(): Promise<HTMLElement> {
+async function pickVehicleAndSave(note?: string): Promise<HTMLElement> {
   await userEvent.click(screen.getByRole('button', { name: 'Transfer' }));
   const dialog = await screen.findByRole('dialog', { name: 'Transfer driver' });
   await userEvent.click(
@@ -95,11 +95,59 @@ async function pickVehicleAndSave(): Promise<HTMLElement> {
     await screen.findByRole('option', { name: 'NEW 222 · Toyota Hilux' }),
   );
   await within(dialog).findByText('This transfers Juan D. Cruz from OLD 111.');
+  if (note) await userEvent.type(within(dialog).getByLabelText(/Note/), note);
   await userEvent.click(
     within(dialog).getByRole('button', { name: 'Transfer driver' }),
   );
   return dialog;
 }
+
+it.each(['assign', 'release'] as const)(
+  'shows a note field error and preserves the draft on %s',
+  async (action) => {
+    mockApi();
+    request.mockRejectedValueOnce(
+      new ApiError(400, {
+        code: 'VALIDATION_FAILED',
+        message: 'Some fields are invalid.',
+        details: [
+          { field: 'note', message: 'Correct the note and try again.' },
+        ],
+      }),
+    );
+    const draft = 'Morning route';
+    let dialog: HTMLElement;
+    if (action === 'assign') {
+      showFromDriverPage();
+      dialog = await pickVehicleAndSave(draft);
+    } else {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ReleaseDialog
+            assignment={current}
+            csrfToken="csrf"
+            open
+            onOpenChange={vi.fn()}
+          />
+        </QueryClientProvider>,
+      );
+      dialog = await screen.findByRole('alertdialog', {
+        name: /^Release Juan/,
+      });
+      await userEvent.type(within(dialog).getByLabelText(/Note/), draft);
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'Release driver' }),
+      );
+    }
+    const note = within(dialog).getByLabelText(/Note/);
+    expect(
+      await within(dialog).findByText('Correct the note and try again.'),
+    ).toBeVisible();
+    expect(note).toHaveValue(draft);
+    expect(note).toHaveAttribute('maxlength', '500');
+    expect(note).toHaveAccessibleDescription('Correct the note and try again.');
+  },
+);
 
 it('sends the current assignment ids it loaded and says it is a transfer (AC-26.2, AC-26.4)', async () => {
   mockApi();

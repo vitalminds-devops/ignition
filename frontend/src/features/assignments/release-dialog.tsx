@@ -1,8 +1,9 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { describedBy, FormField } from '@/components/forms/form-field';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -14,7 +15,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
 import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
@@ -23,6 +23,7 @@ import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
   ASSIGNMENT_CHANGED_MESSAGE,
   assignmentKeys,
+  assignmentNoteHint,
   assignmentsPath,
 } from './api';
 import type { Assignment } from './api';
@@ -61,19 +62,28 @@ export function ReleaseDialog({
   const queryClient = useQueryClient();
   const noteId = useId();
   const [note, setNote] = useState('');
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const [noteError, setNoteError] = useState<string>();
   const [isPending, setIsPending] = useState(false);
   const [message, setMessage] = useState('');
 
   function changeOpen(next: boolean): void {
     if (isPending) return;
     setMessage('');
+    setNoteError(undefined);
     setNote('');
     onOpenChange(next);
   }
 
   async function release(): Promise<void> {
+    if (note.trim().length > 500) {
+      setNoteError(assignmentNoteHint);
+      noteRef.current?.focus();
+      return;
+    }
     setIsPending(true);
     setMessage('');
+    setNoteError(undefined);
     try {
       await getBrowserApi().request<Assignment>(
         `${assignmentsPath}/${assignment.id}/end`,
@@ -91,6 +101,15 @@ export function ReleaseDialog({
       if (error instanceof ApiError && error.code === 'ASSIGNMENT_CHANGED') {
         setMessage(ASSIGNMENT_CHANGED_MESSAGE);
         void queryClient.invalidateQueries({ queryKey: assignmentKeys.all });
+        return;
+      }
+      const noteDetail =
+        error instanceof ApiError
+          ? error.details.find(({ field }) => field === 'note')
+          : undefined;
+      if (noteDetail) {
+        setNoteError(noteDetail.message);
+        noteRef.current?.focus();
         return;
       }
       setMessage(
@@ -121,23 +140,32 @@ export function ReleaseDialog({
           </AlertDialogDescription>
           <TutorialReplayLink id={RELEASE_TUTORIAL.id} className="sm:-ml-3" />
         </AlertDialogHeader>
-        <div className="grid gap-1.5">
-          <Label htmlFor={noteId} className="text-[13px]">
-            Note{' '}
-            <span className="font-normal text-subtle-foreground">
-              (optional)
-            </span>
-          </Label>
+        <FormField
+          id={noteId}
+          label="Note"
+          optional
+          hint={assignmentNoteHint}
+          error={noteError}
+        >
           <Textarea
+            ref={noteRef}
             id={noteId}
             data-tour="release-note"
             rows={3}
             maxLength={500}
             placeholder="Why the driver is being released"
             value={note}
-            onChange={(event) => setNote(event.target.value)}
+            aria-invalid={Boolean(noteError)}
+            aria-describedby={describedBy(noteId, {
+              error: noteError,
+              hint: noteError ? undefined : assignmentNoteHint,
+            })}
+            onChange={(event) => {
+              setNote(event.target.value);
+              setNoteError(undefined);
+            }}
           />
-        </div>
+        </FormField>
         {message && (
           <Alert variant="destructive">
             <AlertDescription>{message}</AlertDescription>
