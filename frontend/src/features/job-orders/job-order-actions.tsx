@@ -1,7 +1,14 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, Ellipsis, Pencil, Printer } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Check,
+  CornerUpLeft,
+  Ellipsis,
+  Pencil,
+  Printer,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -210,9 +217,10 @@ const IMMEDIATE: Record<
 };
 
 const ROW_TARGET = 'job-order-row-actions';
+const ROW_APPROVE_TARGET = 'job-order-row-approve';
 const PRINT_TUTORIAL_ID = 'action:job-order.print';
 
-/** One tip on `target`: the button on the job order page, or a row's ⋯ menu. */
+/** One tip on the button or menu that started the action. */
 function immediateTutorial(
   action: ImmediateAction,
   target: string,
@@ -223,7 +231,7 @@ function immediateTutorial(
     id: `action:job-order.${action}` as const,
     label,
     steps: [{ target, title, body }],
-    isRepeated: target === ROW_TARGET,
+    isRepeated: target === ROW_TARGET || target === ROW_APPROVE_TARGET,
     isEnabled,
   };
 }
@@ -292,7 +300,10 @@ function useImmediateGuards(
  * Runs a lifecycle action. A 409 means someone else acted first: say what
  * happened and reload the record (AC-20.3). Other errors go to the caller.
  */
-export function useTransition(order: JobOrder | null, csrfToken: string) {
+export function useTransition(
+  order: Pick<JobOrderListItem, 'id' | 'number'>,
+  csrfToken: string,
+) {
   const queryClient = useQueryClient();
   async function refresh(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
@@ -304,7 +315,6 @@ export function useTransition(order: JobOrder | null, csrfToken: string) {
     action: Transition,
     json?: Record<string, string>,
   ): Promise<'done' | 'changed'> {
-    if (!order) return 'changed';
     try {
       await getBrowserApi().request<JobOrder>(
         jobOrderUrl(order.id) + '/' + action,
@@ -440,7 +450,7 @@ export function JobOrderActions({
   );
 }
 
-/** Workflow actions for a job order row, using the detail endpoint's allowedActions. */
+/** Approval buttons and the remaining permitted workflow actions for a row. */
 export function JobOrderRowActions({
   order,
   csrfToken,
@@ -452,6 +462,7 @@ export function JobOrderRowActions({
   const [dialog, setDialog] = useState<DialogAction | null>(null);
   const [pending, setPending] = useState<Transition | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const returnButton = useRef<HTMLButtonElement>(null);
   const detail = useQuery({
     queryKey: jobOrderKeys.detail(order.id),
     queryFn: ({ signal }) => getJobOrder(order.id, signal),
@@ -460,7 +471,14 @@ export function JobOrderRowActions({
   });
   const record = detail.data;
   const allowed = new Set(record?.allowedActions ?? []);
-  const run = useTransition(record ?? null, csrfToken);
+  const inline = new Set(order.approvalActions);
+  const menuActions = ORDER.filter(
+    (action) =>
+      action !== 'cancel' &&
+      allowed.has(action) &&
+      !((action === 'approve' || action === 'return') && inline.has(action)),
+  );
+  const run = useTransition(order, csrfToken);
   const tutorials = useOptionalTutorials();
   // Checked on each open, since the menu content mounts then.
   const isPrintSeen = !tutorials || tutorials.hasSeen(PRINT_TUTORIAL_ID);
@@ -483,16 +501,40 @@ export function JobOrderRowActions({
       setPending(null);
     }
   }
-  // Only once the row's actions load does a Viewer's row register Print alone.
   const guards = useImmediateGuards(
-    record ? allowed : new Set(['print']),
-    () => ROW_TARGET,
+    new Set([...allowed, ...inline]),
+    (action) =>
+      action === 'approve' && inline.has('approve')
+        ? ROW_APPROVE_TARGET
+        : ROW_TARGET,
     (action) => (action === 'print' ? openPdf(order.id) : void press(action)),
   );
   const chosen = useRef<ImmediateAction | null>(null);
 
   return (
-    <>
+    <div className="inline-flex items-center gap-1.5 align-middle">
+      {inline.has('approve') && (
+        <Button
+          size="sm"
+          data-tour={ROW_APPROVE_TARGET}
+          isPending={pending === 'approve'}
+          disabled={pending !== null}
+          onClick={guards.approve}
+        >
+          {pending !== 'approve' && <Check aria-hidden />} Approve
+        </Button>
+      )}
+      {inline.has('return') && (
+        <Button
+          ref={returnButton}
+          size="sm"
+          variant="outline"
+          disabled={pending !== null}
+          onClick={() => void press('return')}
+        >
+          <CornerUpLeft aria-hidden /> Return
+        </Button>
+      )}
       <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <Button
@@ -524,9 +566,7 @@ export function JobOrderRowActions({
             </DropdownMenuItem>
           ) : (
             <>
-              {ORDER.filter(
-                (action) => action !== 'cancel' && allowed.has(action),
-              ).map((action) => (
+              {menuActions.map((action) => (
                 <DropdownMenuItem
                   key={action}
                   disabled={pending !== null}
@@ -538,9 +578,7 @@ export function JobOrderRowActions({
                   {BUTTON_LABELS[action]}
                 </DropdownMenuItem>
               ))}
-              {(allowed.has('update') || allowed.has('cancel')) && (
-                <DropdownMenuSeparator />
-              )}
+              {menuActions.length > 0 && <DropdownMenuSeparator />}
               {allowed.has('update') && (
                 <DropdownMenuItem asChild>
                   <Link href={jobOrderUrl(order.id) + '/edit'}>
@@ -583,15 +621,23 @@ export function JobOrderRowActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {dialog && record && (
+      {dialog && (dialog === 'return' || record) && (
         <TransitionDialog
           action={dialog}
-          order={record}
+          order={record ?? order}
           run={run}
           onClose={() => setDialog(null)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const trigger =
+              dialog === 'return' && inline.has('return')
+                ? returnButton.current
+                : menuButton.current;
+            trigger?.focus();
+          }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -619,11 +665,13 @@ export function TransitionDialog({
   order,
   run,
   onClose,
+  onCloseAutoFocus,
 }: {
   action: DialogAction;
-  order: JobOrder;
+  order: JobOrderListItem | JobOrder;
   run: ReturnType<typeof useTransition>;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const spec = DIALOGS[action];
   const isDate = spec.field.kind === 'date';
@@ -727,7 +775,7 @@ export function TransitionDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
-      <DialogContent size="sm">
+      <DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
         <Tutorial {...spec.tutorial} />
         <DialogHeader>
           <DialogTitle>{spec.title}</DialogTitle>
@@ -741,7 +789,8 @@ export function TransitionDialog({
           {restoreStart && (
             <Alert variant="destructive">
               <AlertDescription>
-                {order.allowedActions.includes('update') ? (
+                {'allowedActions' in order &&
+                order.allowedActions.includes('update') ? (
                   <>
                     Restore the start date before completing the order.{' '}
                     <Link
@@ -774,7 +823,9 @@ export function TransitionDialog({
               </AlertDescription>
             </Alert>
           )}
-          {action === 'complete' && <PartsToIssue order={order} />}
+          {action === 'complete' && 'materials' in order && (
+            <PartsToIssue order={order} />
+          )}
           <div data-tour="transition-field">{input}</div>
         </DialogBody>
         <DialogFooter>

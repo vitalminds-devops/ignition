@@ -337,6 +337,104 @@ it('points a row menu Approve tip at that row’s ⋯ and approves that row on C
   expect(request.mock.calls[0][0]).toBe('/job-orders/jo-1/approve');
 });
 
+it('shows permitted approval buttons in the list and keeps the other actions in the menu', async () => {
+  const user = userEvent.setup();
+  const record = order('FOR_APPROVAL', [
+    'approve',
+    'return',
+    'update',
+    'cancel',
+  ]);
+  const pendingOrder = { ...record, approvalActions: ['approve', 'return'] };
+  const ownOrder = {
+    ...record,
+    id: 'jo-2',
+    number: 'JO-2026-0008',
+    approvalActions: ['return'],
+  };
+  const list = vi.fn().mockImplementation((url: string) =>
+    Promise.resolve({
+      data: url.startsWith('/job-orders') ? [pendingOrder, ownOrder] : [],
+      meta: { page: 1, pageSize: 20, totalItems: 2, totalPages: 1 },
+    }),
+  );
+  request.mockResolvedValue(record);
+  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+  markTutorialSeen(userId, 'page:job-orders');
+  renderWithTutorials(<JobOrdersList canCreate canApprove csrfToken="csrf" />);
+
+  const row = within(await screen.findByRole('row', { name: /JO-2026-0007/ }));
+  const ownRow = within(screen.getByRole('row', { name: /JO-2026-0008/ }));
+  const approve = row.getByRole('button', { name: 'Approve' });
+  expect(row.getByRole('button', { name: 'Return' })).toBeVisible();
+  expect(ownRow.queryByRole('button', { name: 'Approve' })).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+
+  await user.click(
+    row.getByRole('button', { name: 'Actions for JO-2026-0007' }),
+  );
+  const menu = within(await screen.findByRole('menu'));
+  for (const name of ['Edit', 'Print', 'Cancel job order', 'View details'])
+    expect(await menu.findByRole('menuitem', { name })).toBeVisible();
+  expect(menu.queryByRole('menuitem', { name: 'Approve' })).toBeNull();
+  expect(menu.queryByRole('menuitem', { name: 'Return' })).toBeNull();
+  await user.keyboard('{Escape}');
+  request.mockClear();
+
+  await user.click(approve);
+  expect(await tip('Approve the job order')).toBeInTheDocument();
+  expect(isAnchorAvailable('job-order-row-approve')).toBe(approve);
+  expect(request).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith('/job-orders/jo-1/approve', {
+      method: 'POST',
+      json: {},
+      csrfToken: 'csrf',
+    }),
+  );
+});
+
+it('returns a job order directly from its row with a note', async () => {
+  const user = userEvent.setup();
+  markTutorialSeen(userId, 'action:job-order.return');
+  renderWithTutorials(
+    <JobOrderRowActions
+      order={{
+        ...order('FOR_APPROVAL', []),
+        approvalActions: ['return'],
+      }}
+      csrfToken="csrf"
+    />,
+  );
+  await user.click(screen.getByRole('button', { name: 'Return' }));
+  const dialog = screen.getByRole('dialog', { name: 'Return for changes' });
+  await user.click(
+    within(dialog).getByRole('button', { name: 'Return job order' }),
+  );
+  expect(screen.getByText('Enter a note.')).toBeVisible();
+  expect(request).not.toHaveBeenCalled();
+
+  await user.type(
+    within(dialog).getByLabelText('Note'),
+    'Add a cost breakdown',
+  );
+  await user.click(
+    within(dialog).getByRole('button', { name: 'Return job order' }),
+  );
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith('/job-orders/jo-1/return', {
+      method: 'POST',
+      json: { note: 'Add a cost breakdown' },
+      csrfToken: 'csrf',
+    }),
+  );
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Return' })).toHaveFocus(),
+  );
+});
+
 it('replays a row’s Print from Take a tour without printing', async () => {
   const open = vi.fn();
   vi.stubGlobal('open', open);
