@@ -97,7 +97,8 @@ test('J4 records fuel with an odometer jump confirmation, then adds the invoice'
     ).toBeVisible();
     await dialog.getByLabel('Odometer (km)').fill('3500');
     await dialog.getByLabel('PO number').fill(poNumber);
-    await dialog.getByRole('textbox', { name: 'PO amount (PHP)' }).fill('2000');
+    const poAmount = dialog.getByRole('textbox', { name: 'PO amount (PHP)' });
+    await poAmount.fill('10000000000000000.00');
     await dialog
       .getByRole('textbox', { name: 'Actual amount (PHP)' })
       .fill('1985.40');
@@ -107,15 +108,33 @@ test('J4 records fuel with an odometer jump confirmation, then adds the invoice'
     await page.getByRole('option').first().click();
     await choose(page, /^Department/);
     await choose(page, /^Site area/);
+    const save = dialog.getByRole('button', { name: 'Record fuel' });
+    await save.click();
+    await expect(poAmount).toBeFocused();
+    await expect(poAmount).toHaveAttribute('aria-invalid', 'true');
+    await expect(poAmount).toHaveValue('10000000000000000.00');
+    await expect(dialog.getByLabel('PO number')).toHaveValue(poNumber);
+    await poAmount.fill('9999999999999999.99');
     await checkAccessibility(page);
-    await dialog.getByRole('button', { name: 'Record fuel' }).click();
+    await save.click();
   });
 
   await test.step('confirm the 2,500 km jump and save once', async () => {
     const review = page.getByRole('alertdialog', { name: 'Review warnings' });
     await expect(review).toContainText('more than 2,000 km');
     await checkAccessibility(page);
+    const accepted = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname.endsWith('/fuel-entries'),
+    );
     await review.getByRole('button', { name: 'Confirm and save' }).click();
+    const saved = await accepted;
+    expect(saved.status()).toBe(201);
+    expect(saved.request().postDataJSON()).toMatchObject({
+      poAmount: '9999999999999999.99',
+      confirmWarnings: expect.arrayContaining(['ODOMETER_JUMP']),
+    });
     await expect(
       page.getByRole('dialog', { name: 'New fuel entry' }),
     ).toBeHidden();

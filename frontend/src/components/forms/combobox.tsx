@@ -14,7 +14,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { useId, useState } from 'react';
-import type { JSX, ReactNode } from 'react';
+import type { JSX, ReactNode, Ref } from 'react';
 import { describedBy, FormField } from './form-field';
 import { Button } from '@/components/ui/button';
 
@@ -37,6 +37,7 @@ export function Combobox({
   error,
   optional,
   hint,
+  ref,
 }: {
   label: string;
   options: readonly Option[];
@@ -46,6 +47,7 @@ export function Combobox({
   error?: string;
   optional?: boolean;
   hint?: ReactNode;
+  ref?: Ref<HTMLButtonElement>;
 }): JSX.Element {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -62,6 +64,7 @@ export function Combobox({
         <PopoverTrigger asChild>
           <Button
             id={id}
+            ref={ref}
             variant="secondary"
             disabled={disabled}
             aria-invalid={!!error}

@@ -180,7 +180,20 @@ test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
 
   await test.step('vehicle, time, and route', async () => {
     await expect(page.getByText(driver.plateNumber)).toBeVisible();
-    if (!measurePerformance) await choose(page, /^Origin/);
+    if (!measurePerformance) {
+      const origin = page.getByRole('button', { name: /^Origin/ });
+      await next(page);
+      await expect(origin).toHaveAccessibleDescription(
+        /Choose where the trip starts\./,
+      );
+      await expect(origin).toBeFocused();
+      await choose(page, /^Origin/);
+      const selectedOrigin = await origin.innerText();
+      await next(page);
+      const destination = page.getByRole('button', { name: /^Destination/ });
+      await expect(destination).toBeFocused();
+      await expect(origin).toHaveText(selectedOrigin);
+    }
     await choose(page, /^Destination/);
     await checkAccessibility(page);
     await next(page);
@@ -272,13 +285,27 @@ test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
   await test.step('end the trip and see the distance', async () => {
     await page.getByRole('link', { name: /End trip/ }).click();
     await expect(page).toHaveURL(/\/m\/trips\/end\?id=/);
-    await page.getByLabel(/^Odometer out/).fill('1250.5');
-    await expect(page.getByText('50 km')).toBeVisible();
+    await page.getByLabel(/^Odometer out/).fill('2250.5');
+    await expect(page.getByText('1,050 km')).toBeVisible();
     await attachPhoto(page, 'odometer-out.png');
     await checkAccessibility(page);
     await page.getByRole('button', { name: 'End trip' }).click();
+    const warning = page.getByRole('alertdialog', { name: 'Review warnings' });
+    await expect(warning).toContainText(/over 1,000 km/);
+    const completion = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        /\/api\/v1\/checklists\/[^/]+\/complete$/.test(response.url()),
+    );
+    await warning.getByRole('button', { name: 'Confirm and save' }).click();
+    const saved = await completion;
+    expect(saved.status()).toBe(200);
+    expect(saved.request().postDataJSON()).toMatchObject({
+      odometerOut: '2250.5',
+      confirmWarnings: ['TRIP_DISTANCE_HIGH'],
+    });
     await expect(page.getByText('Completed').first()).toBeVisible();
-    await expect(page.getByText('50 km').first()).toBeVisible();
+    await expect(page.getByText('1,050 km').first()).toBeVisible();
     await checkAccessibility(page);
   });
 });

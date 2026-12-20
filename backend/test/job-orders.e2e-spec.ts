@@ -55,6 +55,24 @@ it('uses stored dates for partial PATCH and accepts clearing an editable date', 
   expect(dataOf(cleared.body)).toMatchObject({ dateStarted: null });
   await patch({ dateCompleted: '2026-11-30' }).expect(200);
   await patch({ dateStarted: '2026-11-30' }).expect(200);
+
+  const before = () => prisma.jobOrder.findUniqueOrThrow({ where: { id } });
+  const saved = await before();
+  for (const field of ['dateStarted', 'dateCompleted'] as const) {
+    for (const date of ['0000-01-01', '9999-12-31']) {
+      const refused = await patch({ [field]: date }).expect(400);
+      expect(errorOf(refused.body).details).toContainEqual(
+        expect.objectContaining({ field }),
+      );
+      await expect(before()).resolves.toEqual(saved);
+    }
+  }
+  await patch({ dateStarted: '0001-01-01' }).expect(200);
+  const earliest = await patch({ dateCompleted: '0001-01-01' }).expect(200);
+  expect(dataOf(earliest.body)).toMatchObject({
+    dateStarted: '0001-01-01',
+    dateCompleted: '0001-01-01',
+  });
 });
 
 it('refuses personal and disposed vehicles and unavailable references', async () => {
@@ -555,6 +573,103 @@ it('uses the stock part snapshot on creation and preserves it when the part late
     .set(session)
     .expect(200);
   expect(dataOf(detail.body)).toEqual(dataOf(saved.body));
+
+  await prisma.sparePart.update({
+    where: { id: part.id },
+    data: { isActive: true, lastUnitPrice: '10.07' },
+  });
+  const orderPath = orders + '/' + id;
+  const lines = [material, { ...material, quantity: '0.33' }];
+  await http()
+    .patch(orderPath)
+    .set(session)
+    .send({ materials: lines })
+    .expect(200);
+  await prisma.sparePart.update({
+    where: { id: part.id },
+    data: { lastUnitPrice: '13.05' },
+  });
+  const repeated = await http()
+    .patch(orderPath)
+    .set(session)
+    .send({
+      materials: [
+        ...lines,
+        { ...material, quantity: '0.5' },
+        {
+          description: 'Unlinked',
+          unit: 'set',
+          quantity: '1.00',
+          unitPrice: '0.01',
+        },
+      ],
+    })
+    .expect(200);
+  expect(dataOf(repeated.body)).toMatchObject({
+    materials: ['4.00', '10.07', '13.05', '0.01'].map((amount) => ({
+      unitPrice: { amount },
+    })),
+    materialsCost: { amount: '17.86' },
+    totalCost: { amount: '17.86' },
+  });
+});
+
+it('prices a new linked line using the current part price when a draft is stale', async () => {
+  const [vehicle, session, part] = await Promise.all([
+    createCompanyVehicle(prisma),
+    sessionFor(),
+    prisma.sparePart.create({
+      data: {
+        name: 'Price changes during editing',
+        condition: 'NEW',
+        unit: 'LITER',
+        source: 'PURCHASED',
+        lastUnitPrice: '5000000000000000.00',
+      },
+    }),
+  ]);
+  const input = {
+    vehicleId: vehicle.id,
+    serviceType: 'REPAIR',
+    complaint: 'Stale material price',
+    dateRequested: '2056-01-01',
+  };
+  const line = {
+    sparePartId: part.id,
+    description: part.name,
+    unit: 'Liter',
+    quantity: '2.00',
+  };
+  const create = (unitPrice: string) =>
+    http()
+      .post(orders)
+      .set(session)
+      .send({
+        ...input,
+        materials: [{ ...line, unitPrice }],
+      });
+  await prisma.sparePart.update({
+    where: { id: part.id },
+    data: { lastUnitPrice: '3.45' },
+  });
+  const saved = await create('5000000000000000.00').expect(201);
+  expect(dataOf(saved.body)).toMatchObject({
+    materials: [{ unitPrice: { amount: '3.45' } }],
+    totalCost: { amount: '6.90' },
+  });
+
+  await prisma.sparePart.update({
+    where: { id: part.id },
+    data: { lastUnitPrice: '5000000000000000.00' },
+  });
+  const matchingOrders = () =>
+    prisma.jobOrder.count({ where: { vehicleId: vehicle.id } });
+  const before = await matchingOrders();
+  const refused = await create('3.45').expect(400);
+  expect(errorOf(refused.body).details).toContainEqual(
+    expect.objectContaining({ field: 'materials' }),
+  );
+  await expect(matchingOrders()).resolves.toBe(before);
 });
 
 it('filters the approval queue by eligibility and excludes the current approverâ€™s submission', async () => {
@@ -605,7 +720,7 @@ it('filters the approval queue by eligibility and excludes the current approverâ
   expect(dataOf(result.body)).toMatchObject([
     { id: second.id, totalCost: { amount: '150.00' } },
   ]);
-  for (const page of [21_474_838, Number.MAX_SAFE_INTEGER]) {
+  for (const page of [2, 10_000, 21_474_838, Number.MAX_SAFE_INTEGER]) {
     const result = await http()
       .get(orders)
       .set(approver)
@@ -616,6 +731,12 @@ it('filters the approval queue by eligibility and excludes the current approverâ
       meta: { page, pageSize: 100, totalItems: 1, totalPages: 1 },
     });
   }
+  const invalid = await http()
+    .get(orders)
+    .set(approver)
+    .query({ ...filters, page: '9007199254740992' })
+    .expect(400);
+  expect(errorOf(invalid.body).code).toBe('VALIDATION_FAILED');
   const filtered = await http()
     .get(orders)
     .set(session)

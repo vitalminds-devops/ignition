@@ -359,7 +359,8 @@ it('requires a supported date before Manila today for a birthdate', async () => 
   clockNow = new Date('2026-11-29T16:00:00.000Z');
   const session = await sessionFor('FLEET_OFFICER');
   const input = await driverBody(session);
-  for (const birthdate of ['2026-11-30', '2026-12-01', '0000-01-01']) {
+  const disallowed = ['2026-11-30', '2026-12-01', '0000-01-01', '9999-12-31'];
+  for (const birthdate of disallowed) {
     const rejected = await http()
       .post(drivers)
       .set(session)
@@ -375,14 +376,26 @@ it('requires a supported date before Manila today for a birthdate', async () => 
     .send({ ...input, birthdate: '2026-11-29' })
     .expect(201);
   const { id } = dataOf(accepted.body) as DriverBody;
-  const rejected = await http()
-    .patch(`${drivers}/${id}`)
+  const patch = (birthdate: string) =>
+    http().patch(`${drivers}/${id}`).set(session).send({ birthdate });
+  for (const day of disallowed) {
+    const rejected = await patch(day).expect(400);
+    expect(errorOf(rejected.body).details).toMatchObject([
+      { field: 'birthdate' },
+    ]);
+  }
+  await expect(
+    prisma.driver.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({ birthdate: new Date('2026-11-29') });
+  expect(dataOf((await patch('0001-01-01').expect(200)).body)).toMatchObject({
+    birthdate: '0001-01-01',
+  });
+  const historical = await http()
+    .post(drivers)
     .set(session)
-    .send({ birthdate: '2026-11-30' })
-    .expect(400);
-  expect(errorOf(rejected.body).details).toMatchObject([
-    { field: 'birthdate' },
-  ]);
+    .send({ ...(await driverBody(session)), birthdate: '0001-01-01' })
+    .expect(201);
+  expect(dataOf(historical.body)).toMatchObject({ birthdate: '0001-01-01' });
 });
 
 it('refuses an expiry date on or before the issue date (TC-25.3)', async () => {

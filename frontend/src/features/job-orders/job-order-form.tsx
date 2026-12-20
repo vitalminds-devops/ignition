@@ -651,6 +651,7 @@ function WorkSection({ form, isEdit }: { form: Form; isEdit: boolean }) {
               control={form.control}
               render={({ field, fieldState }) => (
                 <DatePicker
+                  ref={field.ref}
                   label={
                     name === 'dateStarted'
                       ? 'Date started (optional)'

@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { Toaster } from '@/components/ui/sonner';
+import { toast } from 'sonner';
 import { setupRadixDom } from '@/test/radix';
 import type { LookupValue } from './api';
 import { LookupsPage } from './lookups-page';
@@ -26,7 +27,8 @@ const list = vi.fn();
 const request = vi.fn();
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  toast.dismiss();
+  vi.resetAllMocks();
   navigation.params = '';
 });
 
@@ -224,6 +226,91 @@ it('saves nothing when sorting is cancelled', async () => {
       name: 'Cancel',
     }),
   );
+  expect(request).not.toHaveBeenCalled();
+});
+
+it.each([
+  { action: 'drag', status: 409 },
+  { action: 'sort', status: 409 },
+  { action: 'sort', status: 413 },
+])(
+  'reloads server order after $action is rejected with $status',
+  async ({ action, status }) => {
+    const conflict =
+      'The list changed. Review the refreshed order and try again.';
+    const oversized =
+      'This list exceeds the 1 MB reorder limit. The current order has been reloaded.';
+    const third = value({ name: 'Roxas', sortOrder: 2 });
+    const fresh = value({ name: 'New server row' });
+    list
+      .mockResolvedValueOnce(
+        page([{ ...second, sortOrder: 0 }, { ...first, sortOrder: 1 }, third]),
+      )
+      .mockResolvedValue(page([fresh, first]));
+    request.mockRejectedValueOnce(
+      new ApiError(status, {
+        code: status === 409 ? 'CONFLICT' : 'PAYLOAD_TOO_LARGE',
+        message: status === 409 ? conflict : 'Too large',
+      }),
+    );
+    show();
+    if (action === 'drag') {
+      layOutRows();
+      try {
+        (
+          await screen.findByRole('button', { name: 'Reorder Pinamalayan' })
+        ).focus();
+        await userEvent.keyboard(' ');
+        await userEvent.keyboard('{ArrowDown}');
+        await userEvent.keyboard(' ');
+      } finally {
+        vi.restoreAllMocks();
+      }
+    } else {
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Sort A–Z' }),
+      );
+      await userEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Sort',
+        }),
+      );
+    }
+    expect(await screen.findByText(fresh.name)).toBeVisible();
+    expect(
+      await screen.findByText(status === 409 ? conflict : oversized),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(third.name)).not.toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/lookups/reorder',
+      expect.anything(),
+    );
+  },
+);
+
+it('reloads a list when the encoded request exceeds the local reorder limit', async () => {
+  const longName = value({ name: '界'.repeat(350_000), sortOrder: 0 });
+  const fresh = value({ name: 'New server row' });
+  list
+    .mockResolvedValueOnce(page([longName, { ...first, sortOrder: 1 }]))
+    .mockResolvedValue(page([fresh, first]));
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Sort A–Z' }),
+  );
+  await userEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Sort',
+    }),
+  );
+  expect(await screen.findByText(fresh.name)).toBeVisible();
+  expect(
+    await screen.findByText(
+      'This list exceeds the 1 MB reorder limit. The current order has been reloaded.',
+    ),
+  ).toBeInTheDocument();
+  expect(list).toHaveBeenCalledTimes(2);
   expect(request).not.toHaveBeenCalled();
 });
 

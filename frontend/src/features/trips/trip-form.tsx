@@ -596,7 +596,9 @@ function TripSteps({
   }
 
   async function goNext(): Promise<void> {
-    const isValid = await form.trigger([...tripSteps[step].fields]);
+    const isValid = await form.trigger([...tripSteps[step].fields], {
+      shouldFocus: true,
+    });
     if (!isValid) return;
     if (
       step === 1 &&
@@ -1049,6 +1051,7 @@ function VehicleStep({
           render={({ field, fieldState }) => (
             <Combobox
               label={name === 'originSiteId' ? 'Origin' : 'Destination'}
+              ref={field.ref}
               options={sites.options}
               value={field.value}
               onChange={field.onChange}

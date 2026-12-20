@@ -97,6 +97,28 @@ async function expectStatus(page: Page, vehicleId: string, status: string) {
   ).toBeVisible();
 }
 
+const rejectedNote = 'Correct this note and try again.';
+
+async function rejectNextNote(page: Page, path: RegExp) {
+  await page.route(
+    path,
+    async (route) => {
+      await route.fulfill({
+        status: 400,
+        json: {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Validation failed.',
+            requestId: 'assignment-note-e2e',
+            details: [{ field: 'note', message: rejectedNote }],
+          },
+        },
+      });
+    },
+    { times: 1 },
+  );
+}
+
 test('J7 assigns, transfers, and releases a driver; vehicle status follows', async ({
   page,
 }) => {
@@ -127,6 +149,19 @@ test('J7 assigns, transfers, and releases a driver; vehicle status follows', asy
     await page.goto('/drivers/' + driverId);
     await page.getByRole('button', { name: 'Assign vehicle' }).click();
     const dialog = await pickVehicle(page, 'Assign vehicle', first.plateNumber);
+    const note = dialog.getByLabel(/Note/);
+    await expect(note).toHaveAccessibleDescription(
+      'Use 500 characters or fewer.',
+    );
+    const draft = 'First assignment '.padEnd(500, 'x');
+    await note.focus();
+    await page.keyboard.insertText(`${draft}z`);
+    await expect(note).toHaveValue(draft);
+    await rejectNextNote(page, /\/api\/v1\/assignments$/);
+    await dialog.getByRole('button', { name: 'Assign driver' }).click();
+    await expect(note).toBeFocused();
+    await expect(note).toHaveAccessibleDescription(rejectedNote);
+    await expect(note).toHaveValue(draft);
     await checkAccessibility(page);
     await dialog.getByRole('button', { name: 'Assign driver' }).click();
     await expect(dialog).toBeHidden();
@@ -174,7 +209,15 @@ test('J7 assigns, transfers, and releases a driver; vehicle status follows', asy
       'Use 500 characters or fewer.',
     );
     await expect(note).toHaveAttribute('maxlength', '500');
-    await note.fill('Back to the motorpool');
+    const draft = 'Back to the motorpool'.padEnd(500, 'x');
+    await note.focus();
+    await page.keyboard.insertText(`${draft}z`);
+    await expect(note).toHaveValue(draft);
+    await rejectNextNote(page, /\/api\/v1\/assignments\/[^/]+\/end$/);
+    await dialog.getByRole('button', { name: 'Release driver' }).click();
+    await expect(note).toBeFocused();
+    await expect(note).toHaveAccessibleDescription(rejectedNote);
+    await expect(note).toHaveValue(draft);
     await checkAccessibility(page);
     await dialog.getByRole('button', { name: 'Release driver' }).click();
     await expect(dialog).toBeHidden();

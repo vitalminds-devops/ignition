@@ -529,10 +529,15 @@ it('filters by effective status, lookups, and search, and stays paginated (TC-08
     manualStatus: 'OUT_OF_SERVICE',
     manualStatusReason: 'Broken',
   });
-  const first = await createCompanyVehicle(prisma, { brand, model: 'Bravo' });
+  const first = await createCompanyVehicle(prisma, {
+    brand,
+    model: 'Bravo',
+    plateNumber: `A ${uniquePlate()}`,
+  });
   const second = await createCompanyVehicle(prisma, {
     brand,
     model: 'Charlie',
+    plateNumber: `B ${uniquePlate()}`,
   });
   const available = await http()
     .get(vehicles)
@@ -548,7 +553,17 @@ it('filters by effective status, lookups, and search, and stays paginated (TC-08
   expect(available.body).toMatchObject({
     meta: { page: 2, pageSize: 1, totalItems: 2, totalPages: 2 },
   });
-  for (const page of [21_474_838, Number.MAX_SAFE_INTEGER]) {
+  expect(dataOf(available.body)).toMatchObject([{ id: second.id }]);
+  const firstPage = await http()
+    .get(vehicles)
+    .set(session)
+    .query({ q: brand, status: 'AVAILABLE', sort: 'brand:asc', pageSize: 1 })
+    .expect(200);
+  expect(firstPage.body).toMatchObject({
+    data: [{ id: first.id }],
+    meta: { page: 1, pageSize: 1, totalItems: 2, totalPages: 2 },
+  });
+  for (const page of [10_000, 21_474_838, Number.MAX_SAFE_INTEGER]) {
     const result = await http()
       .get(vehicles)
       .set(session)
@@ -559,6 +574,12 @@ it('filters by effective status, lookups, and search, and stays paginated (TC-08
       meta: { page, pageSize: 100, totalItems: 2, totalPages: 1 },
     });
   }
+  const invalid = await http()
+    .get(vehicles)
+    .set(session)
+    .query({ page: '9007199254740992' })
+    .expect(400);
+  expect(errorOf(invalid.body).code).toBe('VALIDATION_FAILED');
   const outList = await http()
     .get(vehicles)
     .set(session)

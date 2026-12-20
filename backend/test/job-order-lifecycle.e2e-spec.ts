@@ -114,10 +114,12 @@ it('checks effective Start and Complete dates using Manila today before lifecycl
       .post(path + '/complete')
       .set(author)
       .send({ dateCompleted });
-  const rejectStart = await start({ dateStarted: '2026-12-01' }).expect(400);
-  expect(errorOf(rejectStart.body).details).toMatchObject([
-    { field: 'dateStarted' },
-  ]);
+  for (const dateStarted of ['2026-12-01', '0000-01-01', '9999-12-31']) {
+    const rejectStart = await start({ dateStarted }).expect(400);
+    expect(errorOf(rejectStart.body).details).toMatchObject([
+      { field: 'dateStarted' },
+    ]);
+  }
 
   await prisma.jobOrder.update({
     where: { id },
@@ -131,13 +133,33 @@ it('checks effective Start and Complete dates using Manila today before lifecycl
   await patch({ dateCompleted: null }).expect(200);
   const started = await start({}).expect(200);
   expect(dataOf(started.body)).toMatchObject({ dateStarted: manilaDate(now) });
-  for (const day of ['2026-11-29', '2026-12-01', '0000-01-01']) {
+  for (const day of ['2026-11-29', '2026-12-01', '0000-01-01', '9999-12-31']) {
     const response = await complete(day).expect(400);
     expect(errorOf(response.body).details).toMatchObject([
       { field: 'dateCompleted' },
     ]);
   }
-  await patch({ dateStarted: null }).expect(200);
+  for (const field of ['dateStarted', 'dateCompleted'] as const) {
+    for (const day of ['0000-01-01', '9999-12-31']) {
+      const response = await patch({ [field]: day }).expect(400);
+      expect(errorOf(response.body).details).toMatchObject([{ field }]);
+    }
+  }
+  await expect(
+    prisma.jobOrder.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({
+    dateStarted: new Date('2026-11-30'),
+    dateCompleted: null,
+  });
+  const historical = await patch({
+    dateStarted: '0001-01-01',
+    dateCompleted: '0001-01-01',
+  }).expect(200);
+  expect(dataOf(historical.body)).toMatchObject({
+    dateStarted: '0001-01-01',
+    dateCompleted: '0001-01-01',
+  });
+  await patch({ dateStarted: null, dateCompleted: null }).expect(200);
   const noStart = await complete(manilaDate(now)).expect(422);
   expect(errorOf(noStart.body)).toMatchObject({
     code: 'JOB_ORDER_START_DATE_REQUIRED',
@@ -155,6 +177,26 @@ it('checks effective Start and Complete dates using Manila today before lifecycl
   );
   await patch({ dateStarted: manilaDate(now) }).expect(200);
   await complete(manilaDate(now)).expect(200);
+
+  const minimum = await fixture(author);
+  await approve(minimum.path, author, approver);
+  const firstDay = '0001-01-01';
+  const startedOnFirstDay = await http()
+    .post(minimum.path + '/start')
+    .set(author)
+    .send({ dateStarted: firstDay })
+    .expect(200);
+  expect(dataOf(startedOnFirstDay.body)).toMatchObject({
+    dateStarted: firstDay,
+  });
+  const completedOnFirstDay = await http()
+    .post(minimum.path + '/complete')
+    .set(author)
+    .send({ dateCompleted: firstDay })
+    .expect(200);
+  expect(dataOf(completedOnFirstDay.body)).toMatchObject({
+    dateCompleted: firstDay,
+  });
 });
 
 it('validates lifecycle request bodies and applies the route permissions', async () => {

@@ -156,6 +156,7 @@ it('sorts by name descending and paginates', async () => {
 });
 
 it.each([
+  { page: 9007199254740992 },
   { pageSize: 101 },
   { type: 'COLOR' },
   { isActive: 'yes' },
@@ -169,6 +170,23 @@ it.each([
     .query(query)
     .expect(400);
   expect(errorOf(response.body).code).toBe('VALIDATION_FAILED');
+});
+
+it('returns an empty lookup page with filtered totals for large offsets', async () => {
+  const session = await sessionFor('ADMIN');
+  const prefix = randomUUID();
+  await createLookupValue(prisma, { name: prefix, nameKey: prefix });
+  for (const page of [10, 21_474_838, Number.MAX_SAFE_INTEGER]) {
+    const response = await http()
+      .get(lookups)
+      .set(session)
+      .query({ q: prefix, page, pageSize: 100 })
+      .expect(200);
+    expect(response.body).toEqual({
+      data: [],
+      meta: { page, pageSize: 100, totalItems: 1, totalPages: 1 },
+    });
+  }
 });
 
 it('creates a trimmed value after the last sortOrder of its type and audits it', async () => {
@@ -276,6 +294,17 @@ it('compacts a full rank range in database order, including inactive ties', asyn
       updatedAt: fixedAt,
     }),
   ]);
+  const listDescending = () =>
+    http()
+      .get(lookups)
+      .set(session)
+      .query({ type, sort: 'sortOrder:desc' })
+      .expect(200);
+  expect(dataOf((await listDescending()).body)).toMatchObject([
+    { id: alpha.id },
+    { id: beta.id },
+    { id: first.id },
+  ]);
   const response = await http()
     .post(lookups)
     .set(session)
@@ -292,6 +321,12 @@ it('compacts a full rank range in database order, including inactive ties', asyn
     [alpha.id, 1],
     [beta.id, 2],
     [id, 3],
+  ]);
+  expect(dataOf((await listDescending()).body)).toMatchObject([
+    { id },
+    { id: beta.id },
+    { id: alpha.id },
+    { id: first.id },
   ]);
   expect(ranks[0].updatedAt).toEqual(fixedAt);
   expect(ranks[1].updatedAt).not.toEqual(fixedAt);
@@ -430,6 +465,178 @@ it('serializes an overflow append and reorder of the same lookup type', async ()
       : [],
   );
 });
+
+it.each(['auto', 'explicit POST', 'explicit PATCH'] as const)(
+  'serializes a lookup at the rank limit with a concurrent %s',
+  async (mode) => {
+    const session = await sessionFor('ADMIN');
+    const type = 'CONTAINER';
+    const max = 2_147_483_647;
+    const orderBy = [
+      { sortOrder: 'asc' },
+      { name: 'asc' },
+      { id: 'asc' },
+    ] as const;
+    const prefix = uniqueName();
+    const automaticName = prefix + ' automatic';
+    const competingName = prefix + ' competing';
+    const original = await prisma.lookupValue.findMany({ where: { type } });
+    const proposedRank = original.length + 12;
+    const otherType = await createLookupValue(prisma, {
+      type: 'SITE_AREA',
+      sortOrder: max,
+    });
+
+    async function restoreFixtures() {
+      await prisma.$transaction(async (tx) => {
+        await tx.lookupValue.deleteMany({
+          where: { type, name: { startsWith: prefix } },
+        });
+        for (const { id, sortOrder, updatedAt } of original)
+          await tx.lookupValue.update({
+            where: { id },
+            data: { sortOrder, updatedAt },
+          });
+      });
+    }
+
+    async function run(
+      order: 'automatic first' | 'competing first' | 'overlap',
+    ) {
+      const target = await createLookupValue(prisma, {
+        type,
+        name: prefix + ' tied inactive',
+        sortOrder: max,
+        isActive: false,
+      });
+      await createLookupValue(prisma, {
+        type,
+        name: prefix + ' tied active',
+        sortOrder: max,
+      });
+      const auto = () =>
+        http()
+          .post(lookups)
+          .set(session)
+          .send({ type, name: automaticName })
+          .expect(201);
+      const competing = () =>
+        mode === 'explicit PATCH'
+          ? http()
+              .patch(`${lookups}/${target.id}`)
+              .set(session)
+              .send({ sortOrder: proposedRank })
+              .expect(200)
+          : http()
+              .post(lookups)
+              .set(session)
+              .send({
+                type,
+                name: competingName,
+                ...(mode === 'explicit POST' && { sortOrder: proposedRank }),
+              })
+              .expect(201);
+
+      async function race() {
+        let requests: Promise<request.Response[]> | undefined;
+        try {
+          await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('ignition.lookup.order'), hashtext(${type}))`;
+            requests = Promise.all([auto(), competing()]);
+            void requests.catch(() => {});
+            await expect
+              .poll(
+                async () => {
+                  const [locks] = await tx.$queryRaw<{ waiting: number }[]>`
+                SELECT count(*)::integer AS waiting
+                FROM pg_locks
+                WHERE locktype = 'advisory' AND NOT granted AND objsubid = 2
+                  AND classid::bigint = (hashtext('ignition.lookup.order')::bigint & 4294967295)
+                  AND objid::bigint = (hashtext(${type})::bigint & 4294967295)
+              `;
+                  return locks.waiting;
+                },
+                { timeout: 3_000 },
+              )
+              .toBe(2);
+          });
+        } catch (error) {
+          await requests?.catch(() => {});
+          throw error;
+        }
+        if (!requests)
+          throw new Error('The competing requests were never started.');
+        return requests;
+      }
+
+      try {
+        let responses: request.Response[];
+        if (order === 'overlap') responses = await race();
+        else if (order === 'automatic first')
+          responses = [await auto(), await competing()];
+        else {
+          const first = await competing();
+          responses = [await auto(), first];
+        }
+
+        const operations = await Promise.all(
+          responses.map(async (response) => {
+            const record = dataOf(response.body) as {
+              id: string;
+              sortOrder: number;
+            };
+            const events = await prisma.auditLog.findMany({
+              where: { entityId: record.id },
+            });
+            expect(events).toHaveLength(1);
+            const [event] = events;
+            const changes = event.changes as Record<
+              string,
+              { from: unknown; to: unknown }
+            >;
+            expect(changes.sortOrder.to).toBe(record.sortOrder);
+            return {
+              action: event.action,
+              before: changes.sortOrder.from,
+              after: changes.sortOrder.to,
+              compaction: event.metadata,
+              rank: record.sortOrder,
+            };
+          }),
+        );
+        const rows = await prisma.lookupValue.findMany({
+          where: { type },
+          orderBy: [...orderBy],
+          select: { name: true, sortOrder: true, isActive: true },
+        });
+        return { rows, operations };
+      } finally {
+        await restoreFixtures();
+      }
+    }
+
+    const autoBefore = await run('automatic first');
+    const competingBefore = await run('competing first');
+    const overlapping = await run('overlap');
+    expect([autoBefore, competingBefore]).toContainEqual(overlapping);
+    expect(overlapping.operations).toHaveLength(2);
+    expect(overlapping.operations[0].action).toBe('lookup.created');
+    expect(overlapping.operations[1].action).toBe(
+      mode === 'explicit PATCH' ? 'lookup.updated' : 'lookup.created',
+    );
+    expect(
+      overlapping.operations.filter(
+        ({ compaction }) => compaction && 'compaction' in Object(compaction),
+      ),
+    ).toHaveLength(1);
+    await expect(
+      prisma.lookupValue.findUniqueOrThrow({ where: { id: otherType.id } }),
+    ).resolves.toMatchObject({
+      sortOrder: max,
+      updatedAt: otherType.updatedAt,
+    });
+  },
+);
 
 it('refuses unauthorized, duplicate, mixed-type and oversized reorders before writing', async () => {
   const [admin, viewer] = await Promise.all([

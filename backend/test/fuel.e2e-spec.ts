@@ -145,7 +145,7 @@ it('accepts a purchase on Manila today and reports tomorrow or year zero on the 
   const entry = dataOf(created.body) as FuelBody;
   expect(entry.pricePerLiter.amount).toBe('1249999999999999998.75');
   const url = `${fuel}/${entry.id}`;
-  for (const purchaseDate of ['2026-12-01', '0000-01-01']) {
+  for (const purchaseDate of ['2026-12-01', '0000-01-01', '9999-12-31']) {
     const create = await record(
       session,
       vehicleBody(vehicle, { purchaseDate }),
@@ -161,6 +161,16 @@ it('accepts a purchase on Manila today and reports tomorrow or year zero on the 
       ]);
     }
   }
+  await expect(
+    prisma.fuelEntry.findUniqueOrThrow({ where: { id: entry.id } }),
+  ).resolves.toMatchObject({ purchaseDate: new Date('2026-11-30') });
+  const historical = await record(
+    session,
+    vehicleBody(vehicle, {
+      purchaseDate: '0001-01-01',
+    }),
+  ).expect(201);
+  expect(dataOf(historical.body)).toMatchObject({ purchaseDate: '0001-01-01' });
   await prisma.fuelEntry.update({
     where: { id: entry.id },
     data: { purchaseDate: new Date('2026-12-01') },

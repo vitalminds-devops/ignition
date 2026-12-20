@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
@@ -117,6 +123,142 @@ it('requires the fields of the chosen ownership', async () => {
   expect(screen.getByText('Choose a department.')).toBeInTheDocument();
   expect(screen.queryByText('Choose a category.')).not.toBeInTheDocument();
   expect(request).not.toHaveBeenCalled();
+});
+
+it.each(['COMPANY', 'PERSONAL'] as const)(
+  'checks and trims text at the %s vehicle limits',
+  async (ownership) => {
+    const vehicle: Vehicle =
+      ownership === 'COMPANY'
+        ? existing
+        : {
+            ...existing,
+            ownership,
+            owner: {
+              firstName: 'Ana',
+              middleName: null,
+              lastName: 'Reyes',
+              department: { id: ids.department, name: 'Calapan' },
+            },
+          };
+    show(vehicle);
+    request.mockResolvedValueOnce(vehicle);
+    const fields = [
+      ['Plate number', 'plateNumber', 20],
+      ['Brand', 'brand', 60],
+      ['Model', 'model', 60],
+      ...(ownership === 'COMPANY'
+        ? ([
+            ['MV number', 'mvNumber', 30],
+            ['OR number', 'orNumber', 30],
+          ] as const)
+        : ([
+            ['First name', 'ownerFirstName', 100],
+            ['Middle name', 'ownerMiddleName', 100],
+            ['Last name', 'ownerLastName', 100],
+          ] as const)),
+    ] as const;
+    const save = () =>
+      userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    for (const [label, , limit] of fields) {
+      const input = screen.getByLabelText(new RegExp(`^${label}`));
+      expect(input).toHaveAccessibleDescription(
+        `Use ${limit} characters or fewer.`,
+      );
+      const exact = 'X'.repeat(limit);
+      const invalid = `  ${exact}Y  `;
+      fireEvent.change(input, { target: { value: invalid } });
+      await save();
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue(invalid);
+      expect(request).not.toHaveBeenCalled();
+      fireEvent.change(input, { target: { value: `  ${exact}  ` } });
+    }
+    await save();
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/vehicles/vehicle-1',
+      expect.objectContaining({
+        json: expect.objectContaining(
+          Object.fromEntries(
+            fields.map(([, key, limit]) => [key, 'X'.repeat(limit)]),
+          ),
+        ),
+      }),
+    );
+  },
+);
+
+it('focuses each invalid initial period reference and submits both trimmed references', async () => {
+  upload.mockResolvedValue({ id: 'b3285cd9-897b-4e76-a45e-eb0be9e9ea2d' });
+  request.mockResolvedValueOnce(existing);
+  show();
+  fireEvent.change(screen.getByLabelText('Plate number'), {
+    target: { value: 'NEW 999' },
+  });
+  fireEvent.change(screen.getByLabelText('Brand'), {
+    target: { value: 'Toyota' },
+  });
+  fireEvent.change(screen.getByLabelText('Model'), {
+    target: { value: 'Hilux' },
+  });
+  await userEvent.click(screen.getByRole('button', { name: /^Company/ }));
+  await userEvent.click(
+    await screen.findByRole('option', { name: 'Motorpool' }),
+  );
+  await chooseSelectOption('Category', 'Pickup');
+  const tab = (name: string) =>
+    userEvent.click(screen.getByRole('tab', { name }));
+  const save = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Register vehicle' }));
+  const exact = 'X'.repeat(50);
+  for (const [name, label, files] of [
+    ['Registration', 'Registration number', ['OR', 'CR']],
+    ['Insurance', 'Policy number', ['Document']],
+  ] as const) {
+    await tab(name);
+    await userEvent.click(
+      screen.getByRole('switch', {
+        name: `Add the first ${name.toLowerCase()}`,
+      }),
+    );
+    const input = screen.getByLabelText(label);
+    expect(input).toHaveAccessibleDescription('Use 50 characters or fewer.');
+    for (const file of files) {
+      await userEvent.upload(
+        screen.getByLabelText(file, { exact: true }),
+        new File(['%PDF'], `${file}.pdf`, { type: 'application/pdf' }),
+      );
+      await screen.findByText(`${file}.pdf`);
+    }
+    const invalid = `  ${exact}Y  `;
+    fireEvent.change(input, { target: { value: invalid } });
+    await tab('Vehicle');
+    await save();
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveValue(invalid);
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: `  ${exact}  ` } });
+  }
+  await save();
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    '/vehicles',
+    expect.objectContaining({
+      json: expect.objectContaining({
+        initialPeriods: [
+          expect.objectContaining({
+            type: 'REGISTRATION',
+            referenceNumber: exact,
+          }),
+          expect.objectContaining({
+            type: 'INSURANCE',
+            referenceNumber: exact,
+          }),
+        ],
+      }),
+    }),
+  );
 });
 
 it('opens Insurance and focuses the start date for an Insurance-only API error', async () => {
@@ -250,6 +392,42 @@ it('locks ownership on edit and sends only changed fields (TC-05.2)', async () =
   });
   expect(onSaved).toHaveBeenCalledWith(
     expect.objectContaining({ model: 'L300 FB' }),
+  );
+});
+
+it('saves an unrelated edit to an imported plate and validates a replacement', async () => {
+  const imported = { ...existing, plateNumber: '---' };
+  request.mockResolvedValueOnce({ ...imported, model: 'L300 FB' });
+  show(imported);
+  const model = await screen.findByLabelText('Model');
+  await userEvent.clear(model);
+  await userEvent.type(model, 'L300 FB');
+  const save = screen.getByRole('button', { name: 'Save changes' });
+  await userEvent.click(save);
+  expect(request).toHaveBeenCalledExactlyOnceWith('/vehicles/vehicle-1', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { model: 'L300 FB' },
+  });
+  const plate = screen.getByLabelText('Plate number');
+  await userEvent.clear(plate);
+  await userEvent.type(plate, '...');
+  await userEvent.click(save);
+  expect(plate).toHaveAttribute('aria-invalid', 'true');
+  expect(request).toHaveBeenCalledTimes(1);
+  await userEvent.clear(plate);
+  await userEvent.type(plate, 'ABC 123');
+  request.mockResolvedValueOnce({
+    ...imported,
+    plateNumber: 'ABC 123',
+    model: 'L300 FB',
+  });
+  await userEvent.click(save);
+  expect(request).toHaveBeenLastCalledWith(
+    '/vehicles/vehicle-1',
+    expect.objectContaining({
+      json: expect.objectContaining({ plateNumber: 'ABC 123' }),
+    }),
   );
 });
 

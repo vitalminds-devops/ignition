@@ -16,6 +16,7 @@ const seededTests = [
   '**/spare-parts.spec.ts',
   '**/job-orders.spec.ts',
   '**/job-order-lifecycle.spec.ts',
+  '**/legacy-validation.spec.ts',
   '**/admin-driver-login.spec.ts',
   '**/reports.spec.ts',
   '**/office-tutorials.spec.ts',

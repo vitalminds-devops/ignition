@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Button } from '@/components/ui/button';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { setupRadixDom } from '@/test/radix';
+import { filterPastSelectedOption, setupRadixDom } from '@/test/radix';
 import type { Assignment } from './api';
 import { AssignDialog } from './assign-dialog';
 import { ReleaseDialog } from './release-dialog';
@@ -179,6 +179,64 @@ it('sends the current assignment ids it loaded and says it is a transfer (AC-26.
       note: null,
     },
   });
+});
+
+it('keeps an eligible page-two driver and vehicle after searching past both selections', async () => {
+  mockApi(null, true);
+  const fallback = list.getMockImplementation()!;
+  list.mockImplementation((path: string) => {
+    if (!path.startsWith('/drivers')) return fallback(path);
+    const number = path.includes('page=2') ? 2 : 1;
+    return Promise.resolve({
+      data:
+        number === 2
+          ? [
+              {
+                id: 'driver-1',
+                firstName: 'Juan',
+                lastName: 'Cruz',
+                middleName: null,
+                isActive: true,
+              },
+            ]
+          : [],
+      meta: { page: number, totalPages: 2 },
+    });
+  });
+  request.mockResolvedValueOnce(current);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AssignDialog
+        csrfToken="csrf"
+        trigger={<Button>Open assignment</Button>}
+      />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Open assignment' }),
+  );
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Assign driver' }),
+  );
+  for (const [name, option] of [
+    [/^Driver/, 'Juan Cruz'],
+    [/^Vehicle/, 'NEW 222 · Toyota Hilux'],
+  ] as const) {
+    const trigger = dialog.getByRole('button', { name });
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole('option', { name: option }));
+    await filterPastSelectedOption(trigger, option);
+  }
+  await userEvent.click(dialog.getByRole('button', { name: 'Assign driver' }));
+  expect(request).toHaveBeenCalledWith(
+    '/assignments',
+    expect.objectContaining({
+      json: expect.objectContaining({
+        driverId: 'driver-1',
+        vehicleId: freeVehicle.id,
+      }),
+    }),
+  );
 });
 
 it('shows the refresh message when the assignment changed (AC-26.4)', async () => {

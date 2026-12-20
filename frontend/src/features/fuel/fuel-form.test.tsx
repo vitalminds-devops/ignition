@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { chooseSelectOption, setupRadixDom } from '@/test/radix';
+import {
+  chooseSelectOption,
+  filterPastSelectedOption,
+  setupRadixDom,
+} from '@/test/radix';
 import type { FuelEntry } from './api';
 import { AddInvoiceDialog } from './fuel-dialogs';
 import { FuelForm, fuelPayload } from './fuel-form';
@@ -94,6 +98,54 @@ afterEach(() => {
   vi.clearAllMocks();
   // Drops responses a failed test left queued.
   request.mockReset();
+  vi.useRealTimers();
+});
+
+it('saves a legacy fuel note, rejects a newly future date, then corrects it across Manila midnight', async () => {
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout'],
+    shouldAdvanceTime: true,
+  });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  vi.setSystemTime(new Date('2026-11-20T15:59:00.000Z'));
+  const legacy = { ...entry, purchaseDate: '2026-11-22' };
+  request.mockResolvedValue(legacy);
+  show({ entry: legacy });
+  await user.type(screen.getByLabelText(/^Note/), 'Imported receipt');
+  const save = screen.getByRole('button', { name: 'Save changes' });
+  await user.click(save);
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    '/fuel-entries/fuel-1',
+    expect.objectContaining({
+      method: 'PATCH',
+      json: { note: 'Imported receipt' },
+    }),
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Purchase date' }));
+  const nextDay = () =>
+    screen.getByRole('button', { name: /November 21st, 2026/ });
+  expect(nextDay()).toBeDisabled();
+  act(() => vi.advanceTimersByTime(120_000));
+  expect(nextDay()).toBeEnabled();
+  await user.click(nextDay());
+  vi.setSystemTime(new Date('2026-11-20T15:59:00.000Z'));
+  await user.click(save);
+  expect(screen.getByRole('button', { name: 'Purchase date' })).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+  expect(screen.getByLabelText(/^Note/)).toHaveValue('Imported receipt');
+  expect(request).toHaveBeenCalledTimes(1);
+  vi.setSystemTime(new Date('2026-11-20T16:01:00.000Z'));
+  await user.click(save);
+  expect(request).toHaveBeenLastCalledWith(
+    '/fuel-entries/fuel-1',
+    expect.objectContaining({
+      method: 'PATCH',
+      json: { note: 'Imported receipt', purchaseDate: '2026-11-21' },
+    }),
+  );
 });
 
 function show(props: { entry?: FuelEntry } = {}, listApi = list): void {
@@ -118,7 +170,7 @@ function show(props: { entry?: FuelEntry } = {}, listApi = list): void {
   );
 }
 
-async function choose(label: RegExp, option: string): Promise<void> {
+async function choose(label: RegExp, option: string | RegExp): Promise<void> {
   await userEvent.click(screen.getByRole('button', { name: label }));
   await userEvent.click(await screen.findByRole('option', { name: option }));
 }
@@ -212,6 +264,41 @@ it('shows the last fuel odometer and fills the driver from the vehicle', async (
   );
 });
 
+it('keeps both existing fuel selections when their records are outside the picker options', async () => {
+  const existing = {
+    ...entry,
+    driver: { id: driver.id, name: 'Juan D. Cruz' },
+  };
+  const options = vi
+    .fn()
+    .mockImplementation((path: string) =>
+      path.startsWith('/drivers') || path.startsWith('/vehicles')
+        ? Promise.resolve({ data: [], meta: { totalPages: 0 } })
+        : list(path),
+    );
+  request.mockResolvedValueOnce(existing);
+  show({ entry: existing }, options);
+  await filterPastSelectedOption(
+    await screen.findByRole('button', { name: /^Vehicle/ }),
+    'NBC 1234',
+  );
+  await filterPastSelectedOption(
+    await screen.findByRole('button', { name: /^Driver/ }),
+    'Juan D. Cruz',
+  );
+  await userEvent.type(
+    screen.getByLabelText(/^Note/),
+    'Keep the assigned records',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    '/fuel-entries/fuel-1',
+    expect.objectContaining({
+      json: { note: 'Keep the assigned records' },
+    }),
+  );
+});
+
 it('submits the assigned driver from a page-two vehicle when the driver list omits them', async () => {
   const paginated = vi.fn().mockImplementation((path: string) => {
     const url = new URL(path, 'http://x');
@@ -252,6 +339,73 @@ it('submits the assigned driver from a page-two vehicle when the driver list omi
     }),
   );
 });
+
+it.each(['COMPANY', 'PERSONAL'] as const)(
+  'keeps the page-two driver when switching to a page-two %s vehicle',
+  async (ownership) => {
+    const alternate = {
+      ...vehicle,
+      id: 'vehicle-2',
+      plateNumber: 'XYZ 5678',
+      ownership,
+      currentDriver: { id: 'driver-3', name: 'Alternate assigned driver' },
+    };
+    const manual = {
+      ...driver,
+      id: 'driver-5',
+      firstName: 'Rosa',
+      middleName: null,
+    };
+    const assigned = vi.fn().mockImplementation((path: string) => {
+      const params = new URL(path, 'http://x').searchParams;
+      const second = params.get('page') === '2';
+      if (path.startsWith('/vehicles')) {
+        const listOwnership = params.get('ownership') ?? 'COMPANY';
+        return Promise.resolve({
+          data:
+            second && listOwnership === ownership
+              ? [alternate]
+              : !second && listOwnership === 'COMPANY'
+                ? [vehicle]
+                : [],
+          meta: { totalPages: 2 },
+        });
+      }
+      if (path.startsWith('/drivers'))
+        return Promise.resolve({
+          data: second ? [manual] : [],
+          meta: { totalPages: 2 },
+        });
+      return list(path);
+    });
+    request.mockResolvedValueOnce(entry);
+    show({ entry }, assigned);
+    await choose(/^Driver/, 'Rosa Cruz');
+    await filterPastSelectedOption(
+      screen.getByRole('button', { name: /^Driver/ }),
+      'Rosa Cruz',
+    );
+    await choose(/^Vehicle/, /XYZ 5678/);
+    await filterPastSelectedOption(
+      screen.getByRole('button', { name: /^Vehicle/ }),
+      'XYZ 5678 · Mitsubishi L300',
+    );
+    expect(screen.getByRole('button', { name: /^Driver/ })).toHaveTextContent(
+      'Rosa Cruz',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(request).toHaveBeenCalledWith(
+      '/fuel-entries/fuel-1',
+      expect.objectContaining({
+        method: 'PATCH',
+        json: expect.objectContaining({
+          vehicleId: alternate.id,
+          driverId: manual.id,
+        }),
+      }),
+    );
+  },
+);
 
 it('confirms an odometer jump and resends with the same Idempotency-Key', async () => {
   request

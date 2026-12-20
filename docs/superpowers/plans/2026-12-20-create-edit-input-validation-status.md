@@ -1,6 +1,6 @@
 # Create and Edit Input Validation Status
 
-Reviewed all **81 checklist items** in the [implementation plan](2026-12-20-create-edit-input-validation.md) against commit `9077a64` and the recorded test runs. **Fixed** means the implementation and requested checks are covered. **Not fully fixed** means some implementation or verification remains open. **Not fixed** means the item remains a follow-up.
+Reviewed all **81 checklist items** in the [implementation plan](2026-12-20-create-edit-input-validation.md) against commit `9077a64` and the recorded test runs. The four sections below preserve that review. The [December 21 closure evidence](#december-21-closure-evidence) updates the formerly open items. Together they form the approved substitute for the unavailable standalone audit.
 
 ## 1. Save boundaries
 
@@ -99,19 +99,37 @@ On December 21, the user approved keeping the existing search behavior for Job O
 | 74 | Paginate eligible driver and vehicle options and keep existing selections visible | **Not fully fixed**. Pagination and page-two examples are covered. The complete selection-retention matrix across all pickers remains open. |
 | 75 | Keep the autofilled driver visible and preserve a manually selected driver when the vehicle changes | **Not fully fixed**. Page-two vehicle autofill, display, and submission are tested. The manual-selection-on-vehicle-change regression remains open. |
 | 76 | Load older compliance history and initialize renewal from the latest active period without resetting the open draft | **Fixed** |
-| 77 | Refresh history and latest-period caches after changes, including void-and-reopen | **Not fully fixed**. Cache invalidation is implemented. Immediately reopening after voiding the newest active period still needs a regression. |
-| 78 | Bound large page offsets and decide whether to add search caps | **Not fixed**. The plan places large offsets in a follow-up and calls for separate approval on the search caps. |
+| 77 | Refresh history and latest-period caches after changes, including void-and-reopen | **Fixed** in the December 21 closure. Compliance tab and board regressions verify immediate renewal from the preceding active period after void. |
+| 78 | Bound large page offsets and decide whether to add search caps | **Fixed** in the December 21 closure. Request offsets are bounded; the user approved keeping the existing search behavior. |
 
 ## Final verification and docs
 
-On December 21, the user approved the December 20 implementation plan and this status as the closure baseline because the standalone audit was unavailable. Item 81 still requires reconciliation against that approved baseline and current test evidence.
+On December 21, the user approved the December 20 implementation plan and this status as the closure baseline because the standalone audit was unavailable. The evidence below reconciles item 81 against that approved baseline.
 
 | # | Plan item | Status |
 |---|---|---|
-| 79 | Run the affected suites and repository checks | **Fixed**. `pnpm check --concurrency=1` passed with 854 tests. The affected API run passed 286 tests, and all 18 compliance tests passed on follow-up. |
-| 80 | Complete all browser scenarios for input limits, focus, legacy corrections, and Outbox retry | **Not fully fixed**. Ten Playwright tests passed on desktop Chromium and Pixel 7. The full legacy-record and Outbox Retry browser matrix remains open. |
-| 81 | Confirm compatibility and reconcile the original December 20 audit | **Not fully fixed**. Tests cover partial PATCH, warning confirmations, and offline replay. The standalone audit is missing from the workspace, so reconciliation remains open. |
+| 79 | Run the affected suites and repository checks | **Fixed**. The December 21 closure rerun of `pnpm check --concurrency=1` passed (backend 309 and frontend 616 tests). `pnpm --dir backend run test:e2e --maxWorkers=1` passed 428 tests across 26 files. |
+| 80 | Complete all browser scenarios for input limits, focus, legacy corrections, and Outbox retry | **Fixed**. The seeded desktop Chromium run passed all 13 cases, including five legacy corrections. Pixel 7 passed 11 cases; iPhone 14 passed four. The queued wash replay that failed in the combined run passed in an isolated Pixel 7 rerun after the test was fixed to consume the response before navigating. |
+| 81 | Confirm compatibility and reconcile the original December 20 audit | **Fixed against the approved substitute baseline**. Tests cover partial PATCH, warning confirmations, and offline replay. The standalone audit remains unavailable; the user-approved implementation plan and status are reconciled in the evidence table below. |
 | — | Update the OpenAPI contract, readable API spec, and test plan | **Fixed** |
 | — | Update the data model, UI flows, and PRD | **Fixed** |
 
-The branch has passing test runs and substantial coverage. The full plan remains open.
+## December 21 closure evidence
+
+The December 21 decisions in the [closure plan](2026-12-21-create-edit-input-validation-closure.md#decisions-approved-december-21) retain the existing search behavior and approve reconciliation against this status and the original implementation plan. Items already marked **Fixed** above retain their baseline disposition and are subject to the current repository and API reruns.
+
+| Items | Regression and evidence |
+|---|---|
+| 7 | Imported plate and license correction and normalized Name error in `vehicle-form.test.tsx`, `driver-form.test.tsx`, and `directory-list.test.tsx`. |
+| 11, 14 | `serializes a lookup at the rank limit with a concurrent %s` and tied-rank descending checks in `backend/test/lookups.e2e-spec.ts`. |
+| 15, 19 | `reloads server order after $action is rejected with $status` and `reloads a list when the encoded request exceeds the local reorder limit` in `lookups-page.test.tsx`. |
+| 22, 26, 27 | Field-specific calendar boundary tests in the fuel, car wash, driver, job order, and compliance API suites. Legacy edits and Manila midnight rollover in `fuel-form.test.tsx`, `driver-form.test.tsx`, and `car-wash-form.test.tsx`. |
+| 31–34, 38 | `trip-form.test.tsx` covers legacy precision, future and chronology refusals, a skipped Manila time, an offset-only PATCH and reopening. The calendar exposes valid days only. `formatters.test.ts` covers invalid February 31 conversion. `end-trip-form.test.tsx` retries at the stored start with the original reading and photo. |
+| 39–41, 43 | Capture preservation in `end-trip-form.test.tsx`, `car-wash-form.test.tsx`, and `queue-entry.test.ts`. The Pixel 7 tests replay a corrected wash, exercise both uncertain End Trip outcomes, and use Retry before and within the five-minute allowance. The API wash test pins the server before Manila midnight. The browser wash uses a past capture at 00:02 and advances the device clock before editing. |
+| 44, 45, 48 | Checklist and wash API tests distinguish an orphaned upload from an already-attached one. `driver-offline.spec.ts` exercises both using real wash records, all three direct editor routes, and a two-tab Retry, Discard, and settlement matrix. `queue-entry.test.ts` covers the ownership guard. |
+| 47, 49–51 | The sender suite covers a dependent End Trip queued after the snapshot or discarded before settlement, and resume after a network or authentication interruption. The Pixel 7 restart journeys cover both sides of the real API commit, an already-open end form linking to a settled start, a removed start leaving the draft for office recovery, and a second open tab observing the in-flight entry. |
+| 58, 67, 68 | The job-order form and transition suites cover partial legacy edits, date error focus, saved linked-price snapshots, and the stale-price advisory and field error. `totals.test.ts` checks exact and overflowing line, subtotal, and order costs. `job-orders.e2e-spec.ts` checks the server's prices and centavo rounding. |
+| 62, 70, 74, 75, 77 | The period dialog and history tests cover reopening the historical day and refreshing renewal after void. The Vehicle, Driver, User, Job Order, directory, and compliance tests cover trimmed text limits and invalid field focus. The User, Assign, Fuel, and Job Order suites exercise page-two selection and continued display after searching past the selected value. |
+| 78 | `3a97a61` bounds request-derived offsets. `backend/src/common/pagination.spec.ts` covers the exact integer threshold. The Job Order, Lookup, and Vehicle API suites verify accepted empty pages, echo metadata and filtered counts. The search behavior is an explicit scope decision. |
+| 79, 80 | `pnpm check --concurrency=1`: 35 backend unit files / 309 tests and 85 frontend files / 616 tests passed. `pnpm --dir backend run test:e2e --maxWorkers=1`: 26 files / 428 tests passed. Seeded Playwright: desktop Chromium 13 passed (Assignments, Compliance Renewal, Fuel Entry, Job Order Lifecycle, Job Orders, and five `legacy-validation.spec.ts` repairs); Pixel 7 11 passed (driver trip/wash and offline Outbox); iPhone 14 four passed (online driver trip/wash). The corrected queued-wash replay also passed alone on Pixel 7. The combined browser run initially had that one failure; the focused rerun passed after the response handling was corrected. |
+| 81 | The original item numbers above and this evidence table reconcile the approved substitute baseline. The original standalone audit remains unavailable. |

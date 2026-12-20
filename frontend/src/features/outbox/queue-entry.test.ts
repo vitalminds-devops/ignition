@@ -74,19 +74,24 @@ it('queues when a photo could not upload', async () => {
   expect(await shouldQueue(DRIVER_ID, [{ file, fileId: null }])).toBe(true);
 });
 
-it('queues behind this driver’s waiting entries, not another user’s', async () => {
-  vi.mocked(outboxStore.list).mockResolvedValue([
-    stored({ userId: 'user-other', status: 'WAITING', error: null }),
-  ]);
-  expect(await shouldQueue(DRIVER_ID, [{ file, fileId: 'file-1' }])).toBe(
-    false,
-  );
+it.each(['WAITING', 'SUBMITTING'] as const)(
+  'queues behind this driver’s %s entries only',
+  async (status) => {
+    vi.mocked(outboxStore.list).mockResolvedValue([
+      stored({ userId: 'user-other', status, error: null }),
+    ]);
+    expect(await shouldQueue(DRIVER_ID, [{ file, fileId: 'file-1' }])).toBe(
+      false,
+    );
 
-  vi.mocked(outboxStore.list).mockResolvedValue([
-    stored({ status: 'WAITING', error: null }),
-  ]);
-  expect(await shouldQueue(DRIVER_ID, [{ file, fileId: 'file-1' }])).toBe(true);
-});
+    vi.mocked(outboxStore.list).mockResolvedValue([
+      stored({ status, error: null }),
+    ]);
+    expect(await shouldQueue(DRIVER_ID, [{ file, fileId: 'file-1' }])).toBe(
+      true,
+    );
+  },
+);
 
 it('adds a new entry with the form key and capture time, then sends', async () => {
   vi.useFakeTimers({ now: new Date('2026-12-08T02:00:00.000Z') });
@@ -102,15 +107,15 @@ it('adds a new entry with the form key and capture time, then sends', async () =
   expect(sendOutbox).toHaveBeenCalled();
 });
 
-it('puts an edited entry back as Waiting in its place with a new key and photos to upload', async () => {
-  const entry = stored();
+it('puts an edited start back as Waiting in its place with a new key and photos to upload', async () => {
+  const entry = stored({ kind: 'START_TRIP' });
   vi.mocked(outboxStore.update).mockImplementation(
     async (expected, changes) => ({ ...expected, ...changes }),
   );
 
   await queueEntry(
     DRIVER_ID,
-    { ...input, payload: { location: 'Port' } },
+    { ...input, kind: 'START_TRIP', payload: { remarks: 'Port' } },
     entry,
   );
 
@@ -121,7 +126,7 @@ it('puts an edited entry back as Waiting in its place with a new key and photos 
     capturedAt: '2026-12-07T01:00:00.000Z',
   });
   expect(saved).toMatchObject({
-    payload: { location: 'Port' },
+    payload: { remarks: 'Port' },
     status: 'WAITING',
     error: null,
   });
@@ -129,6 +134,30 @@ it('puts an edited entry back as Waiting in its place with a new key and photos 
   expect(saved.photos?.[0].fileId).toBeNull();
   expect(addOutboxEntry).not.toHaveBeenCalled();
 });
+
+it.each(['END_TRIP', 'CAR_WASH'] as const)(
+  'preserves the capture, key and upload when editing a queued %s',
+  async (kind) => {
+    const entry = stored({ kind, idempotencyKey: 'original-key' });
+    vi.mocked(outboxStore.update).mockImplementation(
+      async (expected, changes) => ({ ...expected, ...changes }),
+    );
+    const current = { ...input, kind, payload: { notes: 'A corrected draft' } };
+    await queueEntry(DRIVER_ID, current, entry, '2026-12-08T02:00:00.000Z');
+    expect(outboxStore.update).toHaveBeenCalledExactlyOnceWith(
+      entry,
+      expect.objectContaining({
+        payload: current.payload,
+        idempotencyKey: 'original-key',
+        photos: entry.photos,
+        status: 'WAITING',
+      }),
+    );
+    const [, changes] = vi.mocked(outboxStore.update).mock.calls[0];
+    expect(changes).not.toHaveProperty('capturedAt');
+    expect(addOutboxEntry).not.toHaveBeenCalled();
+  },
+);
 
 it('retries a legacy capture error without rewriting the original attempt', async () => {
   const entry = stored({
@@ -150,6 +179,19 @@ it('retries a legacy capture error without rewriting the original attempt', asyn
     error: null,
   });
 });
+
+it.each(['START_TRIP', 'END_TRIP', 'CAR_WASH'] as const)(
+  'rejects replacement of a %s after the active account changes',
+  async (kind) => {
+    const previousDriver = stored({ kind });
+    await expect(
+      queueEntry('signed-in-other-driver', { ...input, kind }, previousDriver),
+    ).rejects.toThrow('This entry changed in the Outbox.');
+    expect(outboxStore.update).not.toHaveBeenCalled();
+    expect(addOutboxEntry).not.toHaveBeenCalled();
+    expect(sendOutbox).not.toHaveBeenCalled();
+  },
+);
 
 it.each(['FILE_CATEGORY_MISMATCH', 'CAPTURED_AT_OUT_OF_RANGE'])(
   'refuses replacement of an entry requiring office correction (%s)',

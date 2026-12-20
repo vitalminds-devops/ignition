@@ -82,6 +82,66 @@ const file = (id: string) => ({
   sizeBytes: 100,
 });
 
+test('reopens the historical day from the period history and preserves it when saving', async () => {
+  const period: CompliancePeriod = {
+    id: 'historical-policy',
+    vehicleId: 'vehicle',
+    type: 'INSURANCE',
+    referenceNumber: 'OLD',
+    startDate: '1800-05-17',
+    endDate: '1801-05-16',
+    status: 'ACTIVE',
+    coverage: 'EXPIRED',
+    document: file('original-photo'),
+    crDocument: null,
+    voidReason: null,
+    voidedAt: null,
+    voidedBy: null,
+  };
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  client.setQueryData(complianceKeys.periods('vehicle'), {
+    pages: [{ data: [period], meta: { totalPages: 1 } }],
+    pageParams: [1],
+  });
+  const request = vi
+    .fn()
+    .mockResolvedValue({ ...period, referenceNumber: 'OLD-1' });
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: vi.fn(),
+    request,
+    upload: vi.fn(),
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <ComplianceTab
+        vehicleId="vehicle"
+        csrfToken="csrf"
+        isDisposed={false}
+        permissions={{ canCreate: false, canUpdate: true, canVoid: false }}
+      />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText(/17 May 1800/)).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const editor = within(
+    screen.getByRole('dialog', { name: 'Edit insurance period' }),
+  );
+  expect(editor.getByRole('button', { name: 'Start date' })).toHaveTextContent(
+    '17 May 1800',
+  );
+  await userEvent.type(editor.getByLabelText('Policy number'), '-1');
+  await userEvent.click(editor.getByRole('button', { name: 'Save period' }));
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    '/compliance-periods/historical-policy',
+    expect.objectContaining({
+      json: { referenceNumber: 'OLD-1' },
+    }),
+  );
+  expect(screen.getByText(/17 May 1800/)).toBeVisible();
+});
+
 test('loads older history and initializes renewal from the filtered latest period just once', async () => {
   const active: CompliancePeriod = {
     id: 'insurance-active',
@@ -168,6 +228,92 @@ test('loads older history and initializes renewal from the filtered latest perio
   expect(number).toHaveValue('NEXT-POLICY');
   expect(screen.getByRole('button', { name: 'Start date' })).toHaveTextContent(
     '15 May 2025',
+  );
+});
+
+test('immediately renews from the preceding active period after voiding the newest', async () => {
+  const preceding: CompliancePeriod = {
+    id: 'preceding',
+    vehicleId: 'vehicle',
+    type: 'INSURANCE',
+    referenceNumber: 'PRECEDING',
+    startDate: '2024-01-01',
+    endDate: '2024-12-31',
+    status: 'ACTIVE',
+    coverage: 'EXPIRED',
+    document: file('preceding'),
+    crDocument: null,
+    voidReason: null,
+    voidedAt: null,
+    voidedBy: null,
+  };
+  const newest = {
+    ...preceding,
+    id: 'newest',
+    referenceNumber: 'NEWEST',
+    startDate: '2025-01-01',
+    endDate: '2025-12-31',
+  };
+  const page = (data: CompliancePeriod[]) => ({
+    data,
+    meta: { page: 1, pageSize: 100, totalItems: data.length, totalPages: 1 },
+  });
+  let voided = false;
+  const latest = Promise.withResolvers<ApiPage<CompliancePeriod>>();
+  const request = vi.fn().mockImplementation(async () => {
+    voided = true;
+  });
+  const list = vi.fn().mockImplementation(async (path: string) => {
+    if (new URL(path, 'http://x').searchParams.get('status') === 'ACTIVE')
+      return voided ? latest.promise : page([newest]);
+    return page([
+      voided
+        ? {
+            ...newest,
+            status: 'VOIDED',
+            coverage: null,
+            voidReason: 'Duplicate policy',
+          }
+        : newest,
+      preceding,
+    ]);
+  });
+  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ComplianceTab
+        vehicleId="vehicle"
+        csrfToken="csrf"
+        isDisposed={false}
+        permissions={{ canCreate: true, canUpdate: true, canVoid: true }}
+      />
+    </QueryClientProvider>,
+  );
+  const add = await screen.findByRole('button', {
+    name: 'Add insurance period',
+  });
+  await userEvent.click(add);
+  expect(
+    await screen.findByRole('button', { name: 'Start date' }),
+  ).toHaveTextContent('1 Jan 2026');
+  await userEvent.keyboard('{Escape}');
+  const row = screen.getByText('NEWEST').closest('[role="listitem"]');
+  expect(row).toBeTruthy();
+  await userEvent.click(
+    within(row as HTMLElement).getByRole('button', { name: 'Void' }),
+  );
+  await userEvent.type(screen.getByLabelText('Reason'), 'Duplicate policy');
+  await userEvent.click(screen.getByRole('button', { name: 'Void period' }));
+  expect(await screen.findByText('Voided: Duplicate policy')).toBeVisible();
+  await userEvent.click(add);
+  expect(screen.getByLabelText('Loading periods')).toBeVisible();
+  expect(screen.queryByLabelText('Policy number')).toBeNull();
+  await act(async () => latest.resolve(page([preceding])));
+  expect(
+    await screen.findByRole('button', { name: 'Start date' }),
+  ).toHaveTextContent('1 Jan 2025');
+  expect(screen.getByRole('button', { name: 'End date' })).toHaveTextContent(
+    '31 Dec 2025',
   );
 });
 

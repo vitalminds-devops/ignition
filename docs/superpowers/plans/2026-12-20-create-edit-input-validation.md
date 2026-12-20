@@ -12,7 +12,7 @@
 
 - Branch: `fix/create-edit-input-validation`. The assignment migration and dialogs landed in `24f2764`. Subsequent changes cover normalized keys, lookup ordering, date and numeric validation, Outbox recovery, upload names, picker pagination, and compliance history.
 - The affected API suites passed 286 tests. A subsequent compliance run passed all 18 tests, including the added year-zero and year-9999 cases. The Chromium desktop and Pixel 7 run passed 10 tests covering assignments, fuel, job orders, mobile trips, and Outbox editing. `pnpm check --concurrency=1` passed lint, type checks, and all 854 unit and component tests. Individual items remain open where the checklist calls for additional scenario coverage.
-- Reconciliation with the standalone December 20 audit remains open until that source is available. The separate pagination-offset and search-policy follow-up remains outside this change.
+- On December 21 the user approved this plan and the December 20 status as the reconciliation baseline. The standalone audit is unavailable. The user also approved retaining the existing search behavior for Job Orders, Spare Parts, Vendors, and Mechanics. The offset guard landed in `3a97a61`. The [closure plan](2026-12-21-create-edit-input-validation-closure.md) tracks the remaining coverage, and the [status document](2026-12-20-create-edit-input-validation-status.md#december-21-closure-evidence) maps it to the original items.
 
 ## Scope and rules
 

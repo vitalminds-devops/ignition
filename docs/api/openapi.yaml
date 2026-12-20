@@ -4154,6 +4154,7 @@ components:
             - "PHP"
     PaginationMeta:
       type: "object"
+      description: "Valid requests with an offset above 2147483647 return empty data with the requested page and pageSize and the filtered totals."
       required:
         - "page"
         - "pageSize"

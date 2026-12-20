@@ -384,6 +384,49 @@ it('refuses a photo of another category or one already used (TC-27.2)', async ()
   expect(errorOf(reused.body).code).toBe('FILE_CATEGORY_MISMATCH');
 });
 
+it.each(['removed by orphan cleanup', 'attached to a saved trip'] as const)(
+  'leaves a replay refused when its original upload was %s',
+  async (state) => {
+    const [first, second] = await Promise.all([
+      createCompanyVehicle(prisma),
+      createCompanyVehicle(prisma),
+    ]);
+    const { session } = await driverLogin();
+    const original = await checklistBody(session, first);
+    const uploadId = String(original.odometerInPhotoId);
+    let savedId: string | undefined;
+    if (state === 'removed by orphan cleanup') {
+      await prisma.file.delete({ where: { id: uploadId } });
+    } else {
+      const saved = await file(session, original).expect(201);
+      savedId = (dataOf(saved.body) as ChecklistBody).id;
+    }
+    const key = randomUUID();
+    const replay = {
+      ...original,
+      vehicleId: second.id,
+      capturedAt: new Date().toISOString(),
+    };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const refused = await file(session, replay)
+        .set('Idempotency-Key', key)
+        .expect(422);
+      expect(errorOf(refused.body).code).toBe('FILE_CATEGORY_MISMATCH');
+    }
+    expect(
+      await prisma.checklist.count({ where: { vehicleId: second.id } }),
+    ).toBe(0);
+    if (savedId)
+      await expect(
+        prisma.checklist.findUniqueOrThrow({ where: { id: savedId } }),
+      ).resolves.toMatchObject({ odometerInPhotoId: uploadId });
+    else
+      await expect(
+        prisma.file.findUnique({ where: { id: uploadId } }),
+      ).resolves.toBeNull();
+  },
+);
+
 it('refuses a second checklist while one is Open and points to it (TC-27.3)', async () => {
   const vehicle = await createCompanyVehicle(prisma);
   const { session } = await driverLogin(vehicle);
@@ -1004,6 +1047,40 @@ it('validates a manual start and lets a driver end a fast-clock offline start wh
     startedAt,
     completedAt: startedAt,
   });
+});
+
+it('stores both historical Manila occurrences and rejects an unsupported UTC year', async () => {
+  const { session, add } = await historicalTrips();
+  const trip = await add(9, 1200);
+  for (const startedAt of [
+    '0000-12-31T15:00:00.000Z',
+    '+010000-01-01T00:00:00.000Z',
+  ]) {
+    const rejected = await edit(session, trip.id, { startedAt }).expect(400);
+    expect(errorOf(rejected.body).details).toMatchObject([
+      { field: 'startedAt' },
+    ]);
+  }
+  await expect(
+    prisma.checklist.findUniqueOrThrow({ where: { id: trip.id } }),
+  ).resolves.toMatchObject({
+    startedAt: trip.startedAt,
+    odometerInPhotoId: trip.odometerInPhotoId,
+  });
+  for (const startedAt of [
+    '0001-01-01T00:00:00.000Z',
+    '1944-01-01T00:00:00.000Z',
+    '1977-09-21T14:00:00.000Z',
+    '1977-09-21T15:00:00.000Z',
+  ]) {
+    const saved = await edit(session, trip.id, { startedAt }).expect(200);
+    expect(dataOf(saved.body)).toMatchObject({ startedAt });
+    const reopened = await http()
+      .get(`${checklists}/${trip.id}`)
+      .set(session)
+      .expect(200);
+    expect(dataOf(reopened.body)).toMatchObject({ startedAt });
+  }
 });
 
 it('keeps the capture time of an offline start and end trip (TC-42.3)', async () => {

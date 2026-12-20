@@ -214,6 +214,86 @@ it('tells a user without edit permission how to recover from the row-menu Comple
   ).toBeNull();
 });
 
+it.each([
+  {
+    action: 'start',
+    status: 'APPROVED',
+    open: 'Start',
+    submit: 'Start work',
+    name: 'Date started',
+    field: 'dateStarted',
+  },
+  {
+    action: 'complete',
+    status: 'IN_PROGRESS',
+    open: 'Complete',
+    submit: 'Complete job order',
+    name: 'Date completed',
+    field: 'dateCompleted',
+  },
+] as const)(
+  'focuses $field after a refusal from the details and row menu',
+  async (scenario) => {
+    vi.setSystemTime(new Date('2026-12-20T12:00:00.000Z'));
+    const record = {
+      ...order(scenario.status, [scenario.action]),
+      dateStarted: '2026-12-18',
+    };
+    const message = 'Choose the date confirmed by the office.';
+    for (const Actions of [JobOrderActions, JobOrderRowActions]) {
+      request.mockReset();
+      if (Actions === JobOrderRowActions) request.mockResolvedValueOnce(record);
+      request
+        .mockRejectedValueOnce(
+          new ApiError(400, {
+            code: 'VALIDATION_FAILED',
+            message: 'Invalid date.',
+            details: [{ field: scenario.field, message }],
+          }),
+        )
+        .mockResolvedValueOnce(record);
+      show(record, Actions);
+      if (Actions === JobOrderRowActions) {
+        await userEvent.click(
+          screen.getByRole('button', { name: /^Actions for/ }),
+        );
+        await userEvent.click(
+          await screen.findByRole('menuitem', { name: scenario.open }),
+        );
+      } else {
+        await userEvent.click(
+          screen.getByRole('button', { name: scenario.open }),
+        );
+      }
+      const dialog = await screen.findByRole('dialog', {
+        name: scenario.submit,
+      });
+      const date = within(dialog).getByRole('button', { name: scenario.name });
+      const submit = within(dialog).getByRole('button', {
+        name: scenario.submit,
+      });
+      await userEvent.click(submit);
+      expect(await within(dialog).findByText(message)).toBeVisible();
+      expect(date).toHaveFocus();
+      expect(date).toHaveTextContent('20 Dec 2026');
+      await userEvent.click(date);
+      await userEvent.click(
+        screen.getByRole('button', { name: /December 19th, 2026/ }),
+      );
+      await userEvent.click(submit);
+      expect(request).toHaveBeenLastCalledWith(
+        `/job-orders/jo-1/${scenario.action}`,
+        {
+          method: 'POST',
+          csrfToken: 'csrf',
+          json: { [scenario.field]: '2026-12-19' },
+        },
+      );
+      cleanup();
+    }
+  },
+);
+
 it('requires a reason before cancelling', async () => {
   show(order('DRAFT', ['cancel']));
   await userEvent.click(

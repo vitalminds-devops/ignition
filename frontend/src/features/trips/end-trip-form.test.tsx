@@ -5,6 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DriverUserProvider } from '@/features/outbox/driver-user';
+import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
@@ -22,16 +23,19 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/components/forms/file-upload-field', () => ({
   CameraField: ({
+    disabled,
     label,
     onChange,
     onFile,
   }: {
+    disabled?: boolean;
     label: string;
     onChange: (id: string) => void;
     onFile?: (photo: { file: File; fileId: string | null }) => void;
   }) => (
     <button
       type="button"
+      disabled={disabled}
       onClick={() => {
         onFile?.({ file: PHOTO, fileId: null });
         onChange('photo-out');
@@ -147,11 +151,40 @@ it('shows ODOMETER_OUT_BELOW_IN on the reading', async () => {
   ).toBeTruthy();
 });
 
-function showOffline(trip: {
-  id: string | null;
-  odometerIn: string;
-  startedAt?: string;
-}) {
+it('retries online at the stored start with the same reading and photo', async () => {
+  const start = Date.parse('2026-12-20T01:04:00.000Z');
+  let serverNow = start - 1;
+  const message =
+    'Try again at 9:04 AM Manila time, when the recorded trip starts.';
+  const request = vi.fn<
+    (path: string, options: unknown) => Promise<{ id: string }>
+  >(async () => {
+    if (serverNow < start)
+      throw new ApiError(422, { code: 'TRIP_START_IN_FUTURE', message });
+    return { id: 'trip-1', status: 'COMPLETED' };
+  });
+  show(request);
+  await enter('48302');
+  const submit = screen.getByRole('button', { name: 'End trip' });
+  await userEvent.click(submit);
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.getByLabelText(/^Odometer out/)).toHaveValue('48302');
+  expect(push).not.toHaveBeenCalled();
+  serverNow = start;
+  await userEvent.click(submit);
+  await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/m/trips/trip-1'));
+  expect(request).toHaveBeenCalledTimes(2);
+  for (const [, options] of request.mock.calls) {
+    expect(options).toMatchObject({
+      json: { odometerOut: '48302', odometerOutPhotoId: 'photo-out' },
+    });
+  }
+});
+
+function showOffline(
+  trip: { id: string | null; odometerIn: string; startedAt?: string },
+  editing?: QueuedEntry,
+) {
   vi.mocked(shouldQueue).mockResolvedValue(true);
   vi.mocked(queueEntry).mockResolvedValue();
   const request = vi.fn();
@@ -166,7 +199,7 @@ function showOffline(trip: {
         <EndTripForm
           csrfToken="csrf"
           trip={trip}
-          queue={{ startLocalId: trip.id ? null : 'start-1', vehicle }}
+          queue={{ startLocalId: trip.id ? null : 'start-1', vehicle, editing }}
         />
       </DriverUserProvider>
     </QueryClientProvider>,
@@ -202,6 +235,85 @@ it('keeps a new early offline end draft and queues it when the local clock reach
   );
   expect(request).not.toHaveBeenCalled();
 });
+
+it.each([false, true])(
+  'keeps the original queued End Trip capture after the device clock advances (early: %s)',
+  async (early) => {
+    const capturedAt = '2026-12-20T01:00:00.000Z';
+    const startedAt = early
+      ? '2026-12-20T01:04:00.000Z'
+      : '2026-12-20T00:59:00.000Z';
+    vi.setSystemTime(new Date('2026-12-21T03:00:00.000Z'));
+    const editing: QueuedEntry = {
+      kind: 'END_TRIP',
+      localId: 'end-local',
+      checklistId: 'trip-1',
+      startLocalId: null,
+      userId: 'user-driver',
+      seq: 1,
+      revision: 'original-revision',
+      capturedAt,
+      idempotencyKey: 'original-key',
+      payload: { odometerOut: '48301' },
+      summary: { vehicle, odometerIn: '48231.5' },
+      confirmWarnings: [],
+      status: 'NEEDS_ATTENTION',
+      photos: [
+        {
+          field: 'odometerOutPhotoId',
+          category: 'ODOMETER_PHOTO',
+          file: PHOTO,
+          fileId: 'original-upload',
+        },
+      ],
+      error: early
+        ? {
+            code: 'CAPTURED_AT_OUT_OF_RANGE',
+            message: 'The capture is before the start.',
+            details: [
+              {
+                field: 'capturedAt',
+                code: 'BEFORE_START',
+                message: 'The capture is before the start.',
+              },
+            ],
+          }
+        : null,
+    };
+    const request = showOffline(
+      { id: 'trip-1', odometerIn: '48231.5', startedAt },
+      editing,
+    );
+    expect(screen.getByText(/Captured .*9:00 AM Manila time/)).toBeVisible();
+    const reading = screen.getByLabelText(/^Odometer out/);
+    await userEvent.clear(reading);
+    await userEvent.type(reading, '48302');
+    const save = screen.getByRole('button', { name: 'End trip' });
+    if (early) {
+      expect(
+        screen.getByText(/Contact the office to correct the record/),
+      ).toBeVisible();
+      expect(
+        screen.getByRole('button', { name: 'Photo of the odometer' }),
+      ).toBeDisabled();
+      expect(save).toBeDisabled();
+      await userEvent.click(save);
+      expect(queueEntry).not.toHaveBeenCalled();
+    } else {
+      await userEvent.click(save);
+      expect(queueEntry).toHaveBeenCalledExactlyOnceWith(
+        'user-driver',
+        expect.objectContaining({
+          payload: { odometerOut: '48302' },
+          photos: editing.photos,
+        }),
+        editing,
+        capturedAt,
+      );
+    }
+    expect(request).not.toHaveBeenCalled();
+  },
+);
 
 it('keeps an end trip on the phone without signal, waiting for its queued start', async () => {
   const request = showOffline({ id: null, odometerIn: '48231.5' });
