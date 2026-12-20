@@ -21,6 +21,7 @@ import {
   vi,
 } from 'vitest';
 import { AppModule } from '#src/app.module.js';
+import { CLOCK } from '#src/common/clock.js';
 import { appConfig } from '#src/config/app-config.js';
 import { configureApp } from '#src/configure-app.js';
 import type { User, UserRole } from '#src/generated/prisma/client.js';
@@ -49,6 +50,7 @@ let app: NestExpressApplication;
 let passwordHash: string;
 let uploads: string;
 let image: Buffer;
+let clockNow: Date | undefined;
 
 type Session = { Cookie: string; 'X-CSRF-Token': string };
 interface DriverBody {
@@ -73,6 +75,8 @@ beforeEach(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(appConfig.KEY)
     .useValue({ ...appConfig(), uploadsDir: uploads })
+    .overrideProvider(CLOCK)
+    .useValue(() => clockNow ?? new Date())
     .compile();
   app = module.createNestApplication<NestExpressApplication>();
   configureApp(app);
@@ -80,6 +84,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  clockNow = undefined;
   await app.close();
 });
 
@@ -306,6 +311,91 @@ it('refuses a license number already used, ignoring case and spaces (TC-25.2)', 
     .set(fleet)
     .send({ licenseNumber: number.toLowerCase() })
     .expect(200);
+});
+
+it('bounds the normalized license on create and PATCH', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const exact = 'A' + 'ß'.repeat(24) + '1';
+  const oversized = exact + '2';
+  const failure = await http()
+    .post(drivers)
+    .set(session)
+    .send(await driverBody(session, { licenseNumber: oversized }))
+    .expect(400);
+  expect(errorOf(failure.body).details).toMatchObject([
+    { field: 'licenseNumber' },
+  ]);
+  const { id } = await createViaApi(session, { licenseNumber: exact });
+  const url = `${drivers}/${id}`;
+  const edit = await http()
+    .patch(url)
+    .set(session)
+    .send({ licenseNumber: oversized })
+    .expect(400);
+  expect(errorOf(edit.body).details).toMatchObject([
+    { field: 'licenseNumber' },
+  ]);
+  await prisma.driver.update({
+    where: { id },
+    data: { licenseNumber: oversized },
+  });
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ licenseNumber: oversized, firstName: 'Jose' })
+    .expect(200);
+  const corrected = 'B' + exact.slice(1);
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ licenseNumber: corrected })
+    .expect(200);
+  await expect(
+    prisma.driver.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({ licenseKey: corrected.toUpperCase() });
+});
+
+it('requires a supported date before Manila today for a birthdate', async () => {
+  clockNow = new Date('2026-11-29T16:00:00.000Z');
+  const session = await sessionFor('FLEET_OFFICER');
+  const input = await driverBody(session);
+  const disallowed = ['2026-11-30', '2026-12-01', '0000-01-01', '9999-12-31'];
+  for (const birthdate of disallowed) {
+    const rejected = await http()
+      .post(drivers)
+      .set(session)
+      .send({ ...input, birthdate })
+      .expect(400);
+    expect(errorOf(rejected.body).details).toMatchObject([
+      { field: 'birthdate' },
+    ]);
+  }
+  const accepted = await http()
+    .post(drivers)
+    .set(session)
+    .send({ ...input, birthdate: '2026-11-29' })
+    .expect(201);
+  const { id } = dataOf(accepted.body) as DriverBody;
+  const patch = (birthdate: string) =>
+    http().patch(`${drivers}/${id}`).set(session).send({ birthdate });
+  for (const day of disallowed) {
+    const rejected = await patch(day).expect(400);
+    expect(errorOf(rejected.body).details).toMatchObject([
+      { field: 'birthdate' },
+    ]);
+  }
+  await expect(
+    prisma.driver.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({ birthdate: new Date('2026-11-29') });
+  expect(dataOf((await patch('0001-01-01').expect(200)).body)).toMatchObject({
+    birthdate: '0001-01-01',
+  });
+  const historical = await http()
+    .post(drivers)
+    .set(session)
+    .send({ ...(await driverBody(session)), birthdate: '0001-01-01' })
+    .expect(201);
+  expect(dataOf(historical.body)).toMatchObject({ birthdate: '0001-01-01' });
 });
 
 it('refuses an expiry date on or before the issue date (TC-25.3)', async () => {

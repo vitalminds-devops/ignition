@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-const MONEY = /^\d{1,16}(\.\d{1,2})?$/;
-const QUANTITY = /^\d{1,10}(\.\d{1,2})?$/;
+export const MATERIAL_MONEY = /^\d{1,16}(\.\d{1,2})?$/;
+export const MATERIAL_QUANTITY = /^\d{1,10}(\.\d{1,2})?$/;
 const longText = z.string().trim().max(5000, 'Use 5,000 characters or fewer.');
 /** A JO sequence as typed; blank means the next automatic number (AC-17.4). */
 export const joNumberSchema = z
@@ -20,14 +20,17 @@ export const materialLineSchema = z.strictObject({
   quantity: z
     .string()
     .trim()
-    .regex(QUANTITY, 'Use up to 2 decimals.')
+    .regex(MATERIAL_QUANTITY, 'Use up to 10 whole digits and 2 decimals.')
     .refine((value) => /[1-9]/.test(value), 'Must be more than zero.'),
   unit: z
     .string()
     .trim()
     .min(1, 'Enter the unit.')
     .max(20, 'Use 20 characters or fewer.'),
-  unitPrice: z.string().trim().regex(MONEY, 'Use up to 2 decimals.'),
+  unitPrice: z
+    .string()
+    .trim()
+    .regex(MATERIAL_MONEY, 'Use up to 16 whole digits and 2 decimals.'),
   remarks: z.string().trim().max(500, 'Use 500 characters or fewer.'),
 });
 
@@ -50,7 +53,10 @@ export const jobOrderFormSchema = z.strictObject({
   otherCost: z
     .string()
     .trim()
-    .regex(/^(\d{1,16}(\.\d{1,2})?)?$/, 'Use up to 2 decimals.'),
+    .refine(
+      (value) => !value || MATERIAL_MONEY.test(value),
+      'Use up to 16 whole digits and 2 decimals.',
+    ),
   materials: z.array(materialLineSchema).max(100, 'Use 100 lines or fewer.'),
   dateStarted: z.string(),
   dateCompleted: z.string(),

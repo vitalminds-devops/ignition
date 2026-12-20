@@ -31,6 +31,8 @@ import { formatManilaDateTime } from '@/lib/formatters';
 import { discardOutboxEntries } from './outbox-store';
 import type { OutboxKind, QueuedEntry } from './outbox-store';
 import { sendOutbox } from './send-outbox';
+import { retryQueuedCapture } from './queue-entry';
+import { OUTBOX_OFFICE_CORRECTION, recoveryAction } from './outbox-recovery';
 import { useOutboxEntries } from './use-outbox';
 
 const KIND_LABELS: Record<OutboxKind, string> = {
@@ -106,10 +108,12 @@ export function OutboxPage(): JSX.Element {
   const [isSignInNeeded, setIsSignInNeeded] = useState(false);
   const [isSending, setIsSending] = useState(false);
 
-  async function sendNow(): Promise<void> {
+  async function sendNow(readAgain = false): Promise<void> {
     setIsSending(true);
     try {
-      const result = await sendOutbox();
+      const result = readAgain
+        ? await sendOutbox(undefined, true)
+        : await sendOutbox();
       setIsSignInNeeded(result === 'SIGN_IN_NEEDED');
       if (result === 'RETRY_LATER')
         toast.error('No signal. Your entries send when signal returns.');
@@ -127,6 +131,14 @@ export function OutboxPage(): JSX.Element {
   const needsAttention = entries.filter(
     ({ status }) => status === 'NEEDS_ATTENTION',
   );
+  const submitting = entries.filter(({ status }) => status === 'SUBMITTING');
+  async function retry(entry: QueuedEntry) {
+    try {
+      if (await retryQueuedCapture(entry)) await sendNow(true);
+    } catch {
+      toast.error('Could not retry. The entry stays in the Outbox.');
+    }
+  }
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
@@ -134,7 +146,7 @@ export function OutboxPage(): JSX.Element {
         <Button
           className="h-11"
           data-tour="outbox-send"
-          disabled={!waiting.length}
+          disabled={!waiting.length && !submitting.length}
           isPending={isSending}
           onClick={guardedSend}
         >
@@ -164,7 +176,9 @@ export function OutboxPage(): JSX.Element {
           title="Needs attention"
           entries={needsAttention}
           all={entries}
+          onRetry={(entry) => void retry(entry)}
         />
+        <EntryGroup title="Submitting" entries={submitting} all={entries} />
         <EntryGroup title="Waiting to send" entries={waiting} all={entries} />
       </div>
     </div>
@@ -175,10 +189,12 @@ function EntryGroup({
   title,
   entries,
   all,
+  onRetry,
 }: {
   title: string;
   entries: QueuedEntry[];
   all: QueuedEntry[];
+  onRetry?: (entry: QueuedEntry) => void;
 }): JSX.Element | null {
   if (!entries.length) return null;
   const id = title.toLowerCase().replaceAll(' ', '-');
@@ -190,7 +206,7 @@ function EntryGroup({
       <ul className="space-y-3">
         {entries.map((entry) => (
           <li key={entry.seq}>
-            <EntryCard entry={entry} all={all} />
+            <EntryCard entry={entry} all={all} onRetry={onRetry} />
           </li>
         ))}
       </ul>
@@ -201,11 +217,14 @@ function EntryGroup({
 function EntryCard({
   entry,
   all,
+  onRetry,
 }: {
   entry: QueuedEntry;
   all: QueuedEntry[];
+  onRetry?: (entry: QueuedEntry) => void;
 }): JSX.Element {
   const { error } = entry;
+  const recovery = recoveryAction(error);
   return (
     <Card>
       <CardContent className="space-y-3">
@@ -215,7 +234,11 @@ function EntryCard({
           {error ? (
             <StatusBadge tone="danger">Needs attention</StatusBadge>
           ) : (
-            <StatusBadge tone="neutral">Waiting to send</StatusBadge>
+            <StatusBadge tone="neutral">
+              {entry.status === 'SUBMITTING'
+                ? 'Submitting record'
+                : 'Waiting to send'}
+            </StatusBadge>
           )}
         </div>
         <p className="text-sm text-muted-foreground">
@@ -238,15 +261,29 @@ function EntryCard({
                 )}
               </p>
             ))}
+            {recovery === 'office' && <p>{OUTBOX_OFFICE_CORRECTION}</p>}
           </div>
         )}
         <div className="flex gap-3">
-          {error && (
-            <Button asChild variant="outline" className="h-11 flex-1">
-              <Link href={editEntryUrl(entry)}>Edit</Link>
+          {error && recovery === 'retry' && (
+            <Button
+              variant="outline"
+              className="h-11 flex-1"
+              onClick={() => onRetry?.(entry)}
+            >
+              Retry
             </Button>
           )}
-          <DiscardButton entry={entry} all={all} />
+          {error && recovery !== 'retry' && (
+            <Button asChild variant="outline" className="h-11 flex-1">
+              <Link href={editEntryUrl(entry)}>
+                {recovery === 'office' ? 'View' : 'Edit'}
+              </Link>
+            </Button>
+          )}
+          {entry.status !== 'SUBMITTING' && (
+            <DiscardButton entry={entry} all={all} />
+          )}
         </div>
       </CardContent>
     </Card>
@@ -266,10 +303,12 @@ function DiscardButton({
   );
   async function discard(): Promise<void> {
     try {
-      await discardOutboxEntries([
-        entry.seq,
-        ...dependents.map(({ seq }) => seq),
-      ]);
+      if (!(await discardOutboxEntries(entry))) {
+        toast.error(
+          'This entry changed or is being submitted. Refresh the Outbox and try again.',
+        );
+        return;
+      }
       toast.success(
         dependents.length ? 'Entries discarded' : 'Entry discarded',
       );

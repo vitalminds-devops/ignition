@@ -14,8 +14,7 @@ import { Button } from '@/components/ui/button';
 import {
   formatManilaDate,
   manilaToday,
-  MANILA_TIME_ZONE,
-  parseManilaDate,
+  parseCalendarDay,
 } from '@/lib/formatters';
 
 export function DatePicker({
@@ -49,18 +48,20 @@ export function DatePicker({
   const id = useId();
   const valueId = `${id}-value`;
   const [open, setOpen] = useState(false);
-  const selected = value ? parseManilaDate(value) : undefined;
-  const minDate = min ? parseManilaDate(min) : undefined;
-  const maxDate = max ? parseManilaDate(max) : undefined;
+  const selected = value ? parseCalendarDay(value) : undefined;
+  const minDate = min ? parseCalendarDay(min) : undefined;
+  const maxDate = max ? parseCalendarDay(max) : undefined;
   const currentYear = Number(manilaToday().slice(0, 4));
   const referenceYear =
-    (selected ?? minDate ?? maxDate)?.getFullYear() ?? currentYear;
+    (selected ?? minDate ?? maxDate)?.getUTCFullYear() ?? currentYear;
   const [firstYear, lastYear] = yearRange ?? [
     Math.min(currentYear - 100, referenceYear),
     Math.max(currentYear + 25, referenceYear),
   ];
-  const startMonth = minDate ?? parseManilaDate(`${firstYear}-01-01`);
-  const endMonth = maxDate ?? parseManilaDate(`${lastYear}-12-01`);
+  const startMonth =
+    minDate ?? parseCalendarDay(`${String(firstYear).padStart(4, '0')}-01-01`);
+  const endMonth =
+    maxDate ?? parseCalendarDay(`${String(lastYear).padStart(4, '0')}-12-01`);
   return (
     <FormField id={id} label={label} error={error}>
       <Popover open={open} onOpenChange={setOpen}>
@@ -77,7 +78,9 @@ export function DatePicker({
           >
             <CalendarDays aria-hidden />
             <span id={valueId}>
-              {selected ? formatManilaDate(selected) : 'Choose a date'}
+              {selected
+                ? formatManilaDate(selected.toISOString().slice(0, 10))
+                : 'Choose a date'}
             </span>
           </Button>
         </PopoverTrigger>
@@ -90,7 +93,7 @@ export function DatePicker({
           <Calendar
             mode="single"
             required={required}
-            timeZone={MANILA_TIME_ZONE}
+            timeZone="UTC"
             captionLayout="dropdown"
             startMonth={startMonth}
             endMonth={endMonth}
@@ -102,7 +105,7 @@ export function DatePicker({
               ...(maxDate ? [{ after: maxDate }] : []),
             ]}
             onSelect={(date: Date | undefined) => {
-              onChange(date ? manilaToday(date) : null);
+              onChange(date ? date.toISOString().slice(0, 10) : null);
               setOpen(false);
             }}
           />

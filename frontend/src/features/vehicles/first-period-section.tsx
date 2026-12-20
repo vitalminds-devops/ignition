@@ -74,6 +74,7 @@ export function FirstPeriodSection({
           <FormField
             id={referenceId}
             label={labels.reference}
+            hint="Use 50 characters or fewer."
             error={errors?.referenceNumber?.message}
           >
             <Input
@@ -82,6 +83,9 @@ export function FirstPeriodSection({
               aria-invalid={Boolean(errors?.referenceNumber)}
               aria-describedby={describedBy(referenceId, {
                 error: errors?.referenceNumber?.message,
+                hint: errors?.referenceNumber
+                  ? undefined
+                  : 'Use 50 characters or fewer.',
               })}
               {...form.register(`${base}.referenceNumber`)}
             />
@@ -94,6 +98,7 @@ export function FirstPeriodSection({
                 control={form.control}
                 render={({ field, fieldState }) => (
                   <DatePicker
+                    ref={field.ref}
                     label={name === 'startDate' ? 'Start date' : 'End date'}
                     value={field.value}
                     onChange={(value) => field.onChange(value ?? '')}

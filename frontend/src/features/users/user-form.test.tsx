@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { chooseSelectOption, setupRadixDom } from '@/test/radix';
+import {
+  chooseSelectOption,
+  filterPastSelectedOption,
+  setupRadixDom,
+} from '@/test/radix';
 import type { UserAccount } from './api';
 import { UserForm } from './user-form';
 
@@ -68,10 +73,11 @@ function show(
   user?: UserAccount,
   drivers: object[] = [FREE_DRIVER, LINKED_DRIVER],
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  list = listWith(drivers),
 ): (next: UserAccount) => void {
   vi.mocked(getBrowserApi).mockReturnValue({
     request,
-    list: vi.fn().mockImplementation(listWith(drivers)),
+    list: vi.fn().mockImplementation(list),
     upload: vi.fn(),
   });
   const view = render(
@@ -117,6 +123,44 @@ it('validates the username and temporary password before sending a request', asy
   ).toBeTruthy();
   expect(screen.getByText('Use at least 10 characters.')).toBeTruthy();
   expect(request).not.toHaveBeenCalled();
+});
+
+it('trims the supported user text limits, focuses each invalid field and keeps the draft', async () => {
+  show(account);
+  request.mockResolvedValueOnce(account);
+  const name = 'A'.repeat(100);
+  const email = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(56)}.test`;
+  const fields = [
+    { label: 'First name', key: 'firstName', exact: name },
+    { label: 'Middle name', key: 'middleName', exact: name },
+    { label: 'Last name', key: 'lastName', exact: name },
+    { label: 'Job title', key: 'jobTitle', exact: name },
+    { label: 'Email', key: 'email', exact: email },
+  ];
+  expect(email).toHaveLength(254);
+  const save = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  const values: Record<string, string> = {};
+  for (const { label, key, exact } of fields) {
+    const input = screen.getByLabelText(new RegExp(`^${label}`));
+    expect(input).toHaveAccessibleDescription(
+      expect.stringContaining(`Use ${exact.length} characters or fewer.`),
+    );
+    const invalid = `  ${exact}x  `;
+    fireEvent.change(input, { target: { value: invalid } });
+    await save();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue(invalid);
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: `  ${exact}  ` } });
+    values[key] = exact;
+  }
+  await save();
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    '/users/account',
+    expect.objectContaining({ json: expect.objectContaining(values) }),
+  );
 });
 
 it('preserves department when lookups are unavailable and clears approval for a Driver', async () => {
@@ -201,6 +245,60 @@ it('shows drivers with another login as "Has login" and disabled (AC-03.7)', asy
       .getByRole('option', { name: 'Maria L. Santos' })
       .getAttribute('aria-disabled'),
   ).toBe('false');
+});
+
+it('submits an eligible driver from page two when page one has only linked drivers', async () => {
+  request.mockResolvedValue({ ...account, role: 'DRIVER' });
+  show(undefined, undefined, undefined, (path) => {
+    if (!path.startsWith('/drivers')) return listWith([])(path);
+    const page = path.includes('page=2') ? 2 : 1;
+    return Promise.resolve({
+      data: page === 1 ? [LINKED_DRIVER] : [FREE_DRIVER],
+      meta: { page, pageSize: 100, totalItems: 101, totalPages: 2 },
+    });
+  });
+  await chooseSelectOption('Role', 'Driver');
+  await chooseDriver();
+  await filterPastSelectedOption(
+    screen.getByRole('button', { name: /^Driver record/ }),
+    'Maria L. Santos',
+  );
+  await userEvent.type(screen.getByLabelText('Username'), 'maria.santos');
+  await userEvent.type(
+    screen.getByLabelText('Temporary password'),
+    'LongPassword123!',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Create user' }));
+  expect(request).toHaveBeenCalledWith(
+    '/users',
+    expect.objectContaining({
+      json: expect.objectContaining({ driverId: DRIVER_ID }),
+    }),
+  );
+});
+
+it('preserves the selected driver when that record is outside the edit options', async () => {
+  const driver = { id: DRIVER_ID, name: 'Maria L. Santos' };
+  const edited = {
+    ...account,
+    role: 'DRIVER' as const,
+    canApproveJobOrders: false,
+    driver,
+  };
+  request.mockResolvedValueOnce(edited);
+  show(edited, [LINKED_DRIVER]);
+  await filterPastSelectedOption(
+    await screen.findByRole('button', { name: /^Driver record/ }),
+    driver.name,
+  );
+  await userEvent.type(screen.getByLabelText(/^Job title/), 'New route');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledWith(
+    '/users/account',
+    expect.objectContaining({
+      json: { jobTitle: 'New route' },
+    }),
+  );
 });
 
 it('keeps a Driver user’s own driver selectable (AC-03.7)', async () => {

@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
 
 export function setupRadixDom(): void {
   const originalScroll = Object.getOwnPropertyDescriptor(
@@ -39,4 +39,18 @@ export async function chooseSelectOption(
   await userEvent.keyboard('{Enter}');
   (await screen.findByRole('option', { name })).focus();
   await userEvent.keyboard('{Enter}');
+}
+
+export async function filterPastSelectedOption(
+  trigger: HTMLElement,
+  label: string,
+) {
+  await userEvent.click(trigger);
+  await userEvent.type(
+    screen.getByPlaceholderText('Search…'),
+    'no matching option',
+  );
+  expect(screen.queryByRole('option', { name: label })).toBeNull();
+  await userEvent.keyboard('{Escape}');
+  expect(trigger.textContent).toContain(label);
 }

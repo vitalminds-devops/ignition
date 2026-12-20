@@ -139,7 +139,9 @@ it('discards only from the dialog’s Discard after its tutorial', async () => {
   });
   await user.click(within(confirm).getByRole('button', { name: 'Discard' }));
   await waitFor(() =>
-    expect(discardOutboxEntries).toHaveBeenCalledWith([1, 2]),
+    expect(discardOutboxEntries).toHaveBeenCalledWith(
+      expect.objectContaining({ seq: 1, kind: 'START_TRIP' }),
+    ),
   );
 });
 

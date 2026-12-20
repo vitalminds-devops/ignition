@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
@@ -22,7 +28,10 @@ vi.mock('next/navigation', () => ({
 const list = vi.fn();
 const request = vi.fn();
 
-function show(canManage: boolean) {
+function show(
+  canManage: boolean,
+  directory: 'vendors' | 'mechanics' = 'vendors',
+) {
   list.mockResolvedValue({
     data: [
       {
@@ -40,7 +49,7 @@ function show(canManage: boolean) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <DirectoryList
-        directory="vendors"
+        directory={directory}
         canManage={canManage}
         csrfToken="csrf"
       />
@@ -51,6 +60,98 @@ function show(canManage: boolean) {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+});
+
+it.each(['vendors', 'mechanics'] as const)(
+  'trims all %s text fields, rejects one extra character and retains the draft',
+  async (directory) => {
+    show(true, directory);
+    request.mockResolvedValueOnce({});
+    const singular = directory === 'vendors' ? 'vendor' : 'mechanic';
+    const fields =
+      directory === 'vendors'
+        ? ([
+            ['Name', 'name', 150],
+            ['Address', 'address', 255],
+          ] as const)
+        : ([
+            ['First name', 'firstName', 100],
+            ['Middle name', 'middleName', 100],
+            ['Last name', 'lastName', 100],
+            ['Address', 'address', 255],
+          ] as const);
+    await userEvent.click(
+      screen.getByRole('button', { name: `New ${singular}` }),
+    );
+    const dialog = within(
+      await screen.findByRole('dialog', { name: `New ${singular}` }),
+    );
+    const submit = dialog.getByRole('button', { name: `Add ${singular}` });
+    for (const [label, , limit] of fields) {
+      const input = dialog.getByLabelText(new RegExp(`^${label}`));
+      expect(input).toHaveAccessibleDescription(
+        `Use ${limit} characters or fewer.`,
+      );
+      fireEvent.change(input, {
+        target: { value: `  ${'X'.repeat(limit)}  ` },
+      });
+    }
+    for (const [label, , limit] of fields) {
+      const input = dialog.getByLabelText(new RegExp(`^${label}`));
+      const invalid = `  ${'X'.repeat(limit)}Y  `;
+      fireEvent.change(input, { target: { value: invalid } });
+      await userEvent.click(submit);
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue(invalid);
+      expect(request).not.toHaveBeenCalled();
+      fireEvent.change(input, {
+        target: { value: `  ${'X'.repeat(limit)}  ` },
+      });
+    }
+    await userEvent.click(submit);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      `/${directory}`,
+      expect.objectContaining({
+        json: expect.objectContaining(
+          Object.fromEntries(
+            fields.map(([, key, limit]) => [key, 'X'.repeat(limit)]),
+          ),
+        ),
+      }),
+    );
+  },
+);
+
+it('keeps the vendor draft and focuses Name when the normalized value exceeds storage', async () => {
+  const message = 'Use at most 150 normalized characters.';
+  const draft = 'İ'.repeat(150);
+  request.mockRejectedValueOnce(
+    new ApiError(400, {
+      code: 'VALIDATION_ERROR',
+      message,
+      details: [{ field: 'name', message }],
+    }),
+  );
+  show(true);
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Actions for Test Supply' }),
+  );
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Edit vendor' }),
+  );
+  const name = dialog.getByLabelText('Name', { exact: true });
+  const address = dialog.getByLabelText(/^Address/);
+  await userEvent.clear(name);
+  await userEvent.paste(draft);
+  await userEvent.clear(address);
+  await userEvent.type(address, 'Test address');
+  await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  expect(name).toHaveAccessibleDescription(message);
+  expect(name).toHaveFocus();
+  expect(name).toHaveValue(draft);
+  expect(address).toHaveValue('Test address');
 });
 
 it('shows active vendors to a read-only Viewer without mutation controls', async () => {

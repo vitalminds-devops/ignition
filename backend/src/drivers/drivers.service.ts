@@ -1,6 +1,7 @@
 import { ForbiddenError, subject } from '@casl/ability';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService, formatPersonName } from '#src/audit/audit.service.js';
 import type { HistoryEntry } from '#src/audit/history.js';
@@ -12,6 +13,7 @@ import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { CLOCK } from '#src/common/clock.js';
+import { invalidField } from '#src/common/field-error.js';
 import type { Clock } from '#src/common/clock.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
@@ -28,6 +30,7 @@ import {
   dueLicenseWhere,
 } from './driver-list.js';
 import { daysUntil, licenseStatus, toLicenseKey } from './driver-rules.js';
+import { checkedKey, LICENSE_KEY_LIMIT } from '#src/common/normalized-key.js';
 import { DriverDeactivationRegistry } from './driver-deactivation.registry.js';
 import { driverSelect, toDriverSnapshot, toDriverView } from './driver-view.js';
 import type {
@@ -76,13 +79,15 @@ export class DriversService {
       ],
     };
     const [records, totalItems] = await Promise.all([
-      this.prisma.driver.findMany({
-        where,
-        orderBy: driverListOrder(query.sort),
-        select: driverSelect,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.driver.findMany({
+          where,
+          orderBy: driverListOrder(query.sort),
+          select: driverSelect,
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.driver.count({ where }),
     ]);
     return {
@@ -113,7 +118,12 @@ export class DriversService {
 
   async create(input: CreateDriverInput): Promise<AuditedResult<DriverView>> {
     const tx = this.audit.getTransaction();
-    const licenseKey = toLicenseKey(input.licenseNumber);
+    this.assertBirthdate(input.birthdate);
+    const licenseKey = checkedKey(
+      toLicenseKey(input.licenseNumber),
+      'licenseNumber',
+      LICENSE_KEY_LIMIT,
+    );
     await assertLicenseFree(tx, licenseKey);
     await this.assertPartner(tx, input.partnerId);
     await this.attachLicenseImages(tx, input);
@@ -138,11 +148,22 @@ export class DriversService {
   ): Promise<AuditedResult<DriverView>> {
     const tx = this.audit.getTransaction();
     const before = await this.loadForChange(tx, driverId);
+    if (
+      input.birthdate !== undefined &&
+      input.birthdate !== toDay(before.birthdate)
+    ) {
+      this.assertBirthdate(input.birthdate);
+    }
     assertLicenseDates(before, input);
     const licenseKey =
-      input.licenseNumber === undefined
+      input.licenseNumber === undefined ||
+      input.licenseNumber === before.licenseNumber
         ? undefined
-        : toLicenseKey(input.licenseNumber);
+        : checkedKey(
+            toLicenseKey(input.licenseNumber),
+            'licenseNumber',
+            LICENSE_KEY_LIMIT,
+          );
     if (licenseKey) await assertLicenseFree(tx, licenseKey, driverId);
     await this.assertPartner(tx, input.partnerId, before.partner?.id);
     await this.attachLicenseImages(tx, input, before);
@@ -166,6 +187,12 @@ export class DriversService {
     });
     if (after.user) await this.sessions.revokeUserSessions(tx, after.user.id);
     return this.audited(tx, after, before);
+  }
+
+  private assertBirthdate(birthdate: string): void {
+    if (birthdate >= manilaDate(this.clock())) {
+      throw invalidField('birthdate', 'The birthdate must be before today.');
+    }
   }
 
   async activate(driverId: string): Promise<AuditedResult<DriverView>> {

@@ -20,12 +20,13 @@ function owned(userId: string, status: QueuedEntry['status']) {
   return { userId, status } as QueuedEntry;
 }
 
-it('counts this user’s waiting and Needs attention entries only', async () => {
+it('counts this user’s waiting, submitting, and Needs attention entries only', async () => {
   vi.mocked(outboxStore.list).mockResolvedValue([
-    owned('user-driver', 'WAITING'),
+    owned('user-driver', 'SUBMITTING'),
     owned('user-driver', 'WAITING'),
     owned('user-driver', 'NEEDS_ATTENTION'),
     owned('user-other', 'WAITING'),
+    owned('user-other', 'SUBMITTING'),
   ]);
 
   expect(await countUnsentEntries('user-driver')).toBe(3);

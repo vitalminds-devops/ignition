@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseCalendarDay } from '@/lib/formatters';
 
 const text = (max: number) =>
   z.string().trim().max(max, `Use ${max} characters or fewer.`);
@@ -67,7 +68,11 @@ export const vehicleFormSchema = z
         });
       if (!draft.referenceNumber) issue('referenceNumber', 'Enter the number.');
       if (!draft.startDate) issue('startDate', 'Choose the start date.');
+      else if (!parseCalendarDay(draft.startDate))
+        issue('startDate', 'Use a date from year 0001 through 9999.');
       if (!draft.endDate) issue('endDate', 'Choose the end date.');
+      else if (!parseCalendarDay(draft.endDate))
+        issue('endDate', 'Use a date from year 0001 through 9999.');
       if (draft.startDate && draft.endDate && draft.endDate <= draft.startDate)
         issue('endDate', 'End date must be after the start date');
       const isRegistration = type === 'REGISTRATION';

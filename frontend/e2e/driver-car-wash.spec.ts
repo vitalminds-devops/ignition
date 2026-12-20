@@ -27,14 +27,21 @@ test('J6 Driver records a car wash with a photo and sees it under Wash', async (
 
   await test.step('Attach the wash photo and save', async () => {
     await page
-      .getByLabel('Location', { exact: true })
-      .fill('Motorpool wash bay');
-    await page
       .getByLabel('Notes', { exact: false })
       .fill('Exterior and wheels washed.');
     await page.getByLabel('Wash photo').setInputFiles(photo('wash.png'));
     await expect(page.getByText('Uploaded')).toBeVisible();
-    await page.getByRole('button', { name: 'Record car wash' }).click();
+    const save = page.getByRole('button', { name: 'Record car wash' });
+    const location = page.getByLabel('Location', { exact: true });
+    await save.click();
+    await expect(location).toBeFocused();
+    await expect(location).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByLabel('Notes', { exact: false })).toHaveValue(
+      'Exterior and wheels washed.',
+    );
+    await expect(page.getByText('Uploaded')).toBeVisible();
+    await location.fill('Motorpool wash bay');
+    await save.click();
     await expect(page).toHaveURL(/\/m\/wash$/);
     await expect(page.getByText('Motorpool wash bay')).toBeVisible();
     await expect(page.getByText(driver.plateNumber)).toBeVisible();

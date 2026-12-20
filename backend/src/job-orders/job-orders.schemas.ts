@@ -2,8 +2,10 @@ import { z } from 'zod';
 import { confirmWarningsSchema } from '#src/common/confirmations.js';
 import {
   booleanQuerySchema,
+  databaseText,
   idSchema,
   paginationQuerySchema,
+  storedDaySchema,
 } from '#src/common/schemas.js';
 import { JobOrderStatus, ServiceType } from '#src/generated/prisma/enums.js';
 import { MAX_NUMBER_SEQ } from './job-order-numbers.js';
@@ -16,9 +18,11 @@ export const reasonSchema = z.strictObject({
   reason: z.string().trim().min(1).max(500),
 });
 export const startOrderSchema = z
-  .strictObject({ dateStarted: date.optional() })
+  .strictObject({ dateStarted: storedDaySchema.optional() })
   .default({});
-export const completeOrderSchema = z.strictObject({ dateCompleted: date });
+export const completeOrderSchema = z.strictObject({
+  dateCompleted: storedDaySchema,
+});
 export const attachReceiptsSchema = z.strictObject({
   fileIds: z
     .array(idSchema.overwrite((id) => id.toLowerCase()))
@@ -29,19 +33,19 @@ export const attachReceiptsSchema = z.strictObject({
       'Choose distinct receipt files.',
     ),
 });
-const text = z.string().trim().max(5000).nullish();
+const text = databaseText.trim().max(5000).nullish();
 const money = z.string().regex(/^\d{1,16}(\.\d{1,2})?$/);
 const quantity = z
   .string()
   .regex(/^\d{1,10}(\.\d{1,2})?$/)
   .refine((value) => Number(value) > 0, 'Quantity must be positive.');
 const material = z.strictObject({
-  description: z.string().trim().min(1).max(200),
+  description: databaseText.trim().min(1).max(200),
   quantity,
-  unit: z.string().trim().min(1).max(20),
+  unit: databaseText.trim().min(1).max(20),
   unitPrice: money,
   sparePartId: idSchema.nullish(),
-  remarks: z.string().trim().max(500).nullish(),
+  remarks: databaseText.trim().max(500).nullish(),
 });
 const editable = z.strictObject({
   serviceType: z.enum(ServiceType),
@@ -53,7 +57,7 @@ const editable = z.strictObject({
     .string()
     .regex(/^\d{1,9}(\.\d)?$/)
     .nullish(),
-  complaint: z.string().trim().min(1).max(5000),
+  complaint: databaseText.trim().min(1).max(5000),
   diagnosis: text,
   workDescription: text,
   otherCost: money.optional(),
@@ -72,7 +76,10 @@ export const changeNumberSchema = z.strictObject({
 });
 export const orderUpdateSchema = editable
   .partial()
-  .extend({ dateStarted: date.nullish(), dateCompleted: date.nullish() });
+  .extend({
+    dateStarted: storedDaySchema.nullish(),
+    dateCompleted: storedDaySchema.nullish(),
+  });
 export const orderListSchema = paginationQuerySchema
   .extend({
     status: z.enum(JobOrderStatus).optional(),

@@ -4,6 +4,8 @@ import { useId } from 'react';
 import type { Ref } from 'react';
 import { DatePicker } from '@/components/forms/date-picker';
 import { FormField, FormSection } from '@/components/forms/form-field';
+import { manilaDateTimeOccurrences } from '@/lib/formatters';
+import { useManilaToday } from '@/lib/use-manila-today';
 import {
   Select,
   SelectContent,
@@ -25,16 +27,22 @@ export function TripStartedAtField({
   value,
   onChange,
   onBlur,
+  offset,
+  onOffsetChange,
   error,
   ref,
 }: {
   value: string;
   onChange: (value: string) => void;
   onBlur: () => void;
+  offset: string;
+  onOffsetChange: (offset: string) => void;
   error?: string;
   ref?: Ref<HTMLButtonElement>;
 }) {
   const id = useId();
+  const today = useManilaToday();
+  const occurrences = manilaDateTimeOccurrences(value);
   const [date, time = ''] = value.split('T');
   const [hour = '', minute = ''] = time.split(':');
   const timeFields = [
@@ -60,6 +68,7 @@ export function TripStartedAtField({
             label="Date"
             value={date}
             required
+            max={today}
             ref={ref}
             error={error}
             onBlur={onBlur}
@@ -90,6 +99,26 @@ export function TripStartedAtField({
           );
         })}
       </div>
+      {occurrences.length > 1 && (
+        <FormField
+          id={id + '-offset'}
+          label="UTC offset"
+          hint="This time occurred twice in Manila. Choose the offset."
+        >
+          <Select value={offset} onValueChange={onOffsetChange}>
+            <SelectTrigger id={id + '-offset'}>
+              <SelectValue placeholder="Choose an offset" />
+            </SelectTrigger>
+            <SelectContent>
+              {occurrences.map(({ instant, offset }) => (
+                <SelectItem key={instant} value={offset}>
+                  {offset}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FormField>
+      )}
     </FormSection>
   );
 }

@@ -29,7 +29,11 @@ import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { manilaToday } from '@/lib/formatters';
 import { allMovements, allOptions, ledgerKey, partsKey } from './api';
 import type { SparePart } from './api';
-import { movementBody, outstandingReturns } from './stock-rules';
+import {
+  movementBody,
+  outstandingReturns,
+  stockLimitWarning,
+} from './stock-rules';
 import type { MovementType } from './stock-rules';
 
 const labels = {
@@ -187,6 +191,9 @@ export function MovementForm({
     };
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [draftQuantities, setDraftQuantities] = useState<
+    Partial<Record<MovementType, string>>
+  >({});
   const [failure, setFailure] = useState('');
   const vendors = useQuery({
     queryKey: [partsKey[0], 'vendor-options'],
@@ -263,19 +270,27 @@ export function MovementForm({
   ) {
     const controlId = id + '-' + type + '-' + name;
     const message = error(name, type);
+    const isQuantity = name === 'quantity' || name === 'quantityChange';
+    const warning = isQuantity
+      ? stockLimitWarning(type, part.currentStock, draftQuantities[type] ?? '')
+      : undefined;
     const props = {
       id: controlId,
       name: type + '-' + name,
       maxLength: options.maxLength,
       placeholder: options.placeholder,
       'aria-invalid': !!message,
-      'aria-describedby': describedBy(controlId, { error: message }),
+      'aria-describedby': describedBy(controlId, {
+        error: message,
+        hint: message ? undefined : warning,
+      }),
     };
     return (
       <FormField
         id={controlId}
         label={label}
         error={message}
+        hint={warning}
         optional={options.optional}
       >
         {options.multiline ? (
@@ -283,6 +298,16 @@ export function MovementForm({
         ) : (
           <Input
             {...props}
+            {...(isQuantity && {
+              value: draftQuantities[type] ?? '',
+              onChange: (event) => {
+                const { value } = event.currentTarget;
+                setDraftQuantities((previous) => ({
+                  ...previous,
+                  [type]: value,
+                }));
+              },
+            })}
             inputMode={options.decimal ? 'decimal' : undefined}
           />
         )}

@@ -153,6 +153,87 @@ it('returns 401 without a session', async () => {
     .expect(401);
 });
 
+it('rejects year zero on create and correction and stores calendar days through year 9999', async () => {
+  const fleet = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  const type = 'INSURANCE';
+  const documentFileId = await uploadDocument(fleet, type);
+  const dates = { startDate: '1800-05-17', endDate: '9999-12-31' };
+  for (const field of ['startDate', 'endDate'] as const) {
+    const refused = await addPeriod(
+      fleet,
+      vehicle,
+      {
+        type,
+        documentFileId,
+        ...dates,
+        [field]: '0000-01-01',
+      },
+      400,
+    );
+    expect(errorOf(refused.body).details).toContainEqual(
+      expect.objectContaining({
+        field,
+        message: 'Use a date from year 0001 through 9999.',
+      }),
+    );
+    expect(
+      await prisma.compliancePeriod.count({ where: { vehicleId: vehicle.id } }),
+    ).toBe(0);
+  }
+  const saved = await addPeriod(
+    fleet,
+    vehicle,
+    {
+      type,
+      documentFileId,
+      startDate: '1800-05-17',
+      endDate: '9999-12-31',
+    },
+    201,
+  );
+  expect(dataOf(saved.body)).toMatchObject({
+    startDate: '1800-05-17',
+    endDate: '9999-12-31',
+  });
+  const { id } = dataOf(saved.body) as PeriodBody;
+  const patch = (body: object) =>
+    http().patch(`${api}/compliance-periods/${id}`).set(fleet).send(body);
+  for (const field of ['startDate', 'endDate'] as const) {
+    const correction = await patch({ [field]: '0000-01-01' }).expect(400);
+    expect(errorOf(correction.body).details).toMatchObject([{ field }]);
+  }
+  await expect(
+    prisma.compliancePeriod.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({
+    startDate: new Date(dates.startDate),
+    endDate: new Date(dates.endDate),
+    documentFileId,
+  });
+  expect(
+    dataOf((await patch({ startDate: '0001-01-01' }).expect(200)).body),
+  ).toMatchObject({ startDate: '0001-01-01', endDate: dates.endDate });
+  for (const correction of [
+    { endDate: '0001-01-01' },
+    { startDate: '9999-12-31' },
+  ]) {
+    const refused = await patch(correction).expect(400);
+    expect(errorOf(refused.body).details).toContainEqual(
+      expect.objectContaining({
+        field: 'endDate',
+        message: 'End date must be after the start date',
+      }),
+    );
+  }
+  await expect(
+    prisma.compliancePeriod.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({
+    startDate: new Date('0001-01-01'),
+    endDate: new Date(dates.endDate),
+    documentFileId,
+  });
+});
+
 it('saves a period with its document and updates compliance (TC-09.1)', async () => {
   const fleet = await sessionFor('FLEET_OFFICER');
   const vehicle = await createCompanyVehicle(prisma);
@@ -792,6 +873,49 @@ it('saves a new vehicle with its first periods, or nothing (TC-04.4)', async () 
   expect(
     await prisma.vehicle.count({ where: { plateNumber: failing.plateNumber } }),
   ).toBe(0);
+  for (const type of ['REGISTRATION', 'INSURANCE'] as const) {
+    const initial = await period(type);
+    for (const field of ['startDate', 'endDate'] as const) {
+      const rejected = body([{ ...initial, [field]: '0000-01-01' }]);
+      const invalidDate = await http()
+        .post(api + '/vehicles')
+        .set(fleet)
+        .send(rejected)
+        .expect(400);
+      expect(errorOf(invalidDate.body).details).toContainEqual(
+        expect.objectContaining({
+          field: `initialPeriods.0.${field}`,
+          message: 'Use a date from year 0001 through 9999.',
+        }),
+      );
+      expect(
+        await prisma.vehicle.count({
+          where: { plateNumber: rejected.plateNumber },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.compliancePeriod.count({
+          where: { documentFileId: initial.documentFileId },
+        }),
+      ).toBe(0);
+    }
+    const startDate = '0001-01-01';
+    const endDate = '9999-12-31';
+    await http()
+      .post(api + '/vehicles')
+      .set(fleet)
+      .send(body([{ ...initial, startDate, endDate }]))
+      .expect(201);
+    await expect(
+      prisma.compliancePeriod.findFirstOrThrow({
+        where: { documentFileId: initial.documentFileId },
+      }),
+    ).resolves.toMatchObject({
+      type,
+      startDate: new Date(startDate),
+      endDate: new Date(endDate),
+    });
+  }
   await http()
     .post(api + '/vehicles')
     .set(fleet)

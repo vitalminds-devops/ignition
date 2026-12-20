@@ -14,6 +14,7 @@ interface DecimalInputProps extends Omit<
   value: string;
   onChange: (value: string) => void;
   decimalPlaces?: number;
+  allowOverPrecision?: boolean;
   error?: string;
   hint?: ReactNode;
   optional?: boolean;
@@ -29,6 +30,7 @@ export function DecimalInput({
   value,
   onChange,
   decimalPlaces = 3,
+  allowOverPrecision = false,
   error,
   hint,
   optional,
@@ -59,7 +61,8 @@ export function DecimalInput({
           const next = event.currentTarget.value;
           if (
             /^-?\d*(?:\.\d*)?$/.test(next) &&
-            (next.split('.')[1]?.length ?? 0) <= decimalPlaces
+            (allowOverPrecision ||
+              (next.split('.')[1]?.length ?? 0) <= decimalPlaces)
           )
             onChange(next);
         }}

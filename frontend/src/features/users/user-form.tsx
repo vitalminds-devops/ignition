@@ -5,7 +5,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, EyeOff, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -38,9 +37,10 @@ import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { roleLabels } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
+import { driverKeys, driverName } from '@/features/drivers/api';
 import type { Driver } from '@/features/drivers/api';
 import { lookupKeys, listActiveLookups } from '@/features/lookups/api';
+import { allOptions } from '@/lib/list-options';
 import { userKeys, userRoles, userUrl } from './api';
 import type { UserAccount } from './api';
 import {
@@ -59,9 +59,6 @@ export type PresetDriver = Pick<
 >;
 type TextFieldName =
   'username' | 'email' | 'firstName' | 'middleName' | 'lastName' | 'jobTitle';
-
-// shortcut: the picker loads the first 100 active drivers, like the assignment picker; add server search past that.
-const DRIVER_PICKER_QUERY = 'isActive=true&pageSize=100';
 
 const PLACEHOLDERS: Record<TextFieldName, string> = {
   username: 'jdelacruz',
@@ -243,15 +240,22 @@ function TextField({
   name: TextFieldName;
   label: string;
   optional?: boolean;
-  hint?: ReactNode;
+  hint?: string;
 }) {
   const error = form.formState.errors[name]?.message;
+  const limitHint =
+    name === 'username'
+      ? undefined
+      : name === 'email'
+        ? 'Use 254 characters or fewer.'
+        : 'Use 100 characters or fewer.';
+  const guidance = [hint, limitHint].filter(Boolean).join(' ');
   return (
     <FormField
       id={name}
       label={label}
       optional={optional}
-      hint={hint}
+      hint={guidance}
       error={error}
     >
       <Input
@@ -260,7 +264,10 @@ function TextField({
         placeholder={PLACEHOLDERS[name]}
         {...form.register(name)}
         aria-invalid={!!error}
-        aria-describedby={describedBy(name, { hint, error })}
+        aria-describedby={describedBy(name, {
+          hint: error ? undefined : guidance,
+          error,
+        })}
       />
     </FormField>
   );
@@ -538,11 +545,12 @@ function DriverRecordPicker({
   preset?: PresetDriver;
 }) {
   const drivers = useQuery({
-    queryKey: driverKeys.list(DRIVER_PICKER_QUERY),
-    queryFn: ({ signal }) => listDrivers(DRIVER_PICKER_QUERY, signal),
+    queryKey: [...driverKeys.lists, 'picker', { isActive: 'true' }],
+    queryFn: ({ signal }) =>
+      allOptions<Driver>('/drivers', { isActive: 'true' }, signal),
     retry: false,
   });
-  const list = drivers.data?.data ?? [];
+  const list = drivers.data ?? [];
   const options = list.map((driver) => {
     const hasLogin = !!driver.linkedUserId && driver.linkedUserId !== user?.id;
     return {

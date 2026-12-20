@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
+import {
+  databaseText,
+  idSchema,
+  paginationQuerySchema,
+} from '#src/common/schemas.js';
 import { booleanQuerySchema } from '#src/common/schemas.js';
 import {
   initialPeriodsSchema,
@@ -11,15 +15,14 @@ import {
   VehicleOwnership,
 } from '#src/generated/prisma/enums.js';
 
-const plateNumberSchema = z
-  .string()
+const plateNumberSchema = databaseText
   .trim()
   .min(2)
   .max(20)
   .refine((plate) => /[A-Za-z0-9]/.test(plate), 'Enter a plate number.');
-const nameSchema = (max: number) => z.string().trim().min(1).max(max);
+const nameSchema = (max: number) => databaseText.trim().min(1).max(max);
 const optionalText = (max: number) =>
-  z.string().trim().max(max).nullable().optional();
+  databaseText.trim().max(max).nullable().optional();
 
 const commonFields = {
   plateNumber: plateNumberSchema,

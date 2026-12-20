@@ -8,6 +8,14 @@ const reading = (value: string, purchaseDate = '2026-11-10') => ({
 });
 
 describe('pricePerLiter (TC-14.6)', () => {
+  it.each([
+    ['9999999999999999.99', '0.008', '1249999999999999998.75'],
+    ['1.01', '2', '0.51'],
+  ])('rounds %s divided by %s exactly once', (amount, liters, expected) => {
+    expect(
+      pricePerLiter(new Prisma.Decimal(amount), new Prisma.Decimal(liters)),
+    ).toBe(expected);
+  });
   it('divides the actual amount by liters to the centavo', () => {
     expect(
       pricePerLiter(

@@ -5,7 +5,7 @@ import type { JSX } from 'react';
 import { EmptyState, ErrorState } from '@/components/page-states';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
-import { useOutboxEntries } from '@/features/outbox/use-outbox';
+import { useOutboxDraft, useOutboxEntries } from '@/features/outbox/use-outbox';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError } from '@/lib/api-client';
 import { EndTripForm } from './end-trip-form';
@@ -42,22 +42,30 @@ export function TripEndPage({ csrfToken }: { csrfToken: string }): JSX.Element {
   const id = params.get('id');
   const start = params.get('start');
   const entryId = params.get('entry');
+  const editing = useOutboxDraft(outbox.entries, entryId, 'END_TRIP');
+  const queuedStart = useOutboxDraft(
+    outbox.entries,
+    start,
+    'START_TRIP',
+    false,
+  );
   if (outbox.isPending) return LOADING;
   const ends = outbox.entries.filter(({ kind }) => kind === 'END_TRIP');
   if (entryId)
     return (
       <EditQueuedEnd
+        key={entryId}
         csrfToken={csrfToken}
-        entry={ends.find(({ localId }) => localId === entryId)}
+        entry={editing.entry}
+        blocked={editing.blocked}
       />
     );
   if (start)
     return (
       <EndQueuedStart
+        key={start}
         csrfToken={csrfToken}
-        start={outbox.entries.find(
-          ({ localId, kind }) => localId === start && kind === 'START_TRIP',
-        )}
+        start={queuedStart.entry}
         isEnded={ends.some(({ startLocalId }) => startLocalId === start)}
       />
     );
@@ -70,15 +78,18 @@ export function TripEndPage({ csrfToken }: { csrfToken: string }): JSX.Element {
 function EditQueuedEnd({
   csrfToken,
   entry,
+  blocked,
 }: {
   csrfToken: string;
   entry: QueuedEntry | undefined;
+  blocked?: string;
 }): JSX.Element {
   if (!entry)
     return <EmptyState title="This entry is no longer in the Outbox" />;
   return (
     <EndTripForm
       csrfToken={csrfToken}
+      blocked={blocked}
       trip={{
         id: entry.checklistId,
         odometerIn: entry.summary.odometerIn ?? '0',
@@ -107,7 +118,11 @@ function EndQueuedStart({
   return (
     <EndTripForm
       csrfToken={csrfToken}
-      trip={{ id: null, odometerIn: start.summary.odometerIn ?? '0' }}
+      trip={{
+        id: null,
+        odometerIn: start.summary.odometerIn ?? '0',
+        startedAt: start.capturedAt,
+      }}
       queue={{ startLocalId: start.localId, vehicle: start.summary.vehicle }}
     />
   );

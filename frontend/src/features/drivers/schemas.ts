@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { manilaToday, parseCalendarDay } from '@/lib/formatters';
 
 const MOBILE_PATTERN = /^(09|\+639)\d{9}$/;
 const name = (label: string) =>
@@ -10,16 +11,24 @@ const name = (label: string) =>
 const date = (message: string) => z.string().min(1, message);
 
 /** §4.7, mirroring the API: E.164 mobile numbers, expiry after issue, both images. */
-export function driverFormSchema(today: string) {
+export function driverFormSchema(original?: {
+  birthdate?: string | null;
+  licenseNumber: string;
+}) {
   return z
     .strictObject({
       firstName: name('first name'),
       middleName: z.string().trim().max(100, 'Use 100 characters or fewer.'),
       lastName: name('last name'),
-      birthdate: date('Choose the birthdate.').refine(
-        (value) => value < today,
-        'The birthdate must be in the past.',
-      ),
+      birthdate: date('Choose the birthdate.')
+        .refine(
+          (value) => value === original?.birthdate || !!parseCalendarDay(value),
+          'Use a date from year 0001 through 9999.',
+        )
+        .refine(
+          (value) => value === original?.birthdate || value < manilaToday(),
+          'The birthdate must be in the past.',
+        ),
       contactNumber: z
         .string()
         .transform((value) => value.replace(/[\s-]/g, ''))
@@ -31,8 +40,13 @@ export function driverFormSchema(today: string) {
       licenseNumber: z
         .string()
         .trim()
-        .min(4, 'Use at least 4 characters.')
-        .max(30, 'Use 30 characters or fewer.'),
+        .max(30, 'Use 30 characters or fewer.')
+        .refine(
+          (value) =>
+            value === original?.licenseNumber.trim() ||
+            /[A-Za-z0-9]/.test(value),
+          'Enter a license number with a letter or digit.',
+        ),
       // A string so a new driver starts with no type chosen.
       licenseType: z
         .string()

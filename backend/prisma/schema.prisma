@@ -392,7 +392,7 @@ model Assignment {
   startedById String    @map("started_by_id") @db.Uuid
   endedAt     DateTime? @map("ended_at") @db.Timestamptz(3)
   endedById   String?   @map("ended_by_id") @db.Uuid
-  endReason   String?   @map("end_reason") @db.VarChar(500)
+  endReason   String?   @map("end_reason") @db.VarChar(537)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 

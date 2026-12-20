@@ -1,6 +1,7 @@
 import { ForbiddenError, subject } from '@casl/ability';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -11,6 +12,7 @@ import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { assertCapturedAt } from '#src/common/captured-at.js';
 import { CLOCK } from '#src/common/clock.js';
+import { assertDayAtMost } from '#src/common/field-error.js';
 import type { Clock } from '#src/common/clock.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
@@ -70,13 +72,15 @@ export class CarWashesService {
     };
     const direction = query.sort === 'washDate:asc' ? 'asc' : 'desc';
     const [records, totalItems] = await Promise.all([
-      this.prisma.carWash.findMany({
-        where,
-        orderBy: [{ washDate: direction }, { createdAt: direction }],
-        select: carWashSelect,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.carWash.findMany({
+          where,
+          orderBy: [{ washDate: direction }, { createdAt: direction }],
+          select: carWashSelect,
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.carWash.count({ where }),
     ]);
     return {
@@ -103,7 +107,9 @@ export class CarWashesService {
   /** US-31, US-32: a wash with its photo, for the Driver themselves or a named driver. */
   async create(input: CreateCarWashInput): Promise<AuditedResult<CarWashView>> {
     const { capturedAt, ...fields } = input;
-    if (capturedAt) assertCapturedAt(capturedAt, this.clock());
+    const now = this.clock();
+    if (capturedAt) assertCapturedAt(capturedAt, now);
+    else assertDayAtMost(input.washDate, manilaDate(now), 'washDate');
     const tx = this.audit.getTransaction();
     const driverId = await this.resolveDriver(tx, input.driverId);
     ForbiddenError.from(this.ability()).throwUnlessCan(
@@ -134,6 +140,9 @@ export class CarWashesService {
     const before = await this.findReadable(tx, carWashId);
     const ability = ForbiddenError.from(this.ability());
     ability.throwUnlessCan('update', subject('CarWash', before));
+    if (input.washDate !== before.washDate.toISOString().slice(0, 10)) {
+      assertDayAtMost(input.washDate, manilaDate(this.clock()), 'washDate');
+    }
     const driverId =
       input.driverId === undefined || input.driverId === before.driverId
         ? before.driverId
