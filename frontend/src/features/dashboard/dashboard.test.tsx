@@ -56,18 +56,36 @@ function show(canApprove: boolean, data = dashboard) {
   );
 }
 
-it('TC-38.6 displays the approver queue even when empty and links to the filtered list', async () => {
-  show(true);
-  const link = await screen.findByRole('link', {
-    name: 'Review job orders waiting for your approval',
-  });
-  expect(link).toHaveAttribute('href', '/job-orders?awaitingMyApproval=true');
-  expect(screen.getByText('Awaiting my approval · 0')).toBeVisible();
-  expect(screen.getByRole('link', { name: /Available/ })).toHaveAttribute(
-    'href',
-    '/vehicles?status=AVAILABLE',
-  );
-});
+it.each([
+  [0, 'No job orders waiting'],
+  [1, '1 job order'],
+  [2, '2 job orders'],
+])(
+  'TC-38.6 displays the approver queue when %i job orders are waiting',
+  async (count, summary) => {
+    show(true, {
+      ...dashboard,
+      jobOrders: {
+        awaitingApproval: count,
+        awaitingMyApproval: count,
+        inProgress: 0,
+        onHold: 0,
+      },
+    });
+    const link = await screen.findByRole('link', {
+      name: 'View approval queue',
+    });
+    expect(link).toHaveAttribute('href', '/job-orders?awaitingMyApproval=true');
+    expect(
+      screen.getByRole('heading', { name: 'Awaiting my approval' }),
+    ).toBeVisible();
+    expect(screen.getByText(summary)).toBeVisible();
+    expect(screen.getByRole('link', { name: /Available/ })).toHaveAttribute(
+      'href',
+      '/vehicles?status=AVAILABLE',
+    );
+  },
+);
 
 it('hides null sections and leaves the loaded sections visible when fuel fails', async () => {
   show(false, { ...dashboard, sectionErrors: ['fuel'] });
