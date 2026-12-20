@@ -12,6 +12,7 @@ import {
   Inbox,
 } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { DatePicker } from '@/components/forms/date-picker';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -304,30 +305,24 @@ export function AuditLog() {
             }
           />
         </div>
-        <div className="grid w-44 content-start gap-1.5">
-          <Label htmlFor="audit-from">From</Label>
-          <Input
-            id="audit-from"
-            type="date"
+        <div className="w-44">
+          <DatePicker
+            label="From"
             max={draft.to}
-            value={draft.from ?? ''}
-            className="h-9"
-            onChange={(event) =>
-              updateDraft({ ...draft, from: event.target.value || undefined })
+            value={draft.from}
+            clearable
+            onChange={(from) =>
+              updateDraft({ ...draft, from: from ?? undefined })
             }
           />
         </div>
-        <div className="grid w-44 content-start gap-1.5">
-          <Label htmlFor="audit-to">To</Label>
-          <Input
-            id="audit-to"
-            type="date"
+        <div className="w-44">
+          <DatePicker
+            label="To"
             min={draft.from}
-            value={draft.to ?? ''}
-            className="h-9"
-            onChange={(event) =>
-              updateDraft({ ...draft, to: event.target.value || undefined })
-            }
+            value={draft.to}
+            clearable
+            onChange={(to) => updateDraft({ ...draft, to: to ?? undefined })}
           />
         </div>
         {hasFilters && (

@@ -73,12 +73,12 @@ export function formatManilaDateTime(value: Date | string): string {
     : '—';
 }
 
-/** The value of a `datetime-local` input, read as Manila time. */
+/** A date and time in the trip form's Manila wall-clock format. */
 export function toManilaDateTimeInput(date: Date): string {
   return format(date, "yyyy-MM-dd'T'HH:mm", { in: MANILA });
 }
 
-/** A `datetime-local` value read as Manila time, as an ISO timestamp in UTC. */
+/** A Manila wall-clock date and time converted to an ISO timestamp in UTC. */
 export function fromManilaDateTimeInput(value: string): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return undefined;
   const date = new Date(value + ':00+08:00');
