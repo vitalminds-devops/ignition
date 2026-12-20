@@ -202,7 +202,7 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 \
             --cacert "$RUNNER_TEMP/ignition-test.crt" "$PLAYWRIGHT_BASE_URL/healthz" > /dev/null
           if [[ "$PLAYWRIGHT_SUITE" == standard ]]; then
-            pnpm --dir frontend exec playwright test --project=desktop-chromium --project=pixel-7 --workers=2
+            pnpm --dir frontend exec playwright test --project=desktop-chromium --project=pixel-7 --workers=1
             # Use a fresh API process for the iPhone tests and reuse the seeded role sessions.
             kill "$api_pid"
             wait "$api_pid" || true
@@ -210,7 +210,7 @@ jobs:
             api_pid=$!
             curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 \
               http://127.0.0.1:3001/api/health/ready > /dev/null
-            pnpm --dir frontend exec playwright test --project=iphone-14 --workers=2 --no-deps --output=test-results/iphone-14
+            pnpm --dir frontend exec playwright test --project=iphone-14 --workers=1 --no-deps --output=test-results/iphone-14
           else
             pnpm --dir frontend exec playwright test --workers=2
           fi
