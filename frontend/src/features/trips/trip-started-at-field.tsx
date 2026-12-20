@@ -53,7 +53,7 @@ export function TripStartedAtField({
   ];
 
   return (
-    <FormSection title="Trip start (Manila time)">
+    <FormSection title="Trip start (Manila time)" data-tour="trip-step">
       <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
         <div className="col-span-2 sm:col-span-1">
           <DatePicker

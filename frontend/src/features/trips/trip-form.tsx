@@ -619,7 +619,7 @@ function TripSteps({
         )}
         <StepHeader step={step} headingRef={heading} />
         {alerts}
-        <div data-tour="trip-step">
+        <div data-tour={step === 0 ? undefined : 'trip-step'}>
           <StepBody
             step={step}
             form={form}
