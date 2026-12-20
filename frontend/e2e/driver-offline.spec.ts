@@ -422,8 +422,12 @@ test('replays a corrected queued wash and retains the drafts with removed and at
       },
     });
   });
+  await page.goto('/m/outbox');
+  await expect(page.getByRole('button', { name: 'Send now' })).toBeEnabled();
   await context.setOffline(false);
+  await page.reload();
   const first = (await refused).request();
+  await page.goto('/m');
   await page.getByRole('link', { name: '1 need attention' }).click();
   const [stored] = await queuedEntries(page);
   expect(stored).toMatchObject({
