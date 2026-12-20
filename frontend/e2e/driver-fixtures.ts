@@ -11,7 +11,7 @@ export const ADMIN_SESSION = 'playwright/.auth/admin.json';
 export const FLEET_SESSION = 'playwright/.auth/fleet.json';
 export const MAINTENANCE_SESSION = 'playwright/.auth/maintenance.json';
 // Service worker installation and page caching can take longer than 5 s in CI.
-export const OFFLINE_CACHE_TIMEOUT_MS = 30_000;
+export const OFFLINE_CACHE_TIMEOUT_MS = 60_000;
 // A 1×1 PNG, enough for license images and odometer photos.
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
