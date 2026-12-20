@@ -57,7 +57,7 @@ const CHECKLIST_TUTORIAL = [
   {
     target: 'checklist-edit',
     title: 'Correct the checklist',
-    body: 'Fix what the driver entered while the trip is still open.',
+    body: 'Correct the trip details, odometer readings, or inspection answers.',
   },
   {
     target: 'checklist-odometer',
@@ -135,8 +135,7 @@ export function ChecklistDetail({
   }
 
   const trip = checklist.data;
-  const canUpdate =
-    trip.status === 'OPEN' && trip.allowedActions.includes('update');
+  const canUpdate = trip.allowedActions.includes('update');
   const readings: {
     key: 'in' | 'out';
     label: string;
@@ -186,7 +185,7 @@ export function ChecklistDetail({
               </Link>
             </Button>
           )}
-          {canUpdate && (
+          {canUpdate && trip.status === 'OPEN' && (
             <Button
               variant="outline"
               onClick={() => setDialog('complete')}

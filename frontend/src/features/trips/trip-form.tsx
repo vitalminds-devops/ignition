@@ -217,11 +217,12 @@ const PROGRESS_STEP = {
   title: 'Follow the six steps',
   body: 'Vehicle and trip, odometer in, inspection, tools, remarks, then review. The bar shows how far you are.',
 };
-/** Anchors for the office correction's `action:checklist.edit` steps, by section. */
-const OFFICE_SECTION_TOURS = [
-  'checklist-fix-trip',
-  'checklist-fix-odometer',
-  'checklist-fix-inspection',
+/** Office corrections show the odometer readings before the other trip fields. */
+const OFFICE_TRIP_SECTIONS = [
+  { step: 0, tour: 'checklist-fix-trip' },
+  { step: 2, tour: 'checklist-fix-inspection' },
+  { step: 3 },
+  { step: 4 },
 ];
 
 const NEW_TRIP_TUTORIAL = [
@@ -551,15 +552,25 @@ function TripSteps({
       >
         <DialogBody className="gap-8">
           {alerts}
-          {tripSteps.slice(0, -1).map(({ title }, index) => (
-            <section
-              key={title}
-              className="space-y-4"
-              data-tour={OFFICE_SECTION_TOURS[index]}
-            >
-              <h3 className="text-base font-semibold">{title}</h3>
+          <section className="space-y-4" data-tour="checklist-fix-odometer">
+            <h3 className="text-base font-semibold">Odometer readings</h3>
+            <OdometerStep
+              form={form}
+              csrfToken={csrfToken}
+              isEdit
+              photoLabel="Photo of the odometer in"
+            />
+            {trip.status === 'COMPLETED' && (
+              <div className="border-t pt-4">
+                <OdometerOutFields form={form} csrfToken={csrfToken} />
+              </div>
+            )}
+          </section>
+          {OFFICE_TRIP_SECTIONS.map(({ step, tour }) => (
+            <section key={step} className="space-y-4" data-tour={tour}>
+              <h3 className="text-base font-semibold">{tripSteps[step].title}</h3>
               <StepBody
-                step={index}
+                step={step}
                 form={form}
                 csrfToken={csrfToken}
                 trip={trip}
@@ -569,12 +580,6 @@ function TripSteps({
               />
             </section>
           ))}
-          {trip.status === 'COMPLETED' && (
-            <section className="space-y-4">
-              <h3 className="text-base font-semibold">Odometer out</h3>
-              <OdometerOutFields form={form} csrfToken={csrfToken} />
-            </section>
-          )}
         </DialogBody>
         <DialogFooter>
           <Button
@@ -926,12 +931,14 @@ function OdometerStep({
   lastOut,
   isEdit,
   photo,
+  photoLabel = 'Photo of the odometer',
 }: {
   form: Form;
   csrfToken: string;
   lastOut?: string | null;
   isEdit: boolean;
   photo?: KeptPhoto;
+  photoLabel?: string;
 }) {
   return (
     <div className="space-y-5">
@@ -961,7 +968,7 @@ function OdometerStep({
         render={({ field, fieldState }) => (
           <CameraField
             category="ODOMETER_PHOTO"
-            label="Photo of the odometer"
+            label={photoLabel}
             csrfToken={csrfToken}
             value={field.value || null}
             onChange={(id) => field.onChange(id ?? '', { shouldDirty: true })}
