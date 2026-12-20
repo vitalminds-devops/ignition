@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -32,12 +33,14 @@ export class MechanicsService {
     };
     const [field, direction] = sort.split(':') as ['lastName', 'asc' | 'desc'];
     const [items, totalItems] = await Promise.all([
-      this.prisma.mechanic.findMany({
-        where,
-        orderBy: [{ [field]: direction }, { id: 'asc' }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.mechanic.findMany({
+          where,
+          orderBy: [{ [field]: direction }, { id: 'asc' }],
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.mechanic.count({ where }),
     ]);
     return {

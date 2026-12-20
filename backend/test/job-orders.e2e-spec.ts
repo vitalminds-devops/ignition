@@ -605,6 +605,17 @@ it('filters the approval queue by eligibility and excludes the current approverâ
   expect(dataOf(result.body)).toMatchObject([
     { id: second.id, totalCost: { amount: '150.00' } },
   ]);
+  for (const page of [21_474_838, Number.MAX_SAFE_INTEGER]) {
+    const result = await http()
+      .get(orders)
+      .set(approver)
+      .query({ ...filters, page, pageSize: 100 })
+      .expect(200);
+    expect(result.body).toEqual({
+      data: [],
+      meta: { page, pageSize: 100, totalItems: 1, totalPages: 1 },
+    });
+  }
   const filtered = await http()
     .get(orders)
     .set(session)

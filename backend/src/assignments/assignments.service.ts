@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -78,16 +79,18 @@ export class AssignmentsService {
       ],
     };
     const [records, totalItems] = await Promise.all([
-      this.prisma.assignment.findMany({
-        where,
-        orderBy: [
-          { startedAt: query.sort === 'startedAt:asc' ? 'asc' : 'desc' },
-          { id: 'asc' },
-        ],
-        select: assignmentSelect,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.assignment.findMany({
+          where,
+          orderBy: [
+            { startedAt: query.sort === 'startedAt:asc' ? 'asc' : 'desc' },
+            { id: 'asc' },
+          ],
+          select: assignmentSelect,
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.assignment.count({ where }),
     ]);
     return {

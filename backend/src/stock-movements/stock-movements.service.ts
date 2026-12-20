@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService, formatPersonName } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -117,13 +118,15 @@ export class StockMovementsService {
       'asc' | 'desc',
     ];
     const [rows, totalItems] = await Promise.all([
-      this.prisma.stockMovement.findMany({
-        where,
-        include,
-        orderBy: [{ [field]: direction }, { id: 'desc' }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.stockMovement.findMany({
+          where,
+          include,
+          orderBy: [{ [field]: direction }, { id: 'desc' }],
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.stockMovement.count({ where }),
     ]);
     return {

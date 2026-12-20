@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -98,13 +99,15 @@ export class JobOrdersService {
       'asc' | 'desc',
     ];
     const [rows, totalItems] = await Promise.all([
-      this.prisma.jobOrder.findMany({
-        where,
-        include: listInclude,
-        orderBy: [{ [field]: direction }, { id: 'asc' }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.jobOrder.findMany({
+          where,
+          include: listInclude,
+          orderBy: [{ [field]: direction }, { id: 'asc' }],
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.jobOrder.count({ where }),
     ]);
     return {

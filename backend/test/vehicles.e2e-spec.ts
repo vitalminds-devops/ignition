@@ -548,6 +548,17 @@ it('filters by effective status, lookups, and search, and stays paginated (TC-08
   expect(available.body).toMatchObject({
     meta: { page: 2, pageSize: 1, totalItems: 2, totalPages: 2 },
   });
+  for (const page of [21_474_838, Number.MAX_SAFE_INTEGER]) {
+    const result = await http()
+      .get(vehicles)
+      .set(session)
+      .query({ q: brand, status: 'AVAILABLE', page, pageSize: 100 })
+      .expect(200);
+    expect(result.body).toEqual({
+      data: [],
+      meta: { page, pageSize: 100, totalItems: 2, totalPages: 1 },
+    });
+  }
   const outList = await http()
     .get(vehicles)
     .set(session)

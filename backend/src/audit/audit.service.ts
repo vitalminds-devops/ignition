@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
 import type { Paginated } from '#src/common/schemas.js';
@@ -127,18 +128,20 @@ export class AuditService {
       createdAt: manilaTimestampRange(query),
     };
     const [rows, totalItems] = await Promise.all([
-      this.prisma.auditLog.findMany({
-        where,
-        orderBy: latestFirst,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        select: {
-          ...historySelect,
-          entityId: true,
-          metadata: true,
-          requestId: true,
-        },
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.auditLog.findMany({
+          where,
+          orderBy: latestFirst,
+          skip: offset,
+          take: pageSize,
+          select: {
+            ...historySelect,
+            entityId: true,
+            metadata: true,
+            requestId: true,
+          },
+        }),
+      ),
       this.prisma.auditLog.count({ where }),
     ]);
     return {
@@ -163,13 +166,15 @@ export class AuditService {
   ): Promise<Paginated<HistoryEntry>> {
     const where = { entityType, entityId };
     const [rows, totalItems] = await Promise.all([
-      this.prisma.auditLog.findMany({
-        where,
-        orderBy: latestFirst,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        select: historySelect,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.auditLog.findMany({
+          where,
+          orderBy: latestFirst,
+          skip: offset,
+          take: pageSize,
+          select: historySelect,
+        }),
+      ),
       this.prisma.auditLog.count({ where }),
     ]);
     return {

@@ -1,6 +1,7 @@
 import { ForbiddenError, subject } from '@casl/ability';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -148,13 +149,15 @@ export class ChecklistsService {
     };
     const direction = query.sort === 'startedAt:asc' ? 'asc' : 'desc';
     const [records, totalItems] = await Promise.all([
-      this.prisma.checklist.findMany({
-        where,
-        orderBy: [{ startedAt: direction }, { id: direction }],
-        select: checklistSummarySelect,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.checklist.findMany({
+          where,
+          orderBy: [{ startedAt: direction }, { id: direction }],
+          select: checklistSummarySelect,
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.checklist.count({ where }),
     ]);
     const now = this.clock();

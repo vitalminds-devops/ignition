@@ -1,6 +1,7 @@
 import { ForbiddenError, subject } from '@casl/ability';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -71,13 +72,15 @@ export class CarWashesService {
     };
     const direction = query.sort === 'washDate:asc' ? 'asc' : 'desc';
     const [records, totalItems] = await Promise.all([
-      this.prisma.carWash.findMany({
-        where,
-        orderBy: [{ washDate: direction }, { createdAt: direction }],
-        select: carWashSelect,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.carWash.findMany({
+          where,
+          orderBy: [{ washDate: direction }, { createdAt: direction }],
+          select: carWashSelect,
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.carWash.count({ where }),
     ]);
     return {

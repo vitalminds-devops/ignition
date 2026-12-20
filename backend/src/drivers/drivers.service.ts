@@ -1,6 +1,7 @@
 import { ForbiddenError, subject } from '@casl/ability';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService, formatPersonName } from '#src/audit/audit.service.js';
 import type { HistoryEntry } from '#src/audit/history.js';
@@ -78,13 +79,15 @@ export class DriversService {
       ],
     };
     const [records, totalItems] = await Promise.all([
-      this.prisma.driver.findMany({
-        where,
-        orderBy: driverListOrder(query.sort),
-        select: driverSelect,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.driver.findMany({
+          where,
+          orderBy: driverListOrder(query.sort),
+          select: driverSelect,
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.driver.count({ where }),
     ]);
     return {

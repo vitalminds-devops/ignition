@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -77,13 +78,15 @@ export class FuelService {
       AND: [this.readScope(), listWhere(query, manilaDate(this.clock()))],
     };
     const [records, totalItems, sums] = await Promise.all([
-      this.prisma.fuelEntry.findMany({
-        where,
-        orderBy: listOrder(query.sort),
-        select: fuelEntrySelect,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.fuelEntry.findMany({
+          where,
+          orderBy: listOrder(query.sort),
+          select: fuelEntrySelect,
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.fuelEntry.count({ where }),
       this.prisma.fuelEntry.aggregate({
         where,
