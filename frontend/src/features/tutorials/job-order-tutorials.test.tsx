@@ -45,8 +45,8 @@ vi.mock('@/lib/api-client', async (load) => ({
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/job-orders',
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace, push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(search),
 }));
 vi.mock('@/lib/env', () => ({
   getPublicEnv: () => ({ NEXT_PUBLIC_API_URL: '/api/v1' }),
@@ -65,11 +65,15 @@ const receipt = {
   createdAt: '2026-11-21T01:00:00.000Z',
 };
 let request = vi.fn();
+const replace = vi.fn();
+let search = '';
 let userCount = 0;
 let userId = '';
 beforeEach(() => {
   userCount += 1;
   userId = `job-order-user-${userCount}`;
+  replace.mockClear();
+  search = '';
   request = vi.fn((url: string) =>
     Promise.resolve(url.endsWith('/receipts') ? [receipt] : {}),
   );
@@ -270,6 +274,43 @@ it('renders the Job orders list with rows without looping', async () => {
   expect(
     await screen.findByRole('button', { name: 'Actions for JO-2026-0007' }),
   ).toBeInTheDocument();
+});
+
+it('shows status filters only in All job orders and drops the selected status on entering the approval queue', async () => {
+  const user = userEvent.setup();
+  const list = vi.fn().mockResolvedValue({
+    data: [],
+    meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
+  });
+  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+  markTutorialSeen(userId, 'page:job-orders');
+  search = 'status=DRAFT';
+  const page = <JobOrdersList canCreate canApprove csrfToken="csrf" />;
+  const { unmount } = renderWithTutorials(page);
+
+  expect(
+    screen.getByRole('button', { name: 'Draft', pressed: true }),
+  ).toBeVisible();
+  await user.click(screen.getByRole('tab', { name: 'Awaiting my approval' }));
+  expect(replace).toHaveBeenCalledWith('/job-orders?awaitingMyApproval=true', {
+    scroll: false,
+  });
+  unmount();
+
+  search = 'awaitingMyApproval=true&status=DRAFT';
+  renderWithTutorials(page);
+
+  expect(screen.queryByRole('group', { name: 'Status' })).toBeNull();
+  expect(
+    screen.getByRole('group', { name: 'Job order filters' }),
+  ).toBeVisible();
+  expect(
+    await screen.findByText('Nothing is waiting for your approval.'),
+  ).toBeVisible();
+  expect(list).toHaveBeenCalledWith(
+    '/job-orders?awaitingMyApproval=true',
+    expect.anything(),
+  );
 });
 
 it('points a row menu Approve tip at that row’s ⋯ and approves that row on Continue', async () => {

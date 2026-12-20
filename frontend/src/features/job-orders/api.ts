@@ -101,12 +101,13 @@ const SORT_PATTERN =
 /** The URL's search params, kept to what `GET /job-orders` accepts. */
 export function jobOrderQuery(input: URLSearchParams): URLSearchParams {
   const query = new URLSearchParams();
-  if (input.get('awaitingMyApproval') === 'true')
-    query.set('awaitingMyApproval', 'true');
+  const isAwaiting = input.get('awaitingMyApproval') === 'true';
+  if (isAwaiting) query.set('awaitingMyApproval', 'true');
   const q = input.get('q')?.trim().slice(0, 50);
   if (q) query.set('q', q);
   const status = input.get('status');
-  if (status && status in JOB_ORDER_STATUSES) query.set('status', status);
+  if (!isAwaiting && status && status in JOB_ORDER_STATUSES)
+    query.set('status', status);
   const serviceType = input.get('serviceType');
   if (serviceType && serviceType in SERVICE_TYPES)
     query.set('serviceType', serviceType);
