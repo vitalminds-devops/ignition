@@ -91,6 +91,8 @@ Reviewed all **81 checklist items** in the [implementation plan](2026-12-20-crea
 
 ## 4. Remaining dialog boundaries
 
+On December 21, the user approved keeping the existing search behavior for Job Orders, Spare Parts, Vendors, and Mechanics. Item 78 still requires the page-offset change and its tests.
+
 | # | Plan item | Status |
 |---|---|---|
 | 73 | Validate the full upload extension before shortening the stored filename | **Fixed** |
@@ -101,6 +103,8 @@ Reviewed all **81 checklist items** in the [implementation plan](2026-12-20-crea
 | 78 | Bound large page offsets and decide whether to add search caps | **Not fixed**. The plan places large offsets in a follow-up and calls for separate approval on the search caps. |
 
 ## Final verification and docs
+
+On December 21, the user approved the December 20 implementation plan and this status as the closure baseline because the standalone audit was unavailable. Item 81 still requires reconciliation against that approved baseline and current test evidence.
 
 | # | Plan item | Status |
 |---|---|---|
