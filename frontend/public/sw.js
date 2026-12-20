@@ -38,12 +38,13 @@ const isStaticAsset = (url) => url.pathname.startsWith('/_next/static/');
 
 async function cacheDriverPage(url, response) {
   // Redirects (e.g. an expired session sent to /login) are never cached.
-  if (!isDriverPage(url) || !response.ok || response.redirected) return;
+  if (!isDriverPage(url) || !response.ok || response.redirected) return false;
   // Next answers a redirect inside a Suspense boundary with a 200 and this marker.
   const html = await response.clone().text();
-  if (html.includes('__next-page-redirect')) return;
+  if (html.includes('__next-page-redirect')) return false;
   const cache = await caches.open(PAGES_CACHE);
   await cache.put(url.pathname, response);
+  return true;
 }
 
 async function cacheStaticUrls(urls) {
@@ -78,13 +79,20 @@ async function cachePageWithFiles(url) {
   await cacheDriverPage(url, response);
 }
 
-async function cacheOfflinePages(current) {
+async function cacheOfflinePages() {
   const cache = await caches.open(PAGES_CACHE);
   await Promise.all(
     OFFLINE_PAGES.map(async (path) => {
-      // The current page is fetched fresh below; others only when missing.
-      if (path === current.pathname || (await cache.match(path))) return;
-      await cachePageWithFiles(new URL(path, self.location.origin));
+      if (await cache.match(path)) return;
+      const url = new URL(path, self.location.origin);
+      // A page request can briefly fail while the production app is coming up.
+      // Retry cache misses so one transient response does not leave that route
+      // unavailable for the rest of the driver's session.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await cachePageWithFiles(url).catch(() => false);
+        if (await cache.match(path)) return;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
     }),
   );
 }
@@ -104,8 +112,7 @@ self.addEventListener('message', (event) => {
   event.waitUntil(
     Promise.all([
       cacheStaticUrls(urls),
-      fetch(page.pathname).then((response) => cacheDriverPage(page, response)),
-      cacheOfflinePages(page),
+      cacheOfflinePages(),
     ]).catch(() => undefined),
   );
 });
