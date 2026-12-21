@@ -161,8 +161,10 @@ describe('tutorial layer', () => {
 
     await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(tip('Filter the list')).toHaveTextContent('Step 2 of 2');
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(tip('Open the list')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
 
@@ -245,14 +247,24 @@ describe('tutorial layer', () => {
     );
   });
 
-  it('keeps the tip below a tall control that fills the width', async () => {
-    // A full-width dashboard card on a laptop-height window: no room beside it.
+  it('pins the tip inside the viewport when no side of the control has room', async () => {
     setAnchorRect('one', { x: 0, y: 150, width: 1024, height: 400 });
     renderWithTutorials(<DemoPage />);
 
     await waitFor(() =>
-      expect(tip('Open the list')).toHaveAttribute('data-side', 'bottom'),
+      expect(tip('Open the list')).toHaveAttribute('data-align', 'center'),
     );
+  });
+
+  it('returns to the main content after an automatic tour of a non-focusable card', async () => {
+    const user = userEvent.setup();
+    renderWithTutorials(
+      <main id="main-content" tabIndex={-1}>
+        <CardTour />
+      </main>,
+    );
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   });
 
   it('scrolls a control to the top when it and its tip cannot both fit', () => {
@@ -283,6 +295,11 @@ describe('tutorial layer', () => {
     );
   });
 });
+
+function CardTour() {
+  useTutorial({ id: 'page:demo', label: 'This page', steps });
+  return <section data-tour="one">Overview</section>;
+}
 
 function ReplayFormButton() {
   const { start } = useTutorials();

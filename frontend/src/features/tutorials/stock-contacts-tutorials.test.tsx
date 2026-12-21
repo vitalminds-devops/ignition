@@ -21,6 +21,7 @@ import { setupRadixDom } from '@/test/radix';
 import { setupTutorialLayout } from './test-utils';
 import { markTutorialSeen } from './tutorial-memory';
 import { TutorialProvider } from './tutorial-provider';
+import { TakeATourButton } from './take-a-tour';
 
 // TC-45.2 and TC-45.4 (T-7.12): spare part, stock movement, vendor, mechanic, and report export tutorials.
 
@@ -199,6 +200,35 @@ it('starts the mechanic edit tutorial with its Active switch step', async () => 
   expect(await tip('Correct the mechanic’s details')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Next' }));
   expect(await tip('Switch it off to retire the mechanic')).toBeInTheDocument();
+});
+
+it('explains the report prerequisites on replay when downloading is unavailable', async () => {
+  const user = userEvent.setup();
+  markTutorialSeen(userId, 'page:reports');
+  renderWithTutorials(
+    <>
+      <TakeATourButton />
+      <Reports reportTypes={['fuel-entries']} />
+    </>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Take a tour' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Download report' }));
+  const dialog = await tip('Download the report');
+  expect(dialog).toHaveTextContent('Choose a report type');
+  expect(within(dialog).queryByRole('button', { name: 'Continue' })).toBeNull();
+  await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+  await waitForNoTip('Download the report');
+
+  await user.click(screen.getByRole('button', { name: 'Report type' }));
+  await user.click(screen.getByRole('option', { name: 'Fuel usage' }));
+  await user.click(screen.getByRole('button', { name: 'Download .xlsx' }));
+  expect(
+    within(await tip('Download the report')).getByRole('button', {
+      name: 'Continue',
+    }),
+  ).toBeInTheDocument();
+  expect(downloadFromBrowserApi).not.toHaveBeenCalled();
 });
 
 it('downloads a report only on Continue after the first Download .xlsx', async () => {

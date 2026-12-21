@@ -11,6 +11,7 @@ import { useOptionalTutorials } from './tutorial-provider';
  * Given the click event, the tip points at the clicked control when the
  * action repeats on the page. With `isRepeated`, a replay from the Take a
  * tour menu only explains, since it can't tell which copy to run. With
+ * `canContinueOnReplay` false, the menu explains an action that is currently unavailable. With
  * `isEnabled` false (the user can't take the action), nothing registers and
  * the handler runs as is. With `isListed` false, the Take a tour menu leaves it out.
  */
@@ -22,6 +23,7 @@ export function useGuardedAction(
     isRepeated?: boolean;
     isEnabled?: boolean;
     isListed?: boolean;
+    canContinueOnReplay?: boolean;
   },
   handler: () => void,
 ): (event?: { currentTarget: EventTarget | null }) => boolean {
@@ -32,7 +34,14 @@ export function useGuardedAction(
     handlerRef.current = handler;
   }, [handler]);
 
-  const { id, label, isRepeated, isEnabled = true, isListed } = def;
+  const {
+    id,
+    label,
+    isRepeated,
+    isEnabled = true,
+    isListed,
+    canContinueOnReplay = true,
+  } = def;
   const stepsKey = JSON.stringify(def.steps);
   useEffect(() => {
     if (!register || !isEnabled) return;
@@ -41,10 +50,23 @@ export function useGuardedAction(
       label,
       kind: 'immediate',
       steps: JSON.parse(stepsKey) as TutorialStep[],
-      onContinue: isRepeated ? undefined : () => handlerRef.current(),
+      isPreview: !canContinueOnReplay,
+      onContinue:
+        !isRepeated && canContinueOnReplay
+          ? () => handlerRef.current()
+          : undefined,
       isListed,
     });
-  }, [register, id, label, stepsKey, isRepeated, isEnabled, isListed]);
+  }, [
+    register,
+    id,
+    label,
+    stepsKey,
+    isRepeated,
+    isEnabled,
+    isListed,
+    canContinueOnReplay,
+  ]);
 
   /** Returns true when the tutorial showed instead of the action. */
   return useCallback(

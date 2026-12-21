@@ -81,6 +81,7 @@ export function TakeATourButton() {
         {choices.map((def) => (
           <DropdownMenuItem
             key={def.id}
+            className="pointer-coarse:min-h-11"
             onSelect={() => {
               chosen.current = def.id;
             }}
