@@ -1,4 +1,26 @@
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+
+export const tutorialDialog = (page: Page) =>
+  page.locator('[data-tutorial][role="dialog"][data-state="open"]');
+
+export async function expectTutorialTipInViewport(
+  page: Page,
+  title: string,
+  primary: string,
+) {
+  const dialog = tutorialDialog(page);
+  const action = dialog.getByRole('button', { name: primary, exact: true });
+  await expect(dialog).toHaveAccessibleName(title);
+  // Browser intersection ratios for in-bounds controls can differ at fractional pixels.
+  await expect(dialog).toBeInViewport({ ratio: 0.999 });
+  await expect(
+    dialog.getByRole('button', { name: 'Close tutorial', exact: true }),
+  ).toBeInViewport({ ratio: 0.999 });
+  await expect(action).toBeInViewport({ ratio: 0.999 });
+  await expect(action).toBeFocused();
+  return dialog;
+}
 
 /** Page tutorials that open on first visit and would cover other specs' clicks. Add new `page:` ids here. */
 export const PAGE_TUTORIALS = [
