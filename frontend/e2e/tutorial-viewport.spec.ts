@@ -1,19 +1,14 @@
 import { expect, test } from '@playwright/test';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
-import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { FLEET_SESSION, MAINTENANCE_SESSION } from './driver-fixtures';
 import {
-  API,
-  FLEET_SESSION,
-  MAINTENANCE_SESSION,
-  apiContext,
-  seedDriver,
-} from './driver-fixtures';
+  expectTutorialTipInViewport as expectTip,
+  tutorialDialog as tour,
+} from './tutorials';
 
 const compact = { width: 320, height: 568 };
 const landscape = { width: 863, height: 360 };
-const tour = (page: Page) =>
-  page.locator('[data-tutorial][role="dialog"][data-state="open"]');
 const button = (scope: Page | Locator, name: string) =>
   scope.getByRole('button', { name, exact: true });
 
@@ -45,45 +40,6 @@ function officeSession(page: Page, baseURL: string | undefined, file: string) {
     baseURL,
     JSON.parse(readFileSync(file, 'utf8')) as SessionState,
   );
-}
-
-async function driverSession(page: Page, baseURL: string | undefined) {
-  const { username, temporaryPassword } = await seedDriver(baseURL, 'T8');
-  const api = await apiContext(baseURL);
-  try {
-    const login = await api.post(API + '/auth/login', {
-      data: { username, password: temporaryPassword },
-    });
-    expect(login.status(), 'the assigned driver can sign in').toBe(200);
-    const { data } = (await login.json()) as { data: { csrfToken: string } };
-    const changed = await api.post(API + '/auth/password', {
-      headers: { 'X-CSRF-Token': data.csrfToken },
-      data: {
-        currentPassword: temporaryPassword,
-        newPassword: randomBytes(24).toString('hex'),
-      },
-    });
-    expect(
-      changed.status(),
-      'the driver can complete the initial password change',
-    ).toBe(204);
-    await addSessionCookies(page, baseURL, await api.storageState());
-  } finally {
-    await api.dispose();
-  }
-}
-
-async function expectTip(page: Page, title: string, primary: string) {
-  const dialog = tour(page);
-  await expect(dialog).toHaveAccessibleName(title);
-  // Browser intersection ratios for in-bounds controls can differ at fractional pixels.
-  await expect(dialog).toBeInViewport({ ratio: 0.999 });
-  await expect(button(dialog, 'Close tutorial')).toBeInViewport({
-    ratio: 0.999,
-  });
-  await expect(button(dialog, primary)).toBeInViewport({ ratio: 0.999 });
-  await expect(button(dialog, primary)).toBeFocused();
-  return dialog;
 }
 
 async function dismiss(page: Page) {
@@ -251,42 +207,5 @@ test.describe('Touch tutorials', () => {
     await expectTip(page, 'Update your name', 'Next');
     await dismiss(page);
     await expect(replay).toBeFocused();
-  });
-
-  test('Driver tips stay in view from Trips through My vehicle and car wash', async ({
-    page,
-    baseURL,
-  }) => {
-    await driverSession(page, baseURL);
-    await page.goto('/m');
-    await dismiss(page);
-    const navigation = page.getByRole('navigation', {
-      name: 'Driver navigation',
-    });
-    await navigation.getByRole('link', { name: 'Trips' }).tap();
-    await button(await expectTip(page, 'Find a trip', 'Done'), 'Done').tap();
-    await navigation.getByRole('link', { name: 'My vehicle' }).tap();
-    await button(
-      await expectTip(page, 'Know your vehicle', 'Next'),
-      'Next',
-    ).tap();
-    await button(
-      await expectTip(page, 'See its recent trips', 'Done'),
-      'Done',
-    ).tap();
-
-    await page.goto('/m/wash/new');
-    await button(
-      await expectTip(page, 'Fill in the wash', 'Next'),
-      'Next',
-    ).tap();
-    await button(
-      await expectTip(page, 'Record the car wash', 'Done'),
-      'Done',
-    ).tap();
-    await expect(tour(page)).toBeHidden();
-    await expect(
-      page.getByRole('dialog', { name: 'New car wash' }),
-    ).toBeVisible();
   });
 });

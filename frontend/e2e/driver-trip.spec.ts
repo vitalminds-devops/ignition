@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { checkAccessibility } from './accessibility';
 import { API, photo, seedDriver, signInAsDriver } from './driver-fixtures';
+import { expectTutorialTipInViewport, tutorialDialog } from './tutorials';
 
 const MAX_PHOTO_BYTES = 400_000;
 
@@ -103,6 +104,7 @@ test('TC-44.3 New trip shows its tutorial once and keeps the answers', async ({
 test('TC-44.3 Home shows its tutorial once, by tap and by keyboard', async ({
   page,
   baseURL,
+  hasTouch,
 }) => {
   const driver = await seedDriver(baseURL, 'T3');
   const { userId } = await signInAsDriver(page, driver);
@@ -115,11 +117,10 @@ test('TC-44.3 Home shows its tutorial once, by tap and by keyboard', async ({
   await page.reload();
   const first = page.getByRole('dialog', { name: 'See your assigned vehicle' });
   await expect(first).toContainText('Step 1 of 4');
-  await page.getByRole('button', { name: 'Next' }).click();
-  await expect(
-    page.getByRole('dialog', { name: 'Start a trip' }),
-  ).toContainText('Step 2 of 4');
-  await page.getByRole('button', { name: 'Next' }).focus();
+  await first.getByRole('button', { name: 'Next' }).click();
+  const second = page.getByRole('dialog', { name: 'Start a trip' });
+  await expect(second).toContainText('Step 2 of 4');
+  await second.getByRole('button', { name: 'Next' }).focus();
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('dialog', { name: 'Look back at your trips' }),
@@ -131,6 +132,41 @@ test('TC-44.3 Home shows its tutorial once, by tap and by keyboard', async ({
   await page.reload();
   await expect(page.getByRole('link', { name: 'Start trip' })).toBeVisible();
   await expect(first).toBeHidden();
+
+  await test.step('Trips, My vehicle, and car wash tips stay in view', async () => {
+    // Reuse the signed-in driver so this coverage adds no login to the CI quota.
+    await page.evaluate((id) => {
+      for (const tutorial of ['trips', 'my-vehicle', 'wash-new']) {
+        localStorage.removeItem(
+          `ignition.tutorial.v1.browser.${id}.page:${tutorial}`,
+        );
+      }
+    }, userId);
+
+    const activate = (control: Locator) =>
+      hasTouch ? control.tap() : control.click();
+    async function advance(title: string, action: 'Next' | 'Done') {
+      const tip = await expectTutorialTipInViewport(page, title, action);
+      await activate(tip.getByRole('button', { name: action, exact: true }));
+    }
+
+    const navigation = page.getByRole('navigation', {
+      name: 'Driver navigation',
+    });
+    await activate(navigation.getByRole('link', { name: 'Trips' }));
+    await advance('Find a trip', 'Done');
+    await activate(navigation.getByRole('link', { name: 'My vehicle' }));
+    await advance('Know your vehicle', 'Next');
+    await advance('See its recent trips', 'Done');
+
+    await page.goto('/m/wash/new');
+    await advance('Fill in the wash', 'Next');
+    await advance('Record the car wash', 'Done');
+    await expect(tutorialDialog(page)).toBeHidden();
+    await expect(
+      page.getByRole('dialog', { name: 'New car wash' }),
+    ).toBeVisible();
+  });
 });
 
 test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
