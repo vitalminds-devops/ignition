@@ -10,7 +10,6 @@ import {
   signInAsDriver,
 } from './driver-fixtures';
 import { writeFixture } from './fixture-database';
-import { traceOfflineCaching } from './offline-diagnostics';
 
 const INSPECTION = [
   'Brakes',
@@ -32,8 +31,6 @@ const OFFLINE_PAGES = [
   '/m/wash/new',
   '/m/outbox',
 ];
-
-traceOfflineCaching();
 
 interface ChecklistSummary {
   id: string;
