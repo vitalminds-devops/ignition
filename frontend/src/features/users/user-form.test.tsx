@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
@@ -150,7 +156,8 @@ it('trims the supported user text limits, focuses each invalid field and keeps t
     fireEvent.change(input, { target: { value: invalid } });
     await save();
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input).toHaveFocus();
+    // Focus moves to the invalid field just after it is marked invalid (#315).
+    await waitFor(() => expect(input).toHaveFocus());
     expect(input).toHaveValue(invalid);
     expect(request).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: `  ${exact}  ` } });

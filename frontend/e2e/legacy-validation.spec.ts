@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { chooseDate } from './date-picker';
 import { ADMIN_SESSION, API, photo, seedDriver } from './driver-fixtures';
 import { writeFixture } from './fixture-database';
 
@@ -27,30 +28,6 @@ function manilaDay(offset: number) {
   return new Date(Date.now() + (8 + offset * 24) * 3_600_000)
     .toISOString()
     .slice(0, 10);
-}
-
-async function chooseDate(page: Page, label: string, day: string) {
-  await page.getByRole('button', { name: label, exact: true }).click();
-  const target = new Date(`${day}T00:00:00.000Z`);
-  const month = new Intl.DateTimeFormat('en-US', {
-    month: 'long',
-    timeZone: 'UTC',
-  }).format(target);
-  const calendar = page.getByRole('dialog', { name: `${label} calendar` });
-  const number = target.getUTCDate();
-  const year = target.getUTCFullYear();
-  const date = calendar.getByRole('button', {
-    name: new RegExp(`${month} ${number}(st|nd|rd|th), ${year}`),
-  });
-  if (!(await date.isVisible())) {
-    await calendar
-      .getByRole('combobox', { name: /year/i })
-      .selectOption(String(year));
-    await calendar
-      .getByRole('combobox', { name: /month/i })
-      .selectOption({ label: month });
-  }
-  await date.click();
 }
 
 function waitForEdit(page: Page, resource: keyof typeof edits, id: string) {
@@ -275,6 +252,9 @@ for (const resource of [
         .click();
       const response = await edited;
       expect(response.status()).toBe(200);
+      // A page editor returns to the record; the next goto would abort that navigation in Firefox (#303).
+      if (!editor.button)
+        await expect(page).toHaveURL(new RegExp(`${editor.path}/${id}$`));
       return response;
     };
 

@@ -14,6 +14,7 @@ function daysText(daysLeft: number): string {
 /** One type's state as a dated fact (DESIGN.md): healthy is plain text, exceptions are badges. */
 export function ComplianceStateBadge({ state }: { state: ComplianceState }) {
   const { status, endDate, daysLeft } = state;
+  if (status === 'NOT_APPLICABLE') return healthy('Not applicable');
   if (status === 'ACTIVE')
     return healthy(
       endDate ? 'Valid to ' + formatManilaDate(endDate) : 'Active',

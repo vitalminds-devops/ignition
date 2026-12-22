@@ -232,7 +232,7 @@ it('saves an unrelated edit to an imported license and validates a replacement',
   );
 });
 
-it('refuses an expiry date on or before the issue date and opens the License tab (AC-25.3)', async () => {
+it('refuses an issue date on or after the current expiry and opens the License tab (AC-25.3)', async () => {
   show({
     ...fullDriver,
     licenseIssuedOn: '2024-01-10',
@@ -244,13 +244,41 @@ it('refuses an expiry date on or before the issue date and opens the License tab
   );
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(
-    await screen.findByText('The expiry date must be after the issue date.'),
+    await screen.findByText(
+      "The issue date must be before the current license's expiry.",
+    ),
   ).toBeVisible();
   expect(screen.getByRole('tab', { name: 'License' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
   expect(request).not.toHaveBeenCalled();
+});
+
+it('leaves the expiry and images to the License history on edit (AC-47.5)', async () => {
+  // An anonymized or imported driver can have no images; the edit still saves.
+  const noImages = { ...fullDriver, licenseFront: null, licenseBack: null };
+  request.mockResolvedValueOnce({
+    ...noImages,
+    licenseType: 'NON_PROFESSIONAL',
+  });
+  show(noImages);
+  await userEvent.click(screen.getByRole('tab', { name: 'License' }));
+  expect(screen.queryByText('Expires on')).not.toBeInTheDocument();
+  expect(screen.queryByText('License front')).not.toBeInTheDocument();
+  expect(screen.queryByText('License back')).not.toBeInTheDocument();
+  expect(
+    screen.getByText(
+      'Renew or correct the expiry and images in the License history.',
+    ),
+  ).toBeVisible();
+  await userEvent.click(screen.getByLabelText('Non-professional'));
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledExactlyOnceWith('/drivers/driver-1', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { licenseType: 'NON_PROFESSIONAL' },
+  });
 });
 
 it('requires names, dates, license, and both images on a new driver', async () => {

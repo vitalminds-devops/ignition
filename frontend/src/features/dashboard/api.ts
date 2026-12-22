@@ -16,7 +16,7 @@ export interface DashboardSections {
   compliance: {
     counts: Record<ComplianceStatus, number>;
     upcoming: {
-      kind: 'REGISTRATION' | 'INSURANCE' | 'DRIVER_LICENSE';
+      kind: 'REGISTRATION' | 'INSURANCE' | 'TOP_LOAD' | 'DRIVER_LICENSE';
       dueDate: string;
       recordId: string;
       vehicle: Vehicle | null;

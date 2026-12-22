@@ -60,10 +60,29 @@ export const createDriverSchema = z
   .strictObject(driverFields)
   .refine(datesOrdered, datesOrderedIssue);
 
+// AC-47.5: the expiry and images change only through the license history.
 export const updateDriverSchema = z
   .strictObject(driverFields)
-  .partial()
-  .refine(datesOrdered, datesOrderedIssue);
+  .omit({
+    licenseExpiresOn: true,
+    licenseFrontFileId: true,
+    licenseBackFileId: true,
+  })
+  .partial();
+
+const licenseEntryFields = {
+  expiresOn: daySchema,
+  frontFileId: idSchema,
+  backFileId: idSchema,
+};
+
+export const createDriverLicenseSchema = z.strictObject(licenseEntryFields);
+export const updateDriverLicenseSchema = z
+  .strictObject(licenseEntryFields)
+  .partial();
+export const voidDriverLicenseSchema = z.strictObject({
+  reason: z.string().trim().min(1).max(500),
+});
 
 export const listDriversQuerySchema = paginationQuerySchema.extend({
   isActive: booleanQuerySchema.optional(),
@@ -83,3 +102,10 @@ export const listDriversQuerySchema = paginationQuerySchema.extend({
 export type CreateDriverInput = z.infer<typeof createDriverSchema>;
 export type UpdateDriverInput = z.infer<typeof updateDriverSchema>;
 export type ListDriversQuery = z.infer<typeof listDriversQuerySchema>;
+export type CreateDriverLicenseInput = z.infer<
+  typeof createDriverLicenseSchema
+>;
+export type UpdateDriverLicenseInput = z.infer<
+  typeof updateDriverLicenseSchema
+>;
+export type VoidDriverLicenseInput = z.infer<typeof voidDriverLicenseSchema>;

@@ -1,6 +1,6 @@
 # Test plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.4 · Updated 2026-12-18 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
+> Status: Approved · Version 0.5 · Updated 2026-12-23 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
 
 ## 1. Strategy
 | Level | Tool | Scope | When it runs |
@@ -63,7 +63,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-10.2 | US-10 | the vehicle isn't flagged as Expiring | TC-10.2 | Unit, API, E2E |
 | AC-11.1 | US-11 | the change is saved, the old document is kept in the history, and the audit trail records the change | TC-11.1 | API |
 | AC-11.2 | US-11 | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited | TC-11.2 | API |
-| AC-12.1 | US-12 | it lists every active Company vehicle with registration and insurance status and days left, sorted by most… | TC-12.1 | Unit, API |
+| AC-12.1 | US-12 | it lists every active Company vehicle with registration, insurance, and top load status and days left, sorted by most… | TC-12.1 | Unit, API |
 | AC-12.2 | US-12 | preview and download both enforce the owning record's access rules | TC-12.2 | API |
 | AC-12.3 | US-12 | a PDF, JPG, or PNG previews in the Compliance dialog without starting a download | TC-12.3 | E2E |
 | AC-12.4 | US-12 | the separate Download action saves the original using its original filename | TC-12.4 | E2E |
@@ -195,6 +195,15 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-45.2 | US-45 | the workflow stays open with its values; only its own controls execute it | TC-45.2 | FE unit |
 | AC-45.3 | US-45 | the workflow proceeds normally and offers replay that preserves its state | TC-45.3 | FE unit |
 | AC-45.4 | US-45 | the tutorial explains the action first; it runs only on an explicit Continue, also on replay | TC-45.4 | FE unit |
+| AC-46.1 | US-46 | a top load period is saved with one document and the vehicle's compliance updates | TC-46.1 | Unit, API |
+| AC-46.2 | US-46 | top load is Not applicable, left out of the overall status and reminders, and a new top load period is refused | TC-46.2 | Unit, API |
+| AC-46.3 | US-46 | the periods stay; top load stops counting until the flag is turned back on | TC-46.3 | Unit, API |
+| AC-46.4 | US-46 | top load status shows wherever registration and insurance status show | TC-46.4 | API |
+| AC-47.1 | US-47 | it becomes the current license; status, reminders, the Expiring page, the dashboard, and the assignment warning use its expiry | TC-47.1 | Unit, API |
+| AC-47.2 | US-47 | the save is refused with the current expiry shown | TC-47.2 | API |
+| AC-47.3 | US-47 | the License history shows every entry with its images and who added it and when; voided entries are marked | TC-47.3 | FE unit, API |
+| AC-47.4 | US-47 | the edit is saved, the replaced image is kept, and the change is audited; a voided entry stays visible and stops counting | TC-47.4 | Unit, API |
+| AC-47.5 | US-47 | the expiry and images change only through the License history | TC-47.5 | FE unit, API |
 
 169 acceptance criteria, 169 covered.
 
@@ -265,17 +274,21 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-10.2 | AC-10.2 | Unit, API, E2E | a vehicle whose current period expires within the reminder window but which has an Upcoming period covering the day after the current end date | the vehicle isn't flagged as Expiring (unit: BR-08 continuous coverage) |
 | TC-11.1 | AC-11.1 | API | a period, including a replaced OR and a replaced CR | the change is saved, each replaced document is kept in the history and still served, and the audit trail records the change |
 | TC-11.2 | AC-11.2 | API | a period entered by mistake | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited |
-| TC-12.1 | AC-12.1 | Unit, API | the compliance page | it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type (unit: BR-08 compliance status calculator) |
+| TC-12.1 | AC-12.1 | Unit, API | the compliance page | it lists every active Company vehicle with registration, insurance, and top load status and days left (top load Not applicable without Has top load), sorted by most urgent, and can be filtered by status and type, including Top load (unit: BR-08 compliance status calculator) |
 | TC-12.2 | AC-12.2 | API | a period's document, the OR or the CR, is requested through the original-file or image preview route | both routes enforce authentication and owning-record access |
 | TC-12.3 | AC-12.3 | E2E | View document is chosen on a registration or insurance period, including a voided period | the PDF, JPG, or PNG displays in the dialog without initiating a download |
 | TC-12.4 | AC-12.4 | E2E | Download is chosen independently of View document | the original file downloads with its original filename |
 | TC-12.5 | AC-12.5 | FE unit | a registration period with an OR and a CR, one without a CR, and an insurance period | View OR, Download OR, View CR, and Download CR point at their own files; each is one split button labelled OR or CR; a period without a CR shows "CR not uploaded"; insurance shows View policy and Download policy |
+| TC-46.1 | AC-46.1 | Unit, API | a Company vehicle with Has top load on | a top load period with one document is saved, edited, and voided like insurance; a CR is refused; overlap and document checks apply; the vehicle is Compliant only with all three types Active (unit: BR-08 with three types) |
+| TC-46.2 | AC-46.2 | Unit, API, FE unit | a Company vehicle with Has top load off | `topLoad.status` is NOT_APPLICABLE and doesn't affect `overall`; a new top load period is refused with 422 TOP_LOAD_NOT_APPLICABLE; no top load reminder; FE unit: the Top load section and board cells show Not applicable and offer no Add |
+| TC-46.3 | AC-46.3 | Unit, API | a vehicle with top load periods, then Has top load turned off and on | the periods stay listed and can be corrected or voided; top load is Not applicable while off and counts again once on |
+| TC-46.4 | AC-46.4 | Unit, API, FE unit, E2E | a vehicle with an Expiring soon top load | it shows in the vehicle response, the compliance board (type filter TOP_LOAD), `GET /reminders` (kind TOP_LOAD), and the digest's Top load group (unit: digest groups); FE unit: the board's Top load column and Type filter, the Expiring page's Top load tab, and the New vehicle form's Top load tab; E2E: J5 adds a top load period |
 
 #### F4. Expiry reminders
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
 | TC-13.1 | AC-13.1 | FE unit, API | periods or licenses that are Expiring soon or Expired | a reminder count shows in the header and links to the "Expiring" page |
-| TC-13.2 | AC-13.2 | Unit, API (job run against Mailpit) | at least one item Expiring soon or Expired | every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links to the records (unit: Digest builder groups items) |
+| TC-13.2 | AC-13.2 | Unit, API (job run against Mailpit) | at least one item Expiring soon or Expired, including a top load | every active Admin and Fleet Officer receives one email digest grouped by type (Registration, Insurance, Top load, Driver licenses), with days left and links to the records (unit: Digest builder groups items) |
 | TC-13.3 | AC-13.3 | Unit, API (job run against Mailpit) | nothing Expiring soon or Expired | no email is sent (unit: Digest skips when nothing is due) |
 | TC-13.4 | AC-13.4 | Unit, API (job run against Mailpit) | the email service is down | the failure is logged and retried, and the in-app reminders still work (unit: Digest retry and run log) |
 
@@ -340,6 +353,11 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-26.4 | AC-26.4 | API | someone else changed the driver's or vehicle's assignment after the form was opened | the save is refused with "This assignment changed. Refresh and try again." |
 | TC-26.5 | AC-26.5 | API | a driver whose license has expired | they're warned and must confirm |
 | TC-26.6 | AC-26.6 | API | the assignment history page | it lists every assignment with driver, vehicle, start, end, and who assigned and ended it, filterable by driver, vehicle, and date |
+| TC-47.1 | AC-47.1 | Unit, API | an active driver with one license entry | `POST /drivers/{id}/licenses` with a later expiry and two unused LICENSE_IMAGE files returns 201 with `isCurrent` true; the driver's `licenseExpiresOn` and `licenseStatus` follow it, and the reminder, dashboard, and assignment warning (TC-26.5) read the new expiry. Same file for front and back returns 400 on `backFileId`; an inactive driver returns 422 DRIVER_INACTIVE; an anonymized one 422 DRIVER_ANONYMIZED; a used or wrong-category file 422 FILE_CATEGORY_MISMATCH (unit: `pickCurrentLicense`) |
+| TC-47.2 | AC-47.2 | API | a driver whose current license expires on a known date | an expiry on or before it returns 422 LICENSE_NOT_LATER with the current expiry in the message and a detail on `expiresOn`; a current license that wouldn't expire after the driver's issue date returns 422 LICENSE_BEFORE_ISSUE, also when a void falls back to it, while an older entry may predate the issue date (AC-25.3) |
+| TC-47.3 | AC-47.3 | FE unit, API | a driver with a current, an older, and a voided entry | `GET /drivers/{id}/licenses` returns all three, voided included, sorted by expiry descending then creation descending, each with its front and back images, `createdBy`, and `createdAt`; only the current one has `isCurrent` true; 404 for an unknown driver. The driver record lists them with a Current badge, voided entries struck through with their reason, and Add renewed license, Edit, and Void only for Admin and Fleet Officer on a non-anonymized driver; a LICENSE_NOT_LATER answer shows on Expires on |
+| TC-47.4 | AC-47.4 | Unit, API | a license entry entered by mistake | `PATCH /driver-licenses/{id}` changes the expiry or an image; the replaced image still downloads through `GET /files/{id}` for Admin and Fleet Officer, and the audit log has `driver_license.updated` with the change. Void with a reason returns 200, the entry stays listed with `voidReason`, `voidedAt`, and `voidedBy`, and the current license falls back to the next latest (`driver_license.voided`). A voided entry refuses edit and void (422 LICENSE_VOIDED); voiding the only non-voided entry returns 422 LAST_LICENSE (unit: void fallback and ties in `pickCurrentLicense`) |
+| TC-47.5 | AC-47.5 | FE unit, API | the driver edit endpoint | `PATCH /drivers/{id}` still changes license number, type, and issue date, and returns 400 VALIDATION_FAILED for `licenseExpiresOn`, `licenseFrontFileId`, or `licenseBackFileId`. The Edit driver form shows and sends none of them; New driver still does |
 
 #### F8. Daily checklists
 | Test case | Covers | Level | Preconditions | Expected |
@@ -461,7 +479,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-BR-05 | BR-05 | Unit, API | `plateKey` normalization: "nbc-1234", "NBC 1234", "NBC1234" collide; check runs on create and edit |
 | TC-BR-07 | BR-07 | Unit | Status priority table: manual > repair > maintenance > assigned > available; repair beats maintenance with two open job orders |
 | TC-BR-07a | BR-07a | API | Personal vehicles are refused by assignments, job orders, checklists, car washes, compliance, and stock issue (422 VEHICLE_NOT_COMPANY) |
-| TC-BR-08 | BR-08, BR-09 | Unit | Table-driven: Missing, Upcoming, Active, Expiring (30 days, and a changed window), Expired; end date today is still covered (Expiring soon, 0 days left) and tomorrow Expired; overall maps Upcoming to Missing; continuous coverage across an Upcoming period |
+| TC-BR-08 | BR-08, BR-09, BR-40 | Unit | Table-driven: Missing, Upcoming, Active, Expiring (30 days, and a changed window), Expired; end date today is still covered (Expiring soon, 0 days left) and tomorrow Expired; overall maps Upcoming to Missing; continuous coverage across an Upcoming period; overall counts top load only where BR-40 applies (NOT_APPLICABLE ignored) |
 | TC-BR-10 | BR-10 | API, DB | Voided periods stay listed, can't be edited (422 PERIOD_VOIDED), and their document stays downloadable |
 | TC-BR-15 | BR-15 | Unit | km/L with readings before and inside the range, with only in-range readings, and with fewer than two readings (null) |
 | TC-BR-16 | BR-16, BR-25, BR-30, BR-33 | API | No delete endpoints exist for fuel entries, drivers, assignments, car washes, vendors, mechanics, lookups (405/404 on DELETE) |
@@ -475,8 +493,10 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-BR-31 | BR-31, AC-34.6 | API, DB | `currentStock` always equals the ledger sum; 10 parallel issues never take stock below zero (CHECK and row lock) |
 | TC-BR-34 | BR-34, BR-35 | API | A lookup of the wrong type is refused (422 LOOKUP_TYPE_MISMATCH); deactivated values aren't accepted (422 INACTIVE_REFERENCE) but stay on past records |
 | TC-BR-38 | BR-38 | FE unit | Waiting entries of another user on the same phone are neither sent nor changed while a different user is signed in; they're sent after their own user signs in |
+| TC-BR-41 | BR-41 | Unit, API | The current license is the non-voided entry with the latest expiry, newest `createdAt` on a tie; an early renewal becomes current at once; entries have no delete endpoint; voiding needs a reason (400 without one) |
 | TC-DB-01 | Data model §5 | DB | Exclusion constraint rejects overlapping ACTIVE periods per vehicle and type; voided periods don't block |
 | TC-DB-02 | Data model §5 | DB | Vehicle ownership CHECKs reject company fields on personal vehicles and vice versa; fuel consumer CHECK rejects both or neither of vehicle and container |
+| TC-DB-03 | BR-41, data model `DriverLicense` | DB, API | The `driver_licenses` migration, applied to a database holding a driver with an expiry and front and back images, leaves that driver with one non-voided entry holding the same expiry and images, `createdBy` null, and `createdAt` equal to the driver's; `GET /drivers/{id}/licenses` returns it as current |
 | TC-NUM-01 | AC-17.2 | API | 20 parallel job order creates get 20 distinct consecutive numbers, with no retries |
 | TC-IDEM-01 | API conventions | API | Repeating POST /fuel-entries, /checklists, /checklists/{id}/complete, /car-washes, /stock-movements with the same Idempotency-Key within 8 days returns the first response and creates one row |
 | TC-CONF-01 | API conventions | API | Each warning code returns 422 CONFIRMATION_REQUIRED first and succeeds when resent with that code in `confirmWarnings`; an unrelated code doesn't satisfy it |
@@ -497,6 +517,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-UI-02 | AC-03.4, AC-03.6 | FE unit | Row Actions menu: Edit, Reset password, Deactivate or Activate, and View details open the right Dialog or page; focus returns to the menu button when the Dialog closes |
 | TC-UI-03 | AC-03.5, BR-01 | FE unit | Edit Dialog sends only changed fields; LAST_ADMIN shows as an Alert in the form and the Dialog stays open |
 | TC-UI-04 | AC-03.1, AC-03.6 | FE unit, E2E | User detail page: shows Person, Sign-in, and Access as read-only rows with "—" for empty values and the temporary-password status; Edit user opens the Edit Dialog and the page updates after saving; Deactivate is in the ⋯ menu |
+| TC-ANON-01 | NFR-08, BR-41 | API | Anonymizing an inactive driver with a current, a voided, and an edited entry deletes every entry's front and back images and the replaced ones; the entries stay with `front` and `back` null, and `GET /files/{id}` returns 404 for each deleted image |
 | TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |
 
 ## 4. Access control matrix
@@ -515,6 +536,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | Create, update, void period | 200/201 | 200/201 | 403 | 403 | 403 | 401 |
 | `GET /drivers`, `GET /drivers/{id}` | 200, all fields | 200, all fields | 200, masked license, no birthdate, contact, images | 200, masked as Maintenance Officer | 403 | 401 |
 | Create, update, deactivate, activate driver | 200/201 | 200/201 | 403 | 403 | 403 | 401 |
+| `GET`/`POST /drivers/{id}/licenses`, `PATCH /driver-licenses/{id}`, void license | 200/201 | 200/201 | 403 | 403 | 403 | 401 |
 | `GET /assignments` | 200 | 200 | 200 | 200 | 403 | 401 |
 | `POST /assignments`, end assignment | 201/200 | 201/200 | 403 | 403 | 403 | 401 |
 | `GET /fuel-entries*` | 200 | 200 | 403 | 200 | 403 | 401 |
@@ -543,6 +565,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 - Driver A can't read, update, or complete driver B's checklist or car wash (404), and can't download B's odometer photo (404).
 - A Driver can't change the vehicle of a checklist when assigned (422 VEHICLE_NOT_ALLOWED_FOR_DRIVER), and without an assignment can only pick eligible vehicles.
 - An approver can't approve their own submission (403 with the reason); a Fleet Officer approver can read the job order they approve.
+- The approval permission adds nothing on license entries: a Maintenance Officer or Viewer approver gets 403 on all four license endpoints.
 - Field writes: a Maintenance Officer sending driver fields gets 403; nobody can set `currentStock`, `number`, `derivedStatus`, or `status` directly (400 VALIDATION_FAILED for unknown fields).
 - Role or flag changes apply on the next request (AC-01.4); deactivated users get 401 on their next request.
 - Tenancy: single tenant, no tenant cases.
@@ -554,11 +577,11 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | J2 | Driver trip: start trip (vehicle, odometer photo, 11 items, tools, remarks), then end trip with odometer out. Sets up its own driver, vehicle, assignment, and Driver login through the API as `users.admin.test` | US-27, US-28 | `e2e/driver-trip.spec.ts` | Pixel 7, iPhone 14 |
 | J3 | Job order: create with a stock part, submit, approve as a second user, start, complete (stock issued, vehicle status changes), attach receipt, print PDF | US-17 to US-23 | `e2e/job-order-lifecycle.spec.ts` | desktop Chromium |
 | J4 | Fuel entry with an odometer jump confirmation, then add the sales invoice | US-14, US-15 | `e2e/fuel-entry.spec.ts` | desktop Chromium |
-| J5 | Registration renewal: follow the dashboard's Expiring soon count, find the vehicle on the Compliance board, add the next period, and confirm the Compliant badge | US-09, US-10, US-12, US-38 | `e2e/compliance-renewal.spec.ts` | desktop Chromium |
+| J5 | Registration renewal: follow the dashboard's Expiring soon count, find the vehicle on the Compliance board, add the next period, and confirm the Compliant badge; then add a top load period to a top load vehicle and confirm it counts | US-09, US-10, US-12, US-38, US-46 | `e2e/compliance-renewal.spec.ts` | desktop Chromium |
 | J6 | Driver car wash with a photo | US-31 | `e2e/driver-car-wash.spec.ts` | Pixel 7, iPhone 14 |
 | J7 | Assign, transfer, and release a driver; vehicle status follows | US-26 | `e2e/assignments.spec.ts` | desktop Chromium |
 | J8 | Preview a vehicle summary, switch worksheets by keyboard, refresh after changing dates, and verify its workbook. Download each report type the role may use and verify the files. | US-39 | `e2e/reports.spec.ts` | desktop Chromium |
-| J9 | Admin opens a driver record without a login, chooses Create login, checks the prefilled name, and creates the Driver login; the driver signs in, changes password, lands on /m | US-03, AC-25.6 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
+| J9 | Admin opens a driver record without a login, adds a renewed license and sees the new expiry and two history entries (US-47), chooses Create login, checks the prefilled name, and creates the Driver login; the driver signs in, changes password, lands on /m | US-03, AC-25.6 | `e2e/admin-driver-login.spec.ts` | desktop Chromium, then Pixel 7 |
 | J10 | Installable driver app: the manifest loads without a session; a Driver signs in, the service worker caches the `/m` they landed on, they go offline and reload `/m`; `/login` offline shows the offline page | US-41 | `e2e/driver-install.spec.ts` | Pixel 7, iPhone 14 (offline steps on Chromium only) |
 | J11 | Offline driver entries: start and end a trip without signal, reconnect, and verify that both submissions settle on one checklist. Correct a refused start or wash, retry a future capture without replacing its upload, and verify recovery for uncertain requests, missing or attached uploads, and changes made in a second tab. | US-42, US-43 | `e2e/driver-offline.spec.ts` | Pixel 7 |
 | J12 | Save an unrelated edit to an imported fuel entry, driver, office wash, checklist, or editable job order, then repair its historical date and verify attachments and other saved values. | US-14, US-18, US-25, US-30, US-31 | `e2e/legacy-validation.spec.ts` | desktop Chromium |
@@ -590,7 +613,7 @@ The validation journeys also cover the 500-character Assign and Release note cap
 | NFR-05 Availability | Uptime Kuma monitors on the web URL and `/api/health/ready` with alerts | Alert reaches the team within 2 minutes of an outage; 99.5% monthly in business hours | Set up before go-live; reviewed monthly |
 | NFR-06 Backup and recovery | Restore drill: restore the latest nightly database dump and uploads archive to a scratch server, run the smoke tests | Restore within 4 hours, data at most 24 hours old | Before go-live, then quarterly |
 | NFR-07 Audit | TC-AUD-01 plus spot checks of the audit log after the UAT script | Every audited action present, append-only | CI; UAT |
-| NFR-08 Retention | API test of anonymize (personal fields replaced, license files deleted, audit entry written) | Pass | CI |
+| NFR-08 Retention | API test of anonymize (personal fields replaced, license files of every license entry deleted (TC-ANON-01), audit entry written) | Pass | CI |
 | NFR-09 Compatibility | Weekly full Playwright run on Chromium, Firefox, WebKit; manual UAT on drivers' real Android and iPhone devices | All journeys pass | Weekly; UAT |
 | NFR-10 Accessibility | axe in J1, J2, J4, J6 and on the job order detail; keyboard-only walk-through of the five key flows in UAT | No serious or critical axe violations; all key flows usable by keyboard | CI; UAT |
 | NFR-11 Usability | UAT: a driver who hasn't seen the app files a checklist unaided, timed; failed-save cases keep form values (frontend unit tests) | Under 3 minutes; no data lost on failed saves | UAT; CI |
@@ -703,3 +726,7 @@ Review `Ignition CI` on PRs to `development`, `staging`, and `main` before mergi
 | 0.4 | 2026-12-17 | Update TC-17.1, TC-BR-19, and TC-BR-21, and add TC-17.4 to TC-17.7 (#254). |
 | 0.4 | 2026-12-17 | Add AC-09.5, AC-12.5, TC-09.5, and TC-12.5, and update TC-09.4, TC-11.1, and TC-12.2 (#255). |
 | 0.4 | 2026-12-18 | Update TC-27.1a to cover checklist filing for vehicles Under repair or Under maintenance and continued rejection of Disposed and Out of service vehicles (#270). |
+| 0.5 | 2026-12-23 | Add AC-46.1 to AC-46.4 and TC-46.1 to TC-46.4, and update AC-12.1, TC-12.1, TC-13.2, and TC-BR-08 (#292). |
+| 0.5 | 2026-12-23 | Add FE unit coverage to TC-46.2 and TC-46.4, E2E to TC-46.4, and a top load period to J5 (#293). |
+| 0.5 | 2026-12-23 | Add TC-47.1 to TC-47.5, TC-BR-41, TC-DB-03, TC-ANON-01, and license endpoint access-control and approver cases (#298). |
+| 0.5 | 2026-12-23 | Add FE unit coverage to TC-47.3 and TC-47.5 and a renewal step to J9 (#299). |

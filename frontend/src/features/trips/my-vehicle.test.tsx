@@ -43,6 +43,7 @@ it('shows the assigned vehicle, dated compliance and its recent trips (TC-06.4)'
             daysLeft: 30,
           },
           insurance: { status: 'ACTIVE', endDate: '2027-01-31', daysLeft: 61 },
+          topLoad: { status: 'ACTIVE', endDate: '2027-03-31', daysLeft: 120 },
         },
       }}
       trips={[trip]}

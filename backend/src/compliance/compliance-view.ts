@@ -1,6 +1,7 @@
 import { formatPersonName } from '#src/audit/audit.service.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
 import type { ComplianceType } from '#src/generated/prisma/enums.js';
+import { NOT_APPLICABLE } from '#src/vehicles/vehicle-compliance.registry.js';
 import type {
   ComplianceTypeState,
   VehicleCompliance,
@@ -81,12 +82,12 @@ function stateFor(
   );
 }
 
-/** BR-08 for one vehicle, from its non-voided periods. */
+/** BR-08 for one vehicle, from its non-voided periods; top load counts only when it applies (BR-40). */
 export function vehicleCompliance(
   activePeriods: DatedPeriod[],
-  today: Day,
-  windowDays: number,
+  context: { today: Day; windowDays: number; hasTopLoad: boolean },
 ): VehicleCompliance {
+  const { today, windowDays, hasTopLoad } = context;
   const registration = stateFor(
     activePeriods,
     'REGISTRATION',
@@ -94,11 +95,32 @@ export function vehicleCompliance(
     windowDays,
   );
   const insurance = stateFor(activePeriods, 'INSURANCE', today, windowDays);
+  const topLoad = hasTopLoad
+    ? stateFor(activePeriods, 'TOP_LOAD', today, windowDays)
+    : NOT_APPLICABLE;
   return {
-    overall: computeOverall(registration.status, insurance.status),
+    overall: computeOverall([
+      registration.status,
+      insurance.status,
+      topLoad.status,
+    ]),
     registration,
     insurance,
+    topLoad,
   };
+}
+
+const STATE_KEYS = {
+  REGISTRATION: 'registration',
+  INSURANCE: 'insurance',
+  TOP_LOAD: 'topLoad',
+} as const satisfies Record<ComplianceType, keyof VehicleCompliance>;
+
+export function typeState(
+  compliance: VehicleCompliance,
+  type: ComplianceType,
+): ComplianceTypeState {
+  return compliance[STATE_KEYS[type]];
 }
 
 interface DocumentView {
@@ -126,9 +148,9 @@ export interface PeriodView {
   endDate: Day;
   status: PeriodRecord['status'];
   coverage: PeriodCoverage | null;
-  /** The OR for registration, the policy for insurance. */
+  /** The OR for registration, the policy for insurance, the document for top load. */
   document: DocumentView;
-  /** The CR; null for insurance and for registration periods saved before the OR and CR split. */
+  /** The CR; null for insurance, top load, and registration periods saved before the OR and CR split. */
   crDocument: DocumentView | null;
   voidReason: string | null;
   voidedAt: Date | null;
@@ -142,10 +164,7 @@ export function toPeriodView(
   compliance: VehicleCompliance,
   today: Day,
 ): PeriodView {
-  const typeState =
-    record.type === 'REGISTRATION'
-      ? compliance.registration
-      : compliance.insurance;
+  const state = typeState(compliance, record.type);
   const dates = {
     startDate: toDay(record.startDate),
     endDate: toDay(record.endDate),
@@ -160,7 +179,7 @@ export function toPeriodView(
     coverage:
       record.status === 'VOIDED'
         ? null
-        : computePeriodCoverage(dates, typeState.status, today),
+        : computePeriodCoverage(dates, state.status, today),
     document: toDocumentView(record.document),
     crDocument: record.crDocument && toDocumentView(record.crDocument),
     voidReason: record.voidReason,

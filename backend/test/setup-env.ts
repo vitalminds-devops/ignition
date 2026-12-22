@@ -7,4 +7,5 @@ process.env.DATABASE_URL = database.url;
 afterAll(database.cleanup);
 process.env.APP_ORIGIN = 'http://localhost:3000';
 process.env.UPLOADS_DIR = tmpdir();
-process.env.LOG_LEVEL = 'silent';
+// Unhandled 500s log their stack frames, so a flaky failure in CI says where it threw (#301).
+process.env.LOG_LEVEL = 'error';

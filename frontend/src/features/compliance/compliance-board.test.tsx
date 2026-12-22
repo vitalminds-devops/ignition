@@ -45,6 +45,7 @@ const row: ComplianceRow = {
     daysLeft: 10,
   },
   insurance: { status: 'ACTIVE', endDate: '2027-06-30', daysLeft: 212 },
+  topLoad: { status: 'NOT_APPLICABLE', endDate: null, daysLeft: null },
 };
 
 function show(): void {
@@ -131,6 +132,85 @@ it('keeps only valid board query values', () => {
       new URLSearchParams('overall=ALL&q=%20nbc%20&page=1&pageSize=7'),
     ).toString(),
   ).toBe('q=nbc');
+  expect(
+    boardQuery(
+      new URLSearchParams(
+        'type=INSURANCE&status=NOT_APPLICABLE&overall=MISSING',
+      ),
+    ).toString(),
+  ).toBe('type=INSURANCE');
+  expect(
+    boardQuery(new URLSearchParams('type=CAR&status=EXPIRED')).toString(),
+  ).toBe('');
+});
+
+it('shows a Top load column and offers top load only where it applies (TC-46.2)', async () => {
+  const withTopLoad: ComplianceRow = {
+    ...row,
+    vehicle: { ...row.vehicle, id: 'v2', plateNumber: 'TOP 5678' },
+    topLoad: { status: 'ACTIVE', endDate: '2027-01-31', daysLeft: 62 },
+  };
+  list.mockResolvedValue({
+    data: [row, withTopLoad],
+    meta: { page: 1, pageSize: 20, totalItems: 2, totalPages: 1 },
+  });
+  show();
+  expect(
+    await screen.findByRole('columnheader', { name: 'Top load' }),
+  ).toBeInTheDocument();
+  expect(await screen.findByText('Not applicable')).toBeInTheDocument();
+  expect(screen.getByText('Valid to 31 Jan 2027')).toBeInTheDocument();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Actions for NBC 1234' }),
+  );
+  expect(
+    screen.queryByRole('menuitem', { name: 'Add top load period' }),
+  ).not.toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Actions for TOP 5678' }),
+  );
+  expect(
+    screen.getByRole('menuitem', { name: 'Add top load period' }),
+  ).toBeInTheDocument();
+});
+
+it('filters one type with the status tabs (TC-12.1, TC-46.4)', async () => {
+  navigation.params = 'overall=EXPIRED';
+  list.mockResolvedValue({
+    data: [],
+    meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
+  });
+  show();
+  await screen.findByText('No vehicles match');
+  expect(
+    screen.queryByRole('tab', { name: 'Not applicable' }),
+  ).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('combobox', { name: 'Type' }));
+  await userEvent.click(
+    await screen.findByRole('option', { name: 'Top load' }),
+  );
+  expect(navigation.replace).toHaveBeenLastCalledWith(
+    '/compliance?type=TOP_LOAD&status=EXPIRED',
+    { scroll: false },
+  );
+  cleanup();
+  navigation.params = 'type=TOP_LOAD&status=NOT_APPLICABLE';
+  show();
+  await screen.findByText('No vehicles match');
+  expect(list).toHaveBeenLastCalledWith(
+    '/compliance?type=TOP_LOAD&status=NOT_APPLICABLE',
+    expect.anything(),
+  );
+  expect(screen.getByRole('tab', { name: 'Not applicable' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await userEvent.click(screen.getByRole('tab', { name: 'Missing' }));
+  expect(navigation.replace).toHaveBeenLastCalledWith(
+    '/compliance?type=TOP_LOAD&status=MISSING',
+    { scroll: false },
+  );
 });
 
 it('renews from the preceding active period on the board immediately after void', async () => {
@@ -191,6 +271,7 @@ it('renews from the preceding active period on the board immediately after void'
         vehicleId="v1"
         csrfToken="csrf"
         isDisposed={false}
+        hasTopLoad={false}
         permissions={{ canCreate: true, canUpdate: true, canVoid: true }}
       />
     </QueryClientProvider>,

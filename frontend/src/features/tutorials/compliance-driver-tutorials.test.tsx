@@ -22,7 +22,9 @@ import {
   DriverStatusDialog,
 } from '@/features/drivers/driver-actions';
 import { AddDriverDialog } from '@/features/drivers/driver-form-dialog';
-import { fullDriver } from '@/features/drivers/test-fixtures';
+import { driverKeys } from '@/features/drivers/api';
+import { LicenseHistory } from '@/features/drivers/license-history';
+import { currentLicense, fullDriver } from '@/features/drivers/test-fixtures';
 import { AddUserDialog } from '@/features/users/user-form-dialog';
 import { getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
@@ -144,6 +146,7 @@ function renderCompliance() {
       vehicleId="vehicle"
       csrfToken="csrf"
       isDisposed={false}
+      hasTopLoad={false}
       permissions={{ canCreate: true, canUpdate: true, canVoid: true }}
     />,
     client,
@@ -466,4 +469,51 @@ it('includes the transfer step on the first Transfer', async () => {
   await user.click(screen.getByRole('button', { name: 'Transfer' }));
 
   expect(await tip('Choose the driver')).toHaveTextContent('Step 1 of 5');
+});
+
+function renderLicenseHistory() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  client.setQueryData(driverKeys.licenses(fullDriver.id), {
+    pages: [{ data: [currentLicense], meta: { totalPages: 1 } }],
+    pageParams: [1],
+  });
+  renderWithTutorials(
+    <LicenseHistory driver={fullDriver} csrfToken="csrf" canUpdate />,
+    client,
+  );
+}
+
+it('teaches Add renewed license before the first renewal (#299)', async () => {
+  const user = userEvent.setup();
+  renderLicenseHistory();
+  await user.click(screen.getByRole('button', { name: 'Add renewed license' }));
+
+  expect(await tip('Enter the new expiry')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(await tip('Attach the front and back')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Close tutorial' }));
+  await waitForNoTip('Attach the front and back');
+  expect(
+    screen.getByRole('dialog', { name: 'Add renewed license' }),
+  ).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('voids a license only from Void license after its tutorial (#299)', async () => {
+  const user = userEvent.setup();
+  renderLicenseHistory();
+  await user.click(screen.getByRole('button', { name: 'Void' }));
+
+  expect(await tip('Say why you’re voiding it')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  await waitForNoTip('Void the license');
+  expect(request).not.toHaveBeenCalled();
+  await user.type(screen.getByLabelText('Reason'), 'Entered twice');
+  await user.click(screen.getByRole('button', { name: 'Void license' }));
+
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  expect(request.mock.calls[0][0]).toBe('/driver-licenses/license-2/void');
 });

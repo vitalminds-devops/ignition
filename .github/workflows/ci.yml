@@ -1,10 +1,14 @@
 name: CI
 
 on:
+  # Docs-only changes need no code checks (workflow.md). If "Ignition CI" becomes a
+  # required check, switch to a changes job instead: skipped workflows never report.
   pull_request:
     branches: [development, staging, main]
+    paths-ignore: ['docs/**', '**/*.md']
   push:
     branches: [development]
+    paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
 
 permissions:

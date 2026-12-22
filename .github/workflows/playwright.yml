@@ -17,7 +17,7 @@ jobs:
   built-apps:
     name: Test built apps (${{ matrix.suite }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -160,13 +160,29 @@ jobs:
       - name: Install Playwright browsers
         working-directory: frontend
         shell: bash
+        # Backstop: fail here instead of using up the job's time (#310).
+        timeout-minutes: 18
         run: |
           case "$PLAYWRIGHT_SUITE" in
             standard) browsers=(chromium webkit) ;;
             performance) browsers=(chromium) ;;
             *) browsers=("$PLAYWRIGHT_SUITE") ;;
           esac
-          pnpm exec playwright install --with-deps "${browsers[@]}"
+          # A slow Ubuntu mirror once took 23 minutes for these packages (#310). Healthy
+          # runs take under 4. apt keeps what it already downloaded, so a retry resumes.
+          for attempt in 1 2 3; do
+            timeout 5m pnpm exec playwright install-deps "${browsers[@]}" && break
+            if [[ "$attempt" == 3 ]]; then
+              echo "::error::Playwright system packages did not install in 3 attempts."
+              exit 1
+            fi
+            echo "::warning::Playwright system packages attempt $attempt failed or took over 5 minutes; retrying."
+            # timeout stops pnpm, not the apt-get it started, which keeps the dpkg lock.
+            sudo pkill -x apt-get || true
+            timeout 1m bash -c 'while pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null; do sleep 1; done'
+            sudo dpkg --configure -a
+          done
+          pnpm exec playwright install "${browsers[@]}"
       - name: Run Playwright against the built apps
         shell: bash
         run: |
@@ -214,3 +230,12 @@ jobs:
           else
             pnpm --dir frontend exec playwright test --workers=2
           fi
+      # Traces for failed tests; Playwright keeps them only on failure.
+      - name: Upload Playwright results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-results-${{ matrix.suite }}
+          path: frontend/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

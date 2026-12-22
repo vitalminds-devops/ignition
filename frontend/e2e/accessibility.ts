@@ -19,6 +19,17 @@ export async function checkAccessibility(page: Page) {
       ),
     );
   }
+  // axe reads colors as they are now, so a fade still running reads as low contrast (#308).
+  await page.evaluate(async () => {
+    await Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          (animation) => animation.effect?.getTiming().iterations !== Infinity,
+        )
+        .map((animation) => animation.finished),
+    );
+  });
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
