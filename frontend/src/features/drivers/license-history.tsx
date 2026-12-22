@@ -151,7 +151,7 @@ function LicenseRows({
 }
 
 function addedBy({ createdBy, createdAt }: DriverLicense): string {
-  if (!createdBy) return 'From the earlier system';
+  if (!createdBy) return 'Added before license history';
   return `Added by ${createdBy.name} on ${formatManilaDate(createdAt)}`;
 }
 
@@ -203,7 +203,10 @@ function LicenseRow({
         )}
       </ItemContent>
       <ItemActions className="flex-wrap">
-        {license.isCurrent && <StatusBadge tone="done">Current</StatusBadge>}
+        {/* Like an Active compliance period: the normal state reads as plain text. */}
+        {license.isCurrent && (
+          <span className="text-muted-foreground">Current</span>
+        )}
         {isVoided && (
           <StatusBadge tone="neutral" icon="off">
             Voided

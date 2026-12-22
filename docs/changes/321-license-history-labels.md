@@ -1,0 +1,3 @@
+# #321 Clearer labels in the License history
+
+- UI flows: `/drivers/{id}` License history shows plain **Current** text instead of a badge, and "Added before license history" for entries the #298 migration created

@@ -90,7 +90,7 @@ it('lists every entry with the current one, voided ones, and who added them (AC-
   expect(wrong.queryByRole('button', { name: 'Edit' })).toBeNull();
   expect(wrong.queryByRole('button', { name: 'Void' })).toBeNull();
   const old = await entry('10 Jan 2029');
-  expect(old.getByText('From the earlier system')).toBeInTheDocument();
+  expect(old.getByText('Added before license history')).toBeInTheDocument();
   expect(old.getByText('No images')).toBeInTheDocument();
   expect(old.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
 });

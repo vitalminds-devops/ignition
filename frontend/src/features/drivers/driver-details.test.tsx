@@ -152,7 +152,7 @@ it('loads the License history for roles that see license images (AC-47.3)', asyn
     }),
   );
   expect(entry.getByText('No images')).toBeInTheDocument();
-  expect(entry.getByText('From the earlier system')).toBeInTheDocument();
+  expect(entry.getByText('Added before license history')).toBeInTheDocument();
   expect(list).toHaveBeenCalledWith(
     '/drivers/driver-1/licenses?pageSize=20',
     expect.anything(),
