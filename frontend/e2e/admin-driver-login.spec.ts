@@ -117,6 +117,10 @@ test('J9 Admin creates a Driver login from the driver record; the driver signs i
     baseURL,
     ignoreHTTPSErrors: baseURL === 'https://127.0.0.1:3443',
   });
+  // On the iPhone profile, the install card's tip can open before Home's (#312); its unit tests cover it.
+  await phone.addInitScript(() => {
+    localStorage.setItem('ignition:ios-install-dismissed', '1');
+  });
   const driverPage = await phone.newPage();
 
   await test.step('the driver changes the temporary password and lands on /m', async () => {
