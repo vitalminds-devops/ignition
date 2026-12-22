@@ -236,6 +236,8 @@ export class DriversService {
         message: 'Only inactive drivers can be anonymized.',
       });
     }
+    // Detach first so the returned driver no longer shows the deleted images.
+    const releasedFileIds = await releaseLicenseImages(tx, driverId);
     const after = await tx.driver.update({
       where: { id: driverId },
       data: {
@@ -250,8 +252,7 @@ export class DriversService {
       },
       select: driverSelect,
     });
-    for (const fileId of await releaseLicenseImages(tx, driverId))
-      await this.files.delete(tx, fileId);
+    for (const fileId of releasedFileIds) await this.files.delete(tx, fileId);
     // No "before": the audit entry must not keep what was just removed.
     return this.audited(tx, after);
   }

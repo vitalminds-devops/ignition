@@ -1,4 +1,20 @@
+import { ApiException } from '#src/common/api-error.js';
+import { toDay } from '#src/compliance/compliance-view.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
+
+/**
+ * AC-25.3 for the license that will count: only the current one must expire
+ * after the driver's issue date; older entries may predate it.
+ */
+export function assertExpiresAfterIssue(
+  expiresOn: Date,
+  issuedOn: Date | null,
+): void {
+  if (!issuedOn || expiresOn > issuedOn) return;
+  throw new ApiException(422, 'LICENSE_BEFORE_ISSUE', {
+    message: `The current license would expire on ${toDay(expiresOn)}, not after the issue date ${toDay(issuedOn)}. Change the issue date first.`,
+  });
+}
 
 interface LicenseEntry {
   expiresOn: Date;
@@ -31,6 +47,11 @@ export async function recalculateCurrentLicense(
   const current = pickCurrentLicense(entries);
   // Voiding the last entry is refused before this runs, so there is always one.
   if (!current) throw new Error(`Driver ${driverId} has no current license`);
+  const { licenseIssuedOn } = await tx.driver.findUniqueOrThrow({
+    where: { id: driverId },
+    select: { licenseIssuedOn: true },
+  });
+  assertExpiresAfterIssue(current.expiresOn, licenseIssuedOn);
   await tx.driver.update({
     where: { id: driverId },
     data: { licenseExpiresOn: current.expiresOn },

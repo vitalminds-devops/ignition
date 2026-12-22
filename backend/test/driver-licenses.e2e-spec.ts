@@ -274,10 +274,37 @@ it('edits an entry and keeps the replaced image (TC-47.4)', async () => {
     .patch(`${api}/driver-licenses/${entry.id}`)
     .set(fleet)
     .send({ expiresOn: '2024-01-01' })
-    .expect(400);
-  expect(errorOf(beforeIssue.body).details).toEqual([
-    expect.objectContaining({ field: 'expiresOn' }),
-  ]);
+    .expect(422);
+  expect(errorOf(beforeIssue.body).code).toBe('LICENSE_BEFORE_ISSUE');
+});
+
+it('lets an old entry predate the issue date but never the current one (AC-25.3)', async () => {
+  const fleet = await sessionFor('FLEET_OFFICER');
+  const driver = await createViaApi(fleet);
+  const [first] = await listLicenses(fleet, driver.id);
+  const renewal = dataOf(
+    (await renew(fleet, driver.id, '2039-01-10')).body,
+  ) as LicenseBody;
+  // The renewed license's issue date is after the old license's expiry.
+  await http()
+    .patch(`${api}/drivers/${driver.id}`)
+    .set(fleet)
+    .send({ licenseIssuedOn: '2034-06-01' })
+    .expect(200);
+  await http()
+    .patch(`${api}/driver-licenses/${first.id}`)
+    .set(fleet)
+    .send({ expiresOn: '2034-01-11' })
+    .expect(200);
+  const response = await http()
+    .post(`${api}/driver-licenses/${renewal.id}/void`)
+    .set(fleet)
+    .send({ reason: 'Mistake' })
+    .expect(422);
+  expect(errorOf(response.body).code).toBe('LICENSE_BEFORE_ISSUE');
+  expect(await getDriver(fleet, driver.id)).toMatchObject({
+    licenseExpiresOn: '2039-01-10',
+  });
 });
 
 it('voids an entry with a reason and falls back to the previous license (TC-47.4)', async () => {

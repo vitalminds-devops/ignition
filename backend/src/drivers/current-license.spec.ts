@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { pickCurrentLicense } from './current-license.js';
+import {
+  assertExpiresAfterIssue,
+  pickCurrentLicense,
+} from './current-license.js';
 
 function entry(
   id: string,
@@ -55,5 +58,25 @@ describe('pickCurrentLicense (BR-41)', () => {
     );
     expect(pickCurrentLicense([voided])).toBeNull();
     expect(pickCurrentLicense([])).toBeNull();
+  });
+});
+
+describe('assertExpiresAfterIssue (AC-25.3)', () => {
+  const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+
+  it('accepts a current license that expires after the issue date', () => {
+    expect(() => {
+      assertExpiresAfterIssue(day('2031-01-01'), day('2026-01-01'));
+    }).not.toThrow();
+    expect(() => {
+      assertExpiresAfterIssue(day('2031-01-01'), null);
+    }).not.toThrow();
+  });
+
+  it('refuses one that expires on or before the issue date', () => {
+    for (const expiresOn of ['2026-01-01', '2025-12-31'])
+      expect(() => {
+        assertExpiresAfterIssue(day(expiresOn), day('2026-01-01'));
+      }).toThrow(/Change the issue date first/);
   });
 });

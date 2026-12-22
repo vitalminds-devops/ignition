@@ -2033,7 +2033,7 @@ paths:
       summary: "Add a renewed license"
       tags:
         - "Drivers"
-      description: "**Permission:** update Driver. **Stories:** US-47, AC-47.1, AC-47.2, BR-41.\n\nfrontFileId and backFileId are unused LICENSE_IMAGE uploads by the caller and must differ (400 on backFileId). 400 when expiresOn isn't after the driver's licenseIssuedOn (AC-25.3). 422 LICENSE_NOT_LATER when expiresOn isn't after the current license's expiry; the message shows the current expiry and details name expiresOn (AC-47.2). 422 DRIVER_INACTIVE, DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. The entry with the latest expiry becomes current, and the driver's licenseExpiresOn and licenseStatus follow it (BR-41). Audited as driver_license.created."
+      description: "**Permission:** update Driver. **Stories:** US-47, AC-47.1, AC-47.2, BR-41.\n\nfrontFileId and backFileId are unused LICENSE_IMAGE uploads by the caller and must differ (400 on backFileId). 422 LICENSE_BEFORE_ISSUE when the license that would be current doesn't expire after the driver's licenseIssuedOn (AC-25.3). 422 LICENSE_NOT_LATER when expiresOn isn't after the current license's expiry; the message shows the current expiry and details name expiresOn (AC-47.2). 422 DRIVER_INACTIVE, DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. The entry with the latest expiry becomes current, and the driver's licenseExpiresOn and licenseStatus follow it (BR-41). Audited as driver_license.created."
       x-permission: "update Driver"
       parameters:
         - name: "driverId"
@@ -2076,7 +2076,7 @@ paths:
       summary: "Correct a license entry"
       tags:
         - "Drivers"
-      description: "**Permission:** update Driver. **Stories:** AC-47.4, BR-41.\n\nSend frontFileId or backFileId only to replace that image; the replaced image is kept, stays downloadable for roles that can read license images, and the audit trail records the change. 400 when expiresOn isn't after the driver's licenseIssuedOn or front and back would be the same file. 422 LICENSE_VOIDED, DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. Recalculates the current license (BR-41). Audited as driver_license.updated."
+      description: "**Permission:** update Driver. **Stories:** AC-47.4, BR-41.\n\nSend frontFileId or backFileId only to replace that image; the replaced image is kept, stays downloadable for roles that can read license images, and the audit trail records the change. 400 when front and back would be the same file. 422 LICENSE_BEFORE_ISSUE when the license that would be current doesn't expire after the driver's licenseIssuedOn (AC-25.3); an older entry's expiry may predate it. 422 LICENSE_VOIDED, DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. Recalculates the current license (BR-41). Audited as driver_license.updated."
       x-permission: "update Driver"
       parameters:
         - name: "licenseId"
@@ -2119,7 +2119,7 @@ paths:
       summary: "Void a license entry"
       tags:
         - "Drivers"
-      description: "**Permission:** update Driver. **Stories:** AC-47.4, BR-41.\n\n422 LICENSE_VOIDED when already voided; LAST_LICENSE when it's the driver's only entry that isn't voided; DRIVER_ANONYMIZED. A voided entry stays listed and stops counting; the current license falls back to the next latest expiry (BR-41). Audited as driver_license.voided."
+      description: "**Permission:** update Driver. **Stories:** AC-47.4, BR-41.\n\n422 LICENSE_VOIDED when already voided; LAST_LICENSE when it's the driver's only entry that isn't voided; LICENSE_BEFORE_ISSUE when the license it falls back to doesn't expire after the driver's licenseIssuedOn (AC-25.3); DRIVER_ANONYMIZED. A voided entry stays listed and stops counting; the current license falls back to the next latest expiry (BR-41). Audited as driver_license.voided."
       x-permission: "update Driver"
       parameters:
         - name: "licenseId"

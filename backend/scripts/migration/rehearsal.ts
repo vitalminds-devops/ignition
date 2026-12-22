@@ -617,6 +617,24 @@ async function insertRecords(
   }
 }
 
+/** Drivers with their first license entry's images, the shape the mapping expects (BR-41). */
+async function findDriversWithFirstLicense(tx: Tx) {
+  const drivers = await tx.driver.findMany({
+    include: {
+      licenses: {
+        orderBy: { createdAt: 'asc' },
+        take: 1,
+        select: { expiresOn: true, frontFileId: true, backFileId: true },
+      },
+    },
+  });
+  return drivers.map(({ licenses, ...driver }) => ({
+    ...driver,
+    licenseFrontFileId: licenses.at(0)?.frontFileId,
+    licenseBackFileId: licenses.at(0)?.backFileId,
+  }));
+}
+
 function checkRows(
   model: string,
   expected: object[],
@@ -676,7 +694,7 @@ async function reconcile(
     users,
   ] = await Promise.all([
     tx.vehicle.findMany(),
-    tx.driver.findMany(),
+    findDriversWithFirstLicense(tx),
     tx.compliancePeriod.findMany(),
     tx.jobOrder.findMany(),
     tx.jobOrderMaterial.findMany(),

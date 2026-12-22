@@ -1883,7 +1883,7 @@ Drivers and licenses (F7).
 
 #### `PATCH /drivers/{driverId}`: Edit a driver
 - Permission: `update Driver`
-- Send `licenseIssuedOn: null` to clear the issue date. Omit the field to keep its current value. `licenseExpiresOn`, `licenseFrontFileId`, and `licenseBackFileId` aren't accepted (400 VALIDATION_FAILED); they change only through the license entry endpoints (AC-47.5).
+- Send `licenseIssuedOn: null` to clear the issue date. Omit the field to keep its current value. A new issue date must be before the current license's expiry (400 on `licenseIssuedOn`, AC-25.3). `licenseExpiresOn`, `licenseFrontFileId`, and `licenseBackFileId` aren't accepted (400 VALIDATION_FAILED); they change only through the license entry endpoints (AC-47.5).
 - Request:
 ```json
 {
@@ -2168,7 +2168,7 @@ Drivers and licenses (F7).
 
 #### `POST /drivers/{driverId}/licenses`: Add a renewed license
 - Permission: `update Driver`
-- Notes: `frontFileId` and `backFileId` are unused `LICENSE_IMAGE` uploads by the caller (`POST /files`) and must be different files (400 on `backFileId`). 400 when `expiresOn` isn't after the driver's `licenseIssuedOn` (AC-25.3). 422 LICENSE_NOT_LATER when `expiresOn` isn't after the current license's expiry; the message shows the current expiry and `details` names `expiresOn` (AC-47.2). 422 DRIVER_INACTIVE, DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. The entry with the latest expiry becomes current, and the driver's `licenseExpiresOn` and `licenseStatus` follow it (BR-41). Audited as `driver_license.created`.
+- Notes: `frontFileId` and `backFileId` are unused `LICENSE_IMAGE` uploads by the caller (`POST /files`) and must be different files (400 on `backFileId`). 422 LICENSE_BEFORE_ISSUE when the license that would be current doesn't expire after the driver's `licenseIssuedOn` (AC-25.3). 422 LICENSE_NOT_LATER when `expiresOn` isn't after the current license's expiry; the message shows the current expiry and `details` names `expiresOn` (AC-47.2). 422 DRIVER_INACTIVE, DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. The entry with the latest expiry becomes current, and the driver's `licenseExpiresOn` and `licenseStatus` follow it (BR-41). Audited as `driver_license.created`.
 - Request:
 ```json
 {
@@ -2218,7 +2218,7 @@ Drivers and licenses (F7).
 
 #### `PATCH /driver-licenses/{licenseId}`: Correct a license entry
 - Permission: `update Driver`
-- Notes: Every field is optional. Send `frontFileId` or `backFileId` only to replace that image; the replaced image is kept, stays downloadable through `GET /files/{fileId}` for roles that can read license images, and the audit trail records the change. 400 when `expiresOn` isn't after the driver's `licenseIssuedOn` or the front and back would be the same file. 422 LICENSE_VOIDED ("A voided license can't be changed."), DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. Recalculates the current license (BR-41). Audited as `driver_license.updated`.
+- Notes: Every field is optional. Send `frontFileId` or `backFileId` only to replace that image; the replaced image is kept, stays downloadable through `GET /files/{fileId}` for roles that can read license images, and the audit trail records the change. 400 when the front and back would be the same file. 422 LICENSE_BEFORE_ISSUE when the license that would be current doesn't expire after the driver's `licenseIssuedOn` (AC-25.3); an older entry's expiry may predate it. 422 LICENSE_VOIDED ("A voided license can't be changed."), DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. Recalculates the current license (BR-41). Audited as `driver_license.updated`.
 - Request:
 ```json
 {
@@ -2268,7 +2268,7 @@ Drivers and licenses (F7).
 
 #### `POST /driver-licenses/{licenseId}/void`: Void a license entry
 - Permission: `update Driver`
-- Notes: 422 LICENSE_VOIDED when already voided; LAST_LICENSE ("A driver needs at least one license that isn't voided.") when it's the driver's only entry that isn't voided; DRIVER_ANONYMIZED. A voided entry stays listed and stops counting; the current license falls back to the next latest expiry (BR-41). Audited as `driver_license.voided`.
+- Notes: 422 LICENSE_VOIDED when already voided; LAST_LICENSE ("A driver needs at least one license that isn't voided.") when it's the driver's only entry that isn't voided; LICENSE_BEFORE_ISSUE when the license it falls back to doesn't expire after the driver's `licenseIssuedOn` (AC-25.3); DRIVER_ANONYMIZED. A voided entry stays listed and stops counting; the current license falls back to the next latest expiry (BR-41). Audited as `driver_license.voided`.
 - Request:
 ```json
 {
@@ -5372,6 +5372,7 @@ The health routes use the `/api` base URL.
 | `LICENSE_NOT_LATER` | 422 | A renewal's expiry isn't after the current license's expiry, which the message shows (AC-47.2) |
 | `LICENSE_VOIDED` | 422 | The license entry is voided and can't change |
 | `LAST_LICENSE` | 422 | Can't void a driver's only license entry that isn't voided (BR-41) |
+| `LICENSE_BEFORE_ISSUE` | 422 | The license that would be current doesn't expire after the driver's issue date (AC-25.3) |
 | `VEHICLE_ALREADY_ASSIGNED` | 422 | The vehicle has another current driver |
 | `ODOMETER_BELOW_PREVIOUS` | 422 | Reading is below the previous reading for that vehicle (AC-14.3, AC-27.4) |
 | `ODOMETER_ABOVE_NEXT` | 422 | A back-dated fuel reading is above the next entry's reading for that vehicle |

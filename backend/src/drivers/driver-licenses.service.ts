@@ -15,7 +15,6 @@ import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
-import { invalidField } from '#src/common/field-error.js';
 import { findPage } from '#src/common/pagination.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { fromDay, toDay } from '#src/compliance/compliance-view.js';
@@ -44,7 +43,6 @@ type Tx = Prisma.TransactionClient;
 
 interface LockedDriver {
   isActive: boolean;
-  licenseIssuedOn: Date | null;
   licenseExpiresOn: Date;
 }
 
@@ -110,7 +108,6 @@ export class DriverLicensesService {
         details: [{ field: 'expiresOn', message }],
       });
     }
-    assertAfterIssue(driver, input.expiresOn);
     await this.attach(tx, input);
     const after = await tx.driverLicense.create({
       data: {
@@ -131,8 +128,7 @@ export class DriverLicensesService {
     input: UpdateDriverLicenseInput,
   ): Promise<AuditedResult<DriverLicenseView>> {
     const tx = this.audit.getTransaction();
-    const { before, driver } = await this.loadActive(tx, licenseId);
-    if (input.expiresOn) assertAfterIssue(driver, input.expiresOn);
+    const before = await this.loadActive(tx, licenseId);
     await this.attach(tx, input, before);
     const after = await tx.driverLicense.update({
       where: { id: licenseId },
@@ -152,7 +148,7 @@ export class DriverLicensesService {
     { reason }: VoidDriverLicenseInput,
   ): Promise<AuditedResult<DriverLicenseView>> {
     const tx = this.audit.getTransaction();
-    const { before } = await this.loadActive(tx, licenseId);
+    const before = await this.loadActive(tx, licenseId);
     const others = await tx.driverLicense.count({
       where: {
         driverId: before.driverId,
@@ -195,13 +191,13 @@ export class DriverLicensesService {
   private async loadActive(
     tx: Tx,
     licenseId: string,
-  ): Promise<{ before: DriverLicenseRecord; driver: LockedDriver }> {
+  ): Promise<DriverLicenseRecord> {
     const found = await tx.driverLicense.findUnique({
       where: { id: licenseId },
       select: { driverId: true },
     });
     if (!found) throw new NotFoundException();
-    const driver = await this.lockDriver(tx, found.driverId);
+    await this.lockDriver(tx, found.driverId);
     const before = await tx.driverLicense.findUniqueOrThrow({
       where: { id: licenseId },
       select: driverLicenseSelect,
@@ -211,7 +207,7 @@ export class DriverLicensesService {
         message: "A voided license can't be changed.",
       });
     }
-    return { before, driver };
+    return before;
   }
 
   private async lockDriver(tx: Tx, driverId: string): Promise<LockedDriver> {
@@ -294,14 +290,4 @@ export class DriverLicensesService {
   private ability(): AppAbility {
     return this.cls.get<AppAbility>(REQUEST_ABILITY);
   }
-}
-
-/** AC-25.3: an entry's expiry comes after the driver's issue date. */
-function assertAfterIssue(driver: LockedDriver, expiresOn: string): void {
-  if (!driver.licenseIssuedOn || expiresOn > toDay(driver.licenseIssuedOn))
-    return;
-  throw invalidField(
-    'expiresOn',
-    'The expiry date must be after the issue date.',
-  );
 }
