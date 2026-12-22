@@ -40,13 +40,13 @@ The `1.0.0` release baseline is recorded in the [`v1.0.0` tag](https://github.co
 
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
-| PRD | [prd.md](prd.md) | Approved | 3.3 | 2026-12-17 |
+| PRD | [prd.md](prd.md) | Approved | 3.4 | 2026-12-22 |
 | Tech design | [tech-design.md](tech-design.md) | Approved | 0.10 | 2026-12-17 |
 | Data model | [data-model.md](data-model.md) | Approved | 0.3 | 2026-12-17 |
 | API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.3 | 2026-12-18 |
 | UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.6 | 2026-12-17 |
 | Test plan | [test-plan.md](test-plan.md) | Approved | 0.4 | 2026-12-18 |
-| Build plan | [build-plan.md](build-plan.md) | Approved | 0.16 | 2026-12-17 |
+| Build plan | [build-plan.md](build-plan.md) | Approved | 0.17 | 2026-12-22 |
 
 Statuses progress from Not started to Draft to Approved. Standalone edits to an Approved document return it to Draft for review. Release entries retain the status of the document because the task PRs approved the changes.
 
@@ -91,6 +91,7 @@ Client requests made after planning, one row each, logged by `/change-request`. 
 | 2026-12-17 | Separate OR and CR registration documents. Requested by Ms. Medelyn Magundayao, relayed by the dev: “separate the document/image upload for registration, OR and CR.” Approved scope: each registration period keeps its dates and number and has two required documents, the OR and the CR, each with its own View and Download. Insurance is unchanged. | Accepted | F3, AC-09.1, AC-09.5, AC-11.1, AC-12.5 | T-8.2 (M8) |
 | 2026-12-17 | Show all vehicles in the Driver's checklist picker. Client request relayed by the dev: “list all the vehicles even the under repair or maintenance vehicles.” Approved scope: add Under repair and Under maintenance vehicles; Disposed and Out of service stay hidden. | Accepted | AC-27.1a | T-8.3 (M8) |
 | 2026-12-17 | Show all vehicles in the Driver's car wash picker, including Under repair and Under maintenance. | Already covered | AC-31.1 | — |
+| 2026-12-22 | Top load compliance. Requested by Ms. Medelyn Magundayao, relayed by the dev: “add topload compliance. its another compliance besides OR CR and insurance.” Approved scope: a third compliance type for vehicles marked Has top load, with periods, a reference number, and one document like insurance; it counts toward overall compliance and reminders; Not applicable when the flag is off, keeping existing periods. | Accepted | F3, US-46, AC-06.1, AC-12.1, BR-08, BR-11, BR-12, BR-40 | T-8.4, T-8.5 (M8) |
 | 2026-11-27 | Use Windows and local PostgreSQL for development, with manual health checks | Accepted | M0 | T-0.14 (#15) |
 | 2026-11-27 | Waive branch protection for the private repository | Accepted | M0 | T-0.1 (#2), T-0.6 (#7) |
 | 2026-12-05 | Compliance document preview and download. Client wording relayed by the dev: “Client wants the view document to be viewable in the system with a spearate download button.” | Accepted | AC-12.2 to AC-12.4 | T-1.12 (M1) |

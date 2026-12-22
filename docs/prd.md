@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 3.3 · Updated 2026-12-17 · Owner: nodexmon
+> Status: Approved · Version 3.4 · Updated 2026-12-22 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -29,7 +29,7 @@ Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fle
 ### First release
 - **F1. Sign-in, users, and roles:** secure sign-in, five roles, the approval permission, and user administration.
 - **F2. Vehicles:** company and personal vehicles, a vehicle profile hub, and status derived from activity.
-- **F3. Registration and insurance:** coverage periods with documents, compliance status, and renewal.
+- **F3. Registration, insurance, and top load:** coverage periods with documents, compliance status, and renewal. (Top load added by CR 2026-12-22.)
 - **F4. Expiry reminders:** in-app and email reminders for registration, insurance, and driver licenses.
 - **F5. Fuel usage:** fuel purchases charged to vehicles or containers, with odometer-based efficiency.
 - **F6. Job orders:** repair and maintenance requests with an enforced lifecycle, approval, materials, costs, receipts, and a printable form.
@@ -110,7 +110,7 @@ Vehicles are Company or Personal. Company vehicles are the fleet. Personal vehic
 - **AC-05.2** Given an existing vehicle, when the officer tries to switch it between Company and Personal, then the option isn't offered.
 
 **US-06** As any office role, I want a vehicle profile that shows everything about the vehicle so that I don't have to search several pages.
-- **AC-06.1** Given a Company vehicle, when its profile is opened, then it shows its details, current status, current driver, registration and insurance status with days left, latest known odometer, and tabs for job orders, fuel, trips, car washes, parts issued, assignment history, and change history.
+- **AC-06.1** Given a Company vehicle, when its profile is opened, then it shows its details, current status, current driver, registration, insurance, and (when it applies, BR-40) top load status with days left, latest known odometer, and tabs for job orders, fuel, trips, car washes, parts issued, assignment history, and change history. (Changed by CR 2026-12-22.)
 - **AC-06.2** Given the profile's fuel tab, when a date range is chosen, then it shows liters, spend, distance, and km per liter for that range (BR-15).
 - **AC-06.3** Given the profile's job orders tab, then it shows each job order's number, type, status, and total cost, plus the vehicle's total maintenance cost for the selected range.
 - **AC-06.4** Given a Driver assigned to the vehicle, when they open "My vehicle", then they see its details, compliance status, and their own recent trips, and nothing else.
@@ -140,6 +140,8 @@ Edge cases and errors
 ### F3. Registration and insurance
 Each Company vehicle has a history of registration periods and a history of insurance periods. Each period has a start date, an end date, a reference number, and its documents: an insurance period has one document, and a registration period has two, the OR (Official Receipt) and the CR (Certificate of Registration). Otherwise the two behave the same way. (Changed by CR 2026-12-17.)
 
+Company vehicles marked **Has top load** also have a history of top load periods, the third compliance type. A top load period works like an insurance period: start date, end date, a reference number, and one document (US-46). (Added by CR 2026-12-22.)
+
 **US-09** As a Fleet Officer, I want to record a registration or insurance period with its document so that the vehicle's compliance is known.
 - **AC-09.1** Given a Company vehicle, when the officer saves a period with start date, end date, the registration number or insurance policy number, and its documents (each a PDF, JPG, or PNG, at most 5 MB; AC-09.5 for registration), then the period is saved and the vehicle's compliance updates. (Changed by CR 2026-12-17.)
 - **AC-09.2** Given an end date on or before the start date, when the officer saves, then the save is refused with "End date must be after the start date".
@@ -156,11 +158,17 @@ Each Company vehicle has a history of registration periods and a history of insu
 - **AC-11.2** Given a period entered by mistake, when the officer voids it with a reason, then it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited.
 
 **US-12** As any office role, I want to see compliance at a glance so that I know which vehicles need action.
-- **AC-12.1** Given the compliance page, then it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type.
+- **AC-12.1** Given the compliance page, then it lists every active Company vehicle with registration, insurance, and top load status and days left (top load shows Not applicable when BR-40 excludes it), sorted by most urgent, and can be filtered by status and type, including Top load. (Changed by CR 2026-12-22.)
 - **AC-12.2** Given a period's document, when a user requests a preview or download, then the document is served only to signed-in office users allowed to see the vehicle. (Changed by CR 2026-12-05.)
 - **AC-12.3** Given an authorized office user viewing a registration or insurance period in the vehicle's Compliance tab, when they select **View document**, then the PDF, JPG, or PNG opens in a preview within Ignition without triggering a download.
 - **AC-12.4** Given an authorized office user viewing a registration or insurance period in the Compliance tab, when they select the separate **Download** button, then Ignition downloads the original document using its original filename.
 - **AC-12.5** Given a registration period, then the OR and the CR each have their own labeled **View** and **Download** actions, so either can be looked up without opening the other. (Added by CR 2026-12-17.)
+
+**US-46** As a Fleet Officer, I want to track top load periods for vehicles with a top load so that their top load papers never lapse. (Added by CR 2026-12-22.)
+- **AC-46.1** Given a Company vehicle with **Has top load** on, when the officer saves a top load period with start date, end date, reference number, and one document (a PDF, JPG, or PNG, at most 5 MB), then the period is saved and the vehicle's compliance updates. The date, overlap, and document checks of AC-09.2 to AC-09.4, early renewal (US-10), corrections and voiding (US-11), and document preview and download (AC-12.2 to AC-12.4) apply as they do for insurance.
+- **AC-46.2** Given a Company vehicle with **Has top load** off, then its top load status shows Not applicable, it doesn't affect the overall compliance or reminders, and a new top load period is refused.
+- **AC-46.3** Given a vehicle with top load periods, when **Has top load** is turned off, then the periods stay visible in its history, and top load becomes Not applicable for status and reminders. Turning it back on makes the periods count again.
+- **AC-46.4** Given a vehicle top load applies to, then its top load status shows wherever registration and insurance status show: the vehicle list badge, the profile, "My vehicle", the compliance page, the dashboard counts and renewals, the Expiring page, and the daily digest.
 
 Business rules
 - **BR-08** The status of each type, per vehicle and day, in Asia/Manila dates:
@@ -169,15 +177,17 @@ Business rules
   - **Active:** a period covers today and its end is more than 30 days away, or the next period continues the coverage.
   - **Expiring soon:** coverage ends within 30 days and no later period continues it.
   - **Expired:** no period covers today and an earlier one exists.
-  The vehicle is Compliant only when both types are Active. Otherwise the overall status is Expired if either type is Expired, then Missing if either is Missing or Upcoming, then Expiring soon.
+  The vehicle is Compliant only when every type that applies to it is Active: registration and insurance always, and top load when BR-40 applies. Otherwise the overall status is Expired if any applicable type is Expired, then Missing if any is Missing or Upcoming, then Expiring soon. (Changed by CR 2026-12-22.)
 - **BR-09** One reminder window, 30 days, is used everywhere: lists, dashboard, reminders. An Admin can change it in settings.
 - **BR-10** Periods are never hard-deleted, and their documents are never removed. Voiding needs a reason.
-- **BR-11** Registration and insurance apply to Company vehicles only.
+- **BR-11** Registration, insurance, and top load apply to Company vehicles only. (Changed by CR 2026-12-22.)
+- **BR-40** Top load applies only to Company vehicles with **Has top load** on. For the others it's Not applicable: it's left out of the overall status, lists, counts, and reminders, and new top load periods are refused. Existing periods are kept (BR-10). (Added by CR 2026-12-22.)
 
 Edge cases and errors
 - A period's end date is today → it's still Active today and counts as Expired from tomorrow.
 - A vehicle is Disposed → it drops out of compliance lists and reminders.
 - A registration period saved before the OR and CR split has one document → it shows as the OR, and the CR is asked for when the period is next edited. (Decided by the dev, CR 2026-12-17.)
+- **Has top load** is turned on for a vehicle with no top load periods → top load shows Missing, and the vehicle isn't Compliant until a period is added (BR-08). (CR 2026-12-22.)
 
 ### F4. Expiry reminders
 **US-13** As a Fleet Officer, I want to be reminded before registrations, insurance, and driver licenses expire so that I renew them on time.
@@ -187,7 +197,7 @@ Edge cases and errors
 - **AC-13.4** Given the email service is down, when the daily reminder runs, then the failure is logged and retried, and the in-app reminders still work.
 
 Business rules
-- **BR-12** Reminders cover registration and insurance of active Company vehicles, and licenses of active drivers. They use the window from BR-09.
+- **BR-12** Reminders cover registration, insurance, and (where BR-40 applies) top load of active Company vehicles, and licenses of active drivers. They use the window from BR-09. (Changed by CR 2026-12-22.)
 - **BR-13** Emails contain plate numbers, driver names, and dates only. No license numbers, documents, or other personal data.
 
 ### F5. Fuel usage
@@ -550,7 +560,8 @@ Edge cases and errors
 | Personal vehicle | A staff-owned vehicle the company records, e.g. for fuel charges. |
 | Registration | A vehicle's LTO registration period, with OR/CR document. |
 | Insurance | A vehicle's insurance coverage period, with policy document. |
-| Compliance | Whether a Company vehicle has active registration and insurance (BR-08). |
+| Top load | A top load coverage period with its document, tracked for vehicles marked Has top load (BR-40). |
+| Compliance | Whether a Company vehicle has active registration, insurance, and (where it applies) top load (BR-08). |
 | Reminder window | Days before an expiry when it's flagged Expiring soon (BR-09). |
 | Fuel entry | One fuel purchase charged to a vehicle or container. |
 | Container | A non-vehicle fuel consumer, e.g. a generator tank. |
@@ -588,3 +599,4 @@ Edge cases and errors
 | 3.2 | 2026-12-17 | Clarify AC-27.3 for a Driver refused by another driver's open checklist (#243). |
 | 3.2 | 2026-12-17 | Add F6 edge cases for a JO number jump warning and the automatic numbering limit (#254). |
 | 3.3 | 2026-12-17 | Let a Driver with no assigned vehicle pick Under repair and Under maintenance vehicles for a checklist: change AC-27.1a. The car wash picker already lists them (AC-31.1). The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
+| 3.4 | 2026-12-22 | Add top load as a third compliance type for vehicles marked Has top load, at the request of Ms. Medelyn Magundayao: change F3, AC-06.1, AC-12.1, BR-08, BR-11, and BR-12, and add US-46 (AC-46.1 to AC-46.4), BR-40, an edge case, and a glossary entry. The dev approved the [change request](README.md#change-requests) on 2026-12-22. |
