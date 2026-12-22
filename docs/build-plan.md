@@ -856,8 +856,8 @@
 | T-8.1 | Editable job order numbers | backend, frontend | T-3.5, T-3.6, T-3.9, T-7.10 | AC-17.1, AC-17.4 to AC-17.6, BR-19, BR-21 | #254 |
 | T-8.2 | Separate OR and CR registration documents | backend, frontend | T-1.7, T-1.8, T-1.12, T-7.4, T-7.9 | AC-09.1, AC-09.5, AC-11.1, AC-12.5 | #255 |
 | T-8.3 | Checklist picker includes vehicles under repair or maintenance | backend | T-4.2 | AC-27.1a | #270 |
-| T-8.4 | Top load compliance API, status, and reminders | backend | T-1.7, T-1.9, T-5.1, T-8.2 | US-46, BR-08, BR-11, BR-12, BR-40 | |
-| T-8.5 | Top load compliance pages and tutorials | frontend | T-8.4, T-1.8, T-1.10, T-5.2, T-7.4, T-7.9 | US-46, AC-06.1, AC-12.1 | |
+| T-8.4 | Top load compliance API, status, and reminders | backend | T-1.7, T-1.9, T-5.1, T-8.2 | US-46, BR-08, BR-11, BR-12, BR-40 | #292 |
+| T-8.5 | Top load compliance pages and tutorials | frontend | T-8.4, T-1.8, T-1.10, T-5.2, T-7.4, T-7.9 | US-46, AC-06.1, AC-12.1 | #293 |
 
 #### T-8.1: Editable job order numbers
 - **What:**
