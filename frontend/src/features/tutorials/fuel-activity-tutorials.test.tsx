@@ -275,7 +275,7 @@ it('starts the checklist correction tutorial on Edit', async () => {
   );
   await user.click(await screen.findByRole('button', { name: 'Edit' }));
 
-  expect(await tip('Correct the trip details')).toBeInTheDocument();
+  expect(await tip('Correct the odometer readings')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Next' }));
-  expect(await tip('Correct the odometer in')).toBeInTheDocument();
+  expect(await tip('Correct the trip details')).toBeInTheDocument();
 });

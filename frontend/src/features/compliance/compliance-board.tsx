@@ -24,7 +24,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import type { TutorialStep } from '@/features/tutorials/tutorial-model';
@@ -33,11 +32,10 @@ import {
   complianceKeys,
   complianceTypeLabels,
   listComplianceBoard,
-  listPeriods,
 } from './api';
 import type { ComplianceRow, ComplianceType } from './api';
 import { ComplianceBadge, ComplianceStateBadge } from './compliance-badge';
-import { PeriodForm } from './period-dialog';
+import { RenewalPeriodForm } from './period-dialog';
 
 const PATH = '/compliance';
 const PAGE_SIZES = [10, 20, 50, 100] as const;
@@ -266,7 +264,7 @@ export function ComplianceBoard({
       >
         <DialogContent>
           {adding && (
-            <BoardPeriodForm
+            <RenewalPeriodForm
               vehicleId={adding.vehicleId}
               type={adding.type}
               csrfToken={csrfToken}
@@ -276,37 +274,5 @@ export function ComplianceBoard({
         </DialogContent>
       </Dialog>
     </section>
-  );
-}
-
-/** Loads the vehicle's periods first so the renewal dates default correctly (§4.6). */
-function BoardPeriodForm({
-  vehicleId,
-  type,
-  csrfToken,
-  onDone,
-}: {
-  vehicleId: string;
-  type: ComplianceType;
-  csrfToken: string;
-  onDone: () => void;
-}) {
-  const periods = useQuery({
-    queryKey: complianceKeys.periods(vehicleId),
-    queryFn: ({ signal }) => listPeriods(vehicleId, signal),
-    retry: false,
-  });
-  if (periods.isError)
-    return <ErrorState retry={() => void periods.refetch()} />;
-  if (!periods.data)
-    return <Skeleton aria-label="Loading periods" className="m-6 h-40" />;
-  return (
-    <PeriodForm
-      vehicleId={vehicleId}
-      type={type}
-      periods={periods.data.data}
-      csrfToken={csrfToken}
-      onDone={onDone}
-    />
   );
 }

@@ -74,3 +74,4 @@ export async function getCurrentAssignment(
   const { data } = await listAssignments(query.toString(), signal);
   return data.at(0) ?? null;
 }
+export const assignmentNoteHint = 'Use 500 characters or fewer.';

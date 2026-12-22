@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { Toaster } from '@/components/ui/sonner';
+import { toast } from 'sonner';
 import { setupRadixDom } from '@/test/radix';
 import type { LookupValue } from './api';
 import { LookupsPage } from './lookups-page';
@@ -26,7 +27,8 @@ const list = vi.fn();
 const request = vi.fn();
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  toast.dismiss();
+  vi.resetAllMocks();
   navigation.params = '';
 });
 
@@ -161,7 +163,7 @@ function layOutRows(): void {
   );
 }
 
-it('drags a value down with the keyboard and renumbers the changed values', async () => {
+it('drags a value down with the keyboard and saves one complete snapshot', async () => {
   layOutRows();
   const third = value({ name: 'Roxas', sortOrder: 2 });
   list.mockResolvedValue(page([first, second, third]));
@@ -171,21 +173,22 @@ it('drags a value down with the keyboard and renumbers the changed values', asyn
   await userEvent.keyboard(' ');
   await userEvent.keyboard('{ArrowDown}');
   await userEvent.keyboard(' ');
-  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  expect(request).toHaveBeenCalledWith('/lookups/' + second.id, {
-    method: 'PATCH',
-    json: { sortOrder: 0 },
-    csrfToken: 'csrf',
-  });
-  expect(request).toHaveBeenCalledWith('/lookups/' + first.id, {
-    method: 'PATCH',
-    json: { sortOrder: 1 },
+  expect(request).toHaveBeenCalledExactlyOnceWith('/lookups/reorder', {
+    method: 'POST',
+    json: {
+      type: 'DEPARTMENT',
+      order: [
+        [second.id, 1],
+        [first.id, 0],
+        [third.id, 2],
+      ],
+    },
     csrfToken: 'csrf',
   });
   vi.restoreAllMocks();
 });
 
-it('sorts a list A–Z in natural order after confirming, saving only values that moved', async () => {
+it('sorts a list A–Z in natural order after confirming, including names in the snapshot', async () => {
   const site10 = value({ name: 'Site 10', sortOrder: 0 });
   const site2 = value({ name: 'site 2', sortOrder: 1, isActive: false });
   const alpha = value({ name: 'Alpha', sortOrder: 2 });
@@ -198,22 +201,18 @@ it('sorts a list A–Z in natural order after confirming, saving only values tha
   const dialog = await screen.findByRole('alertdialog');
   expect(within(dialog).getByText('Sort Departments A–Z?')).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Sort' }));
-  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  expect(request).toHaveBeenCalledWith('/lookups/' + alpha.id, {
-    method: 'PATCH',
-    json: { sortOrder: 0 },
+  expect(request).toHaveBeenCalledExactlyOnceWith('/lookups/reorder', {
+    method: 'POST',
+    json: {
+      type: 'DEPARTMENT',
+      order: [
+        [alpha.id, 2, 'Alpha'],
+        [site2.id, 1, 'site 2'],
+        [site10.id, 0, 'Site 10'],
+      ],
+    },
     csrfToken: 'csrf',
   });
-  expect(request).toHaveBeenCalledWith('/lookups/' + site10.id, {
-    method: 'PATCH',
-    json: { sortOrder: 2 },
-    csrfToken: 'csrf',
-  });
-  // site 2 already sits at position 1, so it isn't saved.
-  expect(request).not.toHaveBeenCalledWith(
-    '/lookups/' + site2.id,
-    expect.anything(),
-  );
 });
 
 it('saves nothing when sorting is cancelled', async () => {
@@ -227,6 +226,91 @@ it('saves nothing when sorting is cancelled', async () => {
       name: 'Cancel',
     }),
   );
+  expect(request).not.toHaveBeenCalled();
+});
+
+it.each([
+  { action: 'drag', status: 409 },
+  { action: 'sort', status: 409 },
+  { action: 'sort', status: 413 },
+])(
+  'reloads server order after $action is rejected with $status',
+  async ({ action, status }) => {
+    const conflict =
+      'The list changed. Review the refreshed order and try again.';
+    const oversized =
+      'This list exceeds the 1 MB reorder limit. The current order has been reloaded.';
+    const third = value({ name: 'Roxas', sortOrder: 2 });
+    const fresh = value({ name: 'New server row' });
+    list
+      .mockResolvedValueOnce(
+        page([{ ...second, sortOrder: 0 }, { ...first, sortOrder: 1 }, third]),
+      )
+      .mockResolvedValue(page([fresh, first]));
+    request.mockRejectedValueOnce(
+      new ApiError(status, {
+        code: status === 409 ? 'CONFLICT' : 'PAYLOAD_TOO_LARGE',
+        message: status === 409 ? conflict : 'Too large',
+      }),
+    );
+    show();
+    if (action === 'drag') {
+      layOutRows();
+      try {
+        (
+          await screen.findByRole('button', { name: 'Reorder Pinamalayan' })
+        ).focus();
+        await userEvent.keyboard(' ');
+        await userEvent.keyboard('{ArrowDown}');
+        await userEvent.keyboard(' ');
+      } finally {
+        vi.restoreAllMocks();
+      }
+    } else {
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Sort A–Z' }),
+      );
+      await userEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Sort',
+        }),
+      );
+    }
+    expect(await screen.findByText(fresh.name)).toBeVisible();
+    expect(
+      await screen.findByText(status === 409 ? conflict : oversized),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(third.name)).not.toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/lookups/reorder',
+      expect.anything(),
+    );
+  },
+);
+
+it('reloads a list when the encoded request exceeds the local reorder limit', async () => {
+  const longName = value({ name: '界'.repeat(350_000), sortOrder: 0 });
+  const fresh = value({ name: 'New server row' });
+  list
+    .mockResolvedValueOnce(page([longName, { ...first, sortOrder: 1 }]))
+    .mockResolvedValue(page([fresh, first]));
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Sort A–Z' }),
+  );
+  await userEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Sort',
+    }),
+  );
+  expect(await screen.findByText(fresh.name)).toBeVisible();
+  expect(
+    await screen.findByText(
+      'This list exceeds the 1 MB reorder limit. The current order has been reloaded.',
+    ),
+  ).toBeInTheDocument();
+  expect(list).toHaveBeenCalledTimes(2);
   expect(request).not.toHaveBeenCalled();
 });
 

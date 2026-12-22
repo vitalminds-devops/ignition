@@ -16,6 +16,8 @@ export interface TutorialDefinition {
   steps: TutorialStep[];
   kind: TutorialKind;
   onContinue?: () => void;
+  /** An explanation of an unavailable action does not consume its first-use tutorial. */
+  isPreview?: boolean;
   /** False keeps an action on every page (Sign out) out of the Take a tour menu. */
   isListed?: boolean;
 }

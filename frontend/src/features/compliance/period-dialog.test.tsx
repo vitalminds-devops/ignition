@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -22,7 +28,7 @@ const upload = vi.fn();
 const onDone = vi.fn();
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 const current: CompliancePeriod = {
@@ -54,6 +60,7 @@ const current: CompliancePeriod = {
 function show(
   period?: CompliancePeriod,
   initialType: ComplianceType = 'REGISTRATION',
+  periods = [current],
 ) {
   vi.mocked(getBrowserApi).mockReturnValue({
     list: vi.fn(),
@@ -68,7 +75,7 @@ function show(
           <PeriodForm
             vehicleId="vehicle-1"
             type={type}
-            periods={[current]}
+            periods={periods}
             period={period}
             csrfToken="csrf"
             onDone={onDone}
@@ -103,6 +110,131 @@ it('defaults a renewal to the day after the latest end, for one year (§4.6)', (
 
 const pdf = (name = 'renewal.pdf') =>
   new File(['%PDF-1.4'], name, { type: 'application/pdf' });
+
+it.each([
+  ['REGISTRATION', 'Registration number'],
+  ['INSURANCE', 'Policy number'],
+] as const)(
+  'trims the %s reference to its supported limit and preserves the period draft',
+  async (type, name) => {
+    const period = {
+      ...current,
+      type,
+      ...(type === 'INSURANCE' ? { crDocument: null } : {}),
+    };
+    request.mockResolvedValueOnce(period);
+    show(period, type);
+    const reference = screen.getByLabelText(name);
+    expect(reference).toHaveAccessibleDescription(
+      'Use 50 characters or fewer.',
+    );
+    const value = 'X'.repeat(50);
+    const submit = screen.getByRole('button', { name: 'Save period' });
+    fireEvent.change(reference, { target: { value: `  ${value}Y  ` } });
+    await userEvent.click(submit);
+    expect(reference).toHaveFocus();
+    expect(reference).toHaveAttribute('aria-invalid', 'true');
+    expect(reference).toHaveValue(`  ${value}Y  `);
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.change(reference, { target: { value: `  ${value}  ` } });
+    await userEvent.click(submit);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/compliance-periods/period-1',
+      expect.objectContaining({
+        json: expect.objectContaining({ referenceNumber: value }),
+      }),
+    );
+  },
+);
+
+it('handles the last supported day and accepts typed dates when the renewal would overflow', async () => {
+  expect(
+    renewalDates([{ ...current, endDate: '9999-12-31' }], 'REGISTRATION'),
+  ).toEqual({
+    startDate: '',
+    endDate: '',
+  });
+  const previous = {
+    ...current,
+    startDate: '9998-06-01',
+    endDate: '9999-06-01',
+  };
+  upload
+    .mockResolvedValueOnce({ id: 'or-file' })
+    .mockResolvedValueOnce({ id: 'cr-file' });
+  request.mockResolvedValueOnce({});
+  show(undefined, 'REGISTRATION', [previous]);
+  expect(screen.getByText(/next renewal falls outside/)).toBeVisible();
+  await userEvent.type(
+    screen.getByLabelText('Registration number'),
+    'REG-9999',
+  );
+  await userEvent.type(screen.getByLabelText('Start date'), '9999-06-02');
+  await userEvent.type(screen.getByLabelText('End date'), '9999-12-31');
+  await userEvent.upload(screen.getByLabelText('OR'), pdf('or.pdf'));
+  await userEvent.upload(screen.getByLabelText('CR'), pdf('cr.pdf'));
+  await screen.findByText('cr.pdf');
+  await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
+  expect(request).toHaveBeenCalledWith(
+    '/vehicles/vehicle-1/compliance-periods',
+    expect.objectContaining({
+      json: expect.objectContaining({
+        startDate: '9999-06-02',
+        endDate: '9999-12-31',
+      }),
+    }),
+  );
+});
+
+it('saves a typed historical calendar day and reopens it in the editor', async () => {
+  const previous = {
+    ...current,
+    startDate: '9998-01-01',
+    endDate: '9999-12-31',
+  };
+  upload
+    .mockResolvedValueOnce({ id: 'history-or' })
+    .mockResolvedValueOnce({ id: 'history-cr' });
+  let saved: CompliancePeriod | undefined;
+  request.mockImplementationOnce(
+    async (
+      _path: string,
+      {
+        json,
+      }: {
+        json: Pick<
+          CompliancePeriod,
+          'referenceNumber' | 'startDate' | 'endDate'
+        >;
+      },
+    ) => {
+      saved = { ...current, ...json, id: 'history' };
+      return saved;
+    },
+  );
+  show(undefined, 'REGISTRATION', [previous]);
+  await userEvent.type(
+    screen.getByLabelText('Registration number'),
+    'LEGACY-1800',
+  );
+  await userEvent.type(screen.getByLabelText('Start date'), '1800-05-17');
+  await userEvent.type(screen.getByLabelText('End date'), '1801-05-16');
+  await userEvent.upload(screen.getByLabelText('OR'), pdf('old-or.pdf'));
+  await userEvent.upload(screen.getByLabelText('CR'), pdf('old-cr.pdf'));
+  await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
+  expect(saved).toMatchObject({
+    startDate: '1800-05-17',
+    endDate: '1801-05-16',
+  });
+  cleanup();
+  show(saved, 'REGISTRATION', [saved!]);
+  expect(screen.getByRole('button', { name: 'Start date' })).toHaveTextContent(
+    '17 May 1800',
+  );
+  expect(screen.getByRole('button', { name: 'End date' })).toHaveTextContent(
+    '16 May 1801',
+  );
+});
 
 it('requires the number, the OR, and the CR on a new registration (AC-09.5)', async () => {
   show();

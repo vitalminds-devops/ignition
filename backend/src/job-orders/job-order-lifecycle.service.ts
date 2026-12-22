@@ -10,7 +10,9 @@ import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
+import { assertDayAtMost, invalidField } from '#src/common/field-error.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
+import { toDay } from '#src/compliance/compliance-view.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { JobOrderAction, Prisma } from '#src/generated/prisma/client.js';
 import { SparePartsService } from '#src/spare-parts/spare-parts.service.js';
@@ -105,9 +107,19 @@ export class JobOrderLifecycleService {
       case 'approve':
         Object.assign(updates, { approvedById: actorId, approvedAt: now });
         break;
-      case 'start':
-        updates.dateStarted = new Date(input.dateStarted ?? manilaDate(now));
+      case 'start': {
+        const today = manilaDate(now);
+        const start = input.dateStarted ?? today;
+        assertDayAtMost(start, today, 'dateStarted');
+        if (before.dateCompleted && start > toDay(before.dateCompleted)) {
+          throw invalidField(
+            'dateStarted',
+            'Choose a start date on or before the completion date.',
+          );
+        }
+        updates.dateStarted = new Date(start);
         break;
+      }
       case 'hold':
         updates.holdReason = input.reason;
         break;
@@ -116,9 +128,22 @@ export class JobOrderLifecycleService {
         break;
       case 'complete':
         if (!input.dateCompleted)
-          throw new ApiException(400, 'VALIDATION_FAILED', {
-            message: 'Enter the completion date.',
+          throw invalidField('dateCompleted', 'Enter the completion date.');
+        if (!before.dateStarted) {
+          const message =
+            'Restore the start date in the job order before completing it.';
+          throw new ApiException(422, 'JOB_ORDER_START_DATE_REQUIRED', {
+            message,
+            details: [{ field: 'dateCompleted', message }],
           });
+        }
+        assertDayAtMost(input.dateCompleted, manilaDate(now), 'dateCompleted');
+        if (input.dateCompleted < toDay(before.dateStarted)) {
+          throw invalidField(
+            'dateCompleted',
+            'Choose a completion date on or after the start date.',
+          );
+        }
         Object.assign(updates, {
           dateCompleted: new Date(input.dateCompleted),
           completedAt: now,

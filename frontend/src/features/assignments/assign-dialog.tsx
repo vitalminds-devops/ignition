@@ -26,30 +26,28 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
+import { driverKeys, driverName } from '@/features/drivers/api';
 import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
 import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { Tutorial } from '@/features/tutorials/tutorial-provider';
-import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
+import { vehicleKeys } from '@/features/vehicles/api';
+import type { Vehicle } from '@/features/vehicles/api';
+import type { Driver } from '@/features/drivers/api';
+import { allOptions } from '@/lib/list-options';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
   ASSIGNMENT_CHANGED_MESSAGE,
   assignmentKeys,
+  assignmentNoteHint,
   assignmentsPath,
   getCurrentAssignment,
 } from './api';
 import type { Assignment, CreateAssignmentBody } from './api';
 
-// shortcut: pickers load the first 100 active drivers and free vehicles; add server search past that.
-const PICKER_QUERY = {
-  drivers: 'isActive=true&pageSize=100',
-  vehicles: 'isDisposed=false&pageSize=100',
-};
-
 const schema = z.object({
   driverId: z.string().min(1, 'Choose a driver.'),
   vehicleId: z.string().min(1, 'Choose a vehicle.'),
-  note: z.string().trim().max(500, 'Use 500 characters or fewer.'),
+  note: z.string().trim().max(500, assignmentNoteHint),
 });
 type Values = z.infer<typeof schema>;
 
@@ -180,14 +178,16 @@ function AssignForm({
   const driverId = useWatch({ control: form.control, name: 'driverId' });
   const vehicleId = useWatch({ control: form.control, name: 'vehicleId' });
   const drivers = useQuery({
-    queryKey: driverKeys.list(PICKER_QUERY.drivers),
-    queryFn: ({ signal }) => listDrivers(PICKER_QUERY.drivers, signal),
+    queryKey: [...driverKeys.lists, 'picker', { isActive: 'true' }],
+    queryFn: ({ signal }) =>
+      allOptions<Driver>('/drivers', { isActive: 'true' }, signal),
     enabled: !driver,
     retry: false,
   });
   const vehicles = useQuery({
-    queryKey: vehicleKeys.list(PICKER_QUERY.vehicles),
-    queryFn: ({ signal }) => listVehicles(PICKER_QUERY.vehicles, signal),
+    queryKey: [...vehicleKeys.lists, 'picker', { isDisposed: 'false' }],
+    queryFn: ({ signal }) =>
+      allOptions<Vehicle>('/vehicles', { isDisposed: 'false' }, signal),
     enabled: !vehicle,
     retry: false,
   });
@@ -219,6 +219,18 @@ function AssignForm({
   function showError(error: unknown): void {
     if (error instanceof ApiError && error.code === 'ASSIGNMENT_CHANGED') {
       setIsChanged(true);
+      return;
+    }
+    const noteDetail =
+      error instanceof ApiError
+        ? error.details.find(({ field }) => field === 'note')
+        : undefined;
+    if (noteDetail) {
+      form.setError(
+        'note',
+        { message: noteDetail.message },
+        { shouldFocus: true },
+      );
       return;
     }
     setMessage(
@@ -253,13 +265,13 @@ function AssignForm({
     ]);
   }
 
-  const driverOptions = (drivers.data?.data ?? []).map((option) => ({
+  const driverOptions = (drivers.data ?? []).map((option) => ({
     value: option.id,
     label:
       driverName(option) +
       (option.currentVehicle ? ` · ${option.currentVehicle.plateNumber}` : ''),
   }));
-  const vehicleOptions = (vehicles.data?.data ?? [])
+  const vehicleOptions = (vehicles.data ?? [])
     .filter((option) => option.ownership === 'COMPANY' && !option.currentDriver)
     .map((option) => ({
       value: option.id,
@@ -357,7 +369,13 @@ function AssignForm({
             {driverCurrent.data.vehicle.plateNumber}.
           </p>
         )}
-        <FormField id="assignment-note" label="Note" optional error={noteError}>
+        <FormField
+          id="assignment-note"
+          label="Note"
+          optional
+          hint={assignmentNoteHint}
+          error={noteError}
+        >
           <Textarea
             id="assignment-note"
             data-tour="assign-note"
@@ -367,6 +385,7 @@ function AssignForm({
             aria-invalid={Boolean(noteError)}
             aria-describedby={describedBy('assignment-note', {
               error: noteError,
+              hint: noteError ? undefined : assignmentNoteHint,
             })}
             {...form.register('note')}
           />

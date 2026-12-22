@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -33,12 +33,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
+import { driverKeys, driverName } from '@/features/drivers/api';
+import type { Driver } from '@/features/drivers/api';
+import { allOptions } from '@/lib/list-options';
 import { useLookupOptions } from '@/features/lookups/use-lookup-options';
-import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
+import { vehicleKeys } from '@/features/vehicles/api';
 import type { Vehicle } from '@/features/vehicles/api';
 import { getBrowserApi } from '@/lib/api-client';
 import { formatOdometer, manilaToday } from '@/lib/formatters';
+import { useManilaToday } from '@/lib/use-manila-today';
 import { fuelApiPath, fuelEntryUrl, fuelKeys } from './api';
 import type { FuelEntry } from './api';
 import { previewPricePerLiter } from './price-per-liter';
@@ -48,12 +51,6 @@ import type { FuelFormValues } from './schemas';
 type Form = UseFormReturn<FuelFormValues>;
 type FuelBody = Record<string, unknown>;
 
-// shortcut: pickers load the first 100 of each list; add server search past that.
-const PICKERS = {
-  company: 'isDisposed=false&pageSize=100',
-  personal: 'ownership=PERSONAL&pageSize=100',
-  drivers: 'isActive=true&pageSize=100',
-};
 const FIELDS = [
   'purchaseDate',
   'consumerType',
@@ -154,7 +151,10 @@ export function FuelForm({
 }) {
   const queryClient = useQueryClient();
   const idempotencyKey = useIdempotencyKey();
-  const schema = useMemo(() => fuelFormSchema(manilaToday()), []);
+  const schema = useMemo(
+    () => fuelFormSchema(entry?.purchaseDate),
+    [entry?.purchaseDate],
+  );
   const form = useForm<FuelFormValues>({
     resolver: zodResolver(schema),
     defaultValues: defaults(entry, vehicle),
@@ -232,21 +232,20 @@ export function FuelForm({
 
 function useVehicleOptions(enabled: boolean) {
   const company = useQuery({
-    queryKey: vehicleKeys.list(PICKERS.company),
-    queryFn: ({ signal }) => listVehicles(PICKERS.company, signal),
+    queryKey: [...vehicleKeys.lists, 'picker', { isDisposed: 'false' }],
+    queryFn: ({ signal }) =>
+      allOptions<Vehicle>('/vehicles', { isDisposed: 'false' }, signal),
     enabled,
     retry: false,
   });
   const personal = useQuery({
-    queryKey: vehicleKeys.list(PICKERS.personal),
-    queryFn: ({ signal }) => listVehicles(PICKERS.personal, signal),
+    queryKey: [...vehicleKeys.lists, 'picker', { ownership: 'PERSONAL' }],
+    queryFn: ({ signal }) =>
+      allOptions<Vehicle>('/vehicles', { ownership: 'PERSONAL' }, signal),
     enabled,
     retry: false,
   });
-  const vehicles = [
-    ...(company.data?.data ?? []),
-    ...(personal.data?.data ?? []),
-  ];
+  const vehicles = [...(company.data ?? []), ...(personal.data ?? [])];
   return {
     vehicles,
     options: vehicles.map((vehicle) => ({
@@ -266,27 +265,42 @@ function PurchaseSection({
   entry?: FuelEntry;
   fixedVehicle?: Vehicle;
 }) {
+  const today = useManilaToday();
   const consumerType = useWatch({
     control: form.control,
     name: 'consumerType',
   });
   const vehicleId = useWatch({ control: form.control, name: 'vehicleId' });
   const vehicles = useVehicleOptions(!fixedVehicle);
+  const [autofilledDriver, setAutofilledDriver] =
+    useState<Vehicle['currentDriver']>(null);
   const containers = useLookupOptions('CONTAINER', entry?.container);
   const drivers = useQuery({
-    queryKey: driverKeys.list(PICKERS.drivers),
-    queryFn: ({ signal }) => listDrivers(PICKERS.drivers, signal),
+    queryKey: [...driverKeys.lists, 'picker', { isActive: 'true' }],
+    queryFn: ({ signal }) =>
+      allOptions<Driver>('/drivers', { isActive: 'true' }, signal),
     retry: false,
   });
-  const driverOptions = (drivers.data?.data ?? []).map((driver) => ({
+  const driverOptions = (drivers.data ?? []).map((driver) => ({
     value: driver.id,
     label: driverName(driver),
   }));
+  const savedDriver = entry?.driver ?? fixedVehicle?.currentDriver;
+  for (const driver of [savedDriver, autofilledDriver]) {
+    if (driver && !driverOptions.some(({ value }) => value === driver.id)) {
+      driverOptions.push({ value: driver.id, label: driver.name });
+    }
+  }
+  const vehicleOptions = [...vehicles.options];
   if (
-    entry?.driver &&
-    !driverOptions.some(({ value }) => value === entry.driver?.id)
-  )
-    driverOptions.push({ value: entry.driver.id, label: entry.driver.name });
+    entry?.vehicle &&
+    !vehicleOptions.some(({ value }) => value === entry.vehicle?.id)
+  ) {
+    vehicleOptions.push({
+      value: entry.vehicle.id,
+      label: entry.vehicle.plateNumber,
+    });
+  }
   const picked =
     fixedVehicle ?? vehicles.vehicles.find(({ id }) => id === vehicleId);
   // The entry being edited is one of the vehicle's readings; don't hint with itself.
@@ -298,8 +312,10 @@ function PurchaseSection({
     const driver = vehicles.vehicles.find(
       (option) => option.id === id,
     )?.currentDriver;
-    if (driver && !form.getValues('driverId'))
+    if (driver && !form.getValues('driverId')) {
+      setAutofilledDriver(driver);
       form.setValue('driverId', driver.id, { shouldDirty: true });
+    }
   }
 
   return (
@@ -312,7 +328,8 @@ function PurchaseSection({
             <DatePicker
               label="Purchase date"
               value={field.value}
-              max={manilaToday()}
+              max={today}
+              ref={field.ref}
               onChange={(value) => field.onChange(value ?? '')}
               error={fieldState.error?.message}
             />
@@ -365,7 +382,7 @@ function PurchaseSection({
               render={({ field, fieldState }) => (
                 <Combobox
                   label="Vehicle"
-                  options={vehicles.options}
+                  options={vehicleOptions}
                   value={field.value}
                   onChange={pickVehicle}
                   disabled={vehicles.isPending}
@@ -379,6 +396,8 @@ function PurchaseSection({
             control={form.control}
             render={({ field, fieldState }) => (
               <DecimalInput
+                allowOverPrecision
+                ref={field.ref}
                 id="odometer"
                 label="Odometer (km)"
                 decimalPlaces={1}
@@ -457,6 +476,8 @@ function PaymentSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
           control={form.control}
           render={({ field, fieldState }) => (
             <MoneyInput
+              allowOverPrecision
+              ref={field.ref}
               id="poAmount"
               label="PO amount"
               placeholder="0.00"
@@ -473,6 +494,8 @@ function PaymentSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
           control={form.control}
           render={({ field, fieldState }) => (
             <MoneyInput
+              allowOverPrecision
+              ref={field.ref}
               id="actualAmount"
               label="Actual amount"
               placeholder="0.00"
@@ -487,6 +510,8 @@ function PaymentSection({ form, entry }: { form: Form; entry?: FuelEntry }) {
           control={form.control}
           render={({ field, fieldState }) => (
             <DecimalInput
+              allowOverPrecision
+              ref={field.ref}
               id="liters"
               label="Liters"
               decimalPlaces={3}

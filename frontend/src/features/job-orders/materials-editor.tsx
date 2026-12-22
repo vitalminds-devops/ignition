@@ -24,7 +24,11 @@ import { Controller, useFieldArray, useWatch } from 'react-hook-form';
 import type { UseFormReturn } from 'react-hook-form';
 import { Combobox } from '@/components/forms/combobox';
 import { DecimalInput, MoneyInput } from '@/components/forms/decimal-input';
-import { describedBy, FormField } from '@/components/forms/form-field';
+import {
+  describedBy,
+  FieldError,
+  FormField,
+} from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
@@ -33,8 +37,14 @@ import { allOptions, partsKey, units } from '@/features/spare-parts/api';
 import type { SparePart } from '@/features/spare-parts/api';
 import { formatMoney } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
+import type { JobOrderMaterial } from './api';
 import type { JobOrderFormValues } from './schemas';
-import { previewLineTotal, previewOrderTotals } from './totals';
+import {
+  orderCostIssue,
+  pricedMaterials,
+  previewLineTotal,
+  previewOrderTotals,
+} from './totals';
 
 type Form = UseFormReturn<JobOrderFormValues>;
 const MAX_LINES = 100;
@@ -64,15 +74,33 @@ const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
  * Line totals and the order totals update as you type; the server's figures
  * are the record.
  */
-export function MaterialsEditor({ form }: { form: Form }) {
-  const lines = useFieldArray({ control: form.control, name: 'materials' });
-  const parts = useQuery({
+export function useMaterialParts() {
+  return useQuery({
     queryKey: [...partsKey, 'picker'],
     queryFn: ({ signal }) =>
       allOptions<SparePart>('/spare-parts', { isActive: 'true' }, signal),
     retry: false,
     staleTime: 60_000,
   });
+}
+
+export function MaterialsEditor({
+  form,
+  saved,
+  parts,
+}: {
+  form: Form;
+  saved?: JobOrderMaterial[];
+  parts: ReturnType<typeof useMaterialParts>;
+}) {
+  const lines = useFieldArray({ control: form.control, name: 'materials' });
+  const [materials, otherCost] = useWatch({
+    control: form.control,
+    name: ['materials', 'otherCost'],
+  });
+  const effective = pricedMaterials(materials, saved, parts.data);
+  const issue = orderCostIssue(effective, otherCost);
+  const error = form.formState.errors.materials?.message ?? issue.error;
   const partOptions = (parts.data ?? []).map((part) => ({
     value: part.id,
     label: `${part.code} · ${part.name}`,
@@ -123,7 +151,19 @@ export function MaterialsEditor({ form }: { form: Form }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div
+      className="space-y-4"
+      id="job-order-materials-section"
+      tabIndex={-1}
+      aria-label="Materials and cost"
+      aria-describedby={error ? 'materials-cost-error' : undefined}
+    >
+      <FieldError id="materials-cost-error" message={error} />
+      {!error && issue.warning && (
+        <p role="status" className="text-sm">
+          {issue.warning}
+        </p>
+      )}
       <DndContext
         id={dndId}
         sensors={sensors}
@@ -159,6 +199,7 @@ export function MaterialsEditor({ form }: { form: Form }) {
                   index={index}
                   partOptions={partOptions}
                   isLoadingParts={parts.isPending}
+                  pricedLine={effective[index]}
                   onPickPart={(id) => pickPart(index, id)}
                 />
               </SortableLine>
@@ -175,7 +216,10 @@ export function MaterialsEditor({ form }: { form: Form }) {
       >
         <Plus aria-hidden /> Add material
       </Button>
-      <CostSummary form={form} />
+      <CostSummary
+        form={form}
+        totals={previewOrderTotals(effective, otherCost)}
+      />
     </div>
   );
 }
@@ -256,12 +300,13 @@ function SortableLine({
 }
 
 /** Other cost next to the live materials cost and total (§4.10). */
-function CostSummary({ form }: { form: Form }) {
-  const [materials, otherCost] = useWatch({
-    control: form.control,
-    name: ['materials', 'otherCost'],
-  });
-  const totals = previewOrderTotals(materials, otherCost);
+function CostSummary({
+  form,
+  totals,
+}: {
+  form: Form;
+  totals: ReturnType<typeof previewOrderTotals>;
+}) {
   return (
     <>
       <Separator className="my-6" />
@@ -328,17 +373,15 @@ function MaterialFields({
   partOptions,
   isLoadingParts,
   onPickPart,
+  pricedLine,
 }: {
   form: Form;
   index: number;
   partOptions: { value: string; label: string }[];
   isLoadingParts: boolean;
   onPickPart: (id: string) => void;
+  pricedLine?: { quantity: string; unitPrice: string };
 }) {
-  const [quantity, unitPrice] = useWatch({
-    control: form.control,
-    name: [`materials.${index}.quantity`, `materials.${index}.unitPrice`],
-  });
   const errors = form.formState.errors.materials?.[index];
   const descriptionId = `materials-${index}-description`;
   const unitId = `materials-${index}-unit`;
@@ -363,6 +406,7 @@ function MaterialFields({
         <FormField
           id={descriptionId}
           label="Material"
+          hint="Use 200 characters or fewer."
           error={errors?.description?.message}
         >
           <Input
@@ -371,6 +415,9 @@ function MaterialFields({
             aria-invalid={Boolean(errors?.description)}
             aria-describedby={describedBy(descriptionId, {
               error: errors?.description?.message,
+              hint: errors?.description
+                ? undefined
+                : 'Use 200 characters or fewer.',
             })}
             {...form.register(`materials.${index}.description`)}
           />
@@ -378,6 +425,7 @@ function MaterialFields({
         <FormField
           id={remarksId}
           label="Remarks"
+          hint="Use 500 characters or fewer."
           optional
           error={errors?.remarks?.message}
           className="sm:col-span-2 lg:col-span-1"
@@ -388,6 +436,9 @@ function MaterialFields({
             aria-invalid={Boolean(errors?.remarks)}
             aria-describedby={describedBy(remarksId, {
               error: errors?.remarks?.message,
+              hint: errors?.remarks
+                ? undefined
+                : 'Use 500 characters or fewer.',
             })}
             {...form.register(`materials.${index}.remarks`)}
           />
@@ -410,13 +461,19 @@ function MaterialFields({
             />
           )}
         />
-        <FormField id={unitId} label="Unit" error={errors?.unit?.message}>
+        <FormField
+          id={unitId}
+          label="Unit"
+          hint="Use 20 characters or fewer."
+          error={errors?.unit?.message}
+        >
           <Input
             id={unitId}
             placeholder="set"
             aria-invalid={Boolean(errors?.unit)}
             aria-describedby={describedBy(unitId, {
               error: errors?.unit?.message,
+              hint: errors?.unit ? undefined : 'Use 20 characters or fewer.',
             })}
             {...form.register(`materials.${index}.unit`)}
           />
@@ -442,7 +499,11 @@ function MaterialFields({
             className="flex h-10 items-center font-mono tabular-nums"
             aria-label={`Line ${index + 1} total`}
           >
-            {peso(previewLineTotal(quantity, unitPrice))}
+            {peso(
+              pricedLine
+                ? previewLineTotal(pricedLine.quantity, pricedLine.unitPrice)
+                : null,
+            )}
           </p>
         </div>
       </div>

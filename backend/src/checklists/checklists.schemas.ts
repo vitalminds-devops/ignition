@@ -44,7 +44,13 @@ const toolSchema = z.strictObject({
 });
 
 const tripFields = {
-  startedAt: z.iso.datetime().pipe(z.coerce.date()),
+  startedAt: z.iso
+    .datetime()
+    .refine(
+      (value) => !value.startsWith('0000-'),
+      'Use a timestamp from year 0001 through 9999.',
+    )
+    .pipe(z.coerce.date()),
   originSiteId: idSchema,
   destinationSiteId: idSchema,
   odometerIn: reading,

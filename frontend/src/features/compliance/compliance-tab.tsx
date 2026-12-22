@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -82,14 +82,18 @@ export function ComplianceTab({
   isDisposed: boolean;
   permissions: CompliancePermissions;
 }) {
-  const periods = useQuery({
+  const periods = useInfiniteQuery({
     queryKey: complianceKeys.periods(vehicleId),
-    queryFn: ({ signal }) => listPeriods(vehicleId, signal),
+    queryFn: ({ signal, pageParam }) =>
+      listPeriods(vehicleId, signal, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: ({ meta }, _pages, page) =>
+      page < meta.totalPages ? page + 1 : undefined,
     retry: false,
   });
   if (periods.isPending)
     return <Skeleton aria-label="Loading periods" className="h-48" />;
-  if (periods.isError)
+  if (!periods.data)
     return (
       <ErrorState
         retry={() => void periods.refetch()}
@@ -100,6 +104,7 @@ export function ComplianceTab({
         }
       />
     );
+  const history = periods.data.pages.flatMap(({ data }) => data);
   return (
     <div className="grid gap-8">
       {(['REGISTRATION', 'INSURANCE'] as const).map((type) => (
@@ -108,11 +113,24 @@ export function ComplianceTab({
           type={type}
           vehicleId={vehicleId}
           csrfToken={csrfToken}
-          periods={periods.data.data}
+          periods={history}
           canAdd={permissions.canCreate && !isDisposed}
           permissions={permissions}
         />
       ))}
+      {periods.hasNextPage && (
+        <Button
+          type="button"
+          variant="outline"
+          isPending={periods.isFetchingNextPage}
+          onClick={() => void periods.fetchNextPage()}
+        >
+          Load older periods
+        </Button>
+      )}
+      {periods.isFetchNextPageError && (
+        <p role="alert">Could not load older periods. Try again.</p>
+      )}
     </div>
   );
 }
@@ -204,6 +222,9 @@ function PeriodRow({
     await Promise.all([
       queryClient.invalidateQueries({
         queryKey: complianceKeys.periods(vehicleId),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: complianceKeys.latestPeriods(vehicleId),
       }),
       queryClient.invalidateQueries({ queryKey: complianceKeys.boards }),
       queryClient.invalidateQueries({

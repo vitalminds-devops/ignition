@@ -6,6 +6,7 @@ export function showFormError<T extends FieldValues>(
   error: unknown,
   fields: readonly FieldPath<T>[],
   setError: UseFormSetError<T>,
+  focus?: (field: FieldPath<T>) => void,
 ): void {
   if (!(error instanceof ApiError)) {
     toast.error('Unable to reach Ignition. Please try again.');
@@ -22,8 +23,9 @@ export function showFormError<T extends FieldValues>(
     setError(
       field,
       { type: 'server', message: detail.message },
-      { shouldFocus },
+      { shouldFocus: shouldFocus && !focus },
     );
+    if (shouldFocus) focus?.(field);
     shouldFocus = false;
   }
   if (unassigned)

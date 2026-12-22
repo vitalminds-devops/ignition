@@ -2,10 +2,10 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import type { FieldErrors, UseFormReturn } from 'react-hook-form';
+import type { FieldErrors, FieldPath, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Combobox } from '@/components/forms/combobox';
 import { showFormError } from '@/components/forms/form-errors';
@@ -32,7 +32,7 @@ import { Label } from '@/components/ui/label';
 import { useLookupOptions } from '@/features/lookups/use-lookup-options';
 import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
-import { getBrowserApi } from '@/lib/api-client';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { vehicleKeys, vehicleUrl } from './api';
 import type { Vehicle } from './api';
 import { FirstPeriodSection } from './first-period-section';
@@ -56,6 +56,17 @@ type TextName =
   | 'ownerMiddleName'
   | 'ownerLastName';
 
+const TEXT_LIMITS: Record<TextName, number> = {
+  plateNumber: 20,
+  brand: 60,
+  model: 60,
+  mvNumber: 30,
+  orNumber: 30,
+  ownerFirstName: 100,
+  ownerMiddleName: 100,
+  ownerLastName: 100,
+};
+
 const PLACEHOLDERS: Record<TextName, string> = {
   plateNumber: 'ABC 1234',
   brand: 'Toyota',
@@ -70,6 +81,17 @@ const PLACEHOLDERS: Record<TextName, string> = {
 const FIELDS = Object.keys(
   vehicleFormSchema.shape,
 ) as (keyof VehicleFormValues)[];
+const PERIOD_FIELDS = FIRST_PERIOD_TYPES.flatMap((type) =>
+  (
+    [
+      'startDate',
+      'endDate',
+      'referenceNumber',
+      'documentFileId',
+      'crDocumentFileId',
+    ] as const
+  ).map((field) => `firstPeriods.${type}.${field}` as const),
+);
 const OPTIONAL_TO_NULL = new Set([
   'partnerId',
   'mvNumber',
@@ -227,16 +249,38 @@ export function VehicleForm({
   });
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<FormTab>('vehicle');
+  const [focusField, setFocusField] = useState<{
+    field: FieldPath<VehicleFormValues>;
+  }>();
   const form = useForm<VehicleFormValues>({
-    resolver: zodResolver(vehicleFormSchema),
+    resolver: zodResolver(
+      vehicleFormSchema.superRefine(({ plateNumber }, context) => {
+        if (
+          plateNumber !== vehicle?.plateNumber.trim() &&
+          !/[A-Za-z0-9]/.test(plateNumber)
+        ) {
+          context.addIssue({
+            code: 'custom',
+            path: ['plateNumber'],
+            message: 'Enter a plate number with a letter or digit.',
+          });
+        }
+      }),
+    ),
     defaultValues: defaults(vehicle),
   });
   const ownership = useWatch({ control: form.control, name: 'ownership' });
   const { isSubmitting, dirtyFields } = form.formState;
+  const { setFocus } = form;
+  useEffect(() => {
+    if (focusField) setFocus(focusField.field);
+  }, [focusField, tab, setFocus]);
   const hasPeriodTabs = !vehicle && ownership === 'COMPANY';
 
   async function submit(values: VehicleFormValues): Promise<void> {
     const json = vehiclePayload(values, vehicle ? dirtyFields : undefined);
+    if (vehicle && values.plateNumber === vehicle.plateNumber.trim())
+      delete json.plateNumber;
     if (vehicle && !Object.keys(json).length) {
       onCancel();
       return;
@@ -253,8 +297,35 @@ export function VehicleForm({
       );
       onSaved(saved);
     } catch (error) {
-      setTab('vehicle');
-      showFormError(error, FIELDS, form.setError);
+      const submittedTypes = FIRST_PERIOD_TYPES.filter(
+        (type) => values.firstPeriods[type].include,
+      );
+      const failure =
+        error instanceof ApiError && json.initialPeriods
+          ? new ApiError(error.status, {
+              ...error,
+              message: error.message,
+              details: error.details.map((detail) => {
+                const path = /^initialPeriods\.(\d+)\.(.+)$/.exec(detail.field);
+                const type = path && submittedTypes[Number(path[1])];
+                return type
+                  ? { ...detail, field: `firstPeriods.${type}.${path[2]}` }
+                  : detail;
+              }),
+            })
+          : error;
+      showFormError(
+        failure,
+        [...FIELDS, ...PERIOD_FIELDS],
+        form.setError,
+        (field) => {
+          const target = FIRST_PERIOD_TYPES.find((type) =>
+            field.startsWith(`firstPeriods.${type}.`),
+          );
+          setTab(target ?? 'vehicle');
+          setFocusField({ field });
+        },
+      );
     }
   }
 
@@ -438,12 +509,22 @@ function TextField({
   uppercase?: boolean;
 }) {
   const error = form.formState.errors[name]?.message;
+  const hint = 'Use ' + TEXT_LIMITS[name] + ' characters or fewer.';
   return (
-    <FormField id={name} label={label} optional={optional} error={error}>
+    <FormField
+      id={name}
+      label={label}
+      optional={optional}
+      error={error}
+      hint={hint}
+    >
       <Input
         id={name}
         aria-invalid={Boolean(error)}
-        aria-describedby={describedBy(name, { error })}
+        aria-describedby={describedBy(name, {
+          error,
+          hint: error ? undefined : hint,
+        })}
         className={className}
         placeholder={PLACEHOLDERS[name]}
         {...form.register(name, {

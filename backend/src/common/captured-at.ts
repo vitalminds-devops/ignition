@@ -13,10 +13,13 @@ export const capturedAtSchema = z.iso
   .pipe(z.coerce.date())
   .optional();
 
-function outOfRange(message: string): ApiException {
+function outOfRange(
+  code: 'FUTURE' | 'EXPIRED' | 'BEFORE_START',
+  message: string,
+): ApiException {
   return new ApiException(422, 'CAPTURED_AT_OUT_OF_RANGE', {
     message,
-    details: [{ field: 'capturedAt', message }],
+    details: [{ field: 'capturedAt', code, message }],
   });
 }
 
@@ -31,9 +34,12 @@ export function assertCapturedAt(
 ): void {
   const time = capturedAt.getTime();
   if (time > now.getTime() + CAPTURED_AT_GRACE_MS)
-    throw outOfRange('The capture time is in the future.');
+    throw outOfRange('FUTURE', 'The capture time is in the future.');
   if (time < now.getTime() - CAPTURED_AT_MAX_AGE_MS)
-    throw outOfRange('The capture time is more than 7 days ago.');
+    throw outOfRange('EXPIRED', 'The capture time is more than 7 days ago.');
   if (notBefore && time < notBefore.getTime())
-    throw outOfRange('The capture time is before the trip started.');
+    throw outOfRange(
+      'BEFORE_START',
+      'The capture time is before the trip started.',
+    );
 }

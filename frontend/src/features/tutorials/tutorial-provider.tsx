@@ -162,7 +162,7 @@ export function TutorialProvider({
     (def: TutorialDefinition, returnFocus: HTMLElement | null) => {
       const steps = def.steps.filter((step) => isAnchorAvailable(step.target));
       if (steps.length === 0) return false;
-      markTutorialSeen(userId, def.id);
+      if (!def.isPreview) markTutorialSeen(userId, def.id);
       setActive({ def, steps, index: 0, returnFocus });
       return true;
     },
@@ -222,7 +222,7 @@ export function TutorialProvider({
         if (!def) return false;
         const onContinue = opts?.onContinue ?? def.onContinue;
         return begin(
-          { ...def, onContinue },
+          { ...def, onContinue, isPreview: def.isPreview && !opts?.onContinue },
           opts?.returnFocus ?? focusedElement(),
         );
       },

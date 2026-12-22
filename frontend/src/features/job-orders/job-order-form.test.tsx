@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { setupRadixDom } from '@/test/radix';
+import { filterPastSelectedOption, setupRadixDom } from '@/test/radix';
 import type { JobOrder } from './api';
 import { JobOrderForm, jobOrderPayload, formDefaults } from './job-order-form';
 
@@ -81,6 +87,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   request.mockReset();
+  vi.useRealTimers();
 });
 
 function show(
@@ -88,8 +95,13 @@ function show(
     order?: JobOrder;
     prefill?: Parameters<typeof JobOrderForm>[0]['prefill'];
   } = {},
+  listApi = list,
 ): void {
-  vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: listApi,
+    request,
+    upload: vi.fn(),
+  });
   render(
     <QueryClientProvider
       client={
@@ -100,6 +112,133 @@ function show(
     </QueryClientProvider>,
   );
 }
+
+it('submits a page-two vehicle and its assigned driver even when the driver is outside the picker results', async () => {
+  const assigned = { id: 'driver-2', name: 'Juan D. Cruz' };
+  const loadedVehicle = { ...order.vehicle, currentDriver: assigned };
+  const paginated = vi.fn().mockImplementation((path: string) => {
+    const url = new URL(path, 'http://x');
+    if (url.pathname !== '/vehicles') return list(path);
+    return Promise.resolve({
+      data: url.searchParams.get('page') === '2' ? [loadedVehicle] : [],
+      meta: { totalPages: 2 },
+    });
+  });
+  request.mockResolvedValueOnce(order);
+  show({}, paginated);
+  await userEvent.click(
+    await screen.findByRole('button', { name: /^Vehicle/ }),
+  );
+  await userEvent.click(
+    await screen.findByRole('option', { name: /NBC 1234/ }),
+  );
+  expect(screen.getByRole('button', { name: /^Driver/ })).toHaveTextContent(
+    assigned.name,
+  );
+  await userEvent.type(screen.getByLabelText('Complaint'), 'Change oil');
+  await userEvent.click(
+    screen.getByRole('button', { name: /Create job order/ }),
+  );
+  expect(request).toHaveBeenCalledWith(
+    '/job-orders',
+    expect.objectContaining({
+      json: expect.objectContaining({
+        vehicleId: loadedVehicle.id,
+        driverId: assigned.id,
+      }),
+    }),
+  );
+});
+
+it('keeps both existing job-order selections when their records are outside the picker options', async () => {
+  const existing = {
+    ...order,
+    status: 'DRAFT' as const,
+    driver: { id: 'driver-2', name: 'Juan D. Cruz' },
+  };
+  request.mockResolvedValueOnce(existing);
+  show({ order: existing });
+  await filterPastSelectedOption(
+    await screen.findByRole('button', { name: /^Vehicle/ }),
+    'NBC 1234',
+  );
+  await filterPastSelectedOption(
+    await screen.findByRole('button', { name: /^Driver/ }),
+    'Juan D. Cruz',
+  );
+  await userEvent.type(
+    screen.getByLabelText(/^Remarks/),
+    'Keep the linked records',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    '/job-orders/jo-1',
+    expect.objectContaining({
+      json: { remarks: 'Keep the linked records' },
+    }),
+  );
+});
+
+it('keeps a manually selected driver when the vehicle changes', async () => {
+  const alternate = {
+    ...order.vehicle,
+    id: 'vehicle-2',
+    plateNumber: 'XYZ 5678',
+    currentDriver: { id: 'auto-driver', name: 'Alternate assigned driver' },
+  };
+  const manual = {
+    id: 'manual-driver',
+    firstName: 'Juan',
+    middleName: null,
+    lastName: 'Cruz',
+  };
+  const lookup = vi.fn().mockImplementation((path: string) => {
+    const second = new URL(path, 'http://x').searchParams.get('page') === '2';
+    if (path.startsWith('/vehicles'))
+      return Promise.resolve({
+        data: second ? [alternate] : [order.vehicle],
+        meta: { totalPages: 2 },
+      });
+    if (path.startsWith('/drivers'))
+      return Promise.resolve({
+        data: second ? [manual] : [],
+        meta: { totalPages: 2 },
+      });
+    return list(path);
+  });
+  request.mockResolvedValueOnce(order);
+  show({ order: { ...order, status: 'DRAFT' } }, lookup);
+  await userEvent.click(await screen.findByRole('button', { name: /^Driver/ }));
+  await userEvent.click(
+    await screen.findByRole('option', { name: 'Juan Cruz' }),
+  );
+  await filterPastSelectedOption(
+    screen.getByRole('button', { name: /^Driver/ }),
+    'Juan Cruz',
+  );
+  await userEvent.click(screen.getByRole('button', { name: /^Vehicle/ }));
+  await userEvent.click(
+    await screen.findByRole('option', { name: /XYZ 5678/ }),
+  );
+  await filterPastSelectedOption(
+    screen.getByRole('button', { name: /^Vehicle/ }),
+    'XYZ 5678 · Mitsubishi L300',
+  );
+  expect(screen.getByRole('button', { name: /^Driver/ })).toHaveTextContent(
+    'Juan Cruz',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledWith(
+    '/job-orders/jo-1',
+    expect.objectContaining({
+      method: 'PATCH',
+      json: expect.objectContaining({
+        vehicleId: alternate.id,
+        driverId: manual.id,
+      }),
+    }),
+  );
+});
 
 it('fills a line from the picked part and totals the materials live', async () => {
   show();
@@ -125,6 +264,133 @@ it('fills a line from the picked part and totals the materials live', async () =
   expect(totals).toHaveTextContent('₱148.67');
   expect(totals).toHaveTextContent('₱248.67');
 });
+
+it('keeps the order and material drafts while checking every text limit', async () => {
+  show({ order: { ...order, status: 'DRAFT' } });
+  request.mockResolvedValueOnce(order);
+  await userEvent.click(screen.getByRole('button', { name: 'Add material' }));
+  const line = within(screen.getByRole('group', { name: 'Material line 1' }));
+  fireEvent.change(line.getByLabelText('Quantity'), { target: { value: '1' } });
+  fireEvent.change(line.getByLabelText('Unit price (PHP)'), {
+    target: { value: '2' },
+  });
+  const save = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  const fields = [
+    [screen.getByLabelText('Complaint'), 'complaint', 5000],
+    [screen.getByLabelText(/^Diagnosis/), 'diagnosis', 5000],
+    [screen.getByLabelText(/^Work description/), 'workDescription', 5000],
+    [
+      screen.getByPlaceholderText('Anything the approver should know'),
+      'remarks',
+      5000,
+    ],
+    [line.getByLabelText('Material'), 'description', 200],
+    [line.getByLabelText('Unit'), 'unit', 20],
+    [line.getByLabelText(/^Remarks/), 'remarks', 500],
+  ] as const;
+  const exact = (limit: number) => 'X'.repeat(limit);
+  for (const [input, , limit] of fields) {
+    expect(input).toHaveAccessibleDescription(
+      `Use ${limit.toLocaleString('en-US')} characters or fewer.`,
+    );
+    fireEvent.change(input, { target: { value: `  ${exact(limit)}  ` } });
+  }
+  for (const [input, , limit] of fields) {
+    const invalid = `  ${exact(limit)}Y  `;
+    fireEvent.change(input, { target: { value: invalid } });
+    await save();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue(invalid);
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: `  ${exact(limit)}  ` } });
+  }
+  await save();
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    '/job-orders/jo-1',
+    expect.objectContaining({
+      json: {
+        ...Object.fromEntries(
+          fields.slice(0, 4).map(([, key, limit]) => [key, exact(limit)]),
+        ),
+        materials: [
+          expect.objectContaining(
+            Object.fromEntries(
+              fields.slice(4).map(([, key, limit]) => [key, exact(limit)]),
+            ),
+          ),
+        ],
+      },
+    }),
+  );
+});
+
+it.each(['falls', 'rises'] as const)(
+  'uses the server total when the linked price %s after the preview',
+  async (change) => {
+    const unitPrice = change === 'falls' ? '5000000000000000.00' : '3.45';
+    const linked = { ...part, lastUnitPrice: money(unitPrice) };
+    const options = vi.fn((path: string) =>
+      path.startsWith('/spare-parts')
+        ? Promise.resolve({ data: [linked], meta: { totalPages: 1 } })
+        : list(path),
+    );
+    const API_MESSAGE = 'Material line 1 exceeds the supported total.';
+    if (change === 'falls') {
+      request.mockResolvedValueOnce({ ...order, totalCost: money('6.90') });
+    } else {
+      request.mockRejectedValueOnce(
+        new ApiError(400, {
+          code: 'VALIDATION_FAILED',
+          message: 'Invalid materials.',
+          details: [{ field: 'materials', message: API_MESSAGE }],
+        }),
+      );
+    }
+    show({ order: { ...order, status: 'DRAFT' } }, options);
+    await userEvent.click(screen.getByRole('button', { name: 'Add material' }));
+    const line = screen.getByRole('group', { name: 'Material line 1' });
+    const picker = within(line).getByRole('button', { name: /^Spare part/ });
+    await vi.waitFor(() => expect(picker).toBeEnabled());
+    await userEvent.click(picker);
+    await userEvent.click(
+      await screen.findByRole('option', { name: /Engine oil/ }),
+    );
+    const quantity = within(line).getByLabelText('Quantity');
+    await userEvent.clear(quantity);
+    await userEvent.type(quantity, '2');
+    const advisory = /current part price is checked when you save/i;
+    if (change === 'falls') expect(screen.getByText(advisory)).toBeVisible();
+    else expect(screen.queryByText(advisory)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/job-orders/jo-1',
+      expect.objectContaining({
+        method: 'PATCH',
+        json: {
+          materials: [
+            expect.objectContaining({
+              sparePartId: linked.id,
+              quantity: '2',
+              unitPrice,
+            }),
+          ],
+        },
+      }),
+    );
+    if (change === 'falls') {
+      expect(push).toHaveBeenCalledWith('/job-orders/jo-1');
+    } else {
+      expect(screen.getByLabelText('Materials and cost')).toHaveFocus();
+      expect(screen.getByText(API_MESSAGE)).toBeVisible();
+      expect(quantity).toHaveValue('2');
+      expect(quantity).toBeEnabled();
+      expect(push).not.toHaveBeenCalled();
+    }
+  },
+);
 
 it('confirms APPROVAL_WILL_RESET and resends only the change', async () => {
   request
@@ -158,6 +424,61 @@ it('confirms APPROVAL_WILL_RESET and resends only the change', async () => {
     method: 'PATCH',
     json: { otherCost: '500', confirmWarnings: ['APPROVAL_WILL_RESET'] },
     csrfToken: 'csrf',
+  });
+});
+
+it('changes a legacy order without resaving its dates, then validates a correction', async () => {
+  vi.setSystemTime(new Date('2026-12-21T01:00:00.000Z'));
+  const legacy = {
+    ...order,
+    status: 'DRAFT' as const,
+    dateStarted: '2026-12-24',
+    dateCompleted: '2026-12-20',
+  };
+  const saved = { ...legacy, remarks: 'Saved independently' };
+  request.mockResolvedValueOnce(saved);
+  show({ order: legacy });
+  const save = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await userEvent.type(screen.getByLabelText(/^Remarks/), saved.remarks);
+  await save();
+  expect(request).toHaveBeenCalledExactlyOnceWith('/job-orders/jo-1', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { remarks: saved.remarks },
+  });
+
+  cleanup();
+  request
+    .mockClear()
+    .mockResolvedValueOnce({ ...saved, dateStarted: '2026-12-19' });
+  show({ order: saved });
+  const start = screen.getByRole('button', { name: 'Date started (optional)' });
+  const chooseDay = async (name: RegExp) => {
+    await userEvent.click(start);
+    await userEvent.click(screen.getByRole('button', { name }));
+  };
+  await chooseDay(/December 25th, 2026/);
+  await save();
+  expect(screen.getByText(/Choose today or an earlier date/)).toBeVisible();
+  expect(start).toHaveFocus();
+  expect(request).not.toHaveBeenCalled();
+
+  await chooseDay(/December 21st, 2026/);
+  await save();
+  expect(
+    screen.getByText(/Choose a start date on or before the completion date/),
+  ).toBeVisible();
+  expect(start).toHaveFocus();
+  expect(screen.getByLabelText(/^Remarks/)).toHaveValue(saved.remarks);
+  expect(request).not.toHaveBeenCalled();
+
+  await chooseDay(/December 19th, 2026/);
+  await save();
+  expect(request).toHaveBeenCalledExactlyOnceWith('/job-orders/jo-1', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { dateStarted: '2026-12-19' },
   });
 });
 

@@ -8,6 +8,7 @@ import {
   formatMoney,
   formatOdometer,
   manilaToday,
+  manilaDateTimeOccurrences,
 } from './formatters';
 
 it('formats a Manila date and changes day at midnight UTC+8', () => {
@@ -35,4 +36,24 @@ it('reads and writes trip times as Manila time', () => {
   );
   expect(fromManilaDateTimeInput('2026-12-01')).toBeUndefined();
   expect(formatManilaDateTime(start)).toBe('1 Dec 2026, 12:30 AM');
+});
+
+it('validates and round-trips historical Manila wall times', () => {
+  expect(fromManilaDateTimeInput('1944-01-01T09:00')).toBe(
+    '1944-01-01T00:00:00.000Z',
+  );
+  expect(toManilaDateTimeInput(new Date('1944-01-01T00:00:00Z'))).toBe(
+    '1944-01-01T09:00',
+  );
+  expect(fromManilaDateTimeInput('1977-03-28T00:00')).toBeUndefined();
+  expect(fromManilaDateTimeInput('2026-02-31T10:00')).toBeUndefined();
+  expect(fromManilaDateTimeInput('0000-01-01T10:00')).toBeUndefined();
+  expect(manilaDateTimeOccurrences('1977-09-21T23:00')).toEqual([
+    { instant: '1977-09-21T14:00:00.000Z', offset: 'UTC+09:00' },
+    { instant: '1977-09-21T15:00:00.000Z', offset: 'UTC+08:00' },
+  ]);
+});
+
+it('formats historical calendar days without a time-zone shift', () => {
+  expect(formatManilaDate('1800-05-17')).toBe('17 May 1800');
 });

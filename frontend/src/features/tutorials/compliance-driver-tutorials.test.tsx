@@ -127,8 +127,18 @@ function renderCompliance() {
     defaultOptions: { queries: { staleTime: Infinity } },
   });
   client.setQueryData(complianceKeys.periods('vehicle'), {
-    data: [period('REGISTRATION', 'or-cr'), period('INSURANCE', 'policy')],
+    pages: [
+      {
+        data: [period('REGISTRATION', 'or-cr'), period('INSURANCE', 'policy')],
+        meta: { totalPages: 1 },
+      },
+    ],
+    pageParams: [1],
   });
+  client.setQueryData(
+    complianceKeys.latestPeriod('vehicle', 'REGISTRATION'),
+    period('REGISTRATION', 'or-cr'),
+  );
   renderWithTutorials(
     <ComplianceTab
       vehicleId="vehicle"

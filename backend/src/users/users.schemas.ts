@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getNewPasswordSchema } from '#src/auth/password.js';
 import {
   booleanQuerySchema,
+  databaseText,
   idSchema,
   paginationQuerySchema,
 } from '#src/common/schemas.js';
@@ -32,7 +33,7 @@ export const listUsersQuerySchema = paginationQuerySchema.extend({
 
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
 
-const requiredName = z.string().trim().min(1).max(100);
+const requiredName = databaseText.trim().min(1).max(100);
 const temporaryPasswordSchema = z.string().min(10).max(64);
 const accountFields = {
   username: z
@@ -43,11 +44,10 @@ const accountFields = {
     )
     .toLowerCase(),
   firstName: requiredName,
-  middleName: z.string().trim().max(100).nullable().optional(),
+  middleName: databaseText.trim().max(100).nullable().optional(),
   lastName: requiredName,
-  jobTitle: z.string().trim().max(100).nullable().optional(),
-  email: z
-    .string()
+  jobTitle: databaseText.trim().max(100).nullable().optional(),
+  email: databaseText
     .trim()
     .toLowerCase()
     .max(254)

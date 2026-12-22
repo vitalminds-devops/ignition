@@ -1,6 +1,15 @@
 import { z } from 'zod';
 
 export const idSchema = z.uuid();
+export const storedDaySchema = z.iso
+  .date()
+  .refine(
+    (day) => !day.startsWith('0000-'),
+    'Use a date from year 0001 through 9999.',
+  );
+export const databaseText = z
+  .string()
+  .refine((value) => !value.includes('\0'), 'Remove the null character.');
 export const booleanQuerySchema = z
   .enum(['true', 'false'])
   .transform((value) => value === 'true')

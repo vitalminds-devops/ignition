@@ -54,6 +54,10 @@ export const complianceKeys = {
   board: (query: string) => ['compliance', 'board', query] as const,
   boards: ['compliance', 'board'] as const,
   periods: (vehicleId: string) => ['compliance', 'periods', vehicleId] as const,
+  latestPeriods: (vehicleId: string) =>
+    ['compliance', 'latest-periods', vehicleId] as const,
+  latestPeriod: (vehicleId: string, type: ComplianceType) =>
+    [...complianceKeys.latestPeriods(vehicleId), type] as const,
 };
 
 export const PERIODS_PAGE_SIZE = 100;
@@ -65,11 +69,31 @@ export function listComplianceBoard(query: string, signal?: AbortSignal) {
   );
 }
 
-export function listPeriods(vehicleId: string, signal?: AbortSignal) {
+export function listPeriods(vehicleId: string, signal?: AbortSignal, page = 1) {
+  const query = new URLSearchParams({ pageSize: String(PERIODS_PAGE_SIZE) });
+  if (page > 1) query.set('page', String(page));
   return getBrowserApi().list<CompliancePeriod>(
-    `/vehicles/${encodeURIComponent(vehicleId)}/compliance-periods?pageSize=${PERIODS_PAGE_SIZE}`,
+    `/vehicles/${encodeURIComponent(vehicleId)}/compliance-periods?${query}`,
     { signal },
   );
+}
+
+export async function latestActivePeriod(
+  vehicleId: string,
+  type: ComplianceType,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({
+    type,
+    status: 'ACTIVE',
+    sort: 'startDate:desc',
+    pageSize: '1',
+  });
+  const page = await getBrowserApi().list<CompliancePeriod>(
+    `/vehicles/${encodeURIComponent(vehicleId)}/compliance-periods?${query}`,
+    { signal },
+  );
+  return page.data[0] ?? null;
 }
 
 /** Original file attachment. The API checks access on the owning record. */

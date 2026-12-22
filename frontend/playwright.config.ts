@@ -6,6 +6,7 @@ const isLocalTestProxy = baseURL === 'https://127.0.0.1:3443';
 const testAuth =
   process.env.SEED_ADMIN_USERNAME && process.env.SEED_ADMIN_PASSWORD;
 const authTests = '**/auth.spec.ts';
+const tutorialViewportTests = '**/tutorial-viewport.spec.ts';
 // J3 to J9 sign in with seeded role accounts, so they need the seed credentials too.
 const seededTests = [
   authTests,
@@ -16,6 +17,7 @@ const seededTests = [
   '**/spare-parts.spec.ts',
   '**/job-orders.spec.ts',
   '**/job-order-lifecycle.spec.ts',
+  '**/legacy-validation.spec.ts',
   '**/admin-driver-login.spec.ts',
   '**/reports.spec.ts',
   '**/office-tutorials.spec.ts',
@@ -27,12 +29,14 @@ const phoneJourneys = [
   '**/driver-install.spec.ts',
   '**/driver-offline.spec.ts',
 ];
-const phoneIgnore = testAuth ? seededTests : [...seededTests, ...phoneJourneys];
+const phoneIgnore = testAuth
+  ? seededTests
+  : [...seededTests, ...phoneJourneys, tutorialViewportTests];
 // Specs reuse the role sessions this setup project signs in once.
 const sessionDependencies = testAuth ? ['role-sessions'] : [];
 const desktopIgnore = testAuth
   ? phoneJourneys
-  : [...seededTests, ...phoneJourneys];
+  : [...seededTests, ...phoneJourneys, tutorialViewportTests];
 
 const projectNames = {
   standard: ['desktop-chromium', 'pixel-7', 'iphone-14'],

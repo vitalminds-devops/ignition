@@ -1,14 +1,19 @@
 import { z } from 'zod';
 import { capturedAtSchema } from '#src/common/captured-at.js';
-import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
+import {
+  databaseText,
+  idSchema,
+  paginationQuerySchema,
+  storedDaySchema,
+} from '#src/common/schemas.js';
 
 const carWashFields = {
   vehicleId: idSchema,
   // Ignored for Drivers, who always record for themselves; required for office roles.
   driverId: idSchema.optional(),
-  washDate: z.iso.date(),
-  location: z.string().trim().min(1).max(100),
-  notes: z.string().trim().max(2000).nullable().optional(),
+  washDate: storedDaySchema,
+  location: databaseText.trim().min(1).max(100),
+  notes: databaseText.trim().max(2000).nullable().optional(),
   photoFileId: idSchema,
 };
 

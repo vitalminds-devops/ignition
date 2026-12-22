@@ -4,8 +4,17 @@ import { Test } from '@nestjs/testing';
 import { argon2id, hash } from 'argon2';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { AppModule } from '#src/app.module.js';
+import { AuditService } from '#src/audit/audit.service.js';
 import { configureApp } from '#src/configure-app.js';
 import type {
   Driver,
@@ -184,17 +193,28 @@ it('assigns a free driver to a free Company vehicle and marks it Assigned (TC-26
 
 it('transfers a driver in one step and frees the old vehicle (TC-26.2, TC-07.3)', async () => {
   const { session } = await fleetOfficer();
+  const plateNumber = randomUUID().replaceAll('-', '').slice(0, 20);
+  const note = 'n'.repeat(500);
   const [driver, first, second] = await Promise.all([
     createDriver(prisma),
     createCompanyVehicle(prisma),
-    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma, { plateNumber }),
   ]);
   const old = dataOf(
     (await assign(session, driver, first).expect(201)).body,
   ) as AssignmentBody;
+  const oversized = await assign(session, driver, second, {
+    expectedDriverAssignmentId: old.id,
+    note: note + 'n',
+  }).expect(400);
+  expect(errorOf(oversized.body).details).toContainEqual(
+    expect.objectContaining({ field: 'note' }),
+  );
+  await expect(statusOf(first)).resolves.toBe('ASSIGNED');
+  await expect(statusOf(second)).resolves.toBe('AVAILABLE');
   const response = await assign(session, driver, second, {
     expectedDriverAssignmentId: old.id,
-    note: 'Bongabong route',
+    note,
   }).expect(201);
   expect(dataOf(response.body)).toMatchObject({
     vehicle: { id: second.id },
@@ -204,9 +224,7 @@ it('transfers a driver in one step and frees the old vehicle (TC-26.2, TC-07.3)'
     where: { id: old.id },
   });
   expect(ended.endedAt).not.toBeNull();
-  expect(ended.endReason).toBe(
-    `Transferred to ${second.plateNumber}: Bongabong route`,
-  );
+  expect(ended.endReason).toBe(`Transferred to ${second.plateNumber}: ${note}`);
   await expect(statusOf(first)).resolves.toBe('AVAILABLE');
   await expect(statusOf(second)).resolves.toBe('ASSIGNED');
 });
@@ -221,14 +239,30 @@ it('releases a driver with a note and refuses a second release (TC-26.3)', async
     (await assign(session, driver, vehicle).expect(201)).body,
   ) as AssignmentBody;
   const url = `${assignments}/${current.id}/end`;
+  const note = 'n'.repeat(500);
+  const oversized = await http()
+    .post(url)
+    .set(session)
+    .send({ note: note + 'n' })
+    .expect(400);
+  expect(errorOf(oversized.body).details).toContainEqual(
+    expect.objectContaining({ field: 'note' }),
+  );
+  await expect(statusOf(vehicle)).resolves.toBe('ASSIGNED');
+  const nullNote = await http()
+    .post(url)
+    .set(session)
+    .send({ note: 'First\0second' })
+    .expect(400);
+  expect(errorOf(nullNote.body).details).toMatchObject([{ field: 'note' }]);
   const response = await http()
     .post(url)
     .set(session)
-    .send({ note: 'Back to the pool' })
+    .send({ note })
     .expect(200);
   expect(dataOf(response.body)).toMatchObject({
     endedBy: { id: user.id },
-    endReason: 'Back to the pool',
+    endReason: note,
     endedAt: expect.any(String) as unknown,
   });
   await expect(statusOf(vehicle)).resolves.toBe('AVAILABLE');
@@ -239,6 +273,45 @@ it('releases a driver with a note and refuses a second release (TC-26.3)', async
     .set(session)
     .send({})
     .expect(404);
+});
+
+it('rolls back a transfer when recording its final audit event fails', async () => {
+  const { session } = await fleetOfficer();
+  const [driver, first, second] = await Promise.all([
+    createDriver(prisma),
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma),
+  ]);
+  const old = dataOf(
+    (await assign(session, driver, first).expect(201)).body,
+  ) as AssignmentBody;
+  const audit = app.get(AuditService);
+  const record = audit.record.bind(audit);
+  const events = { entityId: { in: [old.id, first.id, second.id] } };
+  const before = await prisma.auditLog.findMany({ where: events });
+  const fail = vi
+    .spyOn(audit, 'record')
+    .mockImplementation(async (tx, event) => {
+      if (event.action === 'assignment.started')
+        throw new Error('Forced audit failure');
+      await record(tx, event);
+    });
+  try {
+    await assign(session, driver, second, {
+      expectedDriverAssignmentId: old.id,
+    }).expect(500);
+    expect(fail.mock.calls.map(([, event]) => event.action)).toContain(
+      'assignment.ended',
+    );
+  } finally {
+    fail.mockRestore();
+  }
+  expect(
+    await prisma.assignment.findMany({ where: { driverId: driver.id } }),
+  ).toMatchObject([{ id: old.id, endedAt: null, endReason: null }]);
+  await expect(statusOf(first)).resolves.toBe('ASSIGNED');
+  await expect(statusOf(second)).resolves.toBe('AVAILABLE');
+  expect(await prisma.auditLog.findMany({ where: events })).toEqual(before);
 });
 
 it('refuses a save when the assignment changed after the form opened (TC-26.4)', async () => {

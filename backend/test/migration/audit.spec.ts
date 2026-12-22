@@ -58,6 +58,73 @@ const line = {
 };
 
 describe('source audit', () => {
+  it('reports oversized normalized identities and embedded nulls on their source fields', () => {
+    const vehicle = {
+      ...dates,
+      id: '1',
+      brand: 'Example\0Brand',
+      model: 'Sample',
+      topLoad: 0,
+    };
+    const driver = {
+      ...dates,
+      id: '2',
+      firstName: 'Example',
+      middleName: null,
+      lastName: 'Driver',
+      birthdate: '1990-01-01',
+      contact: '09171234567',
+      partner: null,
+      license: '',
+      licenseType: 'Professional',
+      issued: null,
+      expires: '2028-01-01',
+      status: 'active',
+      userId: null,
+    };
+    const { anomalies } = auditSource(
+      {
+        ...empty,
+        vehicles: [
+          { ...vehicle, plate: 'A' + 'ß'.repeat(9) + '1' },
+          {
+            ...vehicle,
+            id: '3',
+            brand: 'Example',
+            plate: 'A' + 'ß'.repeat(9) + '12',
+          },
+        ],
+        drivers: [
+          { ...driver, license: 'A' + 'ß'.repeat(24) + '1' },
+          { ...driver, id: '4', license: 'A' + 'ß'.repeat(24) + '12' },
+        ],
+      },
+      '2026-12-20',
+    );
+    expect(
+      anomalies.map(({ code, legacyId, field, blocking }) => ({
+        code,
+        legacyId,
+        field,
+        blocking,
+      })),
+    ).toEqual([
+      { code: 'FIELD_HAS_NUL', legacyId: '1', field: 'brand', blocking: true },
+      {
+        code: 'NORMALIZED_KEY_TOO_LONG',
+        legacyId: '3',
+        field: 'plateNumber',
+        blocking: true,
+      },
+      {
+        code: 'NORMALIZED_KEY_TOO_LONG',
+        legacyId: '4',
+        field: 'licenseNumber',
+        blocking: true,
+      },
+    ]);
+  });
+
   it('detects historical conflicts and reconciles the generated line and order amounts exactly', () => {
     const report = auditSource(
       {

@@ -300,29 +300,31 @@ export function JobOrdersList({
           </TabsList>
         </Tabs>
       )}
-      <div
-        role="group"
-        aria-label="Status"
-        data-tour="job-orders-status"
-        className="flex flex-wrap items-center gap-2"
-      >
-        {[
-          ['', 'All statuses'] as const,
-          ...Object.entries(JOB_ORDER_STATUSES).map(
-            ([value, { label }]) => [value, label] as const,
-          ),
-        ].map(([value, label]) => (
-          <Button
-            key={value || 'all'}
-            size="sm"
-            variant={status === value ? 'default' : 'outline'}
-            aria-pressed={status === value}
-            onClick={() => change('status', value)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+      {!isAwaiting && (
+        <div
+          role="group"
+          aria-label="Status"
+          data-tour="job-orders-status"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {[
+            ['', 'All statuses'] as const,
+            ...Object.entries(JOB_ORDER_STATUSES).map(
+              ([value, { label }]) => [value, label] as const,
+            ),
+          ].map(([value, label]) => (
+            <Button
+              key={value || 'all'}
+              size="sm"
+              variant={status === value ? 'default' : 'outline'}
+              aria-pressed={status === value}
+              onClick={() => change('status', value)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
       <div
         role="group"
         aria-label="Job order filters"

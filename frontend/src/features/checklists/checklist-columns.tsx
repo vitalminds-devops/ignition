@@ -174,8 +174,7 @@ function ChecklistRowActions({
     retry: false,
   });
   const record = detail.data;
-  const canUpdate =
-    record?.status === 'OPEN' && record.allowedActions.includes('update');
+  const canUpdate = record?.allowedActions.includes('update');
   return (
     <>
       <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
@@ -203,7 +202,7 @@ function ChecklistRowActions({
             </DropdownMenuItem>
           ) : (
             <>
-              {canUpdate && (
+              {canUpdate && record.status === 'OPEN' && (
                 <DropdownMenuItem onSelect={() => setDialog('complete')}>
                   <Route aria-hidden /> Complete for the driver
                 </DropdownMenuItem>

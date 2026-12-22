@@ -23,6 +23,14 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { driverName, listDrivers } from '@/features/drivers/api';
 import { useDriverUserId } from '@/features/outbox/driver-user';
+import {
+  OutboxDraftNotice,
+  SignInToSave,
+} from '@/features/outbox/outbox-draft-notice';
+import {
+  OutboxDraftError,
+  outboxEditorBlock,
+} from '@/features/outbox/outbox-recovery';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import {
   QUEUED_MESSAGE,
@@ -31,10 +39,11 @@ import {
   toOutboxPhoto,
 } from '@/features/outbox/queue-entry';
 import type { PickedPhoto } from '@/features/outbox/queue-entry';
-import { isNetworkError } from '@/features/outbox/send-outbox';
+import { isUncertainSave, needsSignIn } from '@/features/outbox/send-outbox';
 import type { VehicleRef } from '@/features/trips/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { manilaToday } from '@/lib/formatters';
+import { formatManilaDate, manilaToday } from '@/lib/formatters';
+import { useManilaToday } from '@/lib/use-manila-today';
 import {
   carWashKeys,
   carWashesPath,
@@ -89,6 +98,7 @@ interface FormProps {
   csrfToken: string;
   onSaved: (wash: CarWash) => void;
   onCancel: () => void;
+  blocked?: string;
 }
 
 type PickerOption = { value: string; label: string };
@@ -111,9 +121,12 @@ export function CarWashForm({
   csrfToken,
   onSaved,
   onCancel,
+  blocked,
 }: FormProps & Mode): JSX.Element {
-  const [today] = useState(manilaToday);
+  const today = useManilaToday();
   const [isUploading, setIsUploading] = useState(false);
+  const [signInNeeded, setSignInNeeded] = useState(false);
+  const editBlock = blocked ?? (editing && outboxEditorBlock(editing));
   const office = mode === 'office';
   const initialVehicle =
     wash?.vehicle ?? editing?.summary.vehicle ?? assignedVehicle;
@@ -126,21 +139,29 @@ export function CarWashForm({
   const notesId = id + '-notes';
   // The outbox holds the body this form wrote when it queued the entry.
   const queued = editing?.payload as WashBody | undefined;
+  const captureDay = editing
+    ? manilaToday(new Date(editing.capturedAt))
+    : undefined;
   const [photo, setPhoto] = useState<PickedPhoto | undefined>(
-    editing?.photos[0] && { file: editing.photos[0].file, fileId: null },
+    editing?.photos[0] && {
+      file: editing.photos[0].file,
+      fileId: editing.photos[0].fileId,
+    },
   );
   const form = useForm<CarWashFormValues>({
-    resolver: zodResolver(carWashFormSchema(today, office)),
+    resolver: zodResolver(
+      carWashFormSchema(manilaToday, office, captureDay ?? wash?.washDate),
+    ),
     defaultValues: {
       vehicleId: initialVehicle?.id ?? '',
       driverId: wash?.driver.id ?? '',
-      washDate: queued?.washDate ?? wash?.washDate ?? today,
+      washDate: captureDay ?? wash?.washDate ?? today,
       location: queued?.location ?? wash?.location ?? '',
       notes: queued?.notes ?? wash?.notes ?? '',
       photoFileId: editing ? crypto.randomUUID() : (wash?.photo.id ?? ''),
     },
   });
-  const { isSubmitting, errors } = form.formState;
+  const { isSubmitting, errors, dirtyFields } = form.formState;
   const vehicles = useWashVehicles();
   const canQueue = !office && !!userId && !!photo;
   const drivers = useQuery({
@@ -170,7 +191,10 @@ export function CarWashForm({
   );
 
   /** AC-42.1: the same checks ran; the wash and its photo wait on the phone. */
-  async function queueWash(values: CarWashFormValues): Promise<void> {
+  async function queueWash(
+    values: CarWashFormValues,
+    capturedAt: string,
+  ): Promise<void> {
     if (!userId || !photo) throw new Error('Only a driver can queue.');
     const vehicle =
       vehicles.data?.find(
@@ -179,7 +203,7 @@ export function CarWashForm({
     if (!vehicle) throw new Error('The chosen vehicle is not in the list.');
     const body: WashBody = {
       vehicleId: values.vehicleId,
-      washDate: values.washDate,
+      washDate: manilaToday(new Date(capturedAt)),
       location: values.location,
       notes: values.notes || null,
     };
@@ -196,42 +220,63 @@ export function CarWashForm({
         startLocalId: null,
       },
       editing,
+      capturedAt,
     );
     toast.success(QUEUED_MESSAGE);
     router.push(editing ? '/m/outbox' : '/m');
   }
 
   async function submit(values: CarWashFormValues): Promise<void> {
-    if (isUploading) return;
+    if (isUploading || editBlock) return;
     try {
       if (canQueue && (editing || (await shouldQueue(userId, [photo])))) {
-        await queueWash(values);
+        await queueWash(
+          values,
+          editing?.capturedAt ?? new Date().toISOString(),
+        );
         return;
       }
-      await saveOnline(values);
+      const attemptedAt = new Date().toISOString();
+      try {
+        await saveOnline(values);
+      } catch (error) {
+        if (!canQueue || !isUncertainSave(error)) throw error;
+        await queueWash(values, attemptedAt);
+      }
     } catch (error) {
-      if (canQueue && isNetworkError(error)) {
-        // Lost signal mid-save: the same Idempotency-Key and photo id go in the outbox.
-        await queueWash(values);
-        return;
-      }
       showSaveError(error);
     }
   }
 
   async function saveOnline(values: CarWashFormValues): Promise<void> {
     const { driverId, notes, ...fields } = values;
+    const payload = {
+      ...fields,
+      notes: notes || null,
+      ...(office ? { driverId } : {}),
+    };
+    const json = wash
+      ? Object.fromEntries(
+          Object.entries(payload).filter(
+            ([key]) => dirtyFields[key as keyof CarWashFormValues],
+          ),
+        )
+      : payload;
+    if (wash && !Object.keys(json).length) {
+      onCancel();
+      return;
+    }
+    const token = signInNeeded
+      ? (await getBrowserApi().request<{ csrfToken: string }>('/auth/me'))
+          .csrfToken
+      : csrfToken;
     const saved = await getBrowserApi().request<CarWash>(
       wash ? carWashUrl(wash.id) : carWashesPath,
       {
         method: wash ? 'PATCH' : 'POST',
-        csrfToken,
+        csrfToken: token,
         headers: wash ? undefined : { 'Idempotency-Key': idempotencyKey },
-        json: {
-          ...fields,
-          notes: notes || null,
-          ...(office ? { driverId } : {}),
-        },
+        json,
       },
     );
     queryClient.setQueryData(carWashKeys.detail(saved.id), saved);
@@ -241,6 +286,14 @@ export function CarWashForm({
   }
 
   function showSaveError(error: unknown): void {
+    if (needsSignIn(error)) {
+      setSignInNeeded(true);
+      return;
+    }
+    if (error instanceof OutboxDraftError) {
+      toast.error(error.message);
+      return;
+    }
     const field =
       error instanceof ApiError ? BUSINESS_FIELDS[error.code] : undefined;
     if (field && error instanceof ApiError) {
@@ -252,6 +305,10 @@ export function CarWashForm({
 
   const fields = (
     <div className="grid gap-6">
+      {editBlock && (
+        <OutboxDraftNotice message={editBlock} photo={photo?.file} />
+      )}
+      {signInNeeded && <SignInToSave />}
       <FormSection
         title="Wash details"
         data-tour={office ? 'car-wash-details' : undefined}
@@ -310,20 +367,30 @@ export function CarWashForm({
               </Button>
             </div>
           )}
-          <Controller
-            control={form.control}
-            name="washDate"
-            render={({ field, fieldState }) => (
-              <DatePicker
-                label="Wash date"
-                value={field.value}
-                onChange={(day) => field.onChange(day ?? '')}
-                max={today}
-                disabled={isSubmitting}
-                error={fieldState.error?.message}
-              />
-            )}
-          />
+          {captureDay ? (
+            <div>
+              <p className="text-sm text-muted-foreground">
+                Captured wash date (Manila)
+              </p>
+              <p>{formatManilaDate(captureDay)}</p>
+            </div>
+          ) : (
+            <Controller
+              control={form.control}
+              name="washDate"
+              render={({ field, fieldState }) => (
+                <DatePicker
+                  label="Wash date"
+                  ref={field.ref}
+                  value={field.value}
+                  onChange={(day) => field.onChange(day ?? '')}
+                  max={today}
+                  disabled={isSubmitting || !!editBlock}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          )}
           <FormField
             id={locationId}
             label="Location"
@@ -367,7 +434,7 @@ export function CarWashForm({
                 }
                 isOnPhone={!!photo && !photo.fileId}
                 onPendingChange={setIsUploading}
-                disabled={isSubmitting}
+                disabled={isSubmitting || !!editBlock}
                 error={fieldState.error?.message}
               />
             </div>
@@ -409,7 +476,7 @@ export function CarWashForm({
       <Button
         type="submit"
         className={office ? undefined : 'h-12 flex-1'}
-        disabled={isUploading}
+        disabled={isUploading || !!editBlock}
         isPending={isSubmitting}
         // On the button, not the full-width bar, so the outline stays on screen.
         data-tour={office ? 'car-wash-save' : 'wash-actions'}

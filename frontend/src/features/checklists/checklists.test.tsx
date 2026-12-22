@@ -68,12 +68,12 @@ const trip: Trip = {
   allowedActions: ['update'],
 };
 
-function wrap(ui: ReactNode) {
+function wrap(ui: ReactNode, record = trip) {
   const list = vi.fn().mockResolvedValue({
-    data: [summary],
+    data: [record],
     meta: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
   });
-  const request = vi.fn().mockResolvedValue(trip);
+  const request = vi.fn().mockResolvedValue(record);
   vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
   render(
     <QueryClientProvider
@@ -174,11 +174,65 @@ it('offers Create job order, Complete, and Edit on a flagged open checklist', as
   ).toBeInTheDocument();
 });
 
+const completedTrip: Trip = {
+  ...trip,
+  status: 'COMPLETED',
+  isOverdue: false,
+  completedAt: '2026-11-24T02:30:00.000Z',
+  odometerOut: '48251.5',
+  odometerOutPhoto: { id: 'photo-out', hasThumbnail: false },
+  distance: '20.0',
+};
+
+it('opens the correction form for a completed checklist', async () => {
+  wrap(
+    <ChecklistDetail id="trip-1" csrfToken="csrf" canCreateJobOrder />,
+    completedTrip,
+  );
+  const edit = await screen.findByRole('button', { name: 'Edit' });
+  expect(
+    screen.queryByRole('button', { name: 'Complete for the driver' }),
+  ).toBeNull();
+  await userEvent.click(edit);
+  const dialog = await screen.findByRole('dialog', { name: 'Edit checklist' });
+  const headings = within(dialog).getAllByRole('heading', { level: 3 });
+  expect(headings.map((heading) => heading.textContent)).toEqual([
+    'Odometer readings',
+    'Vehicle and trip',
+    'Inspection',
+    'Tools carried',
+    'Remarks',
+  ]);
+  const readings = headings[0].closest('section');
+  if (!readings) throw new Error('Expected an odometer section');
+  expect(within(readings).getAllByRole('textbox')).toEqual([
+    within(readings).getByRole('textbox', { name: 'Odometer in (km)' }),
+    within(readings).getByRole('textbox', { name: 'Odometer out (km)' }),
+  ]);
+  expect(
+    within(readings).getByRole('textbox', { name: 'Odometer out (km)' }),
+  ).toHaveValue('48251.5');
+});
+
+it('offers Edit for a completed checklist in the row menu', async () => {
+  wrap(<ChecklistsList csrfToken="csrf" />, completedTrip);
+  await userEvent.click(
+    await screen.findByRole('button', { name: /Actions for Juan/ }),
+  );
+  expect(
+    await screen.findByRole('menuitem', { name: 'Edit' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('menuitem', { name: 'Complete for the driver' }),
+  ).toBeNull();
+});
+
 it('hides the job order and change actions from read-only roles', async () => {
   wrap(
     <ChecklistDetail id="trip-1" csrfToken="csrf" canCreateJobOrder={false} />,
+    { ...completedTrip, allowedActions: [] },
   );
   await screen.findByText('Squealing brakes');
   expect(screen.queryByRole('link', { name: 'Create job order' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
 });
