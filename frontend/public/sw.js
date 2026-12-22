@@ -97,6 +97,11 @@ async function cacheOfflinePages() {
   );
 }
 
+// A page that loaded while this worker activated missed the claim above and asks again.
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'CLAIM') event.waitUntil(self.clients.claim());
+});
+
 // The page sends what it loaded before this worker controlled it: its static files and itself.
 self.addEventListener('message', (event) => {
   if (event.data?.type !== 'CACHE_URLS' || !Array.isArray(event.data.urls))
@@ -110,10 +115,9 @@ self.addEventListener('message', (event) => {
     return;
   }
   event.waitUntil(
-    Promise.all([
-      cacheStaticUrls(urls),
-      cacheOfflinePages(),
-    ]).catch(() => undefined),
+    Promise.all([cacheStaticUrls(urls), cacheOfflinePages()]).catch(
+      () => undefined,
+    ),
   );
 });
 
