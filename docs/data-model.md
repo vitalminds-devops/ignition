@@ -50,7 +50,8 @@ erDiagram
   FILE ||--o| JOB_ORDER_RECEIPT : file
   FILE ||--o| CHECKLIST : "odometer photos"
   FILE ||--o| CAR_WASH : photo
-  FILE ||--o| DRIVER : "license images"
+  DRIVER ||--|{ DRIVER_LICENSE : "license history"
+  FILE ||--o| DRIVER_LICENSE : "license images"
 ```
 `SYSTEM_SETTINGS`, `DOCUMENT_COUNTER`, and `JOB_RUN` stand alone. Append-only tables (`job_order_events`, `stock_movements`, `files`, `audit_logs`) keep the standard `updatedAt` column but are never updated.
 
@@ -131,14 +132,33 @@ Driver records and licenses. Serves: US-25, US-26, US-13
 | licenseKey | varchar(50) | unique | Uppercase, no spaces (AC-25.2) |
 | licenseType | LicenseType | required | |
 | licenseIssuedOn | date | nullable | |
-| licenseExpiresOn | date | required | CHECK > licenseIssuedOn when known (AC-25.3) |
-| licenseFrontFileId | UUID | FK files, unique, optional | Required on create in the service; null after anonymizing |
-| licenseBackFileId | UUID | FK files, unique, optional | Same |
+| licenseExpiresOn | date | required | CHECK > licenseIssuedOn when known (AC-25.3). Cached copy of the current license's expiry (BR-41), written in the same transaction as any license entry change (#298) |
+| licenseFrontFileId | | | Removed (#298): moved to DriverLicense |
+| licenseBackFileId | | | Removed (#298): moved to DriverLicense |
 | isActive | boolean | default true | BR-25 |
 | anonymizedAt | timestamptz | optional | NFR-08 |
 
-- Relations: partner → Restrict; license files → Restrict.
+- Relations: partner → Restrict; license entries (#298).
 - Indexes: `licenseKey` (unique), `(isActive, licenseExpiresOn)` for reminders, `(lastName, firstName)` for search, `partnerId`.
+
+### DriverLicense (`driver_licenses`)
+A driver's license entries: the first from the driver form, then renewals. Serves: US-47, AC-25.1, AC-25.4, BR-41 (#298)
+
+| Field | Type | Constraints | Notes |
+|---|---|---|---|
+| driverId | UUID | FK drivers, required | |
+| expiresOn | date | required | A new entry's expiry must be after the current one (AC-47.2) and after `drivers.licenseIssuedOn` (AC-25.3) |
+| frontFileId | UUID | FK files, unique, optional | Required by the API; null after anonymizing |
+| backFileId | UUID | FK files, unique, optional | Same |
+| createdById | UUID | FK users, optional | Null on entries created by the migration from existing drivers |
+| voidReason | varchar(500) | optional | Required when voiding (BR-41) |
+| voidedAt | timestamptz | optional | Voided entries stay listed and stop counting |
+| voidedById | UUID | FK users, optional | |
+
+- The current license is the non-voided entry with the latest `expiresOn`, newest `createdAt` on a tie (BR-41). At least one entry stays non-voided.
+- Never deleted. Replaced images stay referenced through the audit log, like compliance documents (AC-47.4).
+- Relations: driver, files, users → Restrict.
+- Indexes: `(driverId, voidedAt, expiresOn)` for the current license, `createdById`, `voidedById`.
 
 ### Vehicle (`vehicles`)
 Company and personal vehicles. Serves: US-04 to US-08
@@ -572,7 +592,7 @@ Compliance status (MISSING, UPCOMING, ACTIVE, EXPIRING_SOON, EXPIRED) and the ef
 - **Tenant isolation:** single tenant. No `tenantId`.
 - **Retention:**
   - Records are kept for at least 5 years and never purged automatically (NFR-08).
-  - Anonymizing a driver replaces names, birthdate, contact number, and license number with placeholders ("Anonymized", 1900-01-01, +639000000000, "ANONYMIZED"), clears the license file ids (the files are deleted), and sets `anonymizedAt`. It's audited, and the `licenseKey` becomes `ANON-{id}` to keep uniqueness.
+  - Anonymizing a driver replaces names, birthdate, contact number, and license number with placeholders ("Anonymized", 1900-01-01, +639000000000, "ANONYMIZED"), clears the image file ids on every license entry, voided ones included (those files and any replaced license images are deleted), and sets `anonymizedAt`. It's audited, and the `licenseKey` becomes `ANON-{id}` to keep uniqueness.
   - Sessions are purged 7 days after expiry. Job runs are kept for one year.
 
 ## 6. Prisma schema draft
@@ -796,6 +816,8 @@ model User {
   auditLogs           AuditLog[]
   uploadedFiles       File[]
   periodsVoided       CompliancePeriod[] @relation("PeriodVoidedBy")
+  licensesAdded       DriverLicense[]    @relation("LicenseCreatedBy")
+  licensesVoided      DriverLicense[]    @relation("LicenseVoidedBy")
   assignmentsStarted  Assignment[]       @relation("AssignmentStartedBy")
   assignmentsEnded    Assignment[]       @relation("AssignmentEndedBy")
   jobOrdersCreated    JobOrder[]         @relation("JobOrderCreatedBy")
@@ -920,18 +942,15 @@ model Driver {
   licenseType        LicenseType @map("license_type")
   licenseIssuedOn    DateTime?   @map("license_issued_on") @db.Date
   licenseExpiresOn   DateTime    @map("license_expires_on") @db.Date
-  licenseFrontFileId String?     @unique @map("license_front_file_id") @db.Uuid
-  licenseBackFileId  String?     @unique @map("license_back_file_id") @db.Uuid
   isActive           Boolean     @default(true) @map("is_active")
   anonymizedAt       DateTime?   @map("anonymized_at") @db.Timestamptz(3)
   createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  partner      LookupValue? @relation("DriverPartner", fields: [partnerId], references: [id], onDelete: Restrict)
-  licenseFront File?        @relation("DriverLicenseFront", fields: [licenseFrontFileId], references: [id], onDelete: Restrict)
-  licenseBack  File?        @relation("DriverLicenseBack", fields: [licenseBackFileId], references: [id], onDelete: Restrict)
+  partner LookupValue? @relation("DriverPartner", fields: [partnerId], references: [id], onDelete: Restrict)
 
   user        User?
+  licenses    DriverLicense[]
   assignments Assignment[]
   fuelEntries FuelEntry[]
   jobOrders   JobOrder[]
@@ -942,6 +961,31 @@ model Driver {
   @@index([isActive, licenseExpiresOn])
   @@index([lastName, firstName])
   @@map("drivers")
+}
+
+model DriverLicense {
+  id          String    @id @default(uuid()) @db.Uuid
+  driverId    String    @map("driver_id") @db.Uuid
+  expiresOn   DateTime  @map("expires_on") @db.Date
+  frontFileId String?   @unique @map("front_file_id") @db.Uuid
+  backFileId  String?   @unique @map("back_file_id") @db.Uuid
+  createdById String?   @map("created_by_id") @db.Uuid
+  voidReason  String?   @map("void_reason") @db.VarChar(500)
+  voidedAt    DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidedById  String?   @map("voided_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  driver    Driver @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  front     File?  @relation("DriverLicenseFront", fields: [frontFileId], references: [id], onDelete: Restrict)
+  back      File?  @relation("DriverLicenseBack", fields: [backFileId], references: [id], onDelete: Restrict)
+  createdBy User?  @relation("LicenseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  voidedBy  User?  @relation("LicenseVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([driverId, voidedAt, expiresOn])
+  @@index([createdById])
+  @@index([voidedById])
+  @@map("driver_licenses")
 }
 
 model Vehicle {
@@ -1389,8 +1433,8 @@ model File {
 
   uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
-  driverLicenseFront Driver?           @relation("DriverLicenseFront")
-  driverLicenseBack  Driver?           @relation("DriverLicenseBack")
+  driverLicenseFront DriverLicense?    @relation("DriverLicenseFront")
+  driverLicenseBack  DriverLicense?    @relation("DriverLicenseBack")
   periodDocuments    CompliancePeriod[] @relation("PeriodDocument")
   crCompliancePeriods CompliancePeriod[] @relation("PeriodCrDocument")
   jobOrderReceipt    JobOrderReceipt?  @relation("ReceiptFile")

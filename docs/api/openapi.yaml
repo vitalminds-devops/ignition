@@ -1047,7 +1047,7 @@ paths:
       summary: "Download a file"
       tags:
         - "Files"
-      description: "**Permission:** read on the record that references it. **Stories:** AC-12.2, AC-22.2, AC-25.4.\n\nStreams the file with Content-Disposition and nosniff. 404 when the caller can't read the owning record."
+      description: "**Permission:** read on the record that references it. **Stories:** AC-12.2, AC-22.2, AC-25.4, AC-47.4.\n\nStreams the file with Content-Disposition and nosniff. 404 when the caller can't read the owning record. A LICENSE_IMAGE is readable by roles that can read license images (Admin, Fleet Officer) when it belongs to any license entry, voided ones included, or was replaced on one."
       x-permission: "read on the record that references it"
       parameters:
         - name: "fileId"
@@ -1776,7 +1776,7 @@ paths:
       summary: "Create a driver"
       tags:
         - "Drivers"
-      description: "**Permission:** create Driver. **Stories:** US-25.\n\n409 CONFLICT for a license number in use (AC-25.2). The issue date may be omitted or null. The expiry date is required and must follow a supplied issue date."
+      description: "**Permission:** create Driver. **Stories:** US-25.\n\n409 CONFLICT for a license number in use (AC-25.2). The issue date may be omitted or null. The expiry date is required and must follow a supplied issue date. The expiry and both images become the driver's first license entry (AC-25.1)."
       x-permission: "create Driver"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -1845,7 +1845,7 @@ paths:
       summary: "Edit a driver"
       tags:
         - "Drivers"
-      description: "**Permission:** update Driver. **Stories:** US-25."
+      description: "**Permission:** update Driver. **Stories:** US-25, AC-47.5.\n\nlicenseExpiresOn, licenseFrontFileId, and licenseBackFileId aren't accepted (400); they change only through the license entry endpoints."
       x-permission: "update Driver"
       parameters:
         - name: "driverId"
@@ -1958,7 +1958,7 @@ paths:
       summary: "Anonymize an inactive driver"
       tags:
         - "Drivers"
-      description: "**Permission:** manage Driver (Admin). **Stories:** NFR-08.\n\n422 DRIVER_ACTIVE unless inactive; deletes license images. Names become \"Anonymized\", birthdate 1900-01-01, contact +639000000000, license number \"ANONYMIZED\", and licenseKey ANON-{id}."
+      description: "**Permission:** manage Driver (Admin). **Stories:** NFR-08.\n\n422 DRIVER_ACTIVE unless inactive; deletes the images of every license entry, voided and replaced ones included. Names become \"Anonymized\", birthdate 1900-01-01, contact +639000000000, license number \"ANONYMIZED\", and licenseKey ANON-{id}."
       x-permission: "manage Driver (Admin)"
       parameters:
         - name: "driverId"
@@ -1979,6 +1979,175 @@ paths:
                 properties:
                   data:
                     "$ref": "#/components/schemas/Driver"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/BusinessRuleViolation"
+  "/drivers/{driverId}/licenses":
+    get:
+      operationId: "listDriverLicenses"
+      summary: "List a driver's license entries"
+      tags:
+        - "Drivers"
+      description: "**Permission:** read Driver (licenseFront, licenseBack). **Stories:** US-47, AC-47.3.\n\nEvery entry, voided ones included. Sort: expiresOn:desc, then createdAt:desc. 403 for roles that can't read license images; 404 when the driver isn't visible."
+      x-permission: "read Driver (licenseFront, licenseBack)"
+      parameters:
+        - name: "driverId"
+          in: "path"
+          required: true
+          schema:
+            "$ref": "#/components/schemas/Uuid"
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: "A page of results"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - "data"
+                  - "meta"
+                properties:
+                  data:
+                    type: "array"
+                    items:
+                      "$ref": "#/components/schemas/DriverLicense"
+                  meta:
+                    "$ref": "#/components/schemas/PaginationMeta"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+    post:
+      operationId: "createDriverLicense"
+      summary: "Add a renewed license"
+      tags:
+        - "Drivers"
+      description: "**Permission:** update Driver. **Stories:** US-47, AC-47.1, AC-47.2, BR-41.\n\nfrontFileId and backFileId are unused LICENSE_IMAGE uploads by the caller and must differ (400 on backFileId). 400 when expiresOn isn't after the driver's licenseIssuedOn (AC-25.3). 422 LICENSE_NOT_LATER when expiresOn isn't after the current license's expiry; the message shows the current expiry and details name expiresOn (AC-47.2). 422 DRIVER_INACTIVE, DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. The entry with the latest expiry becomes current, and the driver's licenseExpiresOn and licenseStatus follow it (BR-41). Audited as driver_license.created."
+      x-permission: "update Driver"
+      parameters:
+        - name: "driverId"
+          in: "path"
+          required: true
+          schema:
+            "$ref": "#/components/schemas/Uuid"
+        - "$ref": "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateDriverLicenseRequest"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - "data"
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/DriverLicense"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/BusinessRuleViolation"
+  "/driver-licenses/{licenseId}":
+    patch:
+      operationId: "updateDriverLicense"
+      summary: "Correct a license entry"
+      tags:
+        - "Drivers"
+      description: "**Permission:** update Driver. **Stories:** AC-47.4, BR-41.\n\nSend frontFileId or backFileId only to replace that image; the replaced image is kept, stays downloadable for roles that can read license images, and the audit trail records the change. 400 when expiresOn isn't after the driver's licenseIssuedOn or front and back would be the same file. 422 LICENSE_VOIDED, DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. Recalculates the current license (BR-41). Audited as driver_license.updated."
+      x-permission: "update Driver"
+      parameters:
+        - name: "licenseId"
+          in: "path"
+          required: true
+          schema:
+            "$ref": "#/components/schemas/Uuid"
+        - "$ref": "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/UpdateDriverLicenseRequest"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - "data"
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/DriverLicense"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "422":
+          "$ref": "#/components/responses/BusinessRuleViolation"
+  "/driver-licenses/{licenseId}/void":
+    post:
+      operationId: "voidDriverLicense"
+      summary: "Void a license entry"
+      tags:
+        - "Drivers"
+      description: "**Permission:** update Driver. **Stories:** AC-47.4, BR-41.\n\n422 LICENSE_VOIDED when already voided; LAST_LICENSE when it's the driver's only entry that isn't voided; DRIVER_ANONYMIZED. A voided entry stays listed and stops counting; the current license falls back to the next latest expiry (BR-41). Audited as driver_license.voided."
+      x-permission: "update Driver"
+      parameters:
+        - name: "licenseId"
+          in: "path"
+          required: true
+          schema:
+            "$ref": "#/components/schemas/Uuid"
+        - "$ref": "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/VoidDriverLicenseRequest"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - "data"
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/DriverLicense"
+        "400":
+          "$ref": "#/components/responses/ValidationFailed"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
@@ -2080,7 +2249,7 @@ paths:
       summary: "Assign or transfer a driver"
       tags:
         - "Assignments"
-      description: "**Permission:** create Assignment. **Stories:** AC-26.1, AC-26.2, AC-26.4, AC-26.5.\n\n409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED). Two requests racing for the same driver or vehicle: one wins, the other gets 409 ASSIGNMENT_CHANGED. On a transfer, the old assignment ends with reason \"Transferred to {plate}\" followed by the note; on a plain assign, the note is kept in the audit entry."
+      description: "**Permission:** create Assignment. **Stories:** AC-26.1, AC-26.2, AC-26.4, AC-26.5.\n\n409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED, from the current license, BR-41). Two requests racing for the same driver or vehicle: one wins, the other gets 409 ASSIGNMENT_CHANGED. On a transfer, the old assignment ends with reason \"Transferred to {plate}\" followed by the note; on a plain assign, the note is kept in the audit entry."
       x-permission: "create Assignment"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -5784,7 +5953,7 @@ components:
           "$ref": "#/components/schemas/Uuid"
     DashboardExpiry:
       type: "object"
-      description: "A future renewal or license expiry, including dates beyond the reminder window."
+      description: "A future renewal or license expiry (the driver's current license, BR-41), including dates beyond the reminder window."
       required: ["kind", "status", "dueDate", "daysLeft", "vehicle", "driver", "recordId"]
       properties:
         kind:
@@ -5825,7 +5994,7 @@ components:
           minimum: 0
     Driver:
       type: "object"
-      description: "Field-level: birthdate, contactNumber, licenseFront, licenseBack are present only for Admin and Fleet Officer"
+      description: "Field-level: birthdate, contactNumber, licenseFront, licenseBack are present only for Admin and Fleet Officer. licenseExpiresOn, licenseStatus, licenseFront, and licenseBack describe the current license entry (BR-41)."
       required:
         - "id"
         - "firstName"
@@ -5919,6 +6088,7 @@ components:
           "$ref": "#/components/schemas/Timestamp"
     CreateDriverRequest:
       type: "object"
+      description: "licenseExpiresOn, licenseFrontFileId, and licenseBackFileId become the driver's first license entry (AC-25.1)"
       required:
         - "firstName"
         - "lastName"
@@ -6022,12 +6192,99 @@ components:
           oneOf:
             - "$ref": "#/components/schemas/Date"
             - type: "null"
-        licenseExpiresOn:
+    DriverLicense:
+      type: "object"
+      description: "A license entry (BR-41). front and back are null after the driver is anonymized; createdBy is null for entries migrated from drivers recorded before license renewals."
+      required:
+        - "id"
+        - "driverId"
+        - "expiresOn"
+        - "isCurrent"
+        - "front"
+        - "back"
+        - "createdBy"
+        - "createdAt"
+        - "updatedAt"
+        - "voidReason"
+        - "voidedAt"
+        - "voidedBy"
+      properties:
+        id:
+          "$ref": "#/components/schemas/Uuid"
+        driverId:
+          "$ref": "#/components/schemas/Uuid"
+        expiresOn:
           "$ref": "#/components/schemas/Date"
-        licenseFrontFileId:
+        isCurrent:
+          type: "boolean"
+          description: "True for the non-voided entry with the latest expiry (BR-41)"
+        front:
+          oneOf:
+            - "$ref": "#/components/schemas/FileRef"
+            - type: "null"
+        back:
+          oneOf:
+            - "$ref": "#/components/schemas/FileRef"
+            - type: "null"
+        createdBy:
+          oneOf:
+            - "$ref": "#/components/schemas/PersonRef"
+            - type: "null"
+        createdAt:
+          "$ref": "#/components/schemas/Timestamp"
+        updatedAt:
+          "$ref": "#/components/schemas/Timestamp"
+        voidReason:
+          type:
+            - "string"
+            - "null"
+          maxLength: 500
+        voidedAt:
+          oneOf:
+            - "$ref": "#/components/schemas/Timestamp"
+            - type: "null"
+        voidedBy:
+          oneOf:
+            - "$ref": "#/components/schemas/PersonRef"
+            - type: "null"
+    CreateDriverLicenseRequest:
+      type: "object"
+      required:
+        - "expiresOn"
+        - "frontFileId"
+        - "backFileId"
+      additionalProperties: false
+      properties:
+        expiresOn:
+          "$ref": "#/components/schemas/Date"
+        frontFileId:
           "$ref": "#/components/schemas/Uuid"
-        licenseBackFileId:
+          description: "An unused LICENSE_IMAGE uploaded by the caller"
+        backFileId:
           "$ref": "#/components/schemas/Uuid"
+          description: "An unused LICENSE_IMAGE uploaded by the caller; not the same file as the front"
+    UpdateDriverLicenseRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        expiresOn:
+          "$ref": "#/components/schemas/Date"
+        frontFileId:
+          "$ref": "#/components/schemas/Uuid"
+          description: "Replaces the front image; the replaced image is kept"
+        backFileId:
+          "$ref": "#/components/schemas/Uuid"
+          description: "Replaces the back image; the replaced image is kept"
+    VoidDriverLicenseRequest:
+      type: "object"
+      required:
+        - "reason"
+      additionalProperties: false
+      properties:
+        reason:
+          type: "string"
+          maxLength: 500
+          minLength: 1
     Assignment:
       type: "object"
       required:

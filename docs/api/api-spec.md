@@ -52,7 +52,7 @@
 | GET | `/mechanics/{mechanicId}` | Get a mechanic | `read Mechanic` | US-36 |
 | PATCH | `/mechanics/{mechanicId}` | Edit or deactivate a mechanic | `manage Mechanic` | US-36, AC-36.3 |
 | POST | `/files` | Upload a file | `create File (the category must match a create or update right, e.g. ODOMETER_PHOTO needs create Checklist)` | US-09, US-22, US-25, US-27, US-28, US-31 |
-| GET | `/files/{fileId}` | Download a file | `read on the record that references it` | AC-12.2, AC-22.2, AC-25.4 |
+| GET | `/files/{fileId}` | Download a file | `read on the record that references it` | AC-12.2, AC-22.2, AC-25.4, AC-47.4 |
 | GET | `/files/{fileId}/thumbnail` | Download a thumbnail | `read on the record that references it` | US-27, US-31 |
 | GET | `/vehicles` | List vehicles | `read Vehicle` | US-08 |
 | POST | `/vehicles` | Register a vehicle | `create Vehicle` | US-04 |
@@ -72,10 +72,14 @@
 | GET | `/drivers` | List drivers | `read Driver` | US-25 |
 | POST | `/drivers` | Create a driver | `create Driver` | US-25 |
 | GET | `/drivers/{driverId}` | Get a driver | `read Driver` | US-25 |
-| PATCH | `/drivers/{driverId}` | Edit a driver | `update Driver` | US-25 |
+| PATCH | `/drivers/{driverId}` | Edit a driver | `update Driver` | US-25, AC-47.5 |
 | POST | `/drivers/{driverId}/deactivate` | Deactivate a driver | `update Driver` | AC-25.5 |
 | POST | `/drivers/{driverId}/activate` | Reactivate a driver | `update Driver` | BR-25 |
 | POST | `/drivers/{driverId}/anonymize` | Anonymize an inactive driver | `manage Driver (Admin)` | NFR-08 |
+| GET | `/drivers/{driverId}/licenses` | List a driver's license entries | `read Driver (licenseFront, licenseBack)` | US-47, AC-47.3 |
+| POST | `/drivers/{driverId}/licenses` | Add a renewed license | `update Driver` | US-47, AC-47.1, AC-47.2, BR-41 |
+| PATCH | `/driver-licenses/{licenseId}` | Correct a license entry | `update Driver` | AC-47.4, BR-41 |
+| POST | `/driver-licenses/{licenseId}/void` | Void a license entry | `update Driver` | AC-47.4, BR-41 |
 | GET | `/drivers/{driverId}/history` | Change history | `read Driver (office roles)` | AC-40.3 |
 | GET | `/assignments` | Assignment history | `read Assignment` | AC-26.6 |
 | POST | `/assignments` | Assign or transfer a driver | `create Assignment` | AC-26.1, AC-26.2, AC-26.4, AC-26.5 |
@@ -128,7 +132,7 @@
 | GET | `/health/live` | Liveness | `public` | NFR-05 |
 | GET | `/health/ready` | Readiness (database and uploads volume) | `public` | NFR-05 |
 
-98 operations.
+102 operations.
 
 ## 3. Endpoints
 
@@ -906,7 +910,7 @@ Uploads and downloads (ADR-0004).
 
 #### `GET /files/{fileId}`: Download a file
 - Permission: `read on the record that references it`
-- Notes: Streams the file with Content-Disposition and nosniff. 404 when the caller can't read the owning record.
+- Notes: Streams the file with Content-Disposition and nosniff. 404 when the caller can't read the owning record. A `LICENSE_IMAGE` is readable by roles that can read license images (Admin, Fleet Officer) when it belongs to any license entry, voided ones included, or was replaced on one.
 - Response 200: file stream (`application/octet-stream`)
 - Errors: 401, 404
 - Stories: AC-12.2, AC-22.2, AC-25.4
@@ -1635,7 +1639,7 @@ Expiry reminders (F4).
 #### `GET /reminders`: Expiring and expired items
 - Permission: `read Reminder (office roles)`
 - Query: `kind`, `status`, `page`, `pageSize`, `sort`
-- Notes: Sort: dueDate:asc (default). Registration and insurance of active, non-Disposed Company vehicles that are Expiring soon or Expired (BR-12); licenses join with T-2.1. `recordId` is the vehicle.
+- Notes: Sort: dueDate:asc (default). Registration and insurance of active, non-Disposed Company vehicles that are Expiring soon or Expired (BR-12); licenses join with T-2.1 and use each driver's current license (BR-41). `recordId` is the vehicle.
 - Response 200:
 ```json
 {
@@ -1753,7 +1757,7 @@ Drivers and licenses (F7).
 
 #### `POST /drivers`: Create a driver
 - Permission: `create Driver`
-- Returns 409 CONFLICT when the license number is already in use (AC-25.2). Omit `licenseIssuedOn` or send `null` when it is unknown. The expiry date is required and must follow any supplied issue date.
+- Returns 409 CONFLICT when the license number is already in use (AC-25.2). Omit `licenseIssuedOn` or send `null` when it is unknown. The expiry date is required and must follow any supplied issue date. The expiry and both images become the driver's first license entry (AC-25.1).
 - Request:
 ```json
 {
@@ -1879,7 +1883,7 @@ Drivers and licenses (F7).
 
 #### `PATCH /drivers/{driverId}`: Edit a driver
 - Permission: `update Driver`
-- Send `licenseIssuedOn: null` to clear the issue date. Omit the field to keep its current value.
+- Send `licenseIssuedOn: null` to clear the issue date. Omit the field to keep its current value. `licenseExpiresOn`, `licenseFrontFileId`, and `licenseBackFileId` aren't accepted (400 VALIDATION_FAILED); they change only through the license entry endpoints (AC-47.5).
 - Request:
 ```json
 {
@@ -1891,10 +1895,7 @@ Drivers and licenses (F7).
   "partnerId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
   "licenseNumber": "…",
   "licenseType": "PROFESSIONAL",
-  "licenseIssuedOn": "2026-11-24",
-  "licenseExpiresOn": "2026-11-24",
-  "licenseFrontFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-  "licenseBackFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+  "licenseIssuedOn": "2026-11-24"
 }
 ```
 - Response 200:
@@ -2061,7 +2062,7 @@ Drivers and licenses (F7).
 
 #### `POST /drivers/{driverId}/anonymize`: Anonymize an inactive driver
 - Permission: `manage Driver (Admin)`
-- Notes: 422 DRIVER_ACTIVE unless inactive; deletes license images. Names become "Anonymized", birthdate 1900-01-01, contact +639000000000, license number "ANONYMIZED", and `licenseKey` `ANON-{id}`.
+- Notes: 422 DRIVER_ACTIVE unless inactive; deletes the images of every license entry, voided and replaced ones included. Names become "Anonymized", birthdate 1900-01-01, contact +639000000000, license number "ANONYMIZED", and `licenseKey` `ANON-{id}`.
 - Response 200:
 ```json
 {
@@ -2113,6 +2114,208 @@ Drivers and licenses (F7).
 ```
 - Errors: 401, 403, 404, 422
 - Stories: NFR-08
+
+#### `GET /drivers/{driverId}/licenses`: List a driver's license entries
+- Permission: `read Driver (licenseFront, licenseBack)`
+- Query: `page`, `pageSize`
+- Notes: Every entry, voided ones included, sorted by `expiresOn` descending, then `createdAt` descending. `isCurrent` marks the current license (BR-41). `front` and `back` are null after the driver is anonymized; `createdBy` is null for entries migrated from drivers recorded before license renewals. 403 for roles that can't read license images; 404 when the driver isn't visible.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "expiresOn": "2031-11-24",
+      "isCurrent": true,
+      "front": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "category": "LICENSE_IMAGE",
+        "originalName": "license-front.jpg",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "back": {
+        "id": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f",
+        "category": "LICENSE_IMAGE",
+        "originalName": "license-back.jpg",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "createdBy": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z",
+      "voidReason": null,
+      "voidedAt": null,
+      "voidedBy": null
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 3,
+    "totalPages": 1
+  }
+}
+```
+- Errors: 400, 401, 403, 404
+- Stories: US-47, AC-47.3
+
+#### `POST /drivers/{driverId}/licenses`: Add a renewed license
+- Permission: `update Driver`
+- Notes: `frontFileId` and `backFileId` are unused `LICENSE_IMAGE` uploads by the caller (`POST /files`) and must be different files (400 on `backFileId`). 400 when `expiresOn` isn't after the driver's `licenseIssuedOn` (AC-25.3). 422 LICENSE_NOT_LATER when `expiresOn` isn't after the current license's expiry; the message shows the current expiry and `details` names `expiresOn` (AC-47.2). 422 DRIVER_INACTIVE, DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. The entry with the latest expiry becomes current, and the driver's `licenseExpiresOn` and `licenseStatus` follow it (BR-41). Audited as `driver_license.created`.
+- Request:
+```json
+{
+  "expiresOn": "2031-11-24",
+  "frontFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "backFileId": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f"
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "expiresOn": "2031-11-24",
+    "isCurrent": true,
+    "front": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-front.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "back": {
+      "id": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-back.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z",
+    "voidReason": null,
+    "voidedAt": null,
+    "voidedBy": null
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: US-47, AC-47.1, AC-47.2, BR-41
+
+#### `PATCH /driver-licenses/{licenseId}`: Correct a license entry
+- Permission: `update Driver`
+- Notes: Every field is optional. Send `frontFileId` or `backFileId` only to replace that image; the replaced image is kept, stays downloadable through `GET /files/{fileId}` for roles that can read license images, and the audit trail records the change. 400 when `expiresOn` isn't after the driver's `licenseIssuedOn` or the front and back would be the same file. 422 LICENSE_VOIDED ("A voided license can't be changed."), DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. Recalculates the current license (BR-41). Audited as `driver_license.updated`.
+- Request:
+```json
+{
+  "expiresOn": "2031-11-24",
+  "frontFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "backFileId": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "expiresOn": "2031-11-24",
+    "isCurrent": true,
+    "front": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-front.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "back": {
+      "id": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-back.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z",
+    "voidReason": null,
+    "voidedAt": null,
+    "voidedBy": null
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: AC-47.4, BR-41
+
+#### `POST /driver-licenses/{licenseId}/void`: Void a license entry
+- Permission: `update Driver`
+- Notes: 422 LICENSE_VOIDED when already voided; LAST_LICENSE ("A driver needs at least one license that isn't voided.") when it's the driver's only entry that isn't voided; DRIVER_ANONYMIZED. A voided entry stays listed and stops counting; the current license falls back to the next latest expiry (BR-41). Audited as `driver_license.voided`.
+- Request:
+```json
+{
+  "reason": "Wrong expiry date entered"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "expiresOn": "2031-11-24",
+    "isCurrent": false,
+    "front": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-front.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "back": {
+      "id": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-back.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z",
+    "voidReason": "Wrong expiry date entered",
+    "voidedAt": "2026-11-25T01:30:00.000Z",
+    "voidedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    }
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: AC-47.4, BR-41
 
 #### `GET /drivers/{driverId}/history`: Change history
 - Permission: `read Driver (office roles)`
@@ -2196,7 +2399,7 @@ Driver–vehicle assignments (F7).
 
 #### `POST /assignments`: Assign or transfer a driver
 - Permission: `create Assignment`
-- Notes: 409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED). Two requests racing for the same driver or vehicle: one wins, the other gets 409 ASSIGNMENT_CHANGED. On a transfer, the old assignment ends with reason "Transferred to {plate}" followed by the `note`; on a plain assign, the `note` is kept in the audit entry.
+- Notes: 409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED, from the current license, BR-41). Two requests racing for the same driver or vehicle: one wins, the other gets 409 ASSIGNMENT_CHANGED. On a transfer, the old assignment ends with reason "Transferred to {plate}" followed by the `note`; on a plain assign, the `note` is kept in the audit entry.
 - Request:
 ```json
 {
@@ -4932,7 +5135,7 @@ Dashboard (F12).
 - Query: `from`, `to`
 - Notes: Without dates, the range is the current Manila month. If one date is supplied, the other defaults to the corresponding boundary of that date's month. Fuel uses this date range. The other sections show current data.
 - Partial failures: `sectionErrors` lists the keys for authorized sections that failed to load. Their values are null and the other sections remain available.
-- Upcoming renewals and license expiries are ordered by due date. Items beyond the configured reminder window have status `UPCOMING`. Recent activity for non-Admins includes only records their role can read.
+- Upcoming renewals and license expiries (each driver's current license, BR-41) are ordered by due date. Items beyond the configured reminder window have status `UPCOMING`. Recent activity for non-Admins includes only records their role can read.
 - Response 200:
 ```json
 {
@@ -5165,7 +5368,10 @@ The health routes use the `/api` base URL.
 | `PERIOD_VOIDED` | 422 | The period is voided and can't change |
 | `DRIVER_INACTIVE` | 422 | The driver is inactive |
 | `DRIVER_ACTIVE` | 422 | Only inactive drivers can be anonymized |
-| `DRIVER_ANONYMIZED` | 422 | An anonymized driver can't be reactivated |
+| `DRIVER_ANONYMIZED` | 422 | An anonymized driver can't be reactivated or have license entries changed |
+| `LICENSE_NOT_LATER` | 422 | A renewal's expiry isn't after the current license's expiry, which the message shows (AC-47.2) |
+| `LICENSE_VOIDED` | 422 | The license entry is voided and can't change |
+| `LAST_LICENSE` | 422 | Can't void a driver's only license entry that isn't voided (BR-41) |
 | `VEHICLE_ALREADY_ASSIGNED` | 422 | The vehicle has another current driver |
 | `ODOMETER_BELOW_PREVIOUS` | 422 | Reading is below the previous reading for that vehicle (AC-14.3, AC-27.4) |
 | `ODOMETER_ABOVE_NEXT` | 422 | A back-dated fuel reading is above the next entry's reading for that vehicle |
