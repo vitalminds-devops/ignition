@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
 import { mkdtemp, open, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -162,19 +161,30 @@ export class ReportsService {
     const fileName = type + '.xlsx';
     const path = join(directory, fileName);
     const output = createWriteStream(path);
+    const warnCleanupFailed = (error: unknown) => {
+      this.logger.warn({
+        event: 'report.cleanup_failed',
+        error: error instanceof Error ? error.name : 'Error',
+      });
+    };
     const cleanup = async () => {
       if (!output.closed) {
+        // Not events.once: a late ExcelJS write fails after destroy, and that
+        // 'error' must not replace the export's own error (#301).
+        const closed = new Promise<void>((resolve) => {
+          output.once('close', () => {
+            resolve();
+          });
+        });
+        output.on('error', warnCleanupFailed);
         output.destroy();
-        await once(output, 'close');
+        await closed;
       }
       try {
         await rm(path, { force: true });
         await rmdir(directory);
       } catch (error) {
-        this.logger.warn({
-          event: 'report.cleanup_failed',
-          error: error instanceof Error ? error.name : 'Error',
-        });
+        warnCleanupFailed(error);
       }
     };
     try {
