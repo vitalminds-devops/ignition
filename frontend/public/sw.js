@@ -74,8 +74,13 @@ async function cachePageWithFiles(url) {
   const response = await fetch(url.pathname);
   if (!response.ok || response.redirected) return;
   const html = await response.clone().text();
-  // Files first: a cached page whose scripts aren't cached yet would open offline dead.
-  await cacheStaticUrls([...new Set(html.match(STATIC_IN_HTML) ?? [])]);
+  const files = [...new Set(html.match(STATIC_IN_HTML) ?? [])];
+  await cacheStaticUrls(files);
+  // A cached page whose scripts aren't cached would open offline dead, and a
+  // cached page isn't fetched again, so skip it until every file is in (#304).
+  const cache = await caches.open(STATIC_CACHE);
+  const cached = await Promise.all(files.map((file) => cache.match(file)));
+  if (!cached.every(Boolean)) return;
   await cacheDriverPage(url, response);
 }
 
@@ -97,6 +102,11 @@ async function cacheOfflinePages() {
   );
 }
 
+// A page that loaded while this worker activated missed the claim above and asks again.
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'CLAIM') event.waitUntil(self.clients.claim());
+});
+
 // The page sends what it loaded before this worker controlled it: its static files and itself.
 self.addEventListener('message', (event) => {
   if (event.data?.type !== 'CACHE_URLS' || !Array.isArray(event.data.urls))
@@ -110,10 +120,9 @@ self.addEventListener('message', (event) => {
     return;
   }
   event.waitUntil(
-    Promise.all([
-      cacheStaticUrls(urls),
-      cacheOfflinePages(),
-    ]).catch(() => undefined),
+    Promise.all([cacheStaticUrls(urls), cacheOfflinePages()]).catch(
+      () => undefined,
+    ),
   );
 });
 

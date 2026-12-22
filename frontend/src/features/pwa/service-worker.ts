@@ -26,10 +26,15 @@ function waitForController(buildId: string): Promise<ServiceWorker> {
 /** Registers the driver app's service worker, versioned per build so a deploy replaces it (AC-41.3). */
 export async function registerServiceWorker(buildId: string): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
-  await navigator.serviceWorker.register(
+  const registration = await navigator.serviceWorker.register(
     `/sw.js?v=${encodeURIComponent(buildId)}`,
   );
-  const controller = await waitForController(buildId);
+  const controlled = waitForController(buildId);
+  // A page that loads while the worker activates misses its clients.claim(), so ask again (#296).
+  const { active } = registration;
+  if (!navigator.serviceWorker.controller && isBuild(active, buildId))
+    active?.postMessage({ type: 'CLAIM' });
+  const controller = await controlled;
   // The page and its files loaded before this worker took control, so it hasn't cached them.
   const urls = performance
     .getEntriesByType('resource')

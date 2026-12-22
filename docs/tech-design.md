@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.10 · Updated 2026-12-17 · Owner: nodexmon · Based on PRD v3.1
+> Status: Approved · Version 0.11 · Updated 2026-12-23 · Owner: nodexmon · Based on PRD v3.1
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -75,7 +75,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 | `files` | Store, read, and thumbnail uploads; type and size checks; the private volume | F3, F6, F7, F8, F9 | – |
 | `vehicles` (in `src/vehicles/`) | Company and personal vehicles, plate uniqueness, manual status, derived status (BR-07), vehicle profile summary. Assignments and job orders report a vehicle's current driver and open job orders through `VehicleActivityRegistry`, so vehicles never imports them. | F2 | lookups, audit |
 | `compliance` (in `src/compliance/`) | Registration and insurance periods, overlap and void rules, compliance status (BR-08). Feeds vehicle responses, the vehicle `compliance` filter, and `initialPeriods` through `VehicleComplianceRegistry`, so vehicles never imports it. | F3 | vehicles, files, settings, audit |
-| `drivers` | Driver records, licenses, deactivation | F7 | lookups, files, assignments, audit |
+| `drivers` | Driver records, license entries (renewals, edits, voids, BR-41), deactivation | F7 | lookups, files, assignments, audit |
 | `assignments` | Assign, transfer, release, history, one current per driver and per vehicle | F7 | drivers, vehicles, audit |
 | `fuel` | Fuel entries, odometer order, price per liter, km per liter (BR-15) | F5 | vehicles, lookups, drivers, audit |
 | `job-orders` | Job orders, lifecycle state machine, approval, numbering, materials, receipts, PDF | F6 | vehicles, drivers, mechanics, spare-parts, files, audit |
@@ -90,6 +90,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 
 **Rules that cross modules**
 - **Derived vehicle status (BR-07)** is stored on the vehicle (`derivedStatus`) and recalculated by `VehiclesService.recalculateStatus(vehicleId, tx)` inside the same transaction as every change that affects it: assignment start or end, job order approval, start, hold, complete, cancel, and return to approval, plus manual status set or cleared. A stored value keeps vehicle lists filterable and dashboard counts cheap. A nightly consistency check recalculates all vehicles and logs any drift.
+- **Current driver license (BR-41)** is cached on the driver as `drivers.license_expires_on`, so reminders, the Expiring page, the dashboard, reports, driver list filters, and the assignment warning keep reading one column. Only `recalculateCurrentLicense(tx, driverId)` in `src/drivers/current-license.ts` writes it, in the same transaction as every license entry create, edit, or void.
 - **Compliance status (BR-08)** depends on today's date, so it's computed at query time from the periods and the reminder window, never stored. At under 300 vehicles a single grouped query is fast.
 - **Odometer readings** come from fuel entries, checklists, and job orders. `VehiclesService.getLatestOdometer(vehicleId)` returns the highest of the three, for warnings and the profile (AC-06.1, AC-17.3).
 - **Generated numbers:**
@@ -151,6 +152,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
   - `user.driverId` comes from the user row on the server.
   - Self-approval (BR-20) is `cannot('approve', 'JobOrder', { submittedById: user.id }).because('Another approver must approve this job order')`.
 - **Field rules:** `licenseNumber`, `birthdate`, `contactNumber`, and the license image ids on `Driver` are readable only by Admin and Fleet Officer. Other roles get them masked (last 4 characters) or omitted, as the API spec marks.
+- **License entries (US-47)** have no CASL subject of their own; the `Driver` rules cover them. Listing needs read on Driver's `licenseFront` and `licenseBack` fields, and adding, editing, or voiding needs update Driver, so only Admin and Fleet Officer get through and other roles get 403.
 - **Tenancy:** single tenant.
 
 ## 6. Integrations
@@ -274,7 +276,7 @@ sequenceDiagram
   C->>R: runDailyDigest(today)
   R->>D: INSERT job_runs (reminder-digest, date) ON CONFLICT DO NOTHING
   R->>D: Skip if today's run is SENT or NOTHING_TO_SEND
-  R->>D: Expiring and expired periods and licenses (window from settings)
+  R->>D: Expiring and expired periods and licenses (each driver's current license, BR-41; window from settings)
   alt nothing due
     R->>D: Mark run NOTHING_TO_SEND
   else items due
@@ -314,7 +316,7 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | NFR-05 Availability | Docker `restart: unless-stopped` with health checks; Uptime Kuma checks `/api/health/ready` and the web URL every minute with alerts to the team channel; deploys outside business hours. |
 | NFR-06 Backup and recovery | Host cron runs `deploy/backup.sh` nightly at 02:00 Manila: a `pg_dump` and a tar of the uploads volume, verified and checksummed, kept 7 days on the server and copied with rclone to an off-site remote (S3-compatible bucket or another host, behind an encrypting `crypt` remote) where they're kept 30 days (ADR-0009). Each successful run pings an Uptime Kuma push monitor, so a missed backup alerts the team. Restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
 | NFR-07 Audit | `audit_logs` table, append-only (no update or delete grants for the app's database role on it); written in the same transaction as the change by `AuditService.record(tx, …)` with a field-level before/after diff; masking of personal fields at write time. |
-| NFR-08 Retention | Records kept indefinitely within the 5-year minimum. An Admin report lists drivers inactive for more than 5 years; anonymizing a driver replaces personal fields and deletes their license images, audited. |
+| NFR-08 Retention | Records kept indefinitely within the 5-year minimum. An Admin report lists drivers inactive for more than 5 years; anonymizing a driver replaces personal fields and deletes the images of every license entry, voided and replaced ones included, audited. |
 | NFR-09 Compatibility | Next.js supported browsers; Playwright runs on Chromium, Firefox, and WebKit, with a mobile viewport (Pixel 7, iPhone 14) for driver flows. The driver pages install from Chrome on Android and from Safari on iOS (Add to Home Screen); offline flows are tested with Playwright `context.setOffline` (F15). |
 | NFR-10 Accessibility | shadcn/ui (Radix) components with labels and focus states; Playwright with `@axe-core/playwright` on the five key flows. |
 | NFR-11 Usability | Forms keep values on failed saves; API validation details shown on fields; one-screen driver checklist with large tap targets; plain error messages from `api-spec.md` codes. |
@@ -438,3 +440,4 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.8 | 2026-12-15 | Describe client-side page and form tutorials and browser-local visibility preferences for F16. See ADR-0013, approved by the dev on 2026-12-15. |
 | 0.9 | 2026-12-15 | Extend tutorial entry points to all authorized action workflows, including those with immediate effects. Approved by the dev on 2026-12-15. |
 | 0.10 | 2026-12-17 | Describe hand-entered job order numbers: the counter moves past them and duplicates return 409 (PRD v3.1, AC-17.4 to AC-17.6). Approved by the dev on 2026-12-17. |
+| 0.11 | 2026-12-23 | Describe driver license entries, the cached current license written by `recalculateCurrentLicense`, and their permissions and reminders (#298). |

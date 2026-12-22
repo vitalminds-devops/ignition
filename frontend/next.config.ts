@@ -14,6 +14,7 @@ const config: NextConfig = {
   agentRules: false,
   experimental: {
     turbopackFileSystemCacheForDev: false,
+    agentUpgrade: false
   },
   async headers() {
     return [

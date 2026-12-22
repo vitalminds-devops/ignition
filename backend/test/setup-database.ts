@@ -81,17 +81,55 @@ function readTestUrl(
   return url;
 }
 
-async function applyMigrations(connection: Client): Promise<void> {
-  const migrations = new URL('../prisma/migrations/', import.meta.url);
-  const entries = await readdir(migrations, { withFileTypes: true });
+const migrationsDir = new URL('../prisma/migrations/', import.meta.url);
+
+async function applyMigrations(
+  connection: Client,
+  include: (name: string) => boolean = () => true,
+): Promise<void> {
+  const entries = await readdir(migrationsDir, { withFileTypes: true });
   for (const name of entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
+    .filter(include)
     .sort()) {
     const sql = await readFile(
-      new URL(`${name}/migration.sql`, migrations),
+      new URL(`${name}/migration.sql`, migrationsDir),
       'utf8',
     );
     await connection.query(sql);
   }
+}
+
+/**
+ * For data migration tests: a fresh schema migrated up to, not including,
+ * `migration`. Seed old-shape rows with `client`, then call `applyMigration`.
+ */
+export async function setupSchemaBefore(migration: string): Promise<{
+  client: Client;
+  applyMigration: () => Promise<void>;
+  cleanup: () => Promise<void>;
+}> {
+  const owner = readTestUrl('TEST_MIGRATION_DATABASE_URL');
+  // This identifier only contains a fixed prefix and hex from randomUUID.
+  const schema = `"migration_${randomUUID().replaceAll('-', '')}"`;
+  const client = new Client({
+    connectionString: owner.href,
+    connectionTimeoutMillis: 3_000,
+  });
+  await client.connect();
+  await client.query(`CREATE SCHEMA ${schema}`);
+  await client.query(`SET search_path TO ${schema}, pg_catalog`);
+  await applyMigrations(client, (name) => name < migration);
+  return {
+    client,
+    applyMigration: () => applyMigrations(client, (name) => name === migration),
+    cleanup: async () => {
+      try {
+        await client.query(`DROP SCHEMA ${schema} CASCADE`);
+      } finally {
+        await client.end();
+      }
+    },
+  };
 }

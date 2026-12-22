@@ -35,8 +35,15 @@ function manilaDay(offsetDays: number): string {
   return manila.toISOString().slice(0, 10);
 }
 
-/** Seeds a Company vehicle whose registration expires in 10 days and insurance is long valid. */
-async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
+/**
+ * Seeds a Company vehicle whose insurance is long valid and whose registration
+ * expires in 10 days, or later when given; optionally marked Has top load.
+ */
+async function seedExpiringVehicle(
+  api: APIRequestContext,
+  csrf: string,
+  { registrationEnds = manilaDay(10), hasTopLoad = false } = {},
+) {
   const headers = { 'X-CSRF-Token': csrf };
   // A Fleet Officer can't add lookups, so the run needs seeded values (CI seeds a test company).
   const lookup = async (type: string) => {
@@ -82,8 +89,9 @@ async function seedExpiringVehicle(api: APIRequestContext, csrf: string) {
       model: 'Hilux',
       companyId: await lookup('VEHICLE_COMPANY'),
       categoryId: await lookup('VEHICLE_CATEGORY'),
+      hasTopLoad,
       initialPeriods: [
-        await period('REGISTRATION', manilaDay(-355), manilaDay(10)),
+        await period('REGISTRATION', manilaDay(-355), registrationEnds),
         await period('INSURANCE', manilaDay(-30), manilaDay(330)),
       ],
     },
@@ -176,6 +184,56 @@ test('J5 renews an expiring registration and the vehicle returns to Compliant', 
     await expect(registration.getByText('Upcoming')).toBeVisible();
     await expect(page.getByText(/^Valid to /).first()).toBeVisible();
     await expect(page.getByText('Expires in 10 days')).toBeHidden();
+    await page.goto('/compliance?q=' + encodeURIComponent(plate));
+    const row = page.getByRole('row').filter({ hasText: plate });
+    await expect(row.getByText('Compliant')).toBeVisible();
+  });
+});
+
+test('J5 adds a top load period and the top load vehicle becomes Compliant (US-46)', async ({
+  page,
+}) => {
+  const me = await page.request.get(API + '/auth/me');
+  const { csrfToken } = ((await me.json()) as { data: { csrfToken: string } })
+    .data;
+  const plate = await seedExpiringVehicle(page.request, csrfToken, {
+    registrationEnds: manilaDay(300),
+    hasTopLoad: true,
+  });
+
+  await test.step('the board shows the missing top load under the Top load type', async () => {
+    await page.goto('/compliance?q=' + encodeURIComponent(plate));
+    await page.getByRole('combobox', { name: 'Type' }).click();
+    await page.getByRole('option', { name: 'Top load' }).click();
+    await page.getByRole('tab', { name: 'Missing' }).click();
+    await expect(page).toHaveURL(/type=TOP_LOAD&status=MISSING/);
+    const row = page.getByRole('row').filter({ hasText: plate });
+    await expect(row.getByText('Missing').first()).toBeVisible();
+    await row.getByRole('link', { name: plate }).click();
+  });
+
+  await test.step('add the top load period with its one document', async () => {
+    await expect(page).toHaveURL(/\/vehicles\/[a-f0-9-]+\?tab=compliance$/);
+    await page.getByRole('button', { name: 'Add top load period' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add top load period' });
+    await dialog.getByLabel('Reference number').fill('TL-' + plate.slice(3));
+    await expect(dialog.getByLabel('CR', { exact: true })).toHaveCount(0);
+    await dialog.getByLabel('Document', { exact: true }).setInputFiles({
+      name: 'top-load.pdf',
+      mimeType: 'application/pdf',
+      buffer: PDF,
+    });
+    await expect(dialog.getByText('top-load.pdf')).toBeVisible();
+    await checkAccessibility(page);
+    await dialog.getByRole('button', { name: 'Add period' }).click();
+    await expect(dialog).toBeHidden();
+    const topLoad = page.getByRole('region', { name: 'Top load' });
+    await expect(
+      topLoad.getByRole('link', { name: 'Download document' }),
+    ).toBeVisible();
+  });
+
+  await test.step('the vehicle is Compliant with all three types active', async () => {
     await page.goto('/compliance?q=' + encodeURIComponent(plate));
     const row = page.getByRole('row').filter({ hasText: plate });
     await expect(row.getByText('Compliant')).toBeVisible();

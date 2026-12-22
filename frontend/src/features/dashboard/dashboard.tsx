@@ -56,6 +56,7 @@ const complianceLabels = {
 const renewalLabels = {
   REGISTRATION: 'Registration',
   INSURANCE: 'Insurance',
+  TOP_LOAD: 'Top load',
   DRIVER_LICENSE: 'Driver license',
 };
 const labels: Record<keyof DashboardSections, string> = {
@@ -139,7 +140,10 @@ export function Dashboard({
   const selected = draft ?? { from: data?.from, to: data?.to };
   const approval = data?.jobOrders?.awaitingMyApproval;
   const complianceTotal = data?.compliance
-    ? Object.values(data.compliance.counts).reduce((sum, count) => sum + count, 0)
+    ? Object.values(data.compliance.counts).reduce(
+        (sum, count) => sum + count,
+        0,
+      )
     : 0;
 
   function widget(
@@ -191,17 +195,15 @@ export function Dashboard({
       {canApprove && approval !== undefined && (
         <ApprovalNotice count={approval} />
       )}
-      {widget(
-        'fleet',
-        data?.fleet && (
-          <Fleet data={data.fleet} />
-        ),
-      )}
+      {widget('fleet', data?.fleet && <Fleet data={data.fleet} />)}
       {widget(
         'compliance',
         data?.compliance && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" data-tour="dashboard-compliance-status">
+            <div
+              className="grid grid-cols-2 gap-3 xl:grid-cols-4"
+              data-tour="dashboard-compliance-status"
+            >
               {Object.entries(data.compliance.counts).map(([key, count]) => {
                 const status = key as keyof typeof complianceStyles;
                 const style = complianceStyles[status];
@@ -217,11 +219,18 @@ export function Dashboard({
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <span className={`size-2 rounded-full ${style.dot}`} />
                       {complianceLabels[status]}
-                      <ArrowUpRight aria-hidden className="ml-auto size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
+                      <ArrowUpRight
+                        aria-hidden
+                        className="ml-auto size-3.5 opacity-0 transition-opacity group-hover:opacity-100"
+                      />
                     </div>
                     <div className="mt-3 flex items-baseline gap-2">
-                      <span className="text-2xl font-semibold tabular-nums">{count}</span>
-                      <span className="text-xs text-muted-foreground">{percent}%</span>
+                      <span className="text-2xl font-semibold tabular-nums">
+                        {count}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {percent}%
+                      </span>
                     </div>
                     <Progress
                       value={percent}
@@ -233,18 +242,30 @@ export function Dashboard({
               })}
             </div>
 
-            <section aria-labelledby="upcoming-expiries-title" className="space-y-3">
+            <section
+              aria-labelledby="upcoming-expiries-title"
+              className="space-y-3"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 id="upcoming-expiries-title" className="font-medium">Upcoming renewals and expiries</h3>
-                  <p className="text-sm text-muted-foreground">The next items that need attention</p>
+                  <h3 id="upcoming-expiries-title" className="font-medium">
+                    Upcoming renewals and expiries
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    The next items that need attention
+                  </p>
                 </div>
                 <Button asChild variant="outline" size="sm">
-                  <Link href="/expiring">Open expiry board <ArrowUpRight aria-hidden /></Link>
+                  <Link href="/expiring">
+                    Open expiry board <ArrowUpRight aria-hidden />
+                  </Link>
                 </Button>
               </div>
               {data.compliance.upcoming.length ? (
-                <ItemGroup aria-label="Upcoming renewals and expiries" className="rounded-xl border bg-card px-3">
+                <ItemGroup
+                  aria-label="Upcoming renewals and expiries"
+                  className="rounded-xl border bg-card px-3"
+                >
                   {data.compliance.upcoming.map((item, index) => {
                     const href = item.vehicle
                       ? `/vehicles/${item.vehicle.id}?tab=compliance`
@@ -256,25 +277,40 @@ export function Dashboard({
                         {index > 0 && <ItemSeparator />}
                         <Item role="listitem" size="sm" className="px-1">
                           <ItemMedia>
-                            <CalendarDays aria-hidden className="size-4 text-muted-foreground" />
+                            <CalendarDays
+                              aria-hidden
+                              className="size-4 text-muted-foreground"
+                            />
                           </ItemMedia>
                           <ItemContent>
                             <ItemTitle>
                               {item.vehicle ? (
-                                <Link href={`/vehicles/${item.vehicle.id}?tab=compliance`} aria-label={`View vehicle ${item.vehicle.plateNumber}`}>
-                                  <PlateChip>{item.vehicle.plateNumber}</PlateChip>
+                                <Link
+                                  href={`/vehicles/${item.vehicle.id}?tab=compliance`}
+                                  aria-label={`View vehicle ${item.vehicle.plateNumber}`}
+                                >
+                                  <PlateChip>
+                                    {item.vehicle.plateNumber}
+                                  </PlateChip>
                                 </Link>
                               ) : item.driver && href ? (
-                                <Link href={href} className="hover:underline">{item.driver.name}</Link>
+                                <Link href={href} className="hover:underline">
+                                  {item.driver.name}
+                                </Link>
                               ) : (
-                                item.driver?.name ?? 'Record'
+                                (item.driver?.name ?? 'Record')
                               )}
                             </ItemTitle>
-                            <ItemDescription>{renewalLabels[item.kind]}</ItemDescription>
+                            <ItemDescription>
+                              {renewalLabels[item.kind]}
+                            </ItemDescription>
                           </ItemContent>
                           <ItemActions className="ml-auto flex-col items-end gap-0.5 sm:flex-row sm:gap-2">
                             <span className="text-sm text-muted-foreground">
-                              Due <time dateTime={item.dueDate}>{formatManilaDate(item.dueDate)}</time>
+                              Due{' '}
+                              <time dateTime={item.dueDate}>
+                                {formatManilaDate(item.dueDate)}
+                              </time>
                             </span>
                           </ItemActions>
                         </Item>
@@ -286,7 +322,10 @@ export function Dashboard({
                 <Empty className="min-h-36 rounded-xl border bg-card p-6">
                   <EmptyHeader>
                     <EmptyTitle>No upcoming expiries</EmptyTitle>
-                    <EmptyDescription>Renewals and license expiries will appear here when they are due.</EmptyDescription>
+                    <EmptyDescription>
+                      Renewals and license expiries will appear here when they
+                      are due.
+                    </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               )}
@@ -300,23 +339,37 @@ export function Dashboard({
           data?.jobOrders && (
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                {data.jobOrders.awaitingApproval + data.jobOrders.inProgress + data.jobOrders.onHold}{' '}
+                {data.jobOrders.awaitingApproval +
+                  data.jobOrders.inProgress +
+                  data.jobOrders.onHold}{' '}
                 job orders across approval, active, and paused work
               </p>
-              <ItemGroup aria-label="Job orders by status" className="rounded-xl border bg-card px-3">
+              <ItemGroup
+                aria-label="Job orders by status"
+                className="rounded-xl border bg-card px-3"
+              >
                 <Item role="listitem" size="sm" className="px-1">
                   <ItemContent>
                     <ItemTitle>
-                      <Link href="/job-orders?status=FOR_APPROVAL" className="hover:underline">
+                      <Link
+                        href="/job-orders?status=FOR_APPROVAL"
+                        className="hover:underline"
+                      >
                         Open approval queue
                       </Link>
                     </ItemTitle>
-                    <ItemDescription>Review work waiting for a decision</ItemDescription>
+                    <ItemDescription>
+                      Review work waiting for a decision
+                    </ItemDescription>
                   </ItemContent>
                   <ItemActions className="ml-auto grid grid-cols-[3rem_9rem] gap-2">
-                    <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.jobOrders.awaitingApproval}</span>
+                    <span className="w-12 text-right text-lg font-semibold tabular-nums">
+                      {data.jobOrders.awaitingApproval}
+                    </span>
                     <span className="flex w-36 justify-end">
-                      <StatusBadge tone="progress" icon="waiting">For approval</StatusBadge>
+                      <StatusBadge tone="progress" icon="waiting">
+                        For approval
+                      </StatusBadge>
                     </span>
                   </ItemActions>
                 </Item>
@@ -324,14 +377,21 @@ export function Dashboard({
                 <Item role="listitem" size="sm" className="px-1">
                   <ItemContent>
                     <ItemTitle>
-                      <Link href="/job-orders?status=IN_PROGRESS" className="hover:underline">
+                      <Link
+                        href="/job-orders?status=IN_PROGRESS"
+                        className="hover:underline"
+                      >
                         View work underway
                       </Link>
                     </ItemTitle>
-                    <ItemDescription>Job orders currently being worked on</ItemDescription>
+                    <ItemDescription>
+                      Job orders currently being worked on
+                    </ItemDescription>
                   </ItemContent>
                   <ItemActions className="ml-auto grid grid-cols-[3rem_9rem] gap-2">
-                    <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.jobOrders.inProgress}</span>
+                    <span className="w-12 text-right text-lg font-semibold tabular-nums">
+                      {data.jobOrders.inProgress}
+                    </span>
                     <span className="flex w-36 justify-end">
                       <StatusBadge tone="progress">In progress</StatusBadge>
                     </span>
@@ -341,16 +401,25 @@ export function Dashboard({
                 <Item role="listitem" size="sm" className="px-1">
                   <ItemContent>
                     <ItemTitle>
-                      <Link href="/job-orders?status=ON_HOLD" className="hover:underline">
+                      <Link
+                        href="/job-orders?status=ON_HOLD"
+                        className="hover:underline"
+                      >
                         Review paused work
                       </Link>
                     </ItemTitle>
-                    <ItemDescription>Job orders waiting for follow-up</ItemDescription>
+                    <ItemDescription>
+                      Job orders waiting for follow-up
+                    </ItemDescription>
                   </ItemContent>
                   <ItemActions className="ml-auto grid grid-cols-[3rem_9rem] gap-2">
-                    <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.jobOrders.onHold}</span>
+                    <span className="w-12 text-right text-lg font-semibold tabular-nums">
+                      {data.jobOrders.onHold}
+                    </span>
                     <span className="flex w-36 justify-end">
-                      <StatusBadge tone="warning" icon="pause">On hold</StatusBadge>
+                      <StatusBadge tone="warning" icon="pause">
+                        On hold
+                      </StatusBadge>
                     </span>
                   </ItemActions>
                 </Item>
@@ -361,18 +430,28 @@ export function Dashboard({
         {widget(
           'checklists',
           data?.checklists && (
-            <ItemGroup aria-label="Checklists needing attention" className="rounded-xl border bg-card px-3">
+            <ItemGroup
+              aria-label="Checklists needing attention"
+              className="rounded-xl border bg-card px-3"
+            >
               <Item role="listitem" size="sm" className="px-1">
                 <ItemContent>
                   <ItemTitle>
-                    <Link href="/checklists?hasIssues=true" className="hover:underline">
+                    <Link
+                      href="/checklists?hasIssues=true"
+                      className="hover:underline"
+                    >
                       Review flagged inspections
                     </Link>
                   </ItemTitle>
-                  <ItemDescription>Checklists reporting one or more issues</ItemDescription>
+                  <ItemDescription>
+                    Checklists reporting one or more issues
+                  </ItemDescription>
                 </ItemContent>
                 <ItemActions className="ml-auto grid grid-cols-[3rem_6rem] gap-2">
-                  <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.checklists.flagged}</span>
+                  <span className="w-12 text-right text-lg font-semibold tabular-nums">
+                    {data.checklists.flagged}
+                  </span>
                   <span className="flex w-24 justify-end">
                     <StatusBadge tone="danger">Issues</StatusBadge>
                   </span>
@@ -382,14 +461,19 @@ export function Dashboard({
               <Item role="listitem" size="sm" className="px-1">
                 <ItemContent>
                   <ItemTitle>
-                    <Link href="/checklists?overdue=true" className="hover:underline">
+                    <Link
+                      href="/checklists?overdue=true"
+                      className="hover:underline"
+                    >
                       Review overdue checklists
                     </Link>
                   </ItemTitle>
                   <ItemDescription>Open for more than 24 hours</ItemDescription>
                 </ItemContent>
                 <ItemActions className="ml-auto grid grid-cols-[3rem_6rem] gap-2">
-                  <span className="w-12 text-right text-lg font-semibold tabular-nums">{data.checklists.overdue}</span>
+                  <span className="w-12 text-right text-lg font-semibold tabular-nums">
+                    {data.checklists.overdue}
+                  </span>
                   <span className="flex w-24 justify-end">
                     <StatusBadge tone="warning">Overdue</StatusBadge>
                   </span>
@@ -445,8 +529,8 @@ export function Dashboard({
       <div className="grid gap-5 xl:grid-cols-2 empty:hidden">
         {widget(
           'lowStockParts',
-          data?.lowStockParts && (
-            data.lowStockParts.length ? (
+          data?.lowStockParts &&
+            (data.lowStockParts.length ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
@@ -509,22 +593,25 @@ export function Dashboard({
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
-            )
-          ),
+            )),
         )}
         {widget(
           'recentActivity',
-          data?.recentActivity && (
-            data.recentActivity.length ? (
-              <ItemGroup aria-label="Recent activity" className="rounded-xl border bg-card px-3">
+          data?.recentActivity &&
+            (data.recentActivity.length ? (
+              <ItemGroup
+                aria-label="Recent activity"
+                className="rounded-xl border bg-card px-3"
+              >
                 {data.recentActivity.map((entry, index) => {
-                  const initials = entry.actor?.name
-                    .trim()
-                    .split(/\s+/)
-                    .map((name) => name[0])
-                    .slice(0, 2)
-                    .join("")
-                    .toUpperCase() || "S";
+                  const initials =
+                    entry.actor?.name
+                      .trim()
+                      .split(/\s+/)
+                      .map((name) => name[0])
+                      .slice(0, 2)
+                      .join('')
+                      .toUpperCase() || 'S';
                   return (
                     <Fragment key={entry.id}>
                       {index > 0 && <ItemSeparator />}
@@ -539,8 +626,8 @@ export function Dashboard({
                             {entry.description}
                           </ItemTitle>
                           <ItemDescription>
-                            {entry.actor?.name ?? "System"}
-                            {" | "}
+                            {entry.actor?.name ?? 'System'}
+                            {' | '}
                             <time dateTime={entry.createdAt}>
                               {formatManilaDateTime(entry.createdAt)}
                             </time>
@@ -560,8 +647,7 @@ export function Dashboard({
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
-            )
-          ),
+            )),
         )}
       </div>
     </div>
@@ -624,13 +710,18 @@ function Fleet({ data }: { data: NonNullable<DashboardSections['fleet']> }) {
               strokeWidth={0}
             >
               {chartData.map((entry) => (
-                <Cell key={entry.status} fill={`var(--color-${entry.status})`} />
+                <Cell
+                  key={entry.status}
+                  fill={`var(--color-${entry.status})`}
+                />
               ))}
             </Pie>
           </PieChart>
         </ChartContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-3xl font-semibold tabular-nums">{data.total}</span>
+          <span className="text-3xl font-semibold tabular-nums">
+            {data.total}
+          </span>
           <span className="text-xs text-muted-foreground">Total vehicles</span>
         </div>
       </div>
@@ -641,12 +732,22 @@ function Fleet({ data }: { data: NonNullable<DashboardSections['fleet']> }) {
             href={`/vehicles?status=${status}`}
             className="group flex min-w-0 items-center gap-2 rounded-lg border p-3 transition-colors hover:bg-muted"
           >
-            <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+            <span
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: color }}
+            />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs text-muted-foreground">{label}</span>
-              <span className="text-lg font-semibold tabular-nums">{value}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {label}
+              </span>
+              <span className="text-lg font-semibold tabular-nums">
+                {value}
+              </span>
             </span>
-            <ArrowUpRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+            <ArrowUpRight
+              aria-hidden
+              className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
+            />
           </Link>
         ))}
       </div>
@@ -662,9 +763,7 @@ function Stats({
   className?: string;
 }) {
   return (
-    <div
-      className={`grid grid-cols-2 gap-2 lg:grid-rows-2 ${className ?? ''}`}
-    >
+    <div className={`grid grid-cols-2 gap-2 lg:grid-rows-2 ${className ?? ''}`}>
       {children}
     </div>
   );
@@ -788,9 +887,10 @@ function Fuel({
           >
             {data.topVehicles.map(({ vehicle, liters, spend }) => {
               const amount = Number(spend.amount);
-              const width = highestVehicleSpend > 0
-                ? (amount / highestVehicleSpend) * 100
-                : 0;
+              const width =
+                highestVehicleSpend > 0
+                  ? (amount / highestVehicleSpend) * 100
+                  : 0;
               return (
                 <div
                   key={vehicle.id}

@@ -1,6 +1,6 @@
 # UI pages and flows: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.6 · Updated 2026-12-17 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
+> Status: Approved · Version 0.7 · Updated 2026-12-23 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
@@ -132,7 +132,7 @@ app/
 - Layout, top to bottom:
   - "Awaiting my approval" banner (approvers, AC-38.6).
   - Fleet status counts as stat cards, each linking to `/vehicles?status=` (AC-38.1).
-  - Compliance counts plus a list of the next 10 renewals and license expiries (AC-38.2).
+  - Compliance counts plus a list of the next 10 renewals (registration, insurance, top load) and license expiries (AC-38.2).
   - Job orders: for approval, in progress, on hold. Checklists: flagged, overdue (AC-38.3).
   - Fuel for the range: liters and spend for vehicles vs containers, average price per liter, fleet km/L, and a bar chart of the top 10 vehicles by spend (AC-38.4).
   - Low-stock parts and the 10 latest activity entries (AC-38.5).
@@ -146,7 +146,7 @@ app/
 - Data: `GET /reminders` (kind, status; most urgent first)
 - Actions: open the vehicle's compliance tab, or the driver page
 - Empty: "Nothing is expiring soon." (the window is in Admin settings, which other office roles can't read)
-- Components: DataTable, *app* ComplianceBadge, Tabs (All · Registration · Insurance; Licenses joins with T-2.1)
+- Components: DataTable, *app* ComplianceBadge, Tabs (All · Registration · Insurance · Top load · Licenses)
 - Stories: US-13, AC-13.1
 
 ### `/vehicles`: Vehicles
@@ -180,7 +180,7 @@ app/
   | Tab | Data | Notes |
   |---|---|---|
   | Overview | `GET /vehicles/{id}/summary?from&to` | Fuel liters, spend, distance, km/L; maintenance cost (AC-06.2, AC-06.3). A bar chart shows liters per month in the range, for roles that read fuel |
-  | Compliance | `GET /vehicles/{id}/compliance-periods` | Registration and Insurance timelines list Upcoming, Active, Expiring, Expired, and Voided periods. Each period offers **View document** and **Download**. Add, edit, and void actions follow §4.6. |
+  | Compliance | `GET /vehicles/{id}/compliance-periods` | Registration, Insurance, and Top load timelines list Upcoming, Active, Expiring, Expired, and Voided periods. Each period offers **View document** and **Download**. Add, edit, and void actions follow §4.6. Without **Has top load**, the Top load section says "Not applicable" and has no Add; its existing periods stay listed and can still be edited or voided (AC-46.2, AC-46.3). |
   | Job orders | `GET /job-orders?vehicleId=` | Number, type, status, total for orders requested in the range; the range total (non-cancelled) comes from `GET /vehicles/{id}/summary` |
   | Fuel | `GET /fuel-entries?vehicleId=` | With totals from `meta.totals` |
   | Trips | `GET /checklists?vehicleId=` | Flagged and overdue badges |
@@ -191,7 +191,8 @@ app/
 
 - Personal vehicles show only Overview (fuel only), Fuel, and History, with no status or compliance (BR-07a).
 - Each tab appears once its data exists: M1 ships Compliance and History (History only for Personal vehicles); the others join with their tasks.
-- ComplianceBadge: Active or Compliant is plain secondary text ("Valid to 14 Mar 2027"); Expiring soon is `warning` ("Expires in 12 days"); Expired ("Expired 24 Nov 2026") and Missing are `danger`; Upcoming is `neutral` ("Starts 11 Dec 2026").
+- The header shows Registration, Insurance, and (where it applies, BR-40) Top load status (AC-06.1).
+- ComplianceBadge: Not applicable is plain secondary text; Active or Compliant is plain secondary text ("Valid to 14 Mar 2027"); Expiring soon is `warning` ("Expires in 12 days"); Expired ("Expired 24 Nov 2026") and Missing are `danger`; Upcoming is `neutral` ("Starts 11 Dec 2026").
 - States: tab-level loading, empty ("No fuel entries for this vehicle in this range"), and error. A Disposed vehicle gets a banner, and the create actions are hidden (AC-07.5).
 - Components: Card, Tabs, Badge, DataTable, Dialog, AlertDialog, Chart (fuel by month), DropdownMenu (actions), *app* HistoryList, *app* FileLink
 - Stories: US-06, US-07, US-09 to US-11, AC-35.3, AC-40.3
@@ -199,16 +200,18 @@ app/
 ### `/compliance`: Compliance board
 - Roles: office roles
 - Data: `GET /compliance` (overall, type, status, q; most urgent first)
-- Actions: row → vehicle Compliance tab; "Add period" opens the period Dialog for that vehicle (create CompliancePeriod)
+- Columns: Plate, Vehicle, Registration, Insurance, Top load (Not applicable where BR-40 excludes it), Overall
+- Filters: a Type select (All types · Registration · Insurance · Top load). With All types the status tabs filter `overall`; with a type they filter that type's `status`, and Top load adds a Not applicable tab (AC-12.1)
+- Actions: row → vehicle Compliance tab; the row's ⋯ menu offers "Add registration period", "Add insurance period", and, where top load applies, "Add top load period" (create CompliancePeriod)
 - Empty: "No company vehicles yet."
-- Components: DataTable, ComplianceBadge, Tabs (All · Expired · Expiring soon · Missing)
+- Components: DataTable, ComplianceBadge, Select, Tabs (All · Expired · Expiring soon · Missing, plus Not applicable for Top load)
 - Stories: US-12
 
 ### `/drivers` and `/drivers/{id}`
 - Roles: office roles read; Admin and Fleet Officer create and edit
 - New driver on `/drivers` and Edit on `/drivers/{id}` open Dialogs (§4.7); each row's ⋯ menu has Edit and View details. `/drivers/new` redirects to `/drivers` and `/drivers/{id}/edit` to the driver.
-- Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
-- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images. **View front** and **View back** open an in-app dialog for the PDF, JPG, or PNG. **Download front** and **Download back** save each original.
+- Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /drivers/{id}/licenses` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
+- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and the **License history** (US-47, #299). It lists every license entry, latest expiry first: "Valid until {date}" and a status like a compliance period (#321): plain **Current** on the current license (BR-41), an **Expiring soon** warning badge on it inside the reminder window, and plain "Expired {date}" on any entry past its expiry, like "Ended" (the driver header keeps the Expired badge), front and back (**View front** and **View back** open an in-app dialog for the PDF, JPG, or PNG; **Download front** and **Download back** save each original), and "Added by {name} on {date}", or "Added before license history" for entries the migration created (#321). Voided entries are struck through with their reason. **Load older licenses** shows when there are more. The License section's expiry and status badge describe the current license.
 - The History tab shows masked audit entries for the driver (AC-40.3).
 - For Admins and Fleet Officers, the Person section has a **Login** row: "Has login" or "No login" (AC-25.6). Admins also get **Open user** (to `/admin/users/{id}`) when there is one.
 - Actions:
@@ -218,6 +221,9 @@ app/
   - Activate.
   - Anonymize (Admin, inactive only): AlertDialog asking to type the driver's last name → `POST /drivers/{id}/anonymize`.
   - Assign vehicle: Dialog, §4.8.
+  - Add renewed license (Admin and Fleet Officer; active, non-anonymized driver): Dialog, §4.7a → `POST /drivers/{id}/licenses`.
+  - Edit on a license entry that isn't voided: Dialog, §4.7a → `PATCH /driver-licenses/{id}`.
+  - Void on a license entry that isn't voided: reason Dialog ("Void this license?", "It stays in the license history as Voided and stops counting.") → `POST /driver-licenses/{id}/void`. LAST_LICENSE and LICENSE_BEFORE_ISSUE show in the Dialog.
 - Empty: "No drivers yet."
 - Components: DataTable, Card, Badge, Dialog, AlertDialog, *app* FileLink, *app* HistoryList
 - Stories: US-25, US-26, AC-25.5, NFR-08
@@ -430,7 +436,7 @@ app/
 
 ### Driver: `/m/vehicle`
 - Data: `GET /auth/me` · `GET /vehicles/{assignedVehicleId}` · `GET /checklists?vehicleId={assignedVehicleId}&pageSize=5`
-- Shows plate, brand and model, compliance badges with dates, the latest odometer, and the driver's recent trips on the assigned vehicle (AC-06.4). Empty when nothing is assigned.
+- Shows plate, brand and model, compliance badges with dates (Top load only where it applies), the latest odometer, and the driver's recent trips on the assigned vehicle (AC-06.4). Empty when nothing is assigned.
 - Stories: AC-06.4
 
 ## 4. Forms
@@ -502,7 +508,7 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 | Has top load | Switch | | |
 | Owner first, middle, last name | Input | first and last required (Personal), ≤ 100 | |
 | Owner department | Combobox | required (Personal) | DEPARTMENT |
-| First registration / first insurance | Registration and Insurance tabs with the §4.6 fields | optional, create only, Company | saved together (AC-04.4) |
+| First registration / first insurance / first top load | Registration, Insurance, and (with **Has top load** on) Top load tabs with the §4.6 fields | optional, create only, Company | saved together (AC-04.4, US-46); turning Has top load off drops the top load draft from the request |
 
 ### 4.4 Manual status (Dialog)
 | Field | Input | Validation | Notes |
@@ -515,25 +521,25 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 |---|---|---|---|
 | Reason | Textarea | required, ≤ 500 | "The period stays in history as Voided" |
 
-### 4.6 Registration or insurance period (Dialog)
+### 4.6 Registration, insurance, or top load period (Dialog)
 
 On the Compliance timeline, **View document** opens a dialog named for the file. It displays a JPG or PNG image or a paginated PDF. **Download** saves the original separately. Both actions use the private file API, including for voided periods. If the preview fails, the dialog reports the error and the download action remains available on the timeline.
 
-Each period document is one split button: its label (**OR**, **CR**, or **Policy**) opens the preview, and a download icon beside it saves the original. Their accessible names are **View OR** and **Download OR**, **View CR** and **Download CR** (AC-12.5), and **View policy** and **Download policy**. A registration period saved before the OR and CR split shows "CR not uploaded" in place of the CR button.
+Each period document is one split button: its label (**OR**, **CR**, or **Policy**) opens the preview, and a download icon beside it saves the original. Their accessible names are **View OR** and **Download OR**, **View CR** and **Download CR** (AC-12.5), **View policy** and **Download policy**, and for top load **View document** and **Download document**. A registration period saved before the OR and CR split shows "CR not uploaded" in place of the CR button.
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Type | Hidden or Select | required | from the section opened |
-| Registration / policy number | Input | required, ≤ 50 | label follows the type |
+| Registration / policy / reference number | Input | required, ≤ 50 | label follows the type |
 | Start date | Date | required | defaults to the day after the latest period's end (renewal) |
 | End date | Date | required, after start | defaults to start + 1 year − 1 day |
 | OR | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | registration; required on create ("Attach the OR.") | category COMPLIANCE_DOCUMENT; on edit "Replace OR (optional)" |
 | CR | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | registration; required on create, and on edit when the period has no CR yet ("Attach the CR.") | category COMPLIANCE_DOCUMENT; on edit "Replace CR (optional)" when one exists; must differ from the OR (AC-09.5) |
-| Document | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | insurance; required on create | category COMPLIANCE_DOCUMENT; on edit "Replace document (optional)" |
+| Document | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | insurance and top load; required on create | category COMPLIANCE_DOCUMENT; on edit "Replace document (optional)" |
 
 Errors: PERIOD_OVERLAP shows the conflicting dates under the date fields.
 
 ### 4.7 Driver (New driver and Edit Dialogs)
-Two tabs: **Person** (names, birthdate, contact, partner) and **License** (number, type, dates, front and back images). Uploads stay on the License tab while switching.
+Two tabs: **Person** (names, birthdate, contact, partner) and **License** (number, type, dates, front and back images). Uploads stay on the License tab while switching. On **Edit**, the License tab has only number, type, and issue date, with "Renew or correct the expiry and images in the License history." (AC-47.5, #299); New driver keeps the expiry and images, which become the first license entry (AC-25.1).
 
 | Field | Input | Validation | Notes |
 |---|---|---|---|
@@ -546,6 +552,14 @@ Two tabs: **Person** (names, birthdate, contact, partner) and **License** (numbe
 | Issued on | Date | Optional | |
 | Expires on | Date | Required. Must follow the issue date when supplied. | |
 | License front, back | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on create | LICENSE_IMAGE |
+
+### 4.7a Add renewed license and Edit license (Dialogs, #299)
+One form for both (US-47). Edit says "The replaced image stays on record."
+
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Expires on | Date | required; on Add, after the current license's expiry | LICENSE_NOT_LATER → "The expiry date must be after the current license's expiry, {date}." on the field (AC-47.2). LICENSE_BEFORE_ISSUE shows in the form alert |
+| License front, back | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on Add; Edit keeps the current file unless replaced | LICENSE_IMAGE; front and back must differ |
 
 ### 4.8 Assign or transfer driver (Dialog)
 | Field | Input | Validation | Notes |
@@ -902,9 +916,9 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:expiring`: reminder type tabs.
     - `page:vehicles`: Add vehicle, the Company and Personal tabs, and search and filters.
     - `page:vehicle-profile`: the vehicle's actions, section tabs, and date range.
-    - `page:compliance`: status tabs, and plate search with the row menu for adding coverage.
+    - `page:compliance`: status tabs, the Type select, and plate search with the row menu for adding coverage.
     - `page:drivers`: Add driver, and search and filters.
-    - `page:driver-detail`: Assign and login actions, and section tabs.
+    - `page:driver-detail`: Assign and login actions, section tabs, and the License history (#299).
     - `page:assignments`: New assignment and the filters.
     - `page:reports`: report type, the period and presets, and Preview.
   - Office activity and maintenance page tutorials (T-7.5). Each step appears only when its control is shown to the user. `/fuel/new`, `/fuel/{id}/edit`, and `/car-washes/new` redirect, so they use the tutorial of the page they redirect to:
@@ -944,7 +958,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:wash-new`: the wash details, photo, and notes, and Record car wash. The page and the sheet over Wash share this tutorial. The sheet covers the driver header, so **Take a tour** is a text button in the sheet header, and the tutorial starts inside the open sheet.
     - `page:outbox`: Send now, and the entries (or Nothing waiting). No step opens Discard.
   - Compliance, driver, and assignment action tutorials (T-7.9). Each starts the first time its dialog opens. Every entry point to the same workflow shares one ID, and each form and confirmation has **Take a tour** in its header. Steps point at the fields and the dialog's own submit or confirm button, and are skipped when that control isn't shown:
-    - `action:compliance-period.add`: the number, the dates (filled in for a renewal), the document, and Add period. Registration and insurance share it.
+    - `action:compliance-period.add`: the number, the dates (filled in for a renewal), the document, and Add period. Registration, insurance, and top load share it.
     - `action:compliance-period.edit`: the number, the dates, Replace document, and Save period.
     - `action:compliance-period.void`: the reason and Void period.
     - `action:document.view`: the preview of a compliance document, license image, or job order receipt (T-7.10).
@@ -952,6 +966,8 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:driver.create` and `action:driver.edit`: the Person and License tabs, the shown tab's main fields, and Save. Edit opens from the driver page and the Drivers row menu.
     - `action:driver.deactivate` and `action:driver.activate`: what the change does, and the confirm button. They open from the driver page, the Drivers row, and the Assignments row.
     - `action:driver.anonymize`: typing the last name, and Anonymize driver.
+    - `action:driver-license.add`, `action:driver-license.edit`: the expiry, the front and back images, and Save (#299).
+    - `action:driver-license.void`: the reason and Void license (#299).
     - `action:driver-login.create`: Create login on a driver: the username, the temporary password, and Create user. Add user from Users isn't covered here.
     - `action:assignment.assign`: the driver, the vehicle, the transfer notice when the driver has a vehicle, the note, and Assign or Transfer driver. It is shared by New assignment, the driver page, the Drivers, Vehicles, and Assignments rows, and the vehicle profile.
     - `action:assignment.release`: the note and Release driver.
@@ -988,7 +1004,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:outbox.discard`: what discarding removes, including a queued end of the same trip, and Discard. **Take a tour** is in its header.
     - `action:app.install`: starts when the iPhone Install Ignition card shows and points at its steps and the X that hides the card. It sits beside the page's own tutorial in **Take a tour**. On Android, Chrome offers the install itself.
   - Vehicle action tutorials (T-7.4). Equivalent entry points share one ID, and each dialog has **Take a tour** in its header:
-    - `action:vehicle.create`: New vehicle on Vehicles. It starts the first time the Dialog opens, separately from `page:vehicles`. Steps: the Vehicle, Registration, and Insurance tabs (a new Company vehicle only), the fields on the shown tab, which change with Company or Personal, and Register vehicle. No step switches tabs or ownership.
+    - `action:vehicle.create`: New vehicle on Vehicles. It starts the first time the Dialog opens, separately from `page:vehicles`. Steps: the Vehicle, Registration, Insurance, and (with Has top load on) Top load tabs (a new Company vehicle only), the fields on the shown tab, which change with Company or Personal, and Register vehicle. No step switches tabs or ownership.
     - `action:vehicle.edit`: Edit vehicle on the profile and Edit in the Vehicles row menu. Steps: the fields, with ownership locked, and Save changes.
     - `action:vehicle.manual-status`: Set manual status on the profile and the row menu. Steps: the status, the reason, and Set status.
     - `action:vehicle.clear-status`: Clear manual status on the profile and the row menu is an immediate action. The first use shows the tip at the menu button, and only Continue clears the status. A replay from the Vehicles **Take a tour** menu only explains it and ends with Done, since it can't tell which row to clear.
@@ -1113,3 +1129,6 @@ None.
 | 0.6 | 2026-12-17 | Cover the no-link open trip message and the Outbox link in Driver trips errors (#243). |
 | 0.6 | 2026-12-17 | Add the optional JO number field and the Change JO number Dialog (#254). |
 | 0.6 | 2026-12-17 | Add the OR and CR upload fields and the split document buttons on the Compliance timeline (#255). |
+| 0.7 | 2026-12-23 | Add top load to the Compliance page, vehicle profile, `/m/vehicle`, `/expiring`, dashboard renewals, forms, and tutorials (#293). |
+| 0.7 | 2026-12-23 | Add the License history on `/drivers/{id}` with Add renewed license, Edit, and Void (§4.7a), and drop the expiry and images from Edit driver (#299). |
+| 0.7 | 2026-12-23 | Label License history entries "Valid until" with Current, Expiring soon, and Expired states (#321). |

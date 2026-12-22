@@ -1,6 +1,6 @@
 # API specification: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.3 · Updated 2026-12-18 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
+> Status: Approved · Version 0.4 · Updated 2026-12-23 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
 
 ## 1. Conventions
 - Base URL `/api/v1`. JSON with camelCase fields, UUID ids, ISO 8601 UTC timestamps, date-only values as `YYYY-MM-DD` (Asia/Manila calendar dates), money as `{ "amount": "1250.00", "currency": "PHP" }`. Other decimals (liters, odometer, stock quantities) are decimal strings, e.g. `"38.250"`.
@@ -52,7 +52,7 @@
 | GET | `/mechanics/{mechanicId}` | Get a mechanic | `read Mechanic` | US-36 |
 | PATCH | `/mechanics/{mechanicId}` | Edit or deactivate a mechanic | `manage Mechanic` | US-36, AC-36.3 |
 | POST | `/files` | Upload a file | `create File (the category must match a create or update right, e.g. ODOMETER_PHOTO needs create Checklist)` | US-09, US-22, US-25, US-27, US-28, US-31 |
-| GET | `/files/{fileId}` | Download a file | `read on the record that references it` | AC-12.2, AC-22.2, AC-25.4 |
+| GET | `/files/{fileId}` | Download a file | `read on the record that references it` | AC-12.2, AC-22.2, AC-25.4, AC-47.4 |
 | GET | `/files/{fileId}/thumbnail` | Download a thumbnail | `read on the record that references it` | US-27, US-31 |
 | GET | `/vehicles` | List vehicles | `read Vehicle` | US-08 |
 | POST | `/vehicles` | Register a vehicle | `create Vehicle` | US-04 |
@@ -72,10 +72,14 @@
 | GET | `/drivers` | List drivers | `read Driver` | US-25 |
 | POST | `/drivers` | Create a driver | `create Driver` | US-25 |
 | GET | `/drivers/{driverId}` | Get a driver | `read Driver` | US-25 |
-| PATCH | `/drivers/{driverId}` | Edit a driver | `update Driver` | US-25 |
+| PATCH | `/drivers/{driverId}` | Edit a driver | `update Driver` | US-25, AC-47.5 |
 | POST | `/drivers/{driverId}/deactivate` | Deactivate a driver | `update Driver` | AC-25.5 |
 | POST | `/drivers/{driverId}/activate` | Reactivate a driver | `update Driver` | BR-25 |
 | POST | `/drivers/{driverId}/anonymize` | Anonymize an inactive driver | `manage Driver (Admin)` | NFR-08 |
+| GET | `/drivers/{driverId}/licenses` | List a driver's license entries | `read Driver (licenseFront, licenseBack)` | US-47, AC-47.3 |
+| POST | `/drivers/{driverId}/licenses` | Add a renewed license | `update Driver` | US-47, AC-47.1, AC-47.2, BR-41 |
+| PATCH | `/driver-licenses/{licenseId}` | Correct a license entry | `update Driver` | AC-47.4, BR-41 |
+| POST | `/driver-licenses/{licenseId}/void` | Void a license entry | `update Driver` | AC-47.4, BR-41 |
 | GET | `/drivers/{driverId}/history` | Change history | `read Driver (office roles)` | AC-40.3 |
 | GET | `/assignments` | Assignment history | `read Assignment` | AC-26.6 |
 | POST | `/assignments` | Assign or transfer a driver | `create Assignment` | AC-26.1, AC-26.2, AC-26.4, AC-26.5 |
@@ -128,7 +132,7 @@
 | GET | `/health/live` | Liveness | `public` | NFR-05 |
 | GET | `/health/ready` | Readiness (database and uploads volume) | `public` | NFR-05 |
 
-98 operations.
+102 operations.
 
 ## 3. Endpoints
 
@@ -906,7 +910,7 @@ Uploads and downloads (ADR-0004).
 
 #### `GET /files/{fileId}`: Download a file
 - Permission: `read on the record that references it`
-- Notes: Streams the file with Content-Disposition and nosniff. 404 when the caller can't read the owning record.
+- Notes: Streams the file with Content-Disposition and nosniff. 404 when the caller can't read the owning record. A `LICENSE_IMAGE` is readable by roles that can read license images (Admin, Fleet Officer) when it belongs to any license entry, voided ones included, or was replaced on one.
 - Response 200: file stream (`application/octet-stream`)
 - Errors: 401, 404
 - Stories: AC-12.2, AC-22.2, AC-25.4
@@ -967,6 +971,11 @@ Vehicles and the vehicle profile (F2).
           "status": "MISSING",
           "endDate": "2026-11-24",
           "daysLeft": 42
+        },
+        "topLoad": {
+          "status": "NOT_APPLICABLE",
+          "endDate": null,
+          "daysLeft": null
         }
       },
       "latestOdometer": "48231.5",
@@ -987,7 +996,7 @@ Vehicles and the vehicle profile (F2).
 
 #### `POST /vehicles`: Register a vehicle
 - Permission: `create Vehicle`
-- Notes: 409 CONFLICT when the plate is taken (BR-05), with the message "Plate number already registered to {plate} ({brand} {model})" and a `plateNumber` field detail. 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together (at most one per type, Company only).
+- Notes: 409 CONFLICT when the plate is taken (BR-05), with the message "Plate number already registered to {plate} ({brand} {model})" and a `plateNumber` field detail. 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together (at most one per type, Company only; a top load period needs `hasTopLoad` on, else 422 TOP_LOAD_NOT_APPLICABLE).
 - Request:
 ```json
 {
@@ -1055,6 +1064,11 @@ Vehicles and the vehicle profile (F2).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     },
     "latestOdometer": "48231.5",
@@ -1110,6 +1124,11 @@ Vehicles and the vehicle profile (F2).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     },
     "latestOdometer": "48231.5",
@@ -1184,6 +1203,11 @@ Vehicles and the vehicle profile (F2).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     },
     "latestOdometer": "48231.5",
@@ -1247,6 +1271,11 @@ Vehicles and the vehicle profile (F2).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     },
     "latestOdometer": "48231.5",
@@ -1303,6 +1332,11 @@ Vehicles and the vehicle profile (F2).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     },
     "latestOdometer": "48231.5",
@@ -1389,7 +1423,7 @@ Registration and insurance (F3).
 #### `GET /compliance`: Compliance status per company vehicle
 - Permission: `read CompliancePeriod`
 - Query: `overall`, `type`, `status`, `page`, `pageSize`, `sort`, `q`
-- Notes: Default sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; `sort=plateNumber:asc` also works. Disposed vehicles excluded. `daysLeft` counts to the end of continuous coverage and is negative once Expired; it is null when Missing or Upcoming. `status` filters one type and needs `type`.
+- Notes: Default sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; `sort=plateNumber:asc` also works. Disposed vehicles excluded. `daysLeft` counts to the end of continuous coverage and is negative once Expired; it is null when Missing or Upcoming. `status` filters one type and needs `type`. `topLoad` is NOT_APPLICABLE unless the vehicle has `hasTopLoad` on (BR-40); then it's left out of `overall` and the days-left sort, and `type=TOP_LOAD&status=NOT_APPLICABLE` lists those vehicles.
 - Response 200:
 ```json
 {
@@ -1411,6 +1445,11 @@ Registration and insurance (F3).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     }
   ],
@@ -1478,7 +1517,7 @@ Registration and insurance (F3).
 
 #### `POST /vehicles/{vehicleId}/compliance-periods`: Add a period or renewal
 - Permission: `create CompliancePeriod`
-- Notes: 422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate. Registration takes the OR as `documentFileId` and the CR as `crDocumentFileId`, both required and different (AC-09.5); insurance takes one `documentFileId` and refuses `crDocumentFileId` (400).
+- Notes: 422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, TOP_LOAD_NOT_APPLICABLE, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate. Registration takes the OR as `documentFileId` and the CR as `crDocumentFileId`, both required and different (AC-09.5); insurance and top load take one `documentFileId` and refuse `crDocumentFileId` (400, AC-46.1). A TOP_LOAD period needs the vehicle's `hasTopLoad` on (BR-40); existing top load periods can still be corrected and voided when it's off (AC-46.3).
 - Request:
 ```json
 {
@@ -1531,7 +1570,7 @@ Registration and insurance (F3).
 
 #### `PATCH /compliance-periods/{periodId}`: Correct a period
 - Permission: `update CompliancePeriod`
-- Notes: 422 PERIOD_VOIDED, PERIOD_OVERLAP. Send `documentFileId` or `crDocumentFileId` only to replace that file; the replaced file stays in the history. 400 when a registration period would still have no CR (periods saved before the OR and CR split, AC-09.5), when the OR and the CR would be the same file, or when an insurance period sends `crDocumentFileId`.
+- Notes: 422 PERIOD_VOIDED, PERIOD_OVERLAP. Send `documentFileId` or `crDocumentFileId` only to replace that file; the replaced file stays in the history. 400 when a registration period would still have no CR (periods saved before the OR and CR split, AC-09.5), when the OR and the CR would be the same file, or when an insurance or top load period sends `crDocumentFileId`.
 - Request:
 ```json
 {
@@ -1635,7 +1674,7 @@ Expiry reminders (F4).
 #### `GET /reminders`: Expiring and expired items
 - Permission: `read Reminder (office roles)`
 - Query: `kind`, `status`, `page`, `pageSize`, `sort`
-- Notes: Sort: dueDate:asc (default). Registration and insurance of active, non-Disposed Company vehicles that are Expiring soon or Expired (BR-12); licenses join with T-2.1. `recordId` is the vehicle.
+- Notes: Sort: dueDate:asc (default). Registration, insurance, and top load (where BR-40 applies) of active, non-Disposed Company vehicles that are Expiring soon or Expired (BR-12); licenses join with T-2.1 and use each driver's current license (BR-41). `recordId` is the vehicle.
 - Response 200:
 ```json
 {
@@ -1753,7 +1792,7 @@ Drivers and licenses (F7).
 
 #### `POST /drivers`: Create a driver
 - Permission: `create Driver`
-- Returns 409 CONFLICT when the license number is already in use (AC-25.2). Omit `licenseIssuedOn` or send `null` when it is unknown. The expiry date is required and must follow any supplied issue date.
+- Returns 409 CONFLICT when the license number is already in use (AC-25.2). Omit `licenseIssuedOn` or send `null` when it is unknown. The expiry date is required and must follow any supplied issue date. The expiry and both images become the driver's first license entry (AC-25.1).
 - Request:
 ```json
 {
@@ -1879,7 +1918,7 @@ Drivers and licenses (F7).
 
 #### `PATCH /drivers/{driverId}`: Edit a driver
 - Permission: `update Driver`
-- Send `licenseIssuedOn: null` to clear the issue date. Omit the field to keep its current value.
+- Send `licenseIssuedOn: null` to clear the issue date. Omit the field to keep its current value. A new issue date must be before the current license's expiry (400 on `licenseIssuedOn`, AC-25.3). `licenseExpiresOn`, `licenseFrontFileId`, and `licenseBackFileId` aren't accepted (400 VALIDATION_FAILED); they change only through the license entry endpoints (AC-47.5).
 - Request:
 ```json
 {
@@ -1891,10 +1930,7 @@ Drivers and licenses (F7).
   "partnerId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
   "licenseNumber": "…",
   "licenseType": "PROFESSIONAL",
-  "licenseIssuedOn": "2026-11-24",
-  "licenseExpiresOn": "2026-11-24",
-  "licenseFrontFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
-  "licenseBackFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10"
+  "licenseIssuedOn": "2026-11-24"
 }
 ```
 - Response 200:
@@ -2061,7 +2097,7 @@ Drivers and licenses (F7).
 
 #### `POST /drivers/{driverId}/anonymize`: Anonymize an inactive driver
 - Permission: `manage Driver (Admin)`
-- Notes: 422 DRIVER_ACTIVE unless inactive; deletes license images. Names become "Anonymized", birthdate 1900-01-01, contact +639000000000, license number "ANONYMIZED", and `licenseKey` `ANON-{id}`.
+- Notes: 422 DRIVER_ACTIVE unless inactive; deletes the images of every license entry, voided and replaced ones included. Names become "Anonymized", birthdate 1900-01-01, contact +639000000000, license number "ANONYMIZED", and `licenseKey` `ANON-{id}`.
 - Response 200:
 ```json
 {
@@ -2113,6 +2149,208 @@ Drivers and licenses (F7).
 ```
 - Errors: 401, 403, 404, 422
 - Stories: NFR-08
+
+#### `GET /drivers/{driverId}/licenses`: List a driver's license entries
+- Permission: `read Driver (licenseFront, licenseBack)`
+- Query: `page`, `pageSize`
+- Notes: Every entry, voided ones included, sorted by `expiresOn` descending, then `createdAt` descending. `isCurrent` marks the current license (BR-41). `front` and `back` are null after the driver is anonymized; `createdBy` is null for entries migrated from drivers recorded before license renewals. 403 for roles that can't read license images; 404 when the driver isn't visible.
+- Response 200:
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "expiresOn": "2031-11-24",
+      "isCurrent": true,
+      "front": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "category": "LICENSE_IMAGE",
+        "originalName": "license-front.jpg",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "back": {
+        "id": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f",
+        "category": "LICENSE_IMAGE",
+        "originalName": "license-back.jpg",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 482133,
+        "hasThumbnail": true
+      },
+      "createdBy": {
+        "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+        "name": "Juan D. Cruz"
+      },
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z",
+      "voidReason": null,
+      "voidedAt": null,
+      "voidedBy": null
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "pageSize": 20,
+    "totalItems": 3,
+    "totalPages": 1
+  }
+}
+```
+- Errors: 400, 401, 403, 404
+- Stories: US-47, AC-47.3
+
+#### `POST /drivers/{driverId}/licenses`: Add a renewed license
+- Permission: `update Driver`
+- Notes: `frontFileId` and `backFileId` are unused `LICENSE_IMAGE` uploads by the caller (`POST /files`) and must be different files (400 on `backFileId`). 422 LICENSE_BEFORE_ISSUE when the license that would be current doesn't expire after the driver's `licenseIssuedOn` (AC-25.3). 422 LICENSE_NOT_LATER when `expiresOn` isn't after the current license's expiry; the message shows the current expiry and `details` names `expiresOn` (AC-47.2). 422 DRIVER_INACTIVE, DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. The entry with the latest expiry becomes current, and the driver's `licenseExpiresOn` and `licenseStatus` follow it (BR-41). Audited as `driver_license.created`.
+- Request:
+```json
+{
+  "expiresOn": "2031-11-24",
+  "frontFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "backFileId": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f"
+}
+```
+- Response 201:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "expiresOn": "2031-11-24",
+    "isCurrent": true,
+    "front": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-front.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "back": {
+      "id": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-back.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z",
+    "voidReason": null,
+    "voidedAt": null,
+    "voidedBy": null
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: US-47, AC-47.1, AC-47.2, BR-41
+
+#### `PATCH /driver-licenses/{licenseId}`: Correct a license entry
+- Permission: `update Driver`
+- Notes: Every field is optional. Send `frontFileId` or `backFileId` only to replace that image; the replaced image is kept, stays downloadable through `GET /files/{fileId}` for roles that can read license images, and the audit trail records the change. 400 when the front and back would be the same file. 422 LICENSE_BEFORE_ISSUE when the license that would be current doesn't expire after the driver's `licenseIssuedOn` (AC-25.3); an older entry's expiry may predate it. 422 LICENSE_VOIDED ("A voided license can't be changed."), DRIVER_ANONYMIZED, FILE_CATEGORY_MISMATCH. Recalculates the current license (BR-41). Audited as `driver_license.updated`.
+- Request:
+```json
+{
+  "expiresOn": "2031-11-24",
+  "frontFileId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+  "backFileId": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "expiresOn": "2031-11-24",
+    "isCurrent": true,
+    "front": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-front.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "back": {
+      "id": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-back.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z",
+    "voidReason": null,
+    "voidedAt": null,
+    "voidedBy": null
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: AC-47.4, BR-41
+
+#### `POST /driver-licenses/{licenseId}/void`: Void a license entry
+- Permission: `update Driver`
+- Notes: 422 LICENSE_VOIDED when already voided; LAST_LICENSE ("A driver needs at least one license that isn't voided.") when it's the driver's only entry that isn't voided; LICENSE_BEFORE_ISSUE when the license it falls back to doesn't expire after the driver's `licenseIssuedOn` (AC-25.3); DRIVER_ANONYMIZED. A voided entry stays listed and stops counting; the current license falls back to the next latest expiry (BR-41). Audited as `driver_license.voided`.
+- Request:
+```json
+{
+  "reason": "Wrong expiry date entered"
+}
+```
+- Response 200:
+```json
+{
+  "data": {
+    "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "driverId": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+    "expiresOn": "2031-11-24",
+    "isCurrent": false,
+    "front": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-front.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "back": {
+      "id": "0b7d3c1e-2f4a-4e6b-8c9d-1a2b3c4d5e6f",
+      "category": "LICENSE_IMAGE",
+      "originalName": "license-back.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 482133,
+      "hasThumbnail": true
+    },
+    "createdBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    },
+    "createdAt": "2026-11-24T01:30:00.000Z",
+    "updatedAt": "2026-11-24T01:30:00.000Z",
+    "voidReason": "Wrong expiry date entered",
+    "voidedAt": "2026-11-25T01:30:00.000Z",
+    "voidedBy": {
+      "id": "6f1c2a7e-4b1d-4c8e-9a51-0d2f6b3c9e10",
+      "name": "Juan D. Cruz"
+    }
+  }
+}
+```
+- Errors: 400, 401, 403, 404, 422
+- Stories: AC-47.4, BR-41
 
 #### `GET /drivers/{driverId}/history`: Change history
 - Permission: `read Driver (office roles)`
@@ -2196,7 +2434,7 @@ Driver–vehicle assignments (F7).
 
 #### `POST /assignments`: Assign or transfer a driver
 - Permission: `create Assignment`
-- Notes: 409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED). Two requests racing for the same driver or vehicle: one wins, the other gets 409 ASSIGNMENT_CHANGED. On a transfer, the old assignment ends with reason "Transferred to {plate}" followed by the `note`; on a plain assign, the `note` is kept in the audit entry.
+- Notes: 409 ASSIGNMENT_CHANGED when the expected ids don't match. 422 DRIVER_INACTIVE, VEHICLE_ALREADY_ASSIGNED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, CONFIRMATION_REQUIRED (LICENSE_EXPIRED, from the current license, BR-41). Two requests racing for the same driver or vehicle: one wins, the other gets 409 ASSIGNMENT_CHANGED. On a transfer, the old assignment ends with reason "Transferred to {plate}" followed by the `note`; on a plain assign, the `note` is kept in the audit entry.
 - Request:
 ```json
 {
@@ -4932,7 +5170,7 @@ Dashboard (F12).
 - Query: `from`, `to`
 - Notes: Without dates, the range is the current Manila month. If one date is supplied, the other defaults to the corresponding boundary of that date's month. Fuel uses this date range. The other sections show current data.
 - Partial failures: `sectionErrors` lists the keys for authorized sections that failed to load. Their values are null and the other sections remain available.
-- Upcoming renewals and license expiries are ordered by due date. Items beyond the configured reminder window have status `UPCOMING`. Recent activity for non-Admins includes only records their role can read.
+- Upcoming renewals and license expiries (each driver's current license, BR-41) are ordered by due date. Items beyond the configured reminder window have status `UPCOMING`. Recent activity for non-Admins includes only records their role can read.
 - Response 200:
 ```json
 {
@@ -5065,7 +5303,7 @@ Excel exports (F13).
 - Permission: `export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)`
 - Query: `vehicleId`, `from`, `to`
 - Notes: Streamed. Filters are printed at the top of every sheet. Personal fields are masked except for Admin and Fleet Officer. A vehicle is required for the vehicle summary.
-- Dates are inclusive Manila days. Operational records use the date of the purchase, request, stock movement, wash, assignment start, or trip start. Master lists use creation date. The compliance report filters by the displayed registration or insurance expiry. The vehicle summary keeps the selected vehicle and its current compliance as context and applies dates to its activity sheets.
+- Dates are inclusive Manila days. Operational records use the date of the purchase, request, stock movement, wash, assignment start, or trip start. Master lists use creation date. The compliance report filters by the displayed registration, insurance, or top load expiry, and shows Top load status and Top load expires columns (US-46). The vehicle summary keeps the selected vehicle and its current compliance as context and applies dates to its activity sheets.
 - Returns 422 `REPORT_TOO_LARGE` when the workbook would exceed 50,000 data rows across its sheets.
 - Response 200: file stream (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`)
 - Errors: 400, 401, 403, 404, 422
@@ -5163,9 +5401,14 @@ The health routes use the `/api` base URL.
 | `VEHICLE_HAS_OPEN_WORK` | 422 | Can't dispose a vehicle with a current driver or open job order |
 | `PERIOD_OVERLAP` | 422 | The period overlaps another active period (AC-09.3) |
 | `PERIOD_VOIDED` | 422 | The period is voided and can't change |
+| `TOP_LOAD_NOT_APPLICABLE` | 422 | A new top load period for a vehicle without Has top load (BR-40) |
 | `DRIVER_INACTIVE` | 422 | The driver is inactive |
 | `DRIVER_ACTIVE` | 422 | Only inactive drivers can be anonymized |
-| `DRIVER_ANONYMIZED` | 422 | An anonymized driver can't be reactivated |
+| `DRIVER_ANONYMIZED` | 422 | An anonymized driver can't be reactivated or have license entries changed |
+| `LICENSE_NOT_LATER` | 422 | A renewal's expiry isn't after the current license's expiry, which the message shows (AC-47.2) |
+| `LICENSE_VOIDED` | 422 | The license entry is voided and can't change |
+| `LAST_LICENSE` | 422 | Can't void a driver's only license entry that isn't voided (BR-41) |
+| `LICENSE_BEFORE_ISSUE` | 422 | The license that would be current doesn't expire after the driver's issue date (AC-25.3) |
 | `VEHICLE_ALREADY_ASSIGNED` | 422 | The vehicle has another current driver |
 | `ODOMETER_BELOW_PREVIOUS` | 422 | Reading is below the previous reading for that vehicle (AC-14.3, AC-27.4) |
 | `ODOMETER_ABOVE_NEXT` | 422 | A back-dated fuel reading is above the next entry's reading for that vehicle |
@@ -5233,3 +5476,5 @@ None.
 | 0.3 | 2026-12-17 | Add `crDocumentFileId` and `crDocument` to compliance periods, with the OR and CR rules (#255). |
 | 0.3 | 2026-12-17 | Require `complianceType` on compliance document uploads and match it to the period (#257). |
 | 0.3 | 2026-12-18 | Include Company vehicles Under repair and Under maintenance in the checklist picker and eligibility rule for unassigned drivers (AC-27.1a, #270). |
+| 0.4 | 2026-12-23 | Add top load compliance: `TOP_LOAD`, `NOT_APPLICABLE`, `topLoad` on compliance views and reminders, and `TOP_LOAD_NOT_APPLICABLE` (#292). |
+| 0.4 | 2026-12-23 | Add the driver license endpoints and schemas, `LICENSE_NOT_LATER`, `LICENSE_VOIDED`, `LAST_LICENSE`, and `LICENSE_BEFORE_ISSUE`; `updateDriver` drops the license expiry and images (#298). |

@@ -42,6 +42,9 @@ const STATEMENTS: Array<[sql: string, prefix?: string]> = [
      OR driver_id IN (SELECT id FROM lt_drivers)`,
   ],
   [
+    `DELETE FROM driver_licenses WHERE driver_id IN (SELECT id FROM lt_drivers)`,
+  ],
+  [
     `DELETE FROM compliance_periods WHERE vehicle_id IN (SELECT id FROM lt_vehicles)`,
   ],
   [

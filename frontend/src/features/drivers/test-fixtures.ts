@@ -1,4 +1,4 @@
-import type { Driver } from './api';
+import type { Driver, DriverLicense } from './api';
 
 /** A driver as Admins and Fleet Officers see it, with every field. */
 export const fullDriver: Driver = {
@@ -47,3 +47,29 @@ export function maskedDriver(): Driver {
   delete driver.licenseBack;
   return driver;
 }
+
+/** The current license entry behind `fullDriver`. */
+export const currentLicense: DriverLicense = {
+  id: 'license-2',
+  driverId: 'driver-1',
+  expiresOn: '2034-01-10',
+  isCurrent: true,
+  front: fullDriver.licenseFront ?? null,
+  back: fullDriver.licenseBack ?? null,
+  createdBy: { id: 'officer-1', name: 'Ana Reyes' },
+  createdAt: '2026-11-24T01:30:00.000Z',
+  voidReason: null,
+  voidedAt: null,
+  voidedBy: null,
+};
+
+/** An entry carried over from the earlier system, without images or an author. */
+export const migratedLicense: DriverLicense = {
+  ...currentLicense,
+  id: 'license-1',
+  expiresOn: '2029-01-10',
+  isCurrent: false,
+  front: null,
+  back: null,
+  createdBy: null,
+};

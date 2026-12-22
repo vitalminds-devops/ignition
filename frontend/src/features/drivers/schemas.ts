@@ -56,18 +56,29 @@ export function driverFormSchema(original?: {
         ),
       licenseIssuedOn: z.union([z.literal(''), z.iso.date()]),
       licenseExpiresOn: date('Choose the expiry date.'),
-      licenseFrontFileId: z.string().min(1, 'Attach the front of the license.'),
-      licenseBackFileId: z.string().min(1, 'Attach the back of the license.'),
+      // AC-47.5: on edit the images change only through the License history.
+      licenseFrontFileId: original
+        ? z.string()
+        : z.string().min(1, 'Attach the front of the license.'),
+      licenseBackFileId: original
+        ? z.string()
+        : z.string().min(1, 'Attach the back of the license.'),
     })
     .refine(
       ({ licenseIssuedOn, licenseExpiresOn }) =>
         !licenseIssuedOn ||
         !licenseExpiresOn ||
         licenseExpiresOn > licenseIssuedOn,
-      {
-        path: ['licenseExpiresOn'],
-        message: 'The expiry date must be after the issue date.',
-      },
+      original
+        ? {
+            path: ['licenseIssuedOn'],
+            message:
+              "The issue date must be before the current license's expiry.",
+          }
+        : {
+            path: ['licenseExpiresOn'],
+            message: 'The expiry date must be after the issue date.',
+          },
     );
 }
 

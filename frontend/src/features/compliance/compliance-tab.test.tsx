@@ -23,6 +23,77 @@ setupRadixDom();
 
 afterEach(cleanup);
 
+function topLoadPeriod(): CompliancePeriod {
+  return {
+    id: 'top-load',
+    vehicleId: 'vehicle',
+    type: 'TOP_LOAD',
+    referenceNumber: 'TL-01',
+    startDate: '2026-01-01',
+    endDate: '2027-01-01',
+    status: 'ACTIVE',
+    coverage: 'ACTIVE',
+    document: {
+      id: 'top-load-document',
+      originalName: 'top-load.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 100,
+    },
+    crDocument: null,
+    voidReason: null,
+    voidedAt: null,
+    voidedBy: null,
+  };
+}
+
+function showTopLoad(hasTopLoad: boolean): void {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  client.setQueryData(complianceKeys.periods('vehicle'), {
+    pages: [{ data: [topLoadPeriod()], meta: { totalPages: 1 } }],
+    pageParams: [1],
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <ComplianceTab
+        vehicleId="vehicle"
+        csrfToken="csrf"
+        isDisposed={false}
+        hasTopLoad={hasTopLoad}
+        permissions={{ canCreate: true, canUpdate: true, canVoid: true }}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+test('a vehicle with a top load gets a Top load section with one document (TC-46.1)', () => {
+  showTopLoad(true);
+  const topLoad = within(screen.getByRole('region', { name: 'Top load' }));
+  expect(
+    topLoad.getByRole('button', { name: 'Add top load period' }),
+  ).toBeInTheDocument();
+  expect(
+    topLoad.getByRole('link', { name: 'Download document' }),
+  ).toHaveAttribute('href', '/api/v1/files/top-load-document');
+  expect(topLoad.queryByText(/CR/)).not.toBeInTheDocument();
+  expect(topLoad.queryByText(/Not applicable/)).not.toBeInTheDocument();
+});
+
+test('without a top load the section is Not applicable but keeps its periods editable (TC-46.2, TC-46.3)', () => {
+  showTopLoad(false);
+  const topLoad = within(screen.getByRole('region', { name: 'Top load' }));
+  expect(
+    topLoad.getByText('Not applicable: this vehicle has no top load.'),
+  ).toBeInTheDocument();
+  expect(
+    topLoad.queryByRole('button', { name: 'Add top load period' }),
+  ).not.toBeInTheDocument();
+  expect(topLoad.getByText('TL-01')).toBeInTheDocument();
+  expect(topLoad.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+  expect(topLoad.getByRole('button', { name: 'Void' })).toBeInTheDocument();
+});
+
 test('a voided insurance period keeps separate image preview and download actions', async () => {
   const period: CompliancePeriod = {
     id: 'period',
@@ -58,6 +129,7 @@ test('a voided insurance period keeps separate image preview and download action
         vehicleId="vehicle"
         csrfToken="csrf"
         isDisposed={false}
+        hasTopLoad={false}
         permissions={{ canCreate: false, canUpdate: false, canVoid: false }}
       />
     </QueryClientProvider>,
@@ -119,6 +191,7 @@ test('reopens the historical day from the period history and preserves it when s
         vehicleId="vehicle"
         csrfToken="csrf"
         isDisposed={false}
+        hasTopLoad={false}
         permissions={{ canCreate: false, canUpdate: true, canVoid: false }}
       />
     </QueryClientProvider>,
@@ -193,6 +266,7 @@ test('loads older history and initializes renewal from the filtered latest perio
         vehicleId="vehicle"
         csrfToken="csrf"
         isDisposed={false}
+        hasTopLoad={false}
         permissions={{ canCreate: true, canUpdate: false, canVoid: false }}
       />
     </QueryClientProvider>,
@@ -285,6 +359,7 @@ test('immediately renews from the preceding active period after voiding the newe
         vehicleId="vehicle"
         csrfToken="csrf"
         isDisposed={false}
+        hasTopLoad={false}
         permissions={{ canCreate: true, canUpdate: true, canVoid: true }}
       />
     </QueryClientProvider>,
@@ -347,6 +422,7 @@ function renderRegistration(period: Partial<CompliancePeriod>) {
         vehicleId="vehicle"
         csrfToken="csrf"
         isDisposed={false}
+        hasTopLoad={false}
         permissions={{ canCreate: false, canUpdate: false, canVoid: false }}
       />
     </QueryClientProvider>,

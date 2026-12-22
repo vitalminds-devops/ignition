@@ -1,6 +1,6 @@
 # Data model: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.3 · Updated 2026-12-17 · Based on PRD v1.1, tech design v0.6
+> Status: Approved · Version 0.4 · Updated 2026-12-23 · Based on PRD v1.1, tech design v0.6
 
 ## 1. Overview
 The **vehicle** is the center. Company vehicles have **compliance periods** (registration and insurance), **assignments** to **drivers**, **job orders** with **materials**, **receipts** and **events**, trip **checklists** with **tools**, **car washes**, **fuel entries**, and parts issued through **stock movements**. Personal vehicles have only fuel entries (BR-07a). **Users** sign in through **sessions**. A Driver user links to one driver record. Admin-managed lists (departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations) share one **lookup values** table. Every upload is a row in **files**. Every change is written to the append-only **audit logs**. **Document counters** and **job runs** support numbering and the scheduled jobs.
@@ -50,7 +50,8 @@ erDiagram
   FILE ||--o| JOB_ORDER_RECEIPT : file
   FILE ||--o| CHECKLIST : "odometer photos"
   FILE ||--o| CAR_WASH : photo
-  FILE ||--o| DRIVER : "license images"
+  DRIVER ||--|{ DRIVER_LICENSE : "license history"
+  FILE ||--o| DRIVER_LICENSE : "license images"
 ```
 `SYSTEM_SETTINGS`, `DOCUMENT_COUNTER`, and `JOB_RUN` stand alone. Append-only tables (`job_order_events`, `stock_movements`, `files`, `audit_logs`) keep the standard `updatedAt` column but are never updated.
 
@@ -131,14 +132,33 @@ Driver records and licenses. Serves: US-25, US-26, US-13
 | licenseKey | varchar(50) | unique | Uppercase, no spaces (AC-25.2) |
 | licenseType | LicenseType | required | |
 | licenseIssuedOn | date | nullable | |
-| licenseExpiresOn | date | required | CHECK > licenseIssuedOn when known (AC-25.3) |
-| licenseFrontFileId | UUID | FK files, unique, optional | Required on create in the service; null after anonymizing |
-| licenseBackFileId | UUID | FK files, unique, optional | Same |
+| licenseExpiresOn | date | required | CHECK > licenseIssuedOn when known (AC-25.3). Cached copy of the current license's expiry (BR-41), written in the same transaction as any license entry change (#298) |
+| licenseFrontFileId | | | Removed (#298): moved to DriverLicense |
+| licenseBackFileId | | | Removed (#298): moved to DriverLicense |
 | isActive | boolean | default true | BR-25 |
 | anonymizedAt | timestamptz | optional | NFR-08 |
 
-- Relations: partner → Restrict; license files → Restrict.
+- Relations: partner → Restrict; license entries (#298).
 - Indexes: `licenseKey` (unique), `(isActive, licenseExpiresOn)` for reminders, `(lastName, firstName)` for search, `partnerId`.
+
+### DriverLicense (`driver_licenses`)
+A driver's license entries: the first from the driver form, then renewals. Serves: US-47, AC-25.1, AC-25.4, BR-41 (#298)
+
+| Field | Type | Constraints | Notes |
+|---|---|---|---|
+| driverId | UUID | FK drivers, required | |
+| expiresOn | date | required | A new entry's expiry must be after the current one (AC-47.2) and after `drivers.licenseIssuedOn` (AC-25.3) |
+| frontFileId | UUID | FK files, unique, optional | Required by the API; null after anonymizing |
+| backFileId | UUID | FK files, unique, optional | Same |
+| createdById | UUID | FK users, optional | Null on entries created by the migration from existing drivers |
+| voidReason | varchar(500) | optional | Required when voiding (BR-41) |
+| voidedAt | timestamptz | optional | Voided entries stay listed and stop counting |
+| voidedById | UUID | FK users, optional | |
+
+- The current license is the non-voided entry with the latest `expiresOn`, newest `createdAt` on a tie (BR-41). At least one entry stays non-voided.
+- Never deleted. Replaced images stay referenced through the audit log, like compliance documents (AC-47.4).
+- Relations: driver, files, users → Restrict.
+- Indexes: `(driverId, voidedAt, expiresOn)` for the current license, `createdById`, `voidedById`.
 
 ### Vehicle (`vehicles`)
 Company and personal vehicles. Serves: US-04 to US-08
@@ -169,7 +189,7 @@ Company and personal vehicles. Serves: US-04 to US-08
 - Indexes: `plateKey` (unique), `(ownership, manualStatus, derivedStatus)` for lists and dashboard counts, `companyId`, `categoryId`, `partnerId`, `ownerDepartmentId`, `(brand, model)` for search.
 
 ### CompliancePeriod (`compliance_periods`)
-Registration and insurance periods. Serves: US-09 to US-12, US-13
+Registration, insurance, and top load periods. Serves: US-09 to US-12, US-13, US-46
 
 | Field | Type | Constraints | Notes |
 |---|---|---|---|
@@ -178,8 +198,8 @@ Registration and insurance periods. Serves: US-09 to US-12, US-13
 | referenceNumber | varchar(50) | required | Registration number or policy number |
 | startDate | date | required | |
 | endDate | date | required | CHECK > startDate (AC-09.2) |
-| documentFileId | UUID | FK files, required | The OR for registration, the policy for insurance. Older documents stay in `files`; the audit diff keeps the old id (AC-11.1) |
-| crDocumentFileId | UUID | FK files, optional | The CR, registration only (AC-09.5). Required on create and on any edit of a registration period; null on insurance and on registration periods saved before the OR and CR split (#255) |
+| documentFileId | UUID | FK files, required | The OR for registration, the policy for insurance, the top load document for top load. Older documents stay in `files`; the audit diff keeps the old id (AC-11.1) |
+| crDocumentFileId | UUID | FK files, optional | The CR, registration only (AC-09.5). Required on create and on any edit of a registration period; null on insurance, top load, and registration periods saved before the OR and CR split (#255) |
 | status | PeriodStatus | default ACTIVE | ACTIVE or VOIDED |
 | voidReason | varchar(500) | optional | Required when VOIDED (BR-10) |
 | voidedAt | timestamptz | optional | |
@@ -528,7 +548,7 @@ Scheduled job log (ADR-0006). Serves: US-13
 | VehicleOwnership | COMPANY, PERSONAL | Vehicle |
 | DerivedVehicleStatus | AVAILABLE, ASSIGNED, UNDER_REPAIR, UNDER_MAINTENANCE | Vehicle |
 | ManualVehicleStatus | OUT_OF_SERVICE, FOR_DISPOSAL, DISPOSED | Vehicle |
-| ComplianceType | REGISTRATION, INSURANCE | CompliancePeriod |
+| ComplianceType | REGISTRATION, INSURANCE, TOP_LOAD | CompliancePeriod |
 | PeriodStatus | ACTIVE, VOIDED | CompliancePeriod |
 | FuelConsumerType | VEHICLE, CONTAINER | FuelEntry |
 | ServiceType | REPAIR, MAINTENANCE | JobOrder |
@@ -572,7 +592,7 @@ Compliance status (MISSING, UPCOMING, ACTIVE, EXPIRING_SOON, EXPIRED) and the ef
 - **Tenant isolation:** single tenant. No `tenantId`.
 - **Retention:**
   - Records are kept for at least 5 years and never purged automatically (NFR-08).
-  - Anonymizing a driver replaces names, birthdate, contact number, and license number with placeholders ("Anonymized", 1900-01-01, +639000000000, "ANONYMIZED"), clears the license file ids (the files are deleted), and sets `anonymizedAt`. It's audited, and the `licenseKey` becomes `ANON-{id}` to keep uniqueness.
+  - Anonymizing a driver replaces names, birthdate, contact number, and license number with placeholders ("Anonymized", 1900-01-01, +639000000000, "ANONYMIZED"), clears the image file ids on every license entry, voided ones included (those files and any replaced license images are deleted), and sets `anonymizedAt`. It's audited, and the `licenseKey` becomes `ANON-{id}` to keep uniqueness.
   - Sessions are purged 7 days after expiry. Job runs are kept for one year.
 
 ## 6. Prisma schema draft
@@ -644,6 +664,7 @@ enum ManualVehicleStatus {
 enum ComplianceType {
   REGISTRATION
   INSURANCE
+  TOP_LOAD
 
   @@map("compliance_type")
 }
@@ -796,6 +817,8 @@ model User {
   auditLogs           AuditLog[]
   uploadedFiles       File[]
   periodsVoided       CompliancePeriod[] @relation("PeriodVoidedBy")
+  licensesAdded       DriverLicense[]    @relation("LicenseCreatedBy")
+  licensesVoided      DriverLicense[]    @relation("LicenseVoidedBy")
   assignmentsStarted  Assignment[]       @relation("AssignmentStartedBy")
   assignmentsEnded    Assignment[]       @relation("AssignmentEndedBy")
   jobOrdersCreated    JobOrder[]         @relation("JobOrderCreatedBy")
@@ -920,18 +943,15 @@ model Driver {
   licenseType        LicenseType @map("license_type")
   licenseIssuedOn    DateTime?   @map("license_issued_on") @db.Date
   licenseExpiresOn   DateTime    @map("license_expires_on") @db.Date
-  licenseFrontFileId String?     @unique @map("license_front_file_id") @db.Uuid
-  licenseBackFileId  String?     @unique @map("license_back_file_id") @db.Uuid
   isActive           Boolean     @default(true) @map("is_active")
   anonymizedAt       DateTime?   @map("anonymized_at") @db.Timestamptz(3)
   createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  partner      LookupValue? @relation("DriverPartner", fields: [partnerId], references: [id], onDelete: Restrict)
-  licenseFront File?        @relation("DriverLicenseFront", fields: [licenseFrontFileId], references: [id], onDelete: Restrict)
-  licenseBack  File?        @relation("DriverLicenseBack", fields: [licenseBackFileId], references: [id], onDelete: Restrict)
+  partner LookupValue? @relation("DriverPartner", fields: [partnerId], references: [id], onDelete: Restrict)
 
   user        User?
+  licenses    DriverLicense[]
   assignments Assignment[]
   fuelEntries FuelEntry[]
   jobOrders   JobOrder[]
@@ -942,6 +962,31 @@ model Driver {
   @@index([isActive, licenseExpiresOn])
   @@index([lastName, firstName])
   @@map("drivers")
+}
+
+model DriverLicense {
+  id          String    @id @default(uuid()) @db.Uuid
+  driverId    String    @map("driver_id") @db.Uuid
+  expiresOn   DateTime  @map("expires_on") @db.Date
+  frontFileId String?   @unique @map("front_file_id") @db.Uuid
+  backFileId  String?   @unique @map("back_file_id") @db.Uuid
+  createdById String?   @map("created_by_id") @db.Uuid
+  voidReason  String?   @map("void_reason") @db.VarChar(500)
+  voidedAt    DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidedById  String?   @map("voided_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  driver    Driver @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  front     File?  @relation("DriverLicenseFront", fields: [frontFileId], references: [id], onDelete: Restrict)
+  back      File?  @relation("DriverLicenseBack", fields: [backFileId], references: [id], onDelete: Restrict)
+  createdBy User?  @relation("LicenseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  voidedBy  User?  @relation("LicenseVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([driverId, voidedAt, expiresOn])
+  @@index([createdById])
+  @@index([voidedById])
+  @@map("driver_licenses")
 }
 
 model Vehicle {
@@ -1389,8 +1434,8 @@ model File {
 
   uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
-  driverLicenseFront Driver?           @relation("DriverLicenseFront")
-  driverLicenseBack  Driver?           @relation("DriverLicenseBack")
+  driverLicenseFront DriverLicense?    @relation("DriverLicenseFront")
+  driverLicenseBack  DriverLicense?    @relation("DriverLicenseBack")
   periodDocuments    CompliancePeriod[] @relation("PeriodDocument")
   crCompliancePeriods CompliancePeriod[] @relation("PeriodCrDocument")
   jobOrderReceipt    JobOrderReceipt?  @relation("ReceiptFile")
@@ -1496,3 +1541,5 @@ model JobRun {
 | 0.2 | 2026-12-11 | Add the checklist export-order index on `(startedAt DESC, id)` (#171). |
 | 0.2 | 2026-12-11 | Allow an unknown driver license issue date and keep expiry required. |
 | 0.3 | 2026-12-17 | Add `CompliancePeriod.crDocumentFileId` for the registration CR; `documentFileId` is the OR or the policy (#255). |
+| 0.4 | 2026-12-23 | Add `TOP_LOAD` to `ComplianceType` and cover top load periods with one document (#292). |
+| 0.4 | 2026-12-23 | Add `DriverLicense` (`driver_licenses`), drop the driver license image fields, and document `licenseExpiresOn` as the cached current license (#298). |

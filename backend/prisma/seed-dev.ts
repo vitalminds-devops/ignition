@@ -652,18 +652,23 @@ async function createDrivers(ctx: Ctx): Promise<void> {
         licenseType: spec.licenseType,
         licenseIssuedOn: day(spec.expiresIn - 5 * 365),
         licenseExpiresOn: day(spec.expiresIn),
-        licenseFrontFileId: await createFile(
-          ctx,
-          'LICENSE_IMAGE',
-          `license-front-${spec.key}.png`,
-          'fleet.test',
-        ),
-        licenseBackFileId: await createFile(
-          ctx,
-          'LICENSE_IMAGE',
-          `license-back-${spec.key}.png`,
-          'fleet.test',
-        ),
+        licenses: {
+          create: {
+            expiresOn: day(spec.expiresIn),
+            frontFileId: await createFile(
+              ctx,
+              'LICENSE_IMAGE',
+              `license-front-${spec.key}.png`,
+              'fleet.test',
+            ),
+            backFileId: await createFile(
+              ctx,
+              'LICENSE_IMAGE',
+              `license-back-${spec.key}.png`,
+              'fleet.test',
+            ),
+          },
+        },
         isActive: spec.isActive ?? true,
       },
       select: { id: true },
