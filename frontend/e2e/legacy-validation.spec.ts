@@ -275,6 +275,9 @@ for (const resource of [
         .click();
       const response = await edited;
       expect(response.status()).toBe(200);
+      // A page editor returns to the record; the next goto would abort that navigation in Firefox (#303).
+      if (!editor.button)
+        await expect(page).toHaveURL(new RegExp(`${editor.path}/${id}$`));
       return response;
     };
 
