@@ -10,7 +10,13 @@ import { driverName } from './api';
 import type { Driver } from './api';
 import { DriverView } from './driver-details';
 import type { DriverPagePermissions } from './driver-details';
-import { fullDriver, maskedDriver } from './test-fixtures';
+import type { DriverLicense } from './api';
+import {
+  currentLicense,
+  fullDriver,
+  maskedDriver,
+  migratedLicense,
+} from './test-fixtures';
 
 setupRadixDom();
 
@@ -27,6 +33,13 @@ const list = vi.fn().mockResolvedValue({
   data: [],
   meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 },
 });
+function licensePage(data: DriverLicense[]) {
+  return {
+    data,
+    meta: { page: 1, pageSize: 20, totalItems: data.length, totalPages: 1 },
+  };
+}
+
 const officer: DriverPagePermissions = {
   canUpdate: true,
   canAnonymize: false,
@@ -84,10 +97,14 @@ it('shows a Maintenance Officer the masked license and no personal fields or ima
   for (const label of [
     'Birthdate',
     'Contact number',
-    'License images',
+    'License history',
     'Login',
   ])
     expect(screen.queryByText(label)).not.toBeInTheDocument();
+  expect(list).not.toHaveBeenCalledWith(
+    expect.stringContaining('/licenses'),
+    expect.anything(),
+  );
   expect(screen.queryByRole('button', { name: 'View front' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Download front' })).toBeNull();
   expect(
@@ -96,28 +113,26 @@ it('shows a Maintenance Officer the masked license and no personal fields or ima
 });
 
 it('previews each license image for a Fleet Officer and offers separate downloads', async () => {
+  list.mockResolvedValueOnce(licensePage([currentLicense]));
   show(fullDriver, officer);
   expect(screen.getByText('N01-23-456789')).toBeInTheDocument();
   expect(screen.getByText('20 May 1990')).toBeInTheDocument();
   expect(screen.getByText('+639171234567')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Download front' })).toHaveAttribute(
+  const entry = within(
+    await screen.findByRole('listitem', {
+      name: 'License expiring 10 Jan 2034',
+    }),
+  );
+  expect(entry.getByRole('link', { name: 'Download front' })).toHaveAttribute(
     'href',
     'https://ignition.example.test/api/v1/files/file-front',
   );
-  expect(screen.getByRole('link', { name: 'Download back' })).toHaveAttribute(
+  expect(entry.getByRole('link', { name: 'Download back' })).toHaveAttribute(
     'href',
     'https://ignition.example.test/api/v1/files/file-back',
   );
   for (const side of ['front', 'back'] as const) {
-    const attachment = within(
-      screen.getByRole('listitem', { name: `License ${side}` }),
-    );
-    expect(
-      attachment.getByRole('link', { name: `Download ${side}` }),
-    ).toBeInTheDocument();
-    await userEvent.click(
-      attachment.getByRole('button', { name: `View ${side}` }),
-    );
+    await userEvent.click(entry.getByRole('button', { name: `View ${side}` }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByRole('img')).toHaveAttribute(
       'src',
@@ -128,12 +143,20 @@ it('previews each license image for a Fleet Officer and offers separate download
   expect(screen.getByText('Valid to 10 Jan 2034')).toBeInTheDocument();
 });
 
-it('shows an empty license images section when neither side has been uploaded', () => {
+it('loads the License history for roles that see license images (AC-47.3)', async () => {
+  list.mockResolvedValueOnce(licensePage([migratedLicense]));
   show({ ...fullDriver, licenseFront: null, licenseBack: null }, officer);
-
-  const images = within(screen.getByRole('region', { name: 'License images' }));
-  expect(images.getByText('No license images uploaded.')).toBeInTheDocument();
-  expect(images.queryByRole('button')).not.toBeInTheDocument();
+  const entry = within(
+    await screen.findByRole('listitem', {
+      name: 'License expiring 10 Jan 2029',
+    }),
+  );
+  expect(entry.getByText('No images')).toBeInTheDocument();
+  expect(entry.getByText('From the earlier system')).toBeInTheDocument();
+  expect(list).toHaveBeenCalledWith(
+    '/drivers/driver-1/licenses?pageSize=20',
+    expect.anything(),
+  );
 });
 
 it('deactivates after a warning that the assignment ends (AC-25.5)', async () => {

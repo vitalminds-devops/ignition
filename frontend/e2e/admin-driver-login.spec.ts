@@ -2,7 +2,9 @@ import { devices, expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { checkAccessibility } from './accessibility';
+import { chooseDate } from './date-picker';
 import { ADMIN_SESSION } from './driver-fixtures';
+import { tutorialDialog } from './tutorials';
 
 // The Admin is signed in once by role-sessions.setup.ts; only the new driver signs in here.
 test.use({ storageState: ADMIN_SESSION });
@@ -61,7 +63,7 @@ async function createDriverRecord(api: APIRequestContext, csrf: string) {
   };
 }
 
-test('J9 Admin creates a Driver login from the driver record; the driver signs in on a phone and lands on /m', async ({
+test('J9 Admin renews a license and creates a Driver login from the driver record; the driver signs in on a phone and lands on /m', async ({
   page,
   browser,
   baseURL,
@@ -71,6 +73,33 @@ test('J9 Admin creates a Driver login from the driver record; the driver signs i
     .data;
   const driver = await createDriverRecord(page.request, csrfToken);
   let temporaryPassword = '';
+
+  await test.step('add a renewed license from the License history (US-47)', async () => {
+    await page.goto('/drivers/' + driver.id);
+    await page.getByRole('button', { name: 'Add renewed license' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add renewed license' });
+    // The renewal tutorial opens on first use; its own unit tests cover the steps.
+    await tutorialDialog(page)
+      .getByRole('button', { name: 'Close tutorial' })
+      .click();
+    await chooseDate(page, 'Expires on', '2039-01-10');
+    for (const side of ['front', 'back'] as const)
+      await dialog
+        .getByLabel('License ' + side, { exact: true })
+        .setInputFiles({
+          name: side + '.png',
+          mimeType: 'image/png',
+          buffer: PNG,
+        });
+    await expect(dialog.getByText('back.png')).toBeVisible();
+    await checkAccessibility(page);
+    await dialog.getByRole('button', { name: 'Add license' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('Valid to 10 Jan 2039')).toBeVisible();
+    await expect(
+      page.getByRole('listitem', { name: /^License expiring/ }),
+    ).toHaveCount(2);
+  });
 
   await test.step('create the Driver login from the driver record (AC-25.6, AC-03.8)', async () => {
     await page.goto('/drivers/' + driver.id);

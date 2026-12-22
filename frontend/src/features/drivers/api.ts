@@ -68,6 +68,7 @@ export const driverKeys = {
   list: (query: string) => ['drivers', 'list', query] as const,
   detail: (id: string) => ['drivers', 'detail', id] as const,
   history: (id: string) => ['drivers', 'history', id] as const,
+  licenses: (id: string) => ['drivers', 'licenses', id] as const,
 };
 
 const SORT_PATTERN = /^(lastName|licenseExpiresOn):(asc|desc)$/;
@@ -125,4 +126,42 @@ export function listDrivers(query: string, signal?: AbortSignal) {
 
 export function getDriver(id: string, signal?: AbortSignal) {
   return getBrowserApi().request<Driver>(driverUrl(id), { signal });
+}
+
+/** A license entry (US-47); the current one (BR-41) drives the driver's expiry. */
+export interface DriverLicense {
+  id: string;
+  driverId: string;
+  expiresOn: string;
+  isCurrent: boolean;
+  front: FileRef | null;
+  back: FileRef | null;
+  createdBy: NamedRef | null;
+  createdAt: string;
+  voidReason: string | null;
+  voidedAt: string | null;
+  voidedBy: NamedRef | null;
+}
+
+const LICENSES_PAGE_SIZE = 20;
+
+export function driverLicensesUrl(driverId: string): string {
+  return driverUrl(driverId) + '/licenses';
+}
+
+export function driverLicenseUrl(licenseId: string): string {
+  return '/driver-licenses/' + encodeURIComponent(licenseId);
+}
+
+export function listDriverLicenses(
+  driverId: string,
+  signal?: AbortSignal,
+  page = 1,
+) {
+  const query = new URLSearchParams({ pageSize: String(LICENSES_PAGE_SIZE) });
+  if (page > 1) query.set('page', String(page));
+  return getBrowserApi().list<DriverLicense>(
+    `${driverLicensesUrl(driverId)}?${query}`,
+    { signal },
+  );
 }

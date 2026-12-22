@@ -124,7 +124,7 @@ const EDIT_DRIVER_STEPS: TutorialStep[] = [
   {
     target: 'driver-fields',
     title: 'Change what’s wrong or out of date',
-    body: 'Upload new license photos only when the license was renewed or replaced.',
+    body: 'A renewed license and its photos go in the License history on the driver’s page.',
   },
   {
     target: 'driver-save',
@@ -227,6 +227,7 @@ export function DriverForm({
           <TabContent value="license" isActive={tab === 'license'}>
             <LicenseFields
               form={form}
+              isEdit={Boolean(driver)}
               csrfToken={csrfToken}
               onUploadingChange={(pending) =>
                 setUploads((count) => count + (pending ? 1 : -1))
@@ -378,10 +379,12 @@ function PersonFields({ form, driver }: { form: Form; driver?: Driver }) {
 
 function LicenseFields({
   form,
+  isEdit,
   csrfToken,
   onUploadingChange,
 }: {
   form: Form;
+  isEdit: boolean;
   csrfToken: string;
   onUploadingChange: (pending: boolean) => void;
 }) {
@@ -435,47 +438,56 @@ function LicenseFields({
             ['licenseIssuedOn', 'Issued on (optional)'],
             ['licenseExpiresOn', 'Expires on'],
           ] as const
-        ).map(([name, label]) => (
-          <Controller
-            key={name}
-            name={name}
-            control={form.control}
-            render={({ field, fieldState }) => (
-              <DatePicker
-                label={label}
-                value={field.value}
-                onChange={(value) => field.onChange(value ?? '')}
-                error={fieldState.error?.message}
-              />
-            )}
-          />
-        ))}
+        )
+          // AC-47.5: an existing driver's expiry changes through the License history.
+          .filter(([name]) => !isEdit || name !== 'licenseExpiresOn')
+          .map(([name, label]) => (
+            <Controller
+              key={name}
+              name={name}
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <DatePicker
+                  label={label}
+                  value={field.value}
+                  onChange={(value) => field.onChange(value ?? '')}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          ))}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {(
-          [
-            ['licenseFrontFileId', 'License front'],
-            ['licenseBackFileId', 'License back'],
-          ] as const
-        ).map(([name, label]) => (
-          <Controller
-            key={name}
-            name={name}
-            control={form.control}
-            render={({ field, fieldState }) => (
-              <FileUploadField
-                category="LICENSE_IMAGE"
-                label={label}
-                csrfToken={csrfToken}
-                value={field.value || null}
-                onChange={(value) => field.onChange(value ?? '')}
-                onPendingChange={onUploadingChange}
-                error={fieldState.error?.message}
-              />
-            )}
-          />
-        ))}
-      </div>
+      {isEdit ? (
+        <p className="text-muted-foreground">
+          Renew or correct the expiry and images in the License history.
+        </p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {(
+            [
+              ['licenseFrontFileId', 'License front'],
+              ['licenseBackFileId', 'License back'],
+            ] as const
+          ).map(([name, label]) => (
+            <Controller
+              key={name}
+              name={name}
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <FileUploadField
+                  category="LICENSE_IMAGE"
+                  label={label}
+                  csrfToken={csrfToken}
+                  value={field.value || null}
+                  onChange={(value) => field.onChange(value ?? '')}
+                  onPendingChange={onUploadingChange}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          ))}
+        </div>
+      )}
     </FormSection>
   );
 }
