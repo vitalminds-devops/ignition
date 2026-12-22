@@ -94,6 +94,11 @@ it('filters by type through the URL', async () => {
   expect(navigation.replace).toHaveBeenCalledWith('/expiring?kind=INSURANCE', {
     scroll: false,
   });
+  await userEvent.click(screen.getByRole('tab', { name: 'Top load' }));
+  expect(navigation.replace).toHaveBeenLastCalledWith(
+    '/expiring?kind=TOP_LOAD',
+    { scroll: false },
+  );
   await userEvent.click(screen.getByRole('tab', { name: 'All' }));
   expect(navigation.replace).toHaveBeenLastCalledWith('/expiring', {
     scroll: false,

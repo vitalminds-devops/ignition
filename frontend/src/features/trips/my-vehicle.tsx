@@ -14,7 +14,7 @@ const MY_VEHICLE_TUTORIAL = [
   {
     target: 'my-vehicle-details',
     title: 'Know your vehicle',
-    body: 'The vehicle assigned to you, its latest odometer, and whether its registration and insurance are current.',
+    body: 'The vehicle assigned to you, its latest odometer, and whether its registration, insurance, and any top load are current.',
   },
   {
     target: 'my-vehicle-trips',
@@ -84,6 +84,11 @@ export function MyVehicle({
                 <DetailRow label="Insurance">
                   <ComplianceFact state={vehicle.compliance.insurance} />
                 </DetailRow>
+                {vehicle.compliance.topLoad.status !== 'NOT_APPLICABLE' && (
+                  <DetailRow label="Top load">
+                    <ComplianceFact state={vehicle.compliance.topLoad} />
+                  </DetailRow>
+                )}
               </DetailSection>
             )}
           </DetailCard>

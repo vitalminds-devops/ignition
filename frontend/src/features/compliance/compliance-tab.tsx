@@ -19,7 +19,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { vehicleKeys } from '@/features/vehicles/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate } from '@/lib/formatters';
-import { complianceKeys, complianceTypeLabels, listPeriods } from './api';
+import {
+  COMPLIANCE_TYPES,
+  complianceKeys,
+  complianceTypeLabels,
+  listPeriods,
+} from './api';
 import type { CompliancePeriod, ComplianceType } from './api';
 import { PeriodDialog } from './period-dialog';
 import { ReasonDialog } from './reason-dialog';
@@ -70,16 +75,18 @@ function CoverageText({ period }: { period: CompliancePeriod }) {
   return <span className="text-muted-foreground">Active</span>;
 }
 
-/** Registration and insurance timelines for one Company vehicle (US-09 to US-11). */
+/** Registration, insurance, and top load timelines for one Company vehicle (US-09 to US-11, US-46). */
 export function ComplianceTab({
   vehicleId,
   csrfToken,
   isDisposed,
+  hasTopLoad,
   permissions,
 }: {
   vehicleId: string;
   csrfToken: string;
   isDisposed: boolean;
+  hasTopLoad: boolean;
   permissions: CompliancePermissions;
 }) {
   const periods = useInfiniteQuery({
@@ -107,17 +114,22 @@ export function ComplianceTab({
   const history = periods.data.pages.flatMap(({ data }) => data);
   return (
     <div className="grid gap-8">
-      {(['REGISTRATION', 'INSURANCE'] as const).map((type) => (
-        <PeriodSection
-          key={type}
-          type={type}
-          vehicleId={vehicleId}
-          csrfToken={csrfToken}
-          periods={history}
-          canAdd={permissions.canCreate && !isDisposed}
-          permissions={permissions}
-        />
-      ))}
+      {COMPLIANCE_TYPES.map((type) => {
+        // BR-40: top load counts only with Has top load on; its old periods stay editable (AC-46.3).
+        const isApplicable = type !== 'TOP_LOAD' || hasTopLoad;
+        return (
+          <PeriodSection
+            key={type}
+            type={type}
+            vehicleId={vehicleId}
+            csrfToken={csrfToken}
+            periods={history}
+            isApplicable={isApplicable}
+            canAdd={permissions.canCreate && !isDisposed && isApplicable}
+            permissions={permissions}
+          />
+        );
+      })}
       {periods.hasNextPage && (
         <Button
           type="button"
@@ -140,6 +152,7 @@ function PeriodSection({
   vehicleId,
   csrfToken,
   periods,
+  isApplicable,
   canAdd,
   permissions,
 }: {
@@ -147,6 +160,7 @@ function PeriodSection({
   vehicleId: string;
   csrfToken: string;
   periods: CompliancePeriod[];
+  isApplicable: boolean;
   canAdd: boolean;
   permissions: CompliancePermissions;
 }) {
@@ -158,6 +172,11 @@ function PeriodSection({
         <h2 id={'section-' + type} className="text-base font-semibold">
           {label}
         </h2>
+        {!isApplicable && (
+          <span className="text-[13px] text-muted-foreground">
+            Not applicable: this vehicle has no top load.
+          </span>
+        )}
         {canAdd && (
           <PeriodDialog
             vehicleId={vehicleId}
@@ -187,7 +206,9 @@ function PeriodSection({
           ))}
         </ItemGroup>
       ) : (
-        <EmptyState title={`No ${label.toLowerCase()} periods yet.`} />
+        isApplicable && (
+          <EmptyState title={`No ${label.toLowerCase()} periods yet.`} />
+        )
       )}
     </section>
   );
@@ -293,8 +314,18 @@ function PeriodRow({
   );
 }
 
-/** AC-12.5: registration shows the OR and the CR separately; insurance keeps one document. */
+/** AC-12.5: registration shows the OR and the CR separately; insurance and top load keep one document. */
 function PeriodDocuments({ period }: { period: CompliancePeriod }) {
+  if (period.type === 'TOP_LOAD')
+    return (
+      <DocumentActions
+        document={period.document}
+        label="Document"
+        viewLabel="View document"
+        downloadLabel="Download document"
+        hasTutorials
+      />
+    );
   if (period.type === 'INSURANCE')
     return (
       <DocumentActions

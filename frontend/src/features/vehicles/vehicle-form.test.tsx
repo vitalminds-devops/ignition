@@ -464,6 +464,14 @@ it('never sends ownership or the other ownership fields on edit', () => {
         documentFileId: '',
         crDocumentFileId: '',
       },
+      TOP_LOAD: {
+        include: false,
+        referenceNumber: '',
+        startDate: '',
+        endDate: '',
+        documentFileId: '',
+        crDocumentFileId: '',
+      },
     },
   };
   expect(
@@ -499,7 +507,12 @@ it('sends included first periods with a new Company vehicle (AC-04.4)', () => {
     ownerMiddleName: '',
     ownerLastName: '',
     ownerDepartmentId: '',
-    firstPeriods: { REGISTRATION: draft(true), INSURANCE: draft(false) },
+    // A top load draft left over from switching Has top load off isn't sent (BR-40).
+    firstPeriods: {
+      REGISTRATION: draft(true),
+      INSURANCE: draft(false),
+      TOP_LOAD: draft(true),
+    },
   };
   expect(vehiclePayload(values)).toMatchObject({
     initialPeriods: [
@@ -515,7 +528,11 @@ it('sends included first periods with a new Company vehicle (AC-04.4)', () => {
   });
   const insuranceOnly = vehiclePayload({
     ...values,
-    firstPeriods: { REGISTRATION: draft(false), INSURANCE: draft(true) },
+    firstPeriods: {
+      REGISTRATION: draft(false),
+      INSURANCE: draft(true),
+      TOP_LOAD: draft(false),
+    },
   });
   expect(insuranceOnly.initialPeriods).toEqual([
     {
@@ -529,6 +546,40 @@ it('sends included first periods with a new Company vehicle (AC-04.4)', () => {
   expect(vehiclePayload(values, { model: true })).not.toHaveProperty(
     'initialPeriods',
   );
+  const topLoad = vehiclePayload({
+    ...values,
+    hasTopLoad: true,
+    firstPeriods: {
+      REGISTRATION: draft(false),
+      INSURANCE: draft(false),
+      TOP_LOAD: draft(true),
+    },
+  });
+  expect(topLoad.initialPeriods).toEqual([
+    {
+      type: 'TOP_LOAD',
+      referenceNumber: 'REG-1',
+      startDate: '2026-06-01',
+      endDate: '2027-05-31',
+      documentFileId: 'doc-1',
+    },
+  ]);
+});
+
+it('offers a first top load only with Has top load on (US-46)', async () => {
+  show();
+  await screen.findByRole('tab', { name: 'Registration' });
+  expect(
+    screen.queryByRole('tab', { name: 'Top load' }),
+  ).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('switch', { name: 'Has top load' }));
+  await userEvent.click(screen.getByRole('tab', { name: 'Top load' }));
+  await userEvent.click(
+    screen.getByRole('switch', { name: /Add the first top load/ }),
+  );
+  expect(screen.getByLabelText('Reference number')).toBeInTheDocument();
+  expect(screen.getByLabelText('Document')).toBeInTheDocument();
+  expect(screen.queryByLabelText('CR')).not.toBeInTheDocument();
 });
 
 it('puts first periods on tabs only when creating a Company vehicle', async () => {

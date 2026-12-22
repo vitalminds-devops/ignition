@@ -46,6 +46,11 @@ it.each([
   ],
   [{ status: 'MISSING', endDate: null, daysLeft: null }, 'Missing', 'danger'],
   [
+    { status: 'NOT_APPLICABLE', endDate: null, daysLeft: null },
+    'Not applicable',
+    null,
+  ],
+  [
     { status: 'UPCOMING', endDate: '2027-12-10', daysLeft: null },
     'Upcoming',
     'neutral',

@@ -28,6 +28,7 @@ const TABS = [
   { value: 'ALL', label: 'All' },
   { value: 'REGISTRATION', label: 'Registration' },
   { value: 'INSURANCE', label: 'Insurance' },
+  { value: 'TOP_LOAD', label: 'Top load' },
   { value: 'DRIVER_LICENSE', label: 'Licenses' },
 ] as const;
 const KIND_LABELS: Record<Reminder['kind'], string> = {
@@ -36,7 +37,7 @@ const KIND_LABELS: Record<Reminder['kind'], string> = {
 };
 
 export interface Reminder {
-  kind: 'REGISTRATION' | 'INSURANCE' | 'DRIVER_LICENSE';
+  kind: 'REGISTRATION' | 'INSURANCE' | 'TOP_LOAD' | 'DRIVER_LICENSE';
   status: 'EXPIRING_SOON' | 'EXPIRED';
   dueDate: string;
   daysLeft: number;
@@ -124,11 +125,11 @@ const EXPIRING_TUTORIAL = [
   {
     target: 'expiring-type',
     title: 'Choose what to check',
-    body: 'Show registration, insurance, or driver licenses. Expired items come first; open one to renew it.',
+    body: 'Show registration, insurance, top load, or driver licenses. Expired items come first; open one to renew it.',
   },
 ];
 
-/** `/expiring`: registration, insurance, and licenses that are expiring soon or expired (US-13). */
+/** `/expiring`: registration, insurance, top load, and licenses that are expiring soon or expired (US-13). */
 export function ExpiringPage() {
   useTutorial({
     id: 'page:expiring',
@@ -165,8 +166,8 @@ export function ExpiringPage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Expiring</h1>
         <p className="text-muted-foreground">
-          Registration, insurance, and driver licenses that are expiring soon or
-          already expired, most urgent first.
+          Registration, insurance, top load, and driver licenses that are
+          expiring soon or already expired, most urgent first.
         </p>
       </header>
       <Tabs

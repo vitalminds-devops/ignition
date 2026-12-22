@@ -40,6 +40,7 @@ import { renewalDates } from '@/features/compliance/period-dialog';
 import {
   COMPANY_FORM_FIELDS,
   FIRST_PERIOD_TYPES,
+  firstPeriodTypes,
   OWNER_FORM_FIELDS,
   vehicleFormSchema,
 } from './schemas';
@@ -119,6 +120,7 @@ function defaults(vehicle?: Vehicle): VehicleFormValues {
     firstPeriods: {
       REGISTRATION: emptyDraft('REGISTRATION'),
       INSURANCE: emptyDraft('INSURANCE'),
+      TOP_LOAD: emptyDraft('TOP_LOAD'),
     },
   };
 }
@@ -145,25 +147,25 @@ export function vehiclePayload(
   if (dirtyFields) skipped.add('ownership');
   const initialPeriods =
     !dirtyFields && values.ownership === 'COMPANY'
-      ? FIRST_PERIOD_TYPES.filter(
-          (type) => values.firstPeriods[type].include,
-        ).map((type) => {
-          const {
-            referenceNumber,
-            startDate,
-            endDate,
-            documentFileId,
-            crDocumentFileId,
-          } = values.firstPeriods[type];
-          return {
-            type,
-            referenceNumber,
-            startDate,
-            endDate,
-            documentFileId,
-            ...(type === 'REGISTRATION' && { crDocumentFileId }),
-          };
-        })
+      ? firstPeriodTypes(values.hasTopLoad)
+          .filter((type) => values.firstPeriods[type].include)
+          .map((type) => {
+            const {
+              referenceNumber,
+              startDate,
+              endDate,
+              documentFileId,
+              crDocumentFileId,
+            } = values.firstPeriods[type];
+            return {
+              type,
+              referenceNumber,
+              startDate,
+              endDate,
+              documentFileId,
+              ...(type === 'REGISTRATION' && { crDocumentFileId }),
+            };
+          })
       : [];
   const body = Object.fromEntries(
     Object.entries(values)
@@ -185,7 +187,7 @@ const CREATE_VEHICLE_STEPS: TutorialStep[] = [
   {
     target: 'vehicle-tabs',
     title: 'Fill in the vehicle and its first coverage',
-    body: 'Vehicle holds the ownership and details. Registration and insurance are optional: add the current OR/CR and policy here, or later from the Compliance tab.',
+    body: 'Vehicle holds the ownership and details. Registration, insurance, and (with Has top load on) top load are optional: add the current papers here, or later from the Compliance tab.',
   },
   {
     target: 'vehicle-fields',
@@ -216,6 +218,7 @@ const TAB_LABELS: Record<FormTab, string> = {
   vehicle: 'Vehicle',
   REGISTRATION: 'Registration',
   INSURANCE: 'Insurance',
+  TOP_LOAD: 'Top load',
 };
 
 /** The tab holding the first invalid field, so a failed submit shows its error. */
@@ -270,6 +273,8 @@ export function VehicleForm({
     defaultValues: defaults(vehicle),
   });
   const ownership = useWatch({ control: form.control, name: 'ownership' });
+  const hasTopLoad = useWatch({ control: form.control, name: 'hasTopLoad' });
+  const periodTypes = firstPeriodTypes(hasTopLoad);
   const { isSubmitting, dirtyFields } = form.formState;
   const { setFocus } = form;
   useEffect(() => {
@@ -297,7 +302,7 @@ export function VehicleForm({
       );
       onSaved(saved);
     } catch (error) {
-      const submittedTypes = FIRST_PERIOD_TYPES.filter(
+      const submittedTypes = firstPeriodTypes(values.hasTopLoad).filter(
         (type) => values.firstPeriods[type].include,
       );
       const failure =
@@ -347,7 +352,7 @@ export function VehicleForm({
           className="min-h-0 flex-1 gap-0"
         >
           <TabsList className="mx-6 mb-6 shrink-0" data-tour="vehicle-tabs">
-            {(Object.keys(TAB_LABELS) as FormTab[]).map((value) => (
+            {(['vehicle', ...periodTypes] as const).map((value) => (
               <TabsTrigger key={value} value={value}>
                 {TAB_LABELS[value]}
               </TabsTrigger>
@@ -357,7 +362,7 @@ export function VehicleForm({
             <TabContent value="vehicle" isActive={tab === 'vehicle'}>
               {vehicleFields}
             </TabContent>
-            {FIRST_PERIOD_TYPES.map((type) => (
+            {periodTypes.map((type) => (
               <TabContent key={type} value={type} isActive={tab === type}>
                 <FirstPeriodSection
                   form={form}
