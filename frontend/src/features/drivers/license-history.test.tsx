@@ -244,3 +244,21 @@ it('says Expired once an entry’s expiry day has passed (#321)', async () => {
     screen.getByText('Expires 10 Jan 2034', { exact: false }),
   ).toBeInTheDocument();
 });
+
+it.each([
+  ['VALID', 'Current'],
+  ['EXPIRING_SOON', 'Expiring soon'],
+  ['EXPIRED', 'Expired'],
+] as const)(
+  'shows a %s current license like a compliance period (#321)',
+  async (licenseStatus, label) => {
+    show([currentLicense, migratedLicense], {
+      driver: { ...fullDriver, licenseStatus },
+    });
+    const current = await entry('10 Jan 2034');
+    expect(current.getByText(label)).toBeInTheDocument();
+    // Only the current license carries a status.
+    const older = await entry('10 Jan 2029');
+    expect(older.queryByText(label)).toBeNull();
+  },
+);

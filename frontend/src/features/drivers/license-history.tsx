@@ -22,7 +22,7 @@ import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { formatManilaDate, manilaToday } from '@/lib/formatters';
 import { driverKeys, driverLicenseUrl, listDriverLicenses } from './api';
-import type { Driver, DriverLicense } from './api';
+import type { Driver, DriverLicense, LicenseStatus } from './api';
 import { LicenseDialog, refreshDriverLicenses } from './license-dialog';
 
 const VOID_TUTORIAL: TutorialRegistration = {
@@ -104,6 +104,7 @@ export function LicenseHistory({
           licenses={licenses.data.pages.flatMap(({ data }) => data)}
           csrfToken={csrfToken}
           canChange={canChange}
+          currentStatus={driver.licenseStatus}
         />
       )}
       {licenses.hasNextPage && (
@@ -127,10 +128,12 @@ function LicenseRows({
   licenses,
   csrfToken,
   canChange,
+  currentStatus,
 }: {
   licenses: DriverLicense[];
   csrfToken: string;
   canChange: boolean;
+  currentStatus: LicenseStatus;
 }) {
   if (!licenses.length) return <EmptyState title="No licenses yet." />;
   return (
@@ -144,6 +147,7 @@ function LicenseRows({
           license={license}
           csrfToken={csrfToken}
           canChange={canChange}
+          currentStatus={currentStatus}
         />
       ))}
     </ItemGroup>
@@ -159,10 +163,12 @@ function LicenseRow({
   license,
   csrfToken,
   canChange,
+  currentStatus,
 }: {
   license: DriverLicense;
   csrfToken: string;
   canChange: boolean;
+  currentStatus: LicenseStatus;
 }) {
   const queryClient = useQueryClient();
   const [isVoiding, setIsVoiding] = useState(false);
@@ -205,10 +211,7 @@ function LicenseRow({
         )}
       </ItemContent>
       <ItemActions className="flex-wrap">
-        {/* Like an Active compliance period: the normal state reads as plain text. */}
-        {license.isCurrent && (
-          <span className="text-muted-foreground">Current</span>
-        )}
+        {license.isCurrent && <CurrentStatus status={currentStatus} />}
         {isVoided && (
           <StatusBadge tone="neutral" icon="off">
             Voided
@@ -247,6 +250,15 @@ function LicenseRow({
       </ItemActions>
     </Item>
   );
+}
+
+/** Like a compliance period: plain text while valid, a badge when it needs attention. */
+function CurrentStatus({ status }: { status: LicenseStatus }) {
+  if (status === 'EXPIRED')
+    return <StatusBadge tone="danger">Expired</StatusBadge>;
+  if (status === 'EXPIRING_SOON')
+    return <StatusBadge tone="warning">Expiring soon</StatusBadge>;
+  return <span className="text-muted-foreground">Current</span>;
 }
 
 /** The API checks access to license images for both preview and download (AC-25.4). */
