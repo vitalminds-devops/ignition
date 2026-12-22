@@ -32,6 +32,12 @@ const LABELS = {
     placeholder: 'PC-2026-001234',
     documents: [{ field: 'documentFileId', label: 'Document' }],
   },
+  TOP_LOAD: {
+    title: 'First top load',
+    reference: 'Reference number',
+    placeholder: 'TL-2026-0001',
+    documents: [{ field: 'documentFileId', label: 'Document' }],
+  },
 } as const;
 
 /** §4.3: an optional first period, saved with the new vehicle or not at all (AC-04.4). */

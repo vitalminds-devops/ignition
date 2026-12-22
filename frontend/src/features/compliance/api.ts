@@ -1,9 +1,14 @@
 import { getBrowserApi } from '@/lib/api-client';
 import { getPublicEnv } from '@/lib/env';
 
-export type ComplianceType = 'REGISTRATION' | 'INSURANCE';
+export type ComplianceType = 'REGISTRATION' | 'INSURANCE' | 'TOP_LOAD';
 export type ComplianceStatus =
-  'MISSING' | 'UPCOMING' | 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED';
+  | 'MISSING'
+  | 'UPCOMING'
+  | 'ACTIVE'
+  | 'EXPIRING_SOON'
+  | 'EXPIRED'
+  | 'NOT_APPLICABLE';
 export type OverallCompliance =
   'COMPLIANT' | 'EXPIRING_SOON' | 'EXPIRED' | 'MISSING';
 
@@ -17,6 +22,8 @@ export interface VehicleCompliance {
   overall: OverallCompliance;
   registration: ComplianceState;
   insurance: ComplianceState;
+  /** NOT_APPLICABLE unless the vehicle has a top load (BR-40). */
+  topLoad: ComplianceState;
 }
 
 export interface ComplianceRow extends VehicleCompliance {
@@ -31,14 +38,14 @@ export interface CompliancePeriod {
   startDate: string;
   endDate: string;
   status: 'ACTIVE' | 'VOIDED';
-  coverage: Exclude<ComplianceStatus, 'MISSING'> | null;
+  coverage: Exclude<ComplianceStatus, 'MISSING' | 'NOT_APPLICABLE'> | null;
   document: {
     id: string;
     originalName: string;
     mimeType: string;
     sizeBytes: number;
   };
-  /** The CR; null for insurance and for registration periods saved before the OR and CR split. */
+  /** The CR; null for insurance, top load, and registration periods saved before the OR and CR split. */
   crDocument: CompliancePeriod['document'] | null;
   voidReason: string | null;
   voidedAt: string | null;
@@ -48,7 +55,21 @@ export interface CompliancePeriod {
 export const complianceTypeLabels: Record<ComplianceType, string> = {
   REGISTRATION: 'Registration',
   INSURANCE: 'Insurance',
+  TOP_LOAD: 'Top load',
 };
+
+export const COMPLIANCE_TYPES = Object.keys(
+  complianceTypeLabels,
+) as ComplianceType[];
+
+/** The vehicle's state for one type. */
+export function stateOf(
+  compliance: VehicleCompliance,
+  type: ComplianceType,
+): ComplianceState {
+  if (type === 'REGISTRATION') return compliance.registration;
+  return type === 'INSURANCE' ? compliance.insurance : compliance.topLoad;
+}
 
 export const complianceKeys = {
   board: (query: string) => ['compliance', 'board', query] as const,

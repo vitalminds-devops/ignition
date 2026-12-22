@@ -220,6 +220,7 @@ export function VehicleProfileView({
               vehicleId={vehicle.id}
               csrfToken={csrfToken}
               isDisposed={isDisposed}
+              hasTopLoad={vehicle.hasTopLoad}
               permissions={permissions}
             />
           </TabsContent>
@@ -316,6 +317,14 @@ function ProfileHeader({
                 <ComplianceStateBadge state={vehicle.compliance.insurance} />
               </dd>
             </div>
+            {vehicle.compliance.topLoad.status !== 'NOT_APPLICABLE' && (
+              <div className="flex items-center gap-2">
+                <dt className="text-[13px] text-muted-foreground">Top load</dt>
+                <dd>
+                  <ComplianceStateBadge state={vehicle.compliance.topLoad} />
+                </dd>
+              </div>
+            )}
           </dl>
         )}
       </div>

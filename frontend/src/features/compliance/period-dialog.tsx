@@ -119,12 +119,12 @@ const FIELDS = [
   'crDocumentFileId',
 ] as const;
 
-/** AC-09.5: registration takes the OR and the CR; insurance keeps one document. */
+/** AC-09.5, AC-46.1: registration takes the OR and the CR; insurance and top load keep one document. */
 function documentFields(
   type: ComplianceType,
   period?: CompliancePeriod,
 ): { name: 'documentFileId' | 'crDocumentFileId'; label: string }[] {
-  if (type === 'INSURANCE')
+  if (type !== 'REGISTRATION')
     return [
       {
         name: 'documentFileId',
@@ -140,13 +140,35 @@ function documentFields(
   ];
 }
 
+// Placeholders are samples in the shape the office copies from the OR/CR, policy, or top load papers.
+const REFERENCE = {
+  REGISTRATION: {
+    label: 'Registration number',
+    placeholder: '123456789',
+    source: 'Copy it from the OR/CR.',
+    upload:
+      'Upload the OR and the CR as separate files, each a PDF, JPG, or PNG up to 5 MB.',
+  },
+  INSURANCE: {
+    label: 'Policy number',
+    placeholder: 'PC-2026-001234',
+    source: 'Copy it from the insurance policy.',
+    upload: 'Upload the policy as a PDF, JPG, or PNG up to 5 MB.',
+  },
+  TOP_LOAD: {
+    label: 'Reference number',
+    placeholder: 'TL-2026-0001',
+    source: 'Copy it from the top load papers.',
+    upload: 'Upload the top load papers as a PDF, JPG, or PNG up to 5 MB.',
+  },
+} as const satisfies Record<ComplianceType, Record<string, string>>;
+
 function referenceLabel(type: ComplianceType): string {
-  return type === 'REGISTRATION' ? 'Registration number' : 'Policy number';
+  return REFERENCE[type].label;
 }
 
-/** A sample value in the shape the office copies from the OR/CR or policy. */
 function referencePlaceholder(type: ComplianceType): string {
-  return type === 'REGISTRATION' ? '123456789' : 'PC-2026-001234';
+  return REFERENCE[type].placeholder;
 }
 
 function addPeriodSteps(type: ComplianceType): TutorialStep[] {
@@ -154,10 +176,7 @@ function addPeriodSteps(type: ComplianceType): TutorialStep[] {
     {
       target: 'period-number',
       title: 'Enter the ' + referenceLabel(type).toLowerCase(),
-      body:
-        type === 'REGISTRATION'
-          ? 'Copy it from the OR/CR.'
-          : 'Copy it from the insurance policy.',
+      body: REFERENCE[type].source,
     },
     {
       target: 'period-dates',
@@ -170,10 +189,7 @@ function addPeriodSteps(type: ComplianceType): TutorialStep[] {
         type === 'REGISTRATION'
           ? 'Attach the OR and the CR'
           : 'Attach the document',
-      body:
-        type === 'REGISTRATION'
-          ? 'Upload the OR and the CR as separate files, each a PDF, JPG, or PNG up to 5 MB.'
-          : 'Upload the policy as a PDF, JPG, or PNG up to 5 MB.',
+      body: REFERENCE[type].upload,
     },
     {
       target: 'period-save',
@@ -206,7 +222,7 @@ const EDIT_PERIOD_STEPS: TutorialStep[] = [
   },
 ];
 
-/** Add or correct a registration or insurance period (§4.6). */
+/** Add or correct a registration, insurance, or top load period (§4.6). */
 export function PeriodDialog({
   vehicleId,
   type,

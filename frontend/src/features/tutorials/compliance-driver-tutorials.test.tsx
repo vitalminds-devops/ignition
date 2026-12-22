@@ -144,6 +144,7 @@ function renderCompliance() {
       vehicleId="vehicle"
       csrfToken="csrf"
       isDisposed={false}
+      hasTopLoad={false}
       permissions={{ canCreate: true, canUpdate: true, canVoid: true }}
     />,
     client,

@@ -13,7 +13,18 @@ const periodDraft = z.strictObject({
   crDocumentFileId: z.string(),
 });
 export type PeriodDraft = z.infer<typeof periodDraft>;
-export const FIRST_PERIOD_TYPES = ['REGISTRATION', 'INSURANCE'] as const;
+export const FIRST_PERIOD_TYPES = [
+  'REGISTRATION',
+  'INSURANCE',
+  'TOP_LOAD',
+] as const;
+
+/** The first periods a new vehicle offers: top load only with Has top load on (BR-40). */
+export function firstPeriodTypes(
+  hasTopLoad: boolean,
+): (typeof FIRST_PERIOD_TYPES)[number][] {
+  return FIRST_PERIOD_TYPES.filter((type) => type !== 'TOP_LOAD' || hasTopLoad);
+}
 
 export const vehicleFormSchema = z
   .strictObject({
@@ -38,6 +49,7 @@ export const vehicleFormSchema = z
     firstPeriods: z.strictObject({
       REGISTRATION: periodDraft,
       INSURANCE: periodDraft,
+      TOP_LOAD: periodDraft,
     }),
   })
   .superRefine((values, ctx) => {
@@ -57,7 +69,7 @@ export const vehicleFormSchema = z
         ctx.addIssue({ code: 'custom', path: [field], message });
     }
     if (values.ownership !== 'COMPANY') return;
-    for (const type of FIRST_PERIOD_TYPES) {
+    for (const type of firstPeriodTypes(values.hasTopLoad)) {
       const draft = values.firstPeriods[type];
       if (!draft.include) continue;
       const issue = (field: keyof PeriodDraft, message: string) =>
