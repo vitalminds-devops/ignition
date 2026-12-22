@@ -207,8 +207,8 @@ app/
 ### `/drivers` and `/drivers/{id}`
 - Roles: office roles read; Admin and Fleet Officer create and edit
 - New driver on `/drivers` and Edit on `/drivers/{id}` open Dialogs (§4.7); each row's ⋯ menu has Edit and View details. `/drivers/new` redirects to `/drivers` and `/drivers/{id}/edit` to the driver.
-- Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
-- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and license images. **View front** and **View back** open an in-app dialog for the PDF, JPG, or PNG. **Download front** and **Download back** save each original.
+- Data: `GET /drivers` (q, active, partner, license status, has vehicle) · `GET /drivers/{id}` · `GET /drivers/{id}/licenses` · `GET /assignments?driverId=` · `GET /drivers/{id}/history`
+- Detail shows names, partner, license number (masked for roles without the field), license type and dates with a status badge, current vehicle, and assignment history. Admin and Fleet Officer also see birthdate, contact number, and the **License history** (US-47, #299). It lists every license entry, latest expiry first: the expiry with a **Current** badge on the current license (BR-41), front and back (**View front** and **View back** open an in-app dialog for the PDF, JPG, or PNG; **Download front** and **Download back** save each original), and "Added by {name} on {date}", or "From the earlier system" for entries without an author. Voided entries are struck through with their reason. **Load older licenses** shows when there are more. The License section's expiry and status badge describe the current license.
 - The History tab shows masked audit entries for the driver (AC-40.3).
 - For Admins and Fleet Officers, the Person section has a **Login** row: "Has login" or "No login" (AC-25.6). Admins also get **Open user** (to `/admin/users/{id}`) when there is one.
 - Actions:
@@ -218,6 +218,9 @@ app/
   - Activate.
   - Anonymize (Admin, inactive only): AlertDialog asking to type the driver's last name → `POST /drivers/{id}/anonymize`.
   - Assign vehicle: Dialog, §4.8.
+  - Add renewed license (Admin and Fleet Officer; active, non-anonymized driver): Dialog, §4.7a → `POST /drivers/{id}/licenses`.
+  - Edit on a license entry that isn't voided: Dialog, §4.7a → `PATCH /driver-licenses/{id}`.
+  - Void on a license entry that isn't voided: reason Dialog ("Void this license?", "It stays in the license history as Voided and stops counting.") → `POST /driver-licenses/{id}/void`. LAST_LICENSE and LICENSE_BEFORE_ISSUE show in the Dialog.
 - Empty: "No drivers yet."
 - Components: DataTable, Card, Badge, Dialog, AlertDialog, *app* FileLink, *app* HistoryList
 - Stories: US-25, US-26, AC-25.5, NFR-08
@@ -533,7 +536,7 @@ Each period document is one split button: its label (**OR**, **CR**, or **Policy
 Errors: PERIOD_OVERLAP shows the conflicting dates under the date fields.
 
 ### 4.7 Driver (New driver and Edit Dialogs)
-Two tabs: **Person** (names, birthdate, contact, partner) and **License** (number, type, dates, front and back images). Uploads stay on the License tab while switching.
+Two tabs: **Person** (names, birthdate, contact, partner) and **License** (number, type, dates, front and back images). Uploads stay on the License tab while switching. On **Edit**, the License tab has only number, type, and issue date, with "Renew or correct the expiry and images in the License history." (AC-47.5, #299); New driver keeps the expiry and images, which become the first license entry (AC-25.1).
 
 | Field | Input | Validation | Notes |
 |---|---|---|---|
@@ -546,6 +549,14 @@ Two tabs: **Person** (names, birthdate, contact, partner) and **License** (numbe
 | Issued on | Date | Optional | |
 | Expires on | Date | Required. Must follow the issue date when supplied. | |
 | License front, back | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on create | LICENSE_IMAGE |
+
+### 4.7a Add renewed license and Edit license (Dialogs, #299)
+One form for both (US-47). Edit says "The replaced image stays on record."
+
+| Field | Input | Validation | Notes |
+|---|---|---|---|
+| Expires on | Date | required; on Add, after the current license's expiry | LICENSE_NOT_LATER → "The expiry date must be after the current license's expiry, {date}." on the field (AC-47.2). LICENSE_BEFORE_ISSUE shows in the form alert |
+| License front, back | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on Add; Edit keeps the current file unless replaced | LICENSE_IMAGE; front and back must differ |
 
 ### 4.8 Assign or transfer driver (Dialog)
 | Field | Input | Validation | Notes |
@@ -904,7 +915,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:vehicle-profile`: the vehicle's actions, section tabs, and date range.
     - `page:compliance`: status tabs, and plate search with the row menu for adding coverage.
     - `page:drivers`: Add driver, and search and filters.
-    - `page:driver-detail`: Assign and login actions, and section tabs.
+    - `page:driver-detail`: Assign and login actions, section tabs, and the License history (#299).
     - `page:assignments`: New assignment and the filters.
     - `page:reports`: report type, the period and presets, and Preview.
   - Office activity and maintenance page tutorials (T-7.5). Each step appears only when its control is shown to the user. `/fuel/new`, `/fuel/{id}/edit`, and `/car-washes/new` redirect, so they use the tutorial of the page they redirect to:
@@ -952,6 +963,8 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:driver.create` and `action:driver.edit`: the Person and License tabs, the shown tab's main fields, and Save. Edit opens from the driver page and the Drivers row menu.
     - `action:driver.deactivate` and `action:driver.activate`: what the change does, and the confirm button. They open from the driver page, the Drivers row, and the Assignments row.
     - `action:driver.anonymize`: typing the last name, and Anonymize driver.
+    - `action:driver-license.add`, `action:driver-license.edit`: the expiry, the front and back images, and Save (#299).
+    - `action:driver-license.void`: the reason and Void license (#299).
     - `action:driver-login.create`: Create login on a driver: the username, the temporary password, and Create user. Add user from Users isn't covered here.
     - `action:assignment.assign`: the driver, the vehicle, the transfer notice when the driver has a vehicle, the note, and Assign or Transfer driver. It is shared by New assignment, the driver page, the Drivers, Vehicles, and Assignments rows, and the vehicle profile.
     - `action:assignment.release`: the note and Release driver.
