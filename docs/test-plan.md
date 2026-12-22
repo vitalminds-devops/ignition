@@ -277,7 +277,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-46.1 | AC-46.1 | Unit, API | a Company vehicle with Has top load on | a top load period with one document is saved, edited, and voided like insurance; a CR is refused; overlap and document checks apply; the vehicle is Compliant only with all three types Active (unit: BR-08 with three types) |
 | TC-46.2 | AC-46.2 | Unit, API | a Company vehicle with Has top load off | `topLoad.status` is NOT_APPLICABLE and doesn't affect `overall`; a new top load period is refused with 422 TOP_LOAD_NOT_APPLICABLE; no top load reminder |
 | TC-46.3 | AC-46.3 | Unit, API | a vehicle with top load periods, then Has top load turned off and on | the periods stay listed and can be corrected or voided; top load is Not applicable while off and counts again once on |
-| TC-46.4 | AC-46.4 | API | a vehicle with an Expiring soon top load | it shows in the vehicle response, the compliance board (type filter TOP_LOAD), "My vehicle", the dashboard renewals, `GET /reminders` (kind TOP_LOAD), the digest's Top load group, and the Compliance report columns |
+| TC-46.4 | AC-46.4 | Unit, API | a vehicle with an Expiring soon top load | it shows in the vehicle response, the compliance board (type filter TOP_LOAD), `GET /reminders` (kind TOP_LOAD), and the digest's Top load group (unit: digest groups) |
 
 #### F4. Expiry reminders
 | Test case | Covers | Level | Preconditions | Expected |

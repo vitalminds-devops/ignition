@@ -1164,7 +1164,7 @@ paths:
       summary: "Register a vehicle"
       tags:
         - "Vehicles"
-      description: "**Permission:** create Vehicle. **Stories:** US-04.\n\n409 CONFLICT when the plate is taken (BR-05). 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together."
+      description: "**Permission:** create Vehicle. **Stories:** US-04.\n\n409 CONFLICT when the plate is taken (BR-05). 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE, TOP_LOAD_NOT_APPLICABLE (a top load initial period without hasTopLoad, BR-40). Vehicle and initial periods save together."
       x-permission: "create Vehicle"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"

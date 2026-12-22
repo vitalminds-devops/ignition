@@ -1070,6 +1070,11 @@ it('tracks top load with one document while the vehicle has a top load (TC-46.1 
   });
   await setTopLoad(false);
   await http()
+    .patch(`${api}/compliance-periods/${period.id}`)
+    .set(fleet)
+    .send({ referenceNumber: 'TL-CORRECTED' })
+    .expect(200);
+  await http()
     .post(`${api}/compliance-periods/${period.id}/void`)
     .set(fleet)
     .send({ reason: 'Entered by mistake' })
