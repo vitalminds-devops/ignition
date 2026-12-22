@@ -15,6 +15,8 @@ export function createDriver(
   overrides: Partial<Prisma.DriverUncheckedCreateInput> = {},
 ): Promise<Driver> {
   const licenseNumber = overrides.licenseNumber ?? uniqueLicenseNumber();
+  const licenseExpiresOn =
+    overrides.licenseExpiresOn ?? new Date('2034-01-01T00:00:00.000Z');
   return prisma.driver.create({
     data: {
       firstName: 'Test',
@@ -25,8 +27,12 @@ export function createDriver(
       licenseKey: licenseNumber.replace(/\s+/g, '').toUpperCase(),
       licenseType: 'PROFESSIONAL',
       licenseIssuedOn: new Date('2024-01-01T00:00:00.000Z'),
-      licenseExpiresOn: new Date('2034-01-01T00:00:00.000Z'),
       ...overrides,
+      licenseExpiresOn,
+      // BR-41: every driver has a first license entry, as the API creates it.
+      licenses: overrides.licenses ?? {
+        create: { expiresOn: licenseExpiresOn },
+      },
     },
   });
 }

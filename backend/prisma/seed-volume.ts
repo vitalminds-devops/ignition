@@ -235,6 +235,12 @@ async function createPeople(
       partnerId: i % 4 === 0 ? pick(lookups.PARTNER, i) : null,
     })),
   });
+  await prisma.driverLicense.createMany({
+    data: driverIds.map((driverId, i) => ({
+      driverId,
+      expiresOn: dayOf(DAYS - 1 - 30 + i * 9),
+    })),
+  });
 
   const officeUsers: Record<string, string[]> = {};
   const approverIds: Record<string, string[]> = {};
