@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { CarFront, IdCard, KeyRound } from 'lucide-react';
+import { CarFront, KeyRound } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
@@ -22,20 +22,11 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { UserAvatar } from '@/components/user-avatar';
 import { AssignDialog } from '@/features/assignments/assign-dialog';
 import { AssignmentHistory } from '@/features/assignments/assignment-history';
-import { DocumentActions } from '@/features/compliance/document-actions';
 import { usersPath } from '@/features/users/api';
 import { AddUserDialog } from '@/features/users/user-form-dialog';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
@@ -49,9 +40,10 @@ import {
   getDriver,
   licenseTypeLabels,
 } from './api';
-import type { Driver, FileRef } from './api';
+import type { Driver } from './api';
 import { DriverActions } from './driver-actions';
 import type { DriverPermissions } from './driver-actions';
+import { LicenseHistory } from './license-history';
 import { DriverStatusText, LicenseStatusBadge } from './license-status-badge';
 
 export interface DriverPagePermissions extends DriverPermissions {
@@ -142,6 +134,11 @@ const DRIVER_DETAIL_TUTORIAL = [
     target: 'driver-sections',
     title: 'Open a section',
     body: 'See the driver and license details, past assignments, and the change history.',
+  },
+  {
+    target: 'driver-licenses',
+    title: 'Keep the license current',
+    body: 'Add a renewed license when the driver renews. Older and voided licenses stay listed with their images.',
   },
 ];
 
@@ -291,17 +288,15 @@ export function DriverView({
                 {formatManilaDate(driver.licenseExpiresOn)}
               </DetailRow>
             </DetailSection>
+            {/* Entries carry the images, so the same roles see them (AC-25.4). */}
             {('licenseFront' in driver || 'licenseBack' in driver) && (
-              <section
-                aria-label="License images"
-                className="px-5 py-5 sm:p-6 @2xl/driver-details:col-span-full @2xl/driver-details:border-t"
-              >
-                <h2 className="mb-4 text-base font-semibold">License images</h2>
-                <LicenseImages
-                  front={driver.licenseFront}
-                  back={driver.licenseBack}
+              <div className="px-5 py-5 sm:p-6 @2xl/driver-details:col-span-full @2xl/driver-details:border-t">
+                <LicenseHistory
+                  driver={driver}
+                  csrfToken={csrfToken}
+                  canUpdate={permissions.canUpdate}
                 />
-              </section>
+              </div>
             )}
           </DetailCard>
         </TabsContent>
@@ -383,54 +378,5 @@ function CreateLoginAction({
         </Button>
       }
     />
-  );
-}
-
-/** The API checks access to license images for both preview and download (AC-25.4). */
-function LicenseImages({
-  front,
-  back,
-}: {
-  front?: FileRef | null;
-  back?: FileRef | null;
-}) {
-  const images = [
-    ['front', front],
-    ['back', back],
-  ] as const;
-  if (!front && !back) {
-    return <p className="text-muted-foreground">No license images uploaded.</p>;
-  }
-  return (
-    <ItemGroup aria-label="License images" className="gap-2">
-      {images.map(
-        ([side, file]) =>
-          file && (
-            <Item
-              key={side}
-              role="listitem"
-              aria-label={`License ${side}`}
-              size="sm"
-              variant="muted"
-              className="min-w-0"
-            >
-              <ItemMedia variant="icon">
-                <IdCard aria-hidden />
-              </ItemMedia>
-              <ItemContent className="min-w-14">
-                <ItemTitle>{side === 'front' ? 'Front' : 'Back'}</ItemTitle>
-              </ItemContent>
-              <ItemActions className="max-w-full flex-wrap">
-                <DocumentActions
-                  document={file}
-                  hasTutorials
-                  viewLabel={`View ${side}`}
-                  downloadLabel={`Download ${side}`}
-                />
-              </ItemActions>
-            </Item>
-          ),
-      )}
-    </ItemGroup>
   );
 }
