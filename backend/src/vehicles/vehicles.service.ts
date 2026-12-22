@@ -1,6 +1,7 @@
 import { ForbiddenError, subject } from '@casl/ability';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import type { HistoryEntry } from '#src/audit/history.js';
@@ -32,6 +33,7 @@ import {
 } from './vehicle-compliance.registry.js';
 import type { InitialPeriod } from './vehicle-compliance.registry.js';
 import { deriveStatus, toPlateKey } from './vehicle-status.js';
+import { checkedKey, PLATE_KEY_LIMIT } from '#src/common/normalized-key.js';
 import {
   toAuditSnapshot,
   toVehicleView,
@@ -88,13 +90,15 @@ export class VehiclesService {
     const where = { AND: [this.readScope(), vehicleListWhere(query)] };
     if (query.compliance) return this.listByCompliance(query, where);
     const [records, totalItems] = await Promise.all([
-      this.prisma.vehicle.findMany({
-        where,
-        orderBy: vehicleListOrder(query.sort),
-        select: vehicleSelect,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.vehicle.findMany({
+          where,
+          orderBy: vehicleListOrder(query.sort),
+          select: vehicleSelect,
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.vehicle.count({ where }),
     ]);
     return {
@@ -220,7 +224,11 @@ export class VehiclesService {
     initialPeriods?: InitialPeriod[];
   }): Promise<AuditedResult<VehicleView>> {
     const tx = this.audit.getTransaction();
-    const plateKey = toPlateKey(input.plateNumber);
+    const plateKey = checkedKey(
+      toPlateKey(input.plateNumber),
+      'plateNumber',
+      PLATE_KEY_LIMIT,
+    );
     await assertPlateFree(tx, plateKey);
     await this.lookups.assertReferences(tx, lookupReferences(input));
     const record = await savePlate(() =>
@@ -242,9 +250,14 @@ export class VehiclesService {
     const before = await this.loadForChange(tx, vehicleId);
     assertOwnershipFields(before, input);
     const plateKey =
-      input.plateNumber === undefined
+      input.plateNumber === undefined ||
+      input.plateNumber === before.plateNumber
         ? undefined
-        : toPlateKey(input.plateNumber);
+        : checkedKey(
+            toPlateKey(input.plateNumber),
+            'plateNumber',
+            PLATE_KEY_LIMIT,
+          );
     if (plateKey) await assertPlateFree(tx, plateKey, vehicleId);
     await this.lookups.assertReferences(
       tx,
@@ -430,13 +443,15 @@ export class VehiclesService {
       sort: 'plateNumber:asc',
     });
     const [items, totalItems] = await Promise.all([
-      this.prisma.vehicle.findMany({
-        where,
-        select: vehicleRefSelect,
-        orderBy: [{ plateNumber: 'asc' }, { id: 'asc' }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.vehicle.findMany({
+          where,
+          select: vehicleRefSelect,
+          orderBy: [{ plateNumber: 'asc' }, { id: 'asc' }],
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.vehicle.count({ where }),
     ]);
     return {

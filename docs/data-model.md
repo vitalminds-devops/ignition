@@ -204,7 +204,7 @@ Driver–vehicle assignment history. Serves: US-26, AC-25.5
 | startedById | UUID | FK users, required | |
 | endedAt | timestamptz | optional | Null = current |
 | endedById | UUID | FK users, optional | |
-| endReason | varchar(500) | optional | e.g. "Driver deactivated", transfer, release note |
+| endReason | varchar(537) | optional | Allows a generated transfer reason with a 20-character plate and a 500-character note |
 
 - Partial unique indexes (raw SQL): `(driverId) WHERE endedAt IS NULL` and `(vehicleId) WHERE endedAt IS NULL` (BR-24).
 - CHECKs: `endedAt` and `endedById` are set together, and `endedAt` is not before `startedAt`.
@@ -1027,7 +1027,7 @@ model Assignment {
   startedById String    @map("started_by_id") @db.Uuid
   endedAt     DateTime? @map("ended_at") @db.Timestamptz(3)
   endedById   String?   @map("ended_by_id") @db.Uuid
-  endReason   String?   @map("end_reason") @db.VarChar(500)
+  endReason   String?   @map("end_reason") @db.VarChar(537)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 

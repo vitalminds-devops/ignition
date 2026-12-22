@@ -2,7 +2,6 @@ import type { Warning } from '#src/common/confirmations.js';
 import { Prisma } from '#src/generated/prisma/client.js';
 
 const JUMP_LIMIT_KM = 2_000;
-const MONEY_PLACES = 2;
 const kmFormat = new Intl.NumberFormat('en-PH', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -30,10 +29,13 @@ export function pricePerLiter(
   actualAmount: Prisma.Decimal,
   liters: Prisma.Decimal,
 ): string {
-  return actualAmount
-    .dividedBy(liters)
-    .toDecimalPlaces(MONEY_PLACES, Prisma.Decimal.ROUND_HALF_UP)
-    .toFixed(MONEY_PLACES);
+  const centavos = BigInt(actualAmount.toFixed(2).replace('.', ''));
+  const milliliters = BigInt(liters.toFixed(3).replace('.', ''));
+  const numerator = centavos * 1000n;
+  const quotient = numerator / milliliters;
+  const remainder = numerator % milliliters;
+  const rounded = 2n * remainder >= milliliters ? quotient + 1n : quotient;
+  return `${String(rounded / 100n)}.${String(rounded % 100n).padStart(2, '0')}`;
 }
 
 function describe(reading: Reading): string {

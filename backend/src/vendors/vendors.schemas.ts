@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { databaseText } from '#src/common/schemas.js';
 import {
   maintenanceContactFields,
   maintenanceListSchema,
@@ -10,7 +11,7 @@ export const listSchema = maintenanceListSchema.extend({
     .default('name:asc'),
 });
 export const createSchema = z.strictObject({
-  name: z.string().trim().min(1).max(150),
+  name: databaseText.trim().min(1).max(150),
   ...maintenanceContactFields,
 });
 export const updateSchema = createSchema

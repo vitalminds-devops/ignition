@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  exceedsCharacterLimit,
+  LICENSE_KEY_LIMIT,
+  PLATE_KEY_LIMIT,
+} from '#src/common/normalized-key.js';
 import { Prisma } from '#src/generated/prisma/client.js';
 import { toPlateKey } from '#src/vehicles/vehicle-status.js';
 import { toE164Mobile, toLicenseKey } from '#src/drivers/driver-rules.js';
@@ -55,7 +60,9 @@ function checkText(
 ): void {
   if (required && !value?.trim())
     flag('REQUIRED_FIELD_MISSING', 'A destination field needs a value.', field);
-  if (value && Array.from(value.trim()).length > max)
+  if (value?.includes('\0'))
+    flag('FIELD_HAS_NUL', 'Remove the embedded null character.', field);
+  if (value && exceedsCharacterLimit(value.trim(), max))
     flag(
       'FIELD_TOO_LONG',
       'The value exceeds the target character limit.',
@@ -136,6 +143,12 @@ function checkVehicleRows(rows: AuditRows, anomalies: Anomaly[]): void {
       flag('UNSUPPORTED_BOOLEAN', 'Review the top-load flag.', 'hasTopLoad');
     checkTimestamps(flag, row);
     const key = toPlateKey(row.plate);
+    if (exceedsCharacterLimit(key, PLATE_KEY_LIMIT))
+      flag(
+        'NORMALIZED_KEY_TOO_LONG',
+        'The normalized plate exceeds 20 characters.',
+        'plateNumber',
+      );
     if (!key || row.plate.trim().length < 2)
       flag(
         'PLATE_KEY_INVALID',
@@ -234,6 +247,12 @@ function checkDriverRows(
       );
     }
     const key = toLicenseKey(row.license);
+    if (exceedsCharacterLimit(key, LICENSE_KEY_LIMIT))
+      flag(
+        'NORMALIZED_KEY_TOO_LONG',
+        'The normalized license exceeds 50 characters.',
+        'licenseNumber',
+      );
     if (!/[A-Z0-9]/.test(key))
       flag(
         'LICENSE_KEY_INVALID',

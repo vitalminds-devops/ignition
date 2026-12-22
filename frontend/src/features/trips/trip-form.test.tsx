@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,9 +10,9 @@ import { outboxStore } from '@/features/outbox/outbox-store';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { setupRadixDom } from '@/test/radix';
+import { chooseSelectOption, setupRadixDom } from '@/test/radix';
 import { inspectionItems } from './api';
-import type { NewTripContext } from './api';
+import type { NewTripContext, Trip } from './api';
 import { TripForm } from './trip-form';
 
 setupRadixDom();
@@ -89,16 +90,30 @@ const sites = [
 
 function show(
   post: (path: string, options: unknown) => Promise<unknown>,
-  { asDriver = false, entries = [] as QueuedEntry[] } = {},
+  {
+    asDriver = false,
+    entries = [] as QueuedEntry[],
+    trip,
+  }: {
+    asDriver?: boolean;
+    entries?: QueuedEntry[];
+    trip?: Trip;
+  } = {},
 ) {
   vi.mocked(outboxStore.list).mockResolvedValue(entries);
   vi.mocked(queueEntry).mockResolvedValue();
   vi.mocked(saveOfflineCopy).mockResolvedValue();
-  const form = <TripForm csrfToken="csrf" />;
+  const form = (
+    <TripForm
+      csrfToken="csrf"
+      trip={trip}
+      onDone={trip ? vi.fn() : undefined}
+    />
+  );
   const request = vi
     .fn()
     .mockImplementation((path: string, options?: { method?: string }) =>
-      options?.method === 'POST'
+      options?.method === 'POST' || options?.method === 'PATCH'
         ? post(path, options)
         : Promise.resolve(context),
     );
@@ -162,6 +177,7 @@ const FULL_FORM = { timeout: 15_000 };
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.useRealTimers();
   camera.fileId = 'photo-1';
 });
 
@@ -170,7 +186,241 @@ it('stays on a step until its answers are in', async () => {
   await screen.findByText('NBC 1234');
   await next();
   expect(await screen.findByText('Choose where the trip starts.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Origin/ })).toHaveFocus();
   expect(screen.getByText(/Step 1 of 6/)).toBeTruthy();
+});
+
+function existingTrip(overrides: Partial<Trip> = {}): Trip {
+  const actor = { id: 'driver-1', name: 'Test Driver' };
+  return {
+    id: 'trip-1',
+    vehicle: context.assignedVehicle!,
+    driver: actor,
+    startedAt: '2026-11-24T01:30:00.000Z',
+    status: 'OPEN',
+    isOverdue: false,
+    hasIssues: false,
+    origin: sites[0],
+    destination: sites[1],
+    odometerIn: '48300.5',
+    odometerOut: null,
+    distance: null,
+    odometerInPhoto: { id: 'photo-1', hasThumbnail: false },
+    odometerOutPhoto: null,
+    completedAt: null,
+    inspection: Object.fromEntries(
+      inspectionItems.map(({ key }) => [key, 'GOOD']),
+    ) as Trip['inspection'],
+    tools: [],
+    remarks: 'Ready to go',
+    comments: null,
+    createdBy: actor,
+    allowedActions: ['edit'],
+    ...overrides,
+  };
+}
+
+it('corrects the trip date and time to the selected Manila minute', async () => {
+  const trip = existingTrip();
+  const save = vi.fn().mockResolvedValue(trip);
+  show(save, { trip });
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Date' }));
+  await user.click(screen.getByRole('button', { name: /November 25th, 2026/ }));
+  await chooseSelectOption('Hour', '12 AM');
+  await chooseSelectOption('Minute', '07');
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  await vi.waitFor(() =>
+    expect(save).toHaveBeenCalledWith('/checklists/trip-1', {
+      method: 'PATCH',
+      csrfToken: 'csrf',
+      json: { startedAt: '2026-11-24T16:07:00.000Z' },
+    }),
+  );
+});
+
+it.each([
+  ['2026-11-24T01:30:00.000Z', '2026-11-24T01:00:00.000Z'],
+  ['1944-01-01T00:30:00.000Z', '1944-01-01T00:00:00.000Z'],
+] as const)(
+  'round-trips the chosen Manila minute from %s',
+  async (original, expected) => {
+    let stored = existingTrip({ startedAt: original });
+    const save = vi.fn(async (_path: string, options: unknown) => {
+      const { json } = options as { json: { startedAt: string } };
+      stored = { ...stored, startedAt: json.startedAt };
+      return stored;
+    });
+    show(save, { trip: stored });
+    expect(screen.getByRole('combobox', { name: 'Hour' })).toHaveTextContent(
+      '9 AM',
+    );
+    await chooseSelectOption('Minute', '00');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(save).toHaveBeenCalledExactlyOnceWith('/checklists/trip-1', {
+      method: 'PATCH',
+      csrfToken: 'csrf',
+      json: { startedAt: expected },
+    });
+    cleanup();
+    show(save, { trip: stored });
+    expect(screen.getByRole('combobox', { name: 'Hour' })).toHaveTextContent(
+      '9 AM',
+    );
+    expect(screen.getByRole('combobox', { name: 'Minute' })).toHaveTextContent(
+      '00',
+    );
+  },
+);
+
+it('changes only the offset of a repeated Manila time and reopens the saved occurrence', async () => {
+  const firstInstant = '1977-09-21T14:00:00.000Z';
+  const secondInstant = '1977-09-21T15:00:00.000Z';
+  const trip = existingTrip({
+    startedAt: firstInstant,
+    status: 'COMPLETED',
+    completedAt: '1977-09-22T00:00:00.000Z',
+  });
+  let stored = trip;
+  const save = vi.fn(async (_path: string, options: unknown) => {
+    const { json } = options as { json: { startedAt: string } };
+    stored = { ...trip, startedAt: json.startedAt };
+    return stored;
+  });
+  show(save, { trip });
+  expect(
+    screen.getByRole('combobox', { name: 'UTC offset' }),
+  ).toHaveTextContent('UTC+09:00');
+  expect(screen.getByRole('combobox', { name: 'Hour' })).toHaveTextContent(
+    '11 PM',
+  );
+  await chooseSelectOption('UTC offset', 'UTC+08:00');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await vi.waitFor(() =>
+    expect(save).toHaveBeenCalledExactlyOnceWith('/checklists/trip-1', {
+      method: 'PATCH',
+      csrfToken: 'csrf',
+      json: { startedAt: secondInstant },
+    }),
+  );
+  cleanup();
+  show(save, { trip: stored });
+  expect(
+    screen.getByRole('combobox', { name: 'UTC offset' }),
+  ).toHaveTextContent('UTC+08:00');
+  expect(screen.getByRole('combobox', { name: 'Hour' })).toHaveTextContent(
+    '11 PM',
+  );
+  expect(screen.getByRole('combobox', { name: 'Minute' })).toHaveTextContent(
+    '00',
+  );
+});
+
+it('leaves the original timestamp precision intact on an unrelated trip edit', async () => {
+  const trip = existingTrip({ startedAt: '1944-01-01T00:00:25.643Z' });
+  const save = vi.fn().mockResolvedValue(trip);
+  show(save, { trip });
+  expect(screen.getByRole('combobox', { name: 'Hour' })).toHaveTextContent(
+    '9 AM',
+  );
+  await userEvent.type(screen.getByLabelText('Remarks'), ' again');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await vi.waitFor(() =>
+    expect(save).toHaveBeenCalledExactlyOnceWith('/checklists/trip-1', {
+      method: 'PATCH',
+      csrfToken: 'csrf',
+      json: { remarks: 'Ready to go again' },
+    }),
+  );
+});
+
+it('rejects a new start after stored completion and reopens a valid correction', async () => {
+  const trip = existingTrip({
+    startedAt: '2026-11-24T01:30:25.643Z',
+    status: 'COMPLETED',
+    completedAt: '2026-11-24T03:00:00.000Z',
+  });
+  let stored = trip;
+  const save = vi.fn(async (_path: string, options: unknown) => {
+    const { json } = options as { json: { startedAt: string } };
+    stored = { ...trip, ...json };
+    return stored;
+  });
+  show(save, { trip });
+  await chooseSelectOption('Hour', '12 PM');
+  const submit = screen.getByRole('button', { name: 'Save changes' });
+  await userEvent.click(submit);
+  expect(
+    await screen.findByText(
+      'Choose a start at or before the recorded completion.',
+    ),
+  ).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
+  await chooseSelectOption('Hour', '10 AM');
+  await userEvent.click(submit);
+  expect(save).toHaveBeenCalledExactlyOnceWith('/checklists/trip-1', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { startedAt: '2026-11-24T02:30:00.000Z' },
+  });
+  cleanup();
+  show(save, { trip: stored });
+  expect(screen.getByRole('combobox', { name: 'Hour' })).toHaveTextContent(
+    '10 AM',
+  );
+  expect(screen.getByRole('combobox', { name: 'Minute' })).toHaveTextContent(
+    '30',
+  );
+  expect(stored.odometerInPhoto).toEqual(trip.odometerInPhoto);
+});
+
+it('rejects a skipped Manila wall time in the rendered trip editor', async () => {
+  const save = vi.fn();
+  show(save, { trip: existingTrip({ startedAt: '1977-03-27T14:00:00.000Z' }) });
+  await userEvent.click(screen.getByRole('button', { name: 'Date' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: /March 28th, 1977/ }),
+  );
+  await chooseSelectOption('Hour', '12 AM');
+  await chooseSelectOption('Minute', '00');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  const date = screen.getByRole('button', { name: 'Date' });
+  expect(date).toHaveAttribute('aria-invalid', 'true');
+  expect(date).toHaveTextContent('28 Mar 1977');
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('rechecks a changed start against the current clock when saving', async () => {
+  vi.setSystemTime(new Date('2026-11-26T01:00:00.000Z'));
+  const save = vi.fn();
+  show(save, { trip: existingTrip() });
+  const date = screen.getByRole('button', { name: 'Date' });
+  await userEvent.click(date);
+  await userEvent.click(
+    screen.getByRole('button', { name: /November 25th, 2026/ }),
+  );
+  vi.setSystemTime(new Date('2026-11-24T06:00:00.000Z'));
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(date).toHaveAttribute('aria-invalid', 'true');
+  expect(date).toHaveTextContent('25 Nov 2026');
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('offers the real days in February and preserves a valid leap-day draft', async () => {
+  const save = vi.fn();
+  show(save, { trip: existingTrip({ startedAt: '2024-02-28T01:30:00.000Z' }) });
+  const date = screen.getByRole('button', { name: 'Date' });
+  await userEvent.click(date);
+  expect(
+    screen.queryByRole('button', { name: /February 31st, 2024/ }),
+  ).toBeNull();
+  await userEvent.click(
+    screen.getByRole('button', { name: /February 29th, 2024/ }),
+  );
+  expect(date).toHaveTextContent('29 Feb 2024');
+  expect(save).not.toHaveBeenCalled();
 });
 
 it(
@@ -336,6 +586,7 @@ it(
         idempotencyKey: expect.any(String),
       },
       undefined,
+      expect.any(String),
     );
   },
 );

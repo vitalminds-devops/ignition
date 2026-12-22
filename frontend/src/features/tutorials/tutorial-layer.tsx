@@ -18,26 +18,53 @@ import type { ActiveTutorial } from './tutorial-model';
 // DESIGN.md Motion: overlays leave in 140 ms; keep the last step on screen until then.
 const EXIT_MS = 160;
 const CUTOUT_PADDING = 6;
-// A control taller than this share of the window leaves no room above or below for the tip.
-const TALL_TARGET_SHARE = 0.5;
 const TIP_OFFSET = 12;
-// The tip's w-80 width plus its offset, needed to sit beside a control.
-const TIP_SIDE_ROOM = 320 + TIP_OFFSET;
-// A typical tip's height plus its offset, needed below a control.
+const VIEWPORT_PADDING = 16;
+const TIP_WIDTH = 320;
+// Used for scrolling to an anchor and for positioning before the tip is measured.
 const TIP_BELOW_ROOM = 240;
-
-/** Beside a tall control when there is room for it there (Radix flips right to left), otherwise below. */
-function tipSide(box: Box): 'right' | 'bottom' {
-  if (box.height <= window.innerHeight * TALL_TARGET_SHARE) return 'bottom';
-  const room = Math.max(window.innerWidth - (box.left + box.width), box.left);
-  return room >= TIP_SIDE_ROOM ? 'right' : 'bottom';
-}
 
 interface Box {
   top: number;
   left: number;
   width: number;
   height: number;
+}
+
+type TipSide = 'top' | 'bottom' | 'left' | 'right';
+
+function visualBounds(): Box {
+  const viewport = window.visualViewport;
+  return {
+    top: viewport?.offsetTop ?? 0,
+    left: viewport?.offsetLeft ?? 0,
+    width: viewport?.width ?? window.innerWidth,
+    height: viewport?.height ?? window.innerHeight,
+  };
+}
+
+function adjacentSide(
+  box: Box,
+  viewport: Box,
+  width: number,
+  height: number,
+): TipSide | undefined {
+  const gap = VIEWPORT_PADDING + TIP_OFFSET;
+  const below = viewport.top + viewport.height - box.top - box.height;
+  const above = box.top - viewport.top;
+  const right = viewport.left + viewport.width - box.left - box.width;
+  const left = box.left - viewport.left;
+  if (
+    above + box.height <= 0 ||
+    below + box.height <= 0 ||
+    left + box.width <= 0 ||
+    right + box.width <= 0
+  )
+    return;
+  if (below >= height + gap) return 'bottom';
+  if (above >= height + gap) return 'top';
+  if (right >= width + gap) return 'right';
+  if (left >= width + gap) return 'left';
 }
 
 function measure(target: HTMLElement): Box {
@@ -71,7 +98,7 @@ function useTargetBox(target: HTMLElement | null): Box | null {
     // Centering splits the spare height above and below; when the half below can't hold a tip, the top goes under the header.
     const fitsWithTip =
       target.getBoundingClientRect().height + TIP_BELOW_ROOM * 2 <=
-      window.innerHeight;
+      visualBounds().height;
     target.scrollIntoView({
       block: fitsWithTip ? 'center' : 'start',
       inline: 'nearest',
@@ -79,6 +106,9 @@ function useTargetBox(target: HTMLElement | null): Box | null {
     update();
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
     // Notices a control that is re-rendered as a new node without the layer re-rendering.
     const replaced = new MutationObserver(update);
     replaced.observe(document.body, { childList: true, subtree: true });
@@ -86,10 +116,37 @@ function useTargetBox(target: HTMLElement | null): Box | null {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
+      viewport?.removeEventListener('resize', update);
+      viewport?.removeEventListener('scroll', update);
       replaced.disconnect();
     };
   }, [target]);
   return target ? measure(target) : null;
+}
+
+function useTipSize(content: HTMLDivElement | null) {
+  const [size, setSize] = useState({
+    width: TIP_WIDTH,
+    height: TIP_BELOW_ROOM - TIP_OFFSET,
+  });
+  useLayoutEffect(() => {
+    if (!content) return;
+    const measure = () => {
+      const { offsetWidth: width, offsetHeight: height } = content;
+      if (width && height) {
+        setSize((previous) =>
+          previous.width === width && previous.height === height
+            ? previous
+            : { width, height },
+        );
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [content]);
+  return size;
 }
 
 /** The four blurred panels around the cut-out; inline geometry because it is measured. */
@@ -141,12 +198,33 @@ export function TutorialLayer({
   useEffect(() => {
     if (isStepMissing) onNext();
   }, [isStepMissing, onNext]);
+  const [content, setContent] = useState<HTMLDivElement | null>(null);
+  const tip = useTipSize(content);
+  const viewport = box ? visualBounds() : null;
+  const maxWidth = viewport ? viewport.width - VIEWPORT_PADDING * 2 : TIP_WIDTH;
+  const maxHeight = viewport
+    ? viewport.height - VIEWPORT_PADDING * 2
+    : tip.height;
+  const side =
+    box && viewport
+      ? adjacentSide(
+          box,
+          viewport,
+          Math.min(tip.width, maxWidth),
+          Math.min(tip.height, maxHeight),
+        )
+      : undefined;
+  // Keep the tip in view when the highlight and tip cannot fit side by side.
+  const pinned = !side;
   const anchorRef = useMemo(() => ({ current: target }), [target]);
   const isOpenRef = useRef(isOpen);
   useEffect(() => {
     isOpenRef.current = isOpen;
   }, [isOpen]);
   const primaryRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (isOpen) primaryRef.current?.focus({ preventScroll: true });
+  }, [isOpen, shown?.def.id, shown?.index]);
   const continuedRef = useRef<ActiveTutorial | null>(null);
   const pendingContinue = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -158,10 +236,12 @@ export function TutorialLayer({
   const titleId = useId();
   const bodyId = useId();
 
-  if (!shown || !step || !target || !box) return null;
+  if (!shown || !step || !target || !box || !viewport) return null;
   const state = isOpen ? 'open' : 'closed';
   const isLast = shown.index === shown.steps.length - 1;
-  const side = tipSide(box);
+  const pinTop = box.top >= viewport.top + viewport.height / 2;
+  const pinX = viewport.left + viewport.width / 2;
+  const pinY = viewport.top + (pinTop ? 0 : viewport.height);
 
   function continueAction() {
     // Lingering exit frames and double clicks must not run the action twice.
@@ -174,9 +254,16 @@ export function TutorialLayer({
 
   function restoreFocus() {
     const returnFocus = shown?.returnFocus;
-    if (returnFocus?.isConnected && returnFocus !== document.body)
-      returnFocus.focus();
-    else target?.focus();
+    if (returnFocus?.isConnected && returnFocus !== document.body) {
+      returnFocus.focus({ preventScroll: true });
+      if (document.activeElement === returnFocus) return;
+    }
+    target?.focus({ preventScroll: true });
+    if (document.activeElement === target) return;
+    const container =
+      target?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ??
+      document.getElementById('main-content');
+    container?.focus({ preventScroll: true });
   }
 
   return (
@@ -207,35 +294,47 @@ export function TutorialLayer({
           if (!open) onClose();
         }}
       >
-        <PopoverPrimitive.Anchor virtualRef={anchorRef} />
+        {pinned ? (
+          <PopoverPrimitive.Anchor
+            key={`${pinX}-${pinY}`}
+            aria-hidden
+            className="pointer-events-none fixed size-0"
+            style={{ left: pinX, top: pinY }}
+          />
+        ) : (
+          <PopoverPrimitive.Anchor virtualRef={anchorRef} />
+        )}
         <PopoverPrimitive.Portal>
           {/* Not keyed by step: remounting re-measures the scroll lock while it is on and widens the body margin. */}
           <PopoverPrimitive.Content
+            ref={setContent}
             data-slot="popover-content"
             data-tutorial
-            side={side}
-            align="start"
-            sideOffset={TIP_OFFSET}
-            collisionPadding={16}
+            side={side ?? (pinTop ? 'bottom' : 'top')}
+            align={pinned ? 'center' : 'start'}
+            sideOffset={pinned ? VIEWPORT_PADDING : TIP_OFFSET}
+            collisionPadding={VIEWPORT_PADDING}
+            avoidCollisions={!pinned}
+            style={{ maxWidth, maxHeight }}
             aria-labelledby={titleId}
             aria-describedby={bodyId}
             onInteractOutside={(event) => event.preventDefault()}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
-              primaryRef.current?.focus();
+              primaryRef.current?.focus({ preventScroll: true });
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               if (!isOpenRef.current) restoreFocus();
             }}
-            className="group z-70 w-80 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-popover-foreground shadow-overlay outline-hidden data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+            className="group z-70 flex w-80 flex-col rounded-lg border bg-popover p-4 text-popover-foreground shadow-overlay outline-hidden data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
           >
             <div
-              key={shown.index}
+              key={`${shown.def.id}-${shown.index}`}
               data-tutorial
-              className="animate-in fade-in-0 group-data-[side=bottom]:slide-in-from-top-1 group-data-[side=left]:slide-in-from-right-1 group-data-[side=right]:slide-in-from-left-1 group-data-[side=top]:slide-in-from-bottom-1"
+              className="flex min-h-0 flex-col animate-in fade-in-0 group-data-[side=bottom]:slide-in-from-top-1 group-data-[side=left]:slide-in-from-right-1 group-data-[side=right]:slide-in-from-left-1 group-data-[side=top]:slide-in-from-bottom-1"
             >
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex shrink-0 items-center justify-between gap-3">
                 <p className="text-xs text-muted-foreground tabular-nums">
                   Step {shown.index + 1} of {shown.steps.length}
                 </p>
@@ -249,18 +348,23 @@ export function TutorialLayer({
                   <XIcon aria-hidden />
                 </Button>
               </div>
-              <h2
-                id={titleId}
-                className="mt-1 text-base font-medium text-balance"
+              <div
+                className="min-h-0 overflow-y-auto overscroll-contain"
+                tabIndex={tip.height >= maxHeight ? 0 : undefined}
               >
-                {step.title}
-              </h2>
-              <p
-                id={bodyId}
-                className="mt-1 text-sm text-muted-foreground text-pretty"
-              >
-                {step.body}
-              </p>
+                <h2
+                  id={titleId}
+                  className="mt-1 text-base font-medium text-balance"
+                >
+                  {step.title}
+                </h2>
+                <p
+                  id={bodyId}
+                  className="mt-1 text-sm text-muted-foreground text-pretty"
+                >
+                  {step.body}
+                </p>
+              </div>
               <TipActions
                 primaryRef={primaryRef}
                 hasBack={shown.index > 0}
@@ -311,7 +415,7 @@ function TipActions({
     onNext,
   });
   return (
-    <div className="mt-4 flex flex-wrap justify-end gap-2">
+    <div className="mt-4 flex shrink-0 flex-wrap justify-end gap-2">
       {hasBack && (
         <Button
           variant="ghost"

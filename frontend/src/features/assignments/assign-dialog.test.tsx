@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Button } from '@/components/ui/button';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { setupRadixDom } from '@/test/radix';
+import { filterPastSelectedOption, setupRadixDom } from '@/test/radix';
 import type { Assignment } from './api';
 import { AssignDialog } from './assign-dialog';
 import { ReleaseDialog } from './release-dialog';
@@ -57,10 +57,24 @@ function page(data: unknown[]) {
 }
 
 /** The driver has `current`; NEW 222 is free. */
-function mockApi(driverCurrent: Assignment | null = current): void {
+function mockApi(
+  driverCurrent: Assignment | null = current,
+  vehicleOnPageTwo = false,
+): void {
   list.mockImplementation((path: string) => {
-    if (path.startsWith('/vehicles'))
+    if (path.startsWith('/vehicles')) {
+      if (vehicleOnPageTwo) {
+        const number = new URLSearchParams(path.split('?')[1]).has('page')
+          ? 2
+          : 1;
+        const result = page(number === 1 ? [] : [freeVehicle]);
+        return Promise.resolve({
+          ...result,
+          meta: { ...result.meta, page: number, totalPages: 2 },
+        });
+      }
       return Promise.resolve(page([freeVehicle]));
+    }
     if (path.includes('driverId=driver-1'))
       return Promise.resolve(page(driverCurrent ? [driverCurrent] : []));
     return Promise.resolve(page([]));
@@ -85,7 +99,7 @@ function showFromDriverPage(): void {
   );
 }
 
-async function pickVehicleAndSave(): Promise<HTMLElement> {
+async function pickVehicleAndSave(note?: string): Promise<HTMLElement> {
   await userEvent.click(screen.getByRole('button', { name: 'Transfer' }));
   const dialog = await screen.findByRole('dialog', { name: 'Transfer driver' });
   await userEvent.click(
@@ -95,14 +109,62 @@ async function pickVehicleAndSave(): Promise<HTMLElement> {
     await screen.findByRole('option', { name: 'NEW 222 · Toyota Hilux' }),
   );
   await within(dialog).findByText('This transfers Juan D. Cruz from OLD 111.');
+  if (note) await userEvent.type(within(dialog).getByLabelText(/Note/), note);
   await userEvent.click(
     within(dialog).getByRole('button', { name: 'Transfer driver' }),
   );
   return dialog;
 }
 
+it.each(['assign', 'release'] as const)(
+  'shows a note field error and preserves the draft on %s',
+  async (action) => {
+    mockApi();
+    request.mockRejectedValueOnce(
+      new ApiError(400, {
+        code: 'VALIDATION_FAILED',
+        message: 'Some fields are invalid.',
+        details: [
+          { field: 'note', message: 'Correct the note and try again.' },
+        ],
+      }),
+    );
+    const draft = 'Morning route';
+    let dialog: HTMLElement;
+    if (action === 'assign') {
+      showFromDriverPage();
+      dialog = await pickVehicleAndSave(draft);
+    } else {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ReleaseDialog
+            assignment={current}
+            csrfToken="csrf"
+            open
+            onOpenChange={vi.fn()}
+          />
+        </QueryClientProvider>,
+      );
+      dialog = await screen.findByRole('alertdialog', {
+        name: /^Release Juan/,
+      });
+      await userEvent.type(within(dialog).getByLabelText(/Note/), draft);
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'Release driver' }),
+      );
+    }
+    const note = within(dialog).getByLabelText(/Note/);
+    expect(
+      await within(dialog).findByText('Correct the note and try again.'),
+    ).toBeVisible();
+    expect(note).toHaveValue(draft);
+    expect(note).toHaveAttribute('maxlength', '500');
+    expect(note).toHaveAccessibleDescription('Correct the note and try again.');
+  },
+);
+
 it('sends the current assignment ids it loaded and says it is a transfer (AC-26.2, AC-26.4)', async () => {
-  mockApi();
+  mockApi(current, true);
   request.mockResolvedValueOnce({ ...current, id: 'assignment-new' });
   showFromDriverPage();
   await pickVehicleAndSave();
@@ -117,6 +179,64 @@ it('sends the current assignment ids it loaded and says it is a transfer (AC-26.
       note: null,
     },
   });
+});
+
+it('keeps an eligible page-two driver and vehicle after searching past both selections', async () => {
+  mockApi(null, true);
+  const fallback = list.getMockImplementation()!;
+  list.mockImplementation((path: string) => {
+    if (!path.startsWith('/drivers')) return fallback(path);
+    const number = path.includes('page=2') ? 2 : 1;
+    return Promise.resolve({
+      data:
+        number === 2
+          ? [
+              {
+                id: 'driver-1',
+                firstName: 'Juan',
+                lastName: 'Cruz',
+                middleName: null,
+                isActive: true,
+              },
+            ]
+          : [],
+      meta: { page: number, totalPages: 2 },
+    });
+  });
+  request.mockResolvedValueOnce(current);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AssignDialog
+        csrfToken="csrf"
+        trigger={<Button>Open assignment</Button>}
+      />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Open assignment' }),
+  );
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Assign driver' }),
+  );
+  for (const [name, option] of [
+    [/^Driver/, 'Juan Cruz'],
+    [/^Vehicle/, 'NEW 222 · Toyota Hilux'],
+  ] as const) {
+    const trigger = dialog.getByRole('button', { name });
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole('option', { name: option }));
+    await filterPastSelectedOption(trigger, option);
+  }
+  await userEvent.click(dialog.getByRole('button', { name: 'Assign driver' }));
+  expect(request).toHaveBeenCalledWith(
+    '/assignments',
+    expect.objectContaining({
+      json: expect.objectContaining({
+        driverId: 'driver-1',
+        vehicleId: freeVehicle.id,
+      }),
+    }),
+  );
 });
 
 it('shows the refresh message when the assignment changed (AC-26.4)', async () => {

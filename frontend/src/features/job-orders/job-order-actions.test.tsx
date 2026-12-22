@@ -8,7 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
 import type { JobOrder } from './api';
-import { JobOrderActions } from './job-order-actions';
+import { JobOrderActions, JobOrderRowActions } from './job-order-actions';
 import { JobOrderReceipts } from './job-order-receipts';
 import { order } from './test-fixtures';
 
@@ -34,6 +34,8 @@ afterEach(() => {
   vi.clearAllMocks();
   request.mockReset();
   vi.unstubAllEnvs();
+  vi.useRealTimers();
+  sessionStorage.clear();
 });
 
 function show(record: JobOrder, Actions = JobOrderActions): void {
@@ -150,6 +152,147 @@ it('lists the parts to issue and every short part when stock is insufficient', a
   });
   expect(screen.getByRole('dialog')).toBeInTheDocument();
 });
+
+it('keeps the completion date after taking the link to restore the start date', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+  const missing = {
+    ...order('IN_PROGRESS', ['complete', 'update']),
+    dateStarted: null,
+  };
+  request.mockRejectedValueOnce(
+    new ApiError(422, {
+      code: 'JOB_ORDER_START_DATE_REQUIRED',
+      message: 'Restore the start date.',
+    }),
+  );
+  show(missing);
+  await userEvent.click(screen.getByRole('button', { name: 'Complete' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Date completed' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: /December 19th, 2026/ }),
+  );
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Complete job order' }),
+  );
+  const edit = await screen.findByRole('link', { name: 'Edit the start date' });
+  expect(edit).toHaveAttribute('href', '/job-orders/jo-1/edit');
+  edit.addEventListener('click', (event) => event.preventDefault(), {
+    once: true,
+  });
+  await userEvent.click(edit);
+
+  cleanup();
+  show({ ...missing, dateStarted: '2026-12-18' });
+  await userEvent.click(screen.getByRole('button', { name: 'Complete' }));
+  expect(
+    screen.getByRole('button', { name: 'Date completed' }),
+  ).toHaveTextContent('19 Dec 2026');
+});
+
+it('tells a user without edit permission how to recover from the row-menu Complete dialog', async () => {
+  const missing = { ...order('IN_PROGRESS', ['complete']), dateStarted: null };
+  request.mockResolvedValueOnce(missing).mockRejectedValueOnce(
+    new ApiError(422, {
+      code: 'JOB_ORDER_START_DATE_REQUIRED',
+      message: 'Restore the start date.',
+    }),
+  );
+  show(missing, JobOrderRowActions);
+  await userEvent.click(screen.getByRole('button', { name: /^Actions for/ }));
+  await userEvent.click(
+    await screen.findByRole('menuitem', { name: 'Complete' }),
+  );
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Complete job order' }),
+  );
+  expect(
+    await screen.findByText(/ask a colleague with permission/iu),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('link', { name: 'Edit the start date' }),
+  ).toBeNull();
+});
+
+it.each([
+  {
+    action: 'start',
+    status: 'APPROVED',
+    open: 'Start',
+    submit: 'Start work',
+    name: 'Date started',
+    field: 'dateStarted',
+  },
+  {
+    action: 'complete',
+    status: 'IN_PROGRESS',
+    open: 'Complete',
+    submit: 'Complete job order',
+    name: 'Date completed',
+    field: 'dateCompleted',
+  },
+] as const)(
+  'focuses $field after a refusal from the details and row menu',
+  async (scenario) => {
+    vi.setSystemTime(new Date('2026-12-20T12:00:00.000Z'));
+    const record = {
+      ...order(scenario.status, [scenario.action]),
+      dateStarted: '2026-12-18',
+    };
+    const message = 'Choose the date confirmed by the office.';
+    for (const Actions of [JobOrderActions, JobOrderRowActions]) {
+      request.mockReset();
+      if (Actions === JobOrderRowActions) request.mockResolvedValueOnce(record);
+      request
+        .mockRejectedValueOnce(
+          new ApiError(400, {
+            code: 'VALIDATION_FAILED',
+            message: 'Invalid date.',
+            details: [{ field: scenario.field, message }],
+          }),
+        )
+        .mockResolvedValueOnce(record);
+      show(record, Actions);
+      if (Actions === JobOrderRowActions) {
+        await userEvent.click(
+          screen.getByRole('button', { name: /^Actions for/ }),
+        );
+        await userEvent.click(
+          await screen.findByRole('menuitem', { name: scenario.open }),
+        );
+      } else {
+        await userEvent.click(
+          screen.getByRole('button', { name: scenario.open }),
+        );
+      }
+      const dialog = await screen.findByRole('dialog', {
+        name: scenario.submit,
+      });
+      const date = within(dialog).getByRole('button', { name: scenario.name });
+      const submit = within(dialog).getByRole('button', {
+        name: scenario.submit,
+      });
+      await userEvent.click(submit);
+      expect(await within(dialog).findByText(message)).toBeVisible();
+      expect(date).toHaveFocus();
+      expect(date).toHaveTextContent('20 Dec 2026');
+      await userEvent.click(date);
+      await userEvent.click(
+        screen.getByRole('button', { name: /December 19th, 2026/ }),
+      );
+      await userEvent.click(submit);
+      expect(request).toHaveBeenLastCalledWith(
+        `/job-orders/jo-1/${scenario.action}`,
+        {
+          method: 'POST',
+          csrfToken: 'csrf',
+          json: { [scenario.field]: '2026-12-19' },
+        },
+      );
+      cleanup();
+    }
+  },
+);
 
 it('requires a reason before cancelling', async () => {
   show(order('DRAFT', ['cancel']));

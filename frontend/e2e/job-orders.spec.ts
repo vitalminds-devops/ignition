@@ -32,14 +32,31 @@ test('creates a job order with materials, edits it, and finds it in the list', a
   await line.getByLabel('Unit', { exact: true }).fill('Set');
   await line.getByLabel('Unit price (PHP)').fill('1250.50');
   await expect(line.getByLabel('Line 1 total')).toHaveText('₱2,501.00');
+  const create = page.getByRole('button', { name: 'Create job order' });
+  const draftOtherCost = page.getByLabel(/^Other cost/);
+  await draftOtherCost.fill('9999999999997499.00');
+  await create.click();
+  await expect(
+    page.getByLabel('Materials and cost', { exact: true }),
+  ).toBeFocused();
+  await expect(
+    page.getByText('Order total exceeds ₱9,999,999,999,999,999.99.'),
+  ).toBeVisible();
+  await expect(draftOtherCost).toHaveValue('9999999999997499.00');
+  await expect(line.getByLabel('Material')).toHaveValue('Brake pads');
+  await draftOtherCost.fill('9999999999997498.99');
   await checkAccessibility(page);
   const created = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
       new URL(response.url()).pathname.endsWith('/job-orders'),
   );
-  await page.getByRole('button', { name: 'Create job order' }).click();
-  expect((await created).status()).toBe(201);
+  await create.click();
+  const saved = await created;
+  expect(saved.status()).toBe(201);
+  expect(await saved.json()).toMatchObject({
+    data: { totalCost: { amount: '9999999999999999.99' } },
+  });
   await expect(page).toHaveURL(/\/job-orders\/[0-9a-f-]{36}$/);
   await expect(page.locator('[aria-current="step"]')).toHaveText('Draft');
   const number =

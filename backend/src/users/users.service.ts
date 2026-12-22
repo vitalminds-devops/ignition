@@ -2,6 +2,7 @@ import { ForbiddenError, subject } from '@casl/ability';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { argon2id, hash } from 'argon2';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService, formatPersonName } from '#src/audit/audit.service.js';
 import { getNewPasswordSchema } from '#src/auth/password.js';
@@ -81,13 +82,15 @@ export class UsersService {
       });
     orderBy.push({ id: 'asc' });
     const [records, totalItems] = await Promise.all([
-      this.prisma.user.findMany({
-        where,
-        orderBy,
-        select: userSelect,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.user.findMany({
+          where,
+          orderBy,
+          select: userSelect,
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.user.count({ where }),
     ]);
     return {

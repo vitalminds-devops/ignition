@@ -37,6 +37,37 @@ function setup() {
 }
 
 describe('compliance uploads', () => {
+  it('validates the full filename before shortening the stored stem', async () => {
+    const { files, storage, create } = setup();
+    const buffer = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: '#fff' },
+    })
+      .png()
+      .toBuffer();
+    const input = uploadBody.parse({ category: 'LICENSE_IMAGE' });
+    const stem = '🚚'.repeat(251);
+    const wrong = {
+      originalname: stem + '.png.pdf',
+      buffer,
+    } as Express.Multer.File;
+    await expect(
+      files.upload(input, wrong, { userId, ability }),
+    ).rejects.toMatchObject({
+      code: 'FILE_TYPE_NOT_ALLOWED',
+    });
+    expect(storage.write).not.toHaveBeenCalled();
+    const valid = {
+      originalname: 'folder/' + stem + 'extra.PNG',
+      buffer,
+    } as Express.Multer.File;
+    await expect(
+      files.upload(input, valid, { userId, ability }),
+    ).resolves.toMatchObject({
+      originalName: stem + '.PNG',
+    });
+    expect(create).toHaveBeenCalledOnce();
+  });
+
   it.each([undefined, 'OTHER', '../INSURANCE', 'INSURANCE/../REGISTRATION'])(
     'rejects complianceType %s',
     (complianceType) => {

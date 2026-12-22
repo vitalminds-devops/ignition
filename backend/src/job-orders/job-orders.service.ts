@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -7,6 +8,11 @@ import type { AuthSession } from '#src/auth/sessions.service.js';
 import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
+import { CLOCK } from '#src/common/clock.js';
+import type { Clock } from '#src/common/clock.js';
+import { assertDayAtMost, invalidField } from '#src/common/field-error.js';
+import { manilaDate } from '#src/compliance/compliance-status.js';
+import { toDay } from '#src/compliance/compliance-view.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
 import type { Warning } from '#src/common/confirmations.js';
 import { ChecklistsService } from '#src/checklists/checklists.service.js';
@@ -19,7 +25,11 @@ import {
   numberJumpWarnings,
   saveNumber,
 } from './job-order-numbers.js';
-import { isLocked, resetForScopeChange } from './job-order-transitions.js';
+import {
+  allowedApprovalActions,
+  isLocked,
+  resetForScopeChange,
+} from './job-order-transitions.js';
 import {
   detailInclude,
   detailView,
@@ -48,6 +58,7 @@ export class JobOrdersService {
     private readonly cls: ClsService,
     private readonly vehicles: VehiclesService,
     private readonly checklists: ChecklistsService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   private actor() {
@@ -92,17 +103,23 @@ export class JobOrdersService {
       'asc' | 'desc',
     ];
     const [rows, totalItems] = await Promise.all([
-      this.prisma.jobOrder.findMany({
-        where,
-        include: listInclude,
-        orderBy: [{ [field]: direction }, { id: 'asc' }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.jobOrder.findMany({
+          where,
+          include: listInclude,
+          orderBy: [{ [field]: direction }, { id: 'asc' }],
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.jobOrder.count({ where }),
     ]);
+    const ability = this.ability();
     return {
-      items: rows.map(listView),
+      items: rows.map((order) => ({
+        ...listView(order),
+        approvalActions: allowedApprovalActions(order, ability),
+      })),
       meta: {
         page,
         pageSize,
@@ -191,6 +208,32 @@ export class JobOrdersService {
       otherCost,
       ...details
     } = input;
+    const storedStart = before.dateStarted && toDay(before.dateStarted);
+    const storedEnd = before.dateCompleted && toDay(before.dateCompleted);
+    const startChanged =
+      dateStarted !== undefined && dateStarted !== storedStart;
+    const endChanged =
+      dateCompleted !== undefined && dateCompleted !== storedEnd;
+    if (startChanged || endChanged) {
+      const today = manilaDate(this.clock());
+      if (startChanged)
+        assertDayAtMost(dateStarted ?? undefined, today, 'dateStarted');
+      if (endChanged)
+        assertDayAtMost(dateCompleted ?? undefined, today, 'dateCompleted');
+      const start = dateStarted === undefined ? storedStart : dateStarted;
+      const end = dateCompleted === undefined ? storedEnd : dateCompleted;
+      if (start && end && end < start) {
+        throw endChanged
+          ? invalidField(
+              'dateCompleted',
+              'Choose a completion date on or after the start date.',
+            )
+          : invalidField(
+              'dateStarted',
+              'Choose a start date on or before the completion date.',
+            );
+      }
+    }
     const vehicleId = details.vehicleId ?? before.vehicleId;
     for (const related of [...new Set([vehicleId, before.vehicleId])].sort()) {
       if (related === vehicleId) await this.requireVehicle(tx, related);

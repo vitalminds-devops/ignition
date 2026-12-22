@@ -152,7 +152,11 @@ export function DirectoryFormDialog({
     const id = prefix + '-' + field;
     const error = errors[field]?.message;
     const hint =
-      field === 'contactNumber' ? '09XXXXXXXXX or +639XXXXXXXXX' : undefined;
+      field === 'contactNumber'
+        ? '09XXXXXXXXX or +639XXXXXXXXX'
+        : field === 'name'
+          ? 'Use 150 characters or fewer.'
+          : 'Use 100 characters or fewer.';
     return (
       <FormField
         id={id}
@@ -232,6 +236,7 @@ export function DirectoryFormDialog({
             <FormField
               id={addressId}
               label="Address"
+              hint="Use 255 characters or fewer."
               optional
               error={errors.address?.message}
             >
@@ -241,6 +246,9 @@ export function DirectoryFormDialog({
                 aria-invalid={!!errors.address}
                 aria-describedby={describedBy(addressId, {
                   error: errors.address?.message,
+                  hint: errors.address
+                    ? undefined
+                    : 'Use 255 characters or fewer.',
                 })}
                 {...form.register('address')}
               />

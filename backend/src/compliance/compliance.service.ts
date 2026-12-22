@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -189,16 +190,18 @@ export class ComplianceService implements VehicleComplianceProvider {
     const { page, pageSize, type, status, sort } = query;
     const where = { vehicleId, type, status };
     const [records, totalItems, compliance, { today }] = await Promise.all([
-      this.prisma.compliancePeriod.findMany({
-        where,
-        orderBy: [
-          { startDate: sort === 'startDate:asc' ? 'asc' : 'desc' },
-          { id: 'asc' },
-        ],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        select: periodSelect,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.compliancePeriod.findMany({
+          where,
+          orderBy: [
+            { startDate: sort === 'startDate:asc' ? 'asc' : 'desc' },
+            { id: 'asc' },
+          ],
+          skip: offset,
+          take: pageSize,
+          select: periodSelect,
+        }),
+      ),
       this.prisma.compliancePeriod.count({ where }),
       this.getCompliance([vehicle.id], this.prisma),
       this.context(),

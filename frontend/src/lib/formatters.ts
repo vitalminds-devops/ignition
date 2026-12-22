@@ -1,4 +1,4 @@
-import { tz, TZDate } from '@date-fns/tz';
+import { tz, tzOffset } from '@date-fns/tz';
 import { format, isValid } from 'date-fns';
 import { z } from 'zod';
 
@@ -14,12 +14,25 @@ const LITERS = new Intl.NumberFormat(LOCALE, {
   maximumFractionDigits: 3,
 });
 const ODOMETER = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
-const dateOnly = z.iso.date();
+const UTC = tz('UTC');
+const dateOnly = z.iso.date().refine((value) => !value.startsWith('0000-'));
 
-export function parseManilaDate(value: string): Date | undefined {
+export function parseCalendarDay(value: string): Date | undefined {
   return dateOnly.safeParse(value).success
-    ? new TZDate(value + 'T00:00:00+08:00', MANILA_TIME_ZONE)
+    ? new Date(value + 'T00:00:00Z')
     : undefined;
+}
+
+export function shiftCalendarDay(
+  value: string,
+  days: number,
+): string | undefined {
+  const date = parseCalendarDay(value);
+  if (!date) return undefined;
+  date.setUTCDate(date.getUTCDate() + days);
+  if (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999)
+    return undefined;
+  return date.toISOString().slice(0, 10);
 }
 
 export function manilaToday(now = new Date()): string {
@@ -27,10 +40,11 @@ export function manilaToday(now = new Date()): string {
 }
 
 export function formatManilaDate(value: Date | string): string {
-  const date =
-    typeof value === 'string'
-      ? (parseManilaDate(value) ?? new Date(value))
-      : value;
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const day = parseCalendarDay(value);
+    return day ? format(day, 'd MMM yyyy', { in: UTC }) : '—';
+  }
+  const date = typeof value === 'string' ? new Date(value) : value;
   return isValid(date) ? format(date, 'd MMM yyyy', { in: MANILA }) : '—';
 }
 
@@ -73,14 +87,60 @@ export function formatManilaDateTime(value: Date | string): string {
     : '—';
 }
 
-/** The value of a `datetime-local` input, read as Manila time. */
+/** A date and time in the trip form's Manila wall-clock format. */
 export function toManilaDateTimeInput(date: Date): string {
   return format(date, "yyyy-MM-dd'T'HH:mm", { in: MANILA });
 }
 
-/** A `datetime-local` value read as Manila time, as an ISO timestamp in UTC. */
+/** A Manila wall-clock date and time converted to an ISO timestamp in UTC. */
 export function fromManilaDateTimeInput(value: string): string | undefined {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return undefined;
-  const date = new Date(value + ':00+08:00');
-  return isValid(date) ? date.toISOString() : undefined;
+  const options = manilaDateTimeOccurrences(value);
+  return options.length === 1 ? options[0].instant : undefined;
+}
+
+const offsetNames = new Intl.DateTimeFormat('en-US', {
+  timeZone: MANILA_TIME_ZONE,
+  timeZoneName: 'longOffset',
+});
+
+/** Verify each candidate against the wall time to detect gaps and repeated times. */
+export function manilaDateTimeOccurrences(
+  value: string,
+): { instant: string; offset: string }[] {
+  if (
+    !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) ||
+    !parseCalendarDay(value.slice(0, 10))
+  )
+    return [];
+  const wall = Date.parse(value + ':00Z');
+  const day = 86_400_000;
+  // Manila's historical transitions, including its date-line change, are
+  // separated by more than two days. Sample offsets on both sides.
+  const offsets = new Set(
+    [wall - day, wall, wall + day].map((time) =>
+      tzOffset(MANILA_TIME_ZONE, new Date(time)),
+    ),
+  );
+  return [...offsets]
+    .flatMap((offset) => {
+      const date = new Date(wall - Math.round(offset * 60_000));
+      if (
+        !isValid(date) ||
+        date.getUTCFullYear() < 1 ||
+        date.getUTCFullYear() > 9999 ||
+        toManilaDateTimeInput(date) !== value
+      )
+        return [];
+      return [{ instant: date.toISOString(), offset: manilaOffsetName(date) }];
+    })
+    .sort((a, b) => a.instant.localeCompare(b.instant));
+}
+
+export function manilaOffsetName(date: Date): string {
+  return (
+    offsetNames
+      .formatToParts(date)
+      .find(({ type }) => type === 'timeZoneName')
+      ?.value.replace('GMT', 'UTC') ?? ''
+  );
 }

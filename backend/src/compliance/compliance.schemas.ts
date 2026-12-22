@@ -1,16 +1,20 @@
 import { z } from 'zod';
-import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
+import {
+  databaseText,
+  idSchema,
+  paginationQuerySchema,
+  storedDaySchema,
+} from '#src/common/schemas.js';
 import { ComplianceType, PeriodStatus } from '#src/generated/prisma/enums.js';
 
 const END_AFTER_START = 'End date must be after the start date';
-const dateSchema = z.iso.date();
-const referenceSchema = z.string().trim().min(1).max(50);
+const referenceSchema = databaseText.trim().min(1).max(50);
 
 const periodFields = z.strictObject({
   type: z.enum(ComplianceType),
   referenceNumber: referenceSchema,
-  startDate: dateSchema,
-  endDate: dateSchema,
+  startDate: storedDaySchema,
+  endDate: storedDaySchema,
   documentFileId: idSchema,
   crDocumentFileId: idSchema.optional(),
 });

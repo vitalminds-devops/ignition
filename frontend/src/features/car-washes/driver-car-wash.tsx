@@ -10,7 +10,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useOutboxEntries } from '@/features/outbox/use-outbox';
+import { useOutboxDraft, useOutboxEntries } from '@/features/outbox/use-outbox';
 import { useTripContext } from '@/features/trips/offline-context';
 import type { VehicleRef } from '@/features/trips/api';
 import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
@@ -54,8 +54,10 @@ export function DriverCarWash({
   const outbox = useOutboxEntries();
   const backToList = () =>
     router.replace(entryId ? '/m/outbox' : driverWashPath);
-  const editing = outbox.entries.find(
-    ({ localId, kind }) => localId === entryId && kind === 'CAR_WASH',
+  const { entry: editing, blocked } = useOutboxDraft(
+    outbox.entries,
+    entryId,
+    'CAR_WASH',
   );
   const assigned = context.data?.assignedVehicle;
   const assignedVehicle: VehicleRef | null = assigned
@@ -74,10 +76,12 @@ export function DriverCarWash({
   else
     body = (
       <CarWashForm
+        key={editing?.localId}
         mode="driver"
         csrfToken={csrfToken}
         assignedVehicle={assignedVehicle}
         editing={editing}
+        blocked={blocked}
         onCancel={backToList}
         onSaved={backToList}
       />

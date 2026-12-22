@@ -287,6 +287,63 @@ it('allows unchanged vendor names and rejects competing names with a field error
     .expect(409);
 });
 
+it('bounds the normalized vendor name and leaves an unchanged historical key intact', async () => {
+  const path = '/api/v1/vendors';
+  const session = await sessionFor();
+  const exact = 'İ'.repeat(75);
+  const oversized = exact + 'a';
+  const failure = await http()
+    .post(path)
+    .set(session)
+    .send({ name: oversized })
+    .expect(400);
+  expect(errorOf(failure.body).details).toMatchObject([{ field: 'name' }]);
+  const created = await http()
+    .post(path)
+    .set(session)
+    .send({ name: exact })
+    .expect(201);
+  const { id } = dataOf(created.body) as { id: string };
+  const url = `${path}/${id}`;
+  const edit = await http()
+    .patch(url)
+    .set(session)
+    .send({ name: oversized })
+    .expect(400);
+  expect(errorOf(edit.body).details).toMatchObject([{ field: 'name' }]);
+  await prisma.vendor.update({ where: { id }, data: { name: oversized } });
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ name: oversized, address: 'Manila' })
+    .expect(200);
+  await expect(
+    prisma.vendor.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({ nameKey: exact.toLowerCase() });
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ name: 'x' + exact.slice(1) + 'y' })
+    .expect(200);
+});
+
+it('reports embedded nulls on the vendor name and preserves ordinary line breaks', async () => {
+  const session = await sessionFor();
+  const path = '/api/v1/vendors';
+  const failure = await http()
+    .post(path)
+    .set(session)
+    .send({ name: 'Example\0Vendor' })
+    .expect(400);
+  expect(errorOf(failure.body).details).toMatchObject([{ field: 'name' }]);
+  const result = await http()
+    .post(path)
+    .set(session)
+    .send({ name: randomUUID(), address: 'Street\nManila' })
+    .expect(201);
+  expect(dataOf(result.body)).toMatchObject({ address: 'Street\nManila' });
+});
+
 it('allows mechanics with the same name and clears nullable fields', async () => {
   const session = await sessionFor();
   const path = '/api/v1/mechanics';

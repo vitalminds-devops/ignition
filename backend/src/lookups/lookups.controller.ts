@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -16,11 +17,13 @@ import type { Paginated } from '#src/common/schemas.js';
 import {
   createLookupSchema,
   listLookupsQuerySchema,
+  reorderLookupsSchema,
   updateLookupSchema,
 } from './lookups.schemas.js';
 import type {
   CreateLookupInput,
   ListLookupsQuery,
+  ReorderLookupsInput,
   UpdateLookupInput,
 } from './lookups.schemas.js';
 import { LookupsService } from './lookups.service.js';
@@ -46,6 +49,13 @@ export class LookupsController {
     @Body({ schema: createLookupSchema }) input: CreateLookupInput,
   ): Promise<AuditedResult<LookupView>> {
     return this.lookups.create(input);
+  }
+
+  @Post('reorder')
+  @HttpCode(200)
+  @Can('manage', 'Lookup')
+  reorder(@Body({ schema: reorderLookupsSchema }) input: ReorderLookupsInput) {
+    return this.lookups.reorder(input);
   }
 
   @Patch(':lookupId')

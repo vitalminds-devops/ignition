@@ -6,14 +6,14 @@ export const EDIT_CHECKLIST_TUTORIAL: TutorialRegistration = {
   label: 'Edit checklist',
   steps: [
     {
+      target: 'checklist-fix-odometer',
+      title: 'Correct the odometer readings',
+      body: 'A changed reading needs a new photo. On a completed checklist, you can also correct the odometer out.',
+    },
+    {
       target: 'checklist-fix-trip',
       title: 'Correct the trip details',
       body: 'Fix the start time, origin, or destination. The vehicle stays the same.',
-    },
-    {
-      target: 'checklist-fix-odometer',
-      title: 'Correct the odometer in',
-      body: 'A changed reading needs a new photo of the odometer.',
     },
     {
       target: 'checklist-fix-inspection',
@@ -23,7 +23,7 @@ export const EDIT_CHECKLIST_TUTORIAL: TutorialRegistration = {
     {
       target: 'checklist-fix-save',
       title: 'Save the correction',
-      body: 'The trip stays open. The audit trail keeps the driver’s original answers.',
+      body: 'Saving keeps the trip’s current status. The audit trail keeps the driver’s original answers.',
     },
   ],
 };

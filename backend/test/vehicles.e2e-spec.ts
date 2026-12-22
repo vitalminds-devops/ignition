@@ -241,6 +241,51 @@ it('refuses a plate already in use, ignoring case, spaces, and dashes (TC-04.3, 
     .expect(200);
 });
 
+it('bounds the normalized plate on create and PATCH', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const exact = 'A' + 'ß'.repeat(9) + '1';
+  const oversized = exact + '2';
+  const failure = await http()
+    .post(vehicles)
+    .set(session)
+    .send(companyBody({ plateNumber: oversized }))
+    .expect(400);
+  expect(errorOf(failure.body).details).toMatchObject([
+    { field: 'plateNumber' },
+  ]);
+  const created = await http()
+    .post(vehicles)
+    .set(session)
+    .send(companyBody({ plateNumber: exact }))
+    .expect(201);
+  const { id } = dataOf(created.body) as VehicleBody;
+  const url = `${vehicles}/${id}`;
+  const edit = await http()
+    .patch(url)
+    .set(session)
+    .send({ plateNumber: oversized })
+    .expect(400);
+  expect(errorOf(edit.body).details).toMatchObject([{ field: 'plateNumber' }]);
+  await prisma.vehicle.update({
+    where: { id },
+    data: { plateNumber: oversized },
+  });
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ plateNumber: oversized, brand: 'Isuzu' })
+    .expect(200);
+  const corrected = 'B' + exact.slice(1);
+  await http()
+    .patch(url)
+    .set(session)
+    .send({ plateNumber: corrected })
+    .expect(200);
+  await expect(
+    prisma.vehicle.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({ plateKey: corrected.toUpperCase() });
+});
+
 it('checks lookup types and active values on save', async () => {
   const session = await sessionFor('FLEET_OFFICER');
   const inactive = await createLookupValue(prisma, {
@@ -484,10 +529,15 @@ it('filters by effective status, lookups, and search, and stays paginated (TC-08
     manualStatus: 'OUT_OF_SERVICE',
     manualStatusReason: 'Broken',
   });
-  const first = await createCompanyVehicle(prisma, { brand, model: 'Bravo' });
+  const first = await createCompanyVehicle(prisma, {
+    brand,
+    model: 'Bravo',
+    plateNumber: `A ${uniquePlate()}`,
+  });
   const second = await createCompanyVehicle(prisma, {
     brand,
     model: 'Charlie',
+    plateNumber: `B ${uniquePlate()}`,
   });
   const available = await http()
     .get(vehicles)
@@ -503,6 +553,33 @@ it('filters by effective status, lookups, and search, and stays paginated (TC-08
   expect(available.body).toMatchObject({
     meta: { page: 2, pageSize: 1, totalItems: 2, totalPages: 2 },
   });
+  expect(dataOf(available.body)).toMatchObject([{ id: second.id }]);
+  const firstPage = await http()
+    .get(vehicles)
+    .set(session)
+    .query({ q: brand, status: 'AVAILABLE', sort: 'brand:asc', pageSize: 1 })
+    .expect(200);
+  expect(firstPage.body).toMatchObject({
+    data: [{ id: first.id }],
+    meta: { page: 1, pageSize: 1, totalItems: 2, totalPages: 2 },
+  });
+  for (const page of [10_000, 21_474_838, Number.MAX_SAFE_INTEGER]) {
+    const result = await http()
+      .get(vehicles)
+      .set(session)
+      .query({ q: brand, status: 'AVAILABLE', page, pageSize: 100 })
+      .expect(200);
+    expect(result.body).toEqual({
+      data: [],
+      meta: { page, pageSize: 100, totalItems: 2, totalPages: 1 },
+    });
+  }
+  const invalid = await http()
+    .get(vehicles)
+    .set(session)
+    .query({ page: '9007199254740992' })
+    .expect(400);
+  expect(errorOf(invalid.body).code).toBe('VALIDATION_FAILED');
   const outList = await http()
     .get(vehicles)
     .set(session)

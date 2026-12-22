@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import type { AuditedResult } from '#src/audit/audit.interceptor.js';
 import { AuditService } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
@@ -12,6 +13,10 @@ import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
 import { rangeOrMonth } from '#src/common/date-range.js';
+import {
+  assertDayAtMost,
+  invalidField as invalid,
+} from '#src/common/field-error.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
 import { fromDay, toDay } from '#src/compliance/compliance-view.js';
@@ -56,13 +61,6 @@ export type FuelPage = Paginated<FuelEntryView> & {
   meta: Paginated<FuelEntryView>['meta'] & { totals: FuelTotals };
 };
 
-function invalid(field: string, message: string): ApiException {
-  return new ApiException(400, 'VALIDATION_FAILED', {
-    message: 'Some fields are invalid.',
-    details: [{ field, message }],
-  });
-}
-
 @Injectable()
 export class FuelService {
   constructor(
@@ -80,13 +78,15 @@ export class FuelService {
       AND: [this.readScope(), listWhere(query, manilaDate(this.clock()))],
     };
     const [records, totalItems, sums] = await Promise.all([
-      this.prisma.fuelEntry.findMany({
-        where,
-        orderBy: listOrder(query.sort),
-        select: fuelEntrySelect,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.fuelEntry.findMany({
+          where,
+          orderBy: listOrder(query.sort),
+          select: fuelEntrySelect,
+          skip: offset,
+          take: pageSize,
+        }),
+      ),
       this.prisma.fuelEntry.count({ where }),
       this.prisma.fuelEntry.aggregate({
         where,
@@ -117,6 +117,11 @@ export class FuelService {
     input: CreateFuelEntryInput,
   ): Promise<AuditedResult<FuelEntryView>> {
     const tx = this.audit.getTransaction();
+    assertDayAtMost(
+      input.purchaseDate,
+      manilaDate(this.clock()),
+      'purchaseDate',
+    );
     const consumer = toConsumer(input);
     await this.checkReferences(tx, input);
     await this.checkVehicle(tx, consumer, input.confirmWarnings);
@@ -140,11 +145,32 @@ export class FuelService {
     input: UpdateFuelEntryInput,
   ): Promise<AuditedResult<FuelEntryView>> {
     const tx = this.audit.getTransaction();
+    await tx.$queryRaw`SELECT id FROM fuel_entries WHERE id = ${fuelEntryId}::uuid FOR UPDATE`;
     const before = await this.findReadable(tx, fuelEntryId);
-    const consumer = toConsumer({ ...currentConsumer(before), ...input });
+    const current = currentConsumer(before);
+    if (input.purchaseDate !== current.purchaseDate) {
+      assertDayAtMost(
+        input.purchaseDate,
+        manilaDate(this.clock()),
+        'purchaseDate',
+      );
+    }
     await this.checkReferences(tx, input, before);
-    if (affectsOdometer(input))
+    const consumer =
+      affectsConsumer(input) || input.purchaseDate !== undefined
+        ? toConsumer({ ...current, ...input })
+        : undefined;
+    if (consumer) {
+      // Fuel rows are locked first. When changing the vehicle, lock both
+      // reading histories in ID order before validating the destination.
+      const vehicles = [
+        ...new Set([current.vehicleId, consumer.vehicleId]),
+      ].sort();
+      for (const id of vehicles) {
+        if (id) await this.lockReadingVehicle(tx, id);
+      }
       await this.checkVehicle(tx, consumer, input.confirmWarnings, before);
+    }
     const { confirmWarnings: _confirm, ...fields } = input;
     const after = await tx.fuelEntry.update({
       where: { id: fuelEntryId },
@@ -154,9 +180,12 @@ export class FuelService {
           fields.purchaseDate === undefined
             ? undefined
             : fromDay(fields.purchaseDate),
-        vehicleId: consumer.vehicleId,
-        containerId: consumer.containerId,
-        odometer: consumer.odometer,
+        ...(consumer &&
+          affectsConsumer(input) && {
+            vehicleId: consumer.vehicleId,
+            containerId: consumer.containerId,
+            odometer: consumer.odometer,
+          }),
       },
       select: fuelEntrySelect,
     });
@@ -209,13 +238,7 @@ export class FuelService {
     before?: FuelEntryRecord,
   ): Promise<void> {
     if (consumer.consumerType !== 'VEHICLE' || !consumer.vehicleId) return;
-    try {
-      await this.vehicles.lockReadable(tx, consumer.vehicleId);
-    } catch (error) {
-      if (error instanceof NotFoundException)
-        throw invalid('vehicleId', 'Select a vehicle.');
-      throw error;
-    }
+    if (!before) await this.lockReadingVehicle(tx, consumer.vehicleId);
     if (consumer.vehicleId !== before?.vehicleId)
       await this.vehicles.assertNotDisposed(consumer.vehicleId, tx);
     const odometer = new Prisma.Decimal(consumer.odometer ?? 0);
@@ -236,6 +259,16 @@ export class FuelService {
       });
     }
     assertConfirmed(warning ? [warning] : [], confirmWarnings);
+  }
+
+  private async lockReadingVehicle(tx: Tx, id: string): Promise<void> {
+    try {
+      await this.vehicles.lockReadable(tx, id);
+    } catch (error) {
+      if (error instanceof NotFoundException)
+        throw invalid('vehicleId', 'Select a vehicle.');
+      throw error;
+    }
   }
 
   private async findReadable(
@@ -310,12 +343,12 @@ function currentConsumer(record: FuelEntryRecord): Consumer {
   };
 }
 
-function affectsOdometer(input: UpdateFuelEntryInput): boolean {
+function affectsConsumer(input: UpdateFuelEntryInput): boolean {
   return (
     input.consumerType !== undefined ||
     input.vehicleId !== undefined ||
-    input.odometer !== undefined ||
-    input.purchaseDate !== undefined
+    input.containerId !== undefined ||
+    input.odometer !== undefined
   );
 }
 

@@ -2,6 +2,20 @@ export type MovementType = 'RECEIVED' | 'ISSUED' | 'RETURNED' | 'ADJUSTED';
 
 const quantityPattern = /^-?\d{1,10}(?:\.\d{1,2})?$/;
 const pricePattern = /^\d{1,16}(?:\.\d{1,2})?$/;
+const STOCK_LIMIT = 999_999_999_999n;
+
+export function stockLimitWarning(
+  type: MovementType,
+  current: string,
+  draft: string,
+): string | undefined {
+  const quantity = draft.trim();
+  if (type === 'ISSUED' || !quantityPattern.test(quantity)) return undefined;
+  const change = hundredths(quantity);
+  if (change > 0n && hundredths(current) + change > STOCK_LIMIT) {
+    return 'With the displayed balance, this would exceed 9,999,999,999.99. The current balance is checked when you save.';
+  }
+}
 
 function hundredths(value: string): bigint {
   const [whole, fraction = ''] = value.replace(/^-/, '').split('.');

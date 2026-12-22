@@ -36,20 +36,23 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
-import { driverKeys, driverName, listDrivers } from '@/features/drivers/api';
+import { driverKeys, driverName } from '@/features/drivers/api';
 import { recordName } from '@/features/maintenance-directory/directory';
 import type { DirectoryRecord } from '@/features/maintenance-directory/directory';
-import { allOptions } from '@/features/spare-parts/api';
+import type { Driver } from '@/features/drivers/api';
+import type { Vehicle } from '@/features/vehicles/api';
+import { allOptions } from '@/lib/list-options';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
-import { listVehicles, vehicleKeys } from '@/features/vehicles/api';
+import { vehicleKeys } from '@/features/vehicles/api';
 import { getBrowserApi } from '@/lib/api-client';
-import { manilaToday } from '@/lib/formatters';
+import { manilaToday, parseCalendarDay } from '@/lib/formatters';
 import { jobOrderKeys, jobOrdersPath, jobOrderUrl, SERVICE_TYPES } from './api';
 import type { JobOrder } from './api';
 import { JoNumberInput } from './jo-number-input';
-import { MaterialsEditor } from './materials-editor';
+import { MaterialsEditor, useMaterialParts } from './materials-editor';
 import { jobOrderFormSchema } from './schemas';
 import type { JobOrderFormValues } from './schemas';
+import { orderCostIssue, pricedMaterials } from './totals';
 
 type Form = UseFormReturn<JobOrderFormValues>;
 type Body = Record<string, unknown>;
@@ -63,11 +66,6 @@ export interface JobOrderPrefill {
   sourceChecklistId?: string;
 }
 
-// shortcut: pickers load the first 100 of each list; add server search past that.
-const PICKERS = {
-  vehicles: 'isDisposed=false&pageSize=100',
-  drivers: 'isActive=true&pageSize=100',
-};
 const FIELDS = [
   'serviceType',
   'vehicleId',
@@ -236,6 +234,7 @@ export function JobOrderForm({
   );
   const router = useRouter();
   const queryClient = useQueryClient();
+  const parts = useMaterialParts();
   const form = useForm<JobOrderFormValues>({
     resolver: zodResolver(jobOrderFormSchema),
     defaultValues: formDefaults(order, prefill),
@@ -269,6 +268,59 @@ export function JobOrderForm({
 
   async function submit(values: JobOrderFormValues): Promise<void> {
     const json = jobOrderPayload(values, order ? dirtyFields : undefined);
+    if (order) {
+      const startChanged =
+        'dateStarted' in json &&
+        (values.dateStarted || null) !== order.dateStarted;
+      const endChanged =
+        'dateCompleted' in json &&
+        (values.dateCompleted || null) !== order.dateCompleted;
+      const start = startChanged ? values.dateStarted : order.dateStarted;
+      const end = endChanged ? values.dateCompleted : order.dateCompleted;
+      const today = manilaToday();
+      const changed = [
+        { name: 'dateStarted', day: start, changed: startChanged },
+        { name: 'dateCompleted', day: end, changed: endChanged },
+      ] as const;
+      const invalid = changed.find(
+        ({ day, changed }) =>
+          changed && day && (!parseCalendarDay(day) || day > today),
+      );
+      if (invalid) {
+        form.setError(
+          invalid.name,
+          {
+            message:
+              'Choose today or an earlier date from year 0001 through 9999.',
+          },
+          { shouldFocus: true },
+        );
+        return;
+      }
+      if ((startChanged || endChanged) && start && end && end < start) {
+        form.setError(
+          endChanged ? 'dateCompleted' : 'dateStarted',
+          {
+            message: endChanged
+              ? 'Choose a completion date on or after the start date.'
+              : 'Choose a start date on or before the completion date.',
+          },
+          { shouldFocus: true },
+        );
+        return;
+      }
+    }
+    if (!order || 'materials' in json || 'otherCost' in json) {
+      const { error } = orderCostIssue(
+        pricedMaterials(values.materials, order?.materials, parts.data),
+        values.otherCost,
+      );
+      if (error) {
+        form.setError('materials', { message: error });
+        document.getElementById('job-order-materials-section')?.focus();
+        return;
+      }
+    }
     if (order && !Object.keys(json).length) {
       router.push(backHref);
       return;
@@ -276,8 +328,16 @@ export function JobOrderForm({
     try {
       await confirmation.submit(json);
     } catch (error) {
-      showFormError(error, errorFields(values), form.setError);
+      showSaveError(error, values);
     }
+  }
+
+  function showSaveError(error: unknown, values: JobOrderFormValues) {
+    showFormError(error, errorFields(values), form.setError, (field) => {
+      if (field === 'materials')
+        document.getElementById('job-order-materials-section')?.focus();
+      else form.setFocus(field);
+    });
   }
 
   return (
@@ -311,7 +371,11 @@ export function JobOrderForm({
             title="Materials and cost"
             description="Drag a line by its handle to change the order. Picking a spare part fills in the name, unit, and last price."
           >
-            <MaterialsEditor form={form} />
+            <MaterialsEditor
+              form={form}
+              saved={order?.materials}
+              parts={parts}
+            />
           </FormSection>
         </CardContent>
       </Card>
@@ -354,7 +418,7 @@ export function JobOrderForm({
         onCancel={confirmation.cancel}
         onError={(error) => {
           confirmation.cancel();
-          showFormError(error, errorFields(form.getValues()), form.setError);
+          showSaveError(error, form.getValues());
         }}
       />
     </form>
@@ -373,13 +437,15 @@ function useLeaveGuard(isActive: boolean): void {
 
 function usePeople() {
   const vehicles = useQuery({
-    queryKey: vehicleKeys.list(PICKERS.vehicles),
-    queryFn: ({ signal }) => listVehicles(PICKERS.vehicles, signal),
+    queryKey: [...vehicleKeys.lists, 'picker', { isDisposed: 'false' }],
+    queryFn: ({ signal }) =>
+      allOptions<Vehicle>('/vehicles', { isDisposed: 'false' }, signal),
     retry: false,
   });
   const drivers = useQuery({
-    queryKey: driverKeys.list(PICKERS.drivers),
-    queryFn: ({ signal }) => listDrivers(PICKERS.drivers, signal),
+    queryKey: [...driverKeys.lists, 'picker', { isActive: 'true' }],
+    queryFn: ({ signal }) =>
+      allOptions<Driver>('/drivers', { isActive: 'true' }, signal),
     retry: false,
   });
   const mechanics = useQuery({
@@ -403,19 +469,24 @@ function withCurrent(
 
 function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
   const { vehicles, drivers, mechanics } = usePeople();
+  const [autofilledDriver, setAutofilledDriver] =
+    useState<Vehicle['currentDriver']>(null);
   const vehicleOptions = withCurrent(
-    (vehicles.data?.data ?? []).map((vehicle) => ({
+    (vehicles.data ?? []).map((vehicle) => ({
       value: vehicle.id,
       label: `${vehicle.plateNumber} · ${vehicle.brand} ${vehicle.model}`,
     })),
     order && { id: order.vehicle.id, name: order.vehicle.plateNumber },
   );
   const driverOptions = withCurrent(
-    (drivers.data?.data ?? []).map((driver) => ({
-      value: driver.id,
-      label: driverName(driver),
-    })),
-    order?.driver,
+    withCurrent(
+      (drivers.data ?? []).map((driver) => ({
+        value: driver.id,
+        label: driverName(driver),
+      })),
+      order?.driver,
+    ),
+    autofilledDriver,
   );
   const mechanicOptions = withCurrent(
     (mechanics.data ?? []).map((mechanic) => ({
@@ -427,11 +498,13 @@ function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
 
   function pickVehicle(id: string): void {
     form.setValue('vehicleId', id, { shouldDirty: true, shouldValidate: true });
-    const driver = vehicles.data?.data.find(
+    const driver = vehicles.data?.find(
       (vehicle) => vehicle.id === id,
     )?.currentDriver;
-    if (driver && !form.getValues('driverId'))
+    if (driver && !form.getValues('driverId')) {
+      setAutofilledDriver(driver);
       form.setValue('driverId', driver.id, { shouldDirty: true });
+    }
   }
 
   return (
@@ -578,6 +651,7 @@ function WorkSection({ form, isEdit }: { form: Form; isEdit: boolean }) {
               control={form.control}
               render={({ field, fieldState }) => (
                 <DatePicker
+                  ref={field.ref}
                   label={
                     name === 'dateStarted'
                       ? 'Date started (optional)'
@@ -615,14 +689,24 @@ function TextArea({
   optional?: boolean;
 }) {
   const error = form.formState.errors[name]?.message;
+  const hint = 'Use 5,000 characters or fewer.';
   return (
-    <FormField id={name} label={label} optional={optional} error={error}>
+    <FormField
+      id={name}
+      label={label}
+      optional={optional}
+      error={error}
+      hint={hint}
+    >
       <Textarea
         id={name}
         rows={3}
         placeholder={TEXT_PLACEHOLDERS[name]}
         aria-invalid={Boolean(error)}
-        aria-describedby={describedBy(name, { error })}
+        aria-describedby={describedBy(name, {
+          error,
+          hint: error ? undefined : hint,
+        })}
         {...form.register(name)}
       />
     </FormField>

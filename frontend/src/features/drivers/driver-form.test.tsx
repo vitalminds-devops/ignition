@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
@@ -26,6 +33,7 @@ const list = vi.fn().mockResolvedValue({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 function show(driver?: Driver): void {
@@ -49,6 +57,54 @@ function show(driver?: Driver): void {
 it('shows the stored contact number in the local 09 format', () => {
   show(fullDriver);
   expect(screen.getByLabelText('Contact number')).toHaveValue('09171234567');
+});
+
+it('trims the supported names and license limits and focuses the first invalid tab', async () => {
+  show(fullDriver);
+  request.mockResolvedValueOnce(fullDriver);
+  const fields = [
+    { label: 'First name', key: 'firstName', limit: 100, tab: 'Person' },
+    { label: 'Middle name', key: 'middleName', limit: 100, tab: 'Person' },
+    { label: 'Last name', key: 'lastName', limit: 100, tab: 'Person' },
+    {
+      label: 'License number',
+      key: 'licenseNumber',
+      limit: 30,
+      tab: 'License',
+    },
+  ];
+  const selectTab = (name: string) =>
+    userEvent.click(screen.getByRole('tab', { name }));
+  const save = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  const values: Record<string, string> = {};
+  for (const { label, key, limit, tab } of fields) {
+    await selectTab(tab);
+    const input = screen.getByLabelText(new RegExp(`^${label}`));
+    expect(input).toHaveAccessibleDescription(
+      `Use ${limit} characters or fewer.`,
+    );
+    const exact = 'X'.repeat(limit);
+    const invalid = `  ${exact}Y  `;
+    fireEvent.change(input, { target: { value: invalid } });
+    await selectTab(tab === 'Person' ? 'License' : 'Person');
+    await save();
+    expect(screen.getByRole('tab', { name: tab })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveValue(invalid);
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: `  ${exact}  ` } });
+    values[key] = exact;
+  }
+  await save();
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    '/drivers/driver-1',
+    expect.objectContaining({ json: values }),
+  );
 });
 
 it.each(['9171234567', '0817 123 4567', '+63917123456'])(
@@ -79,6 +135,101 @@ it('sends an accepted contact number without spaces', async () => {
     csrfToken: 'csrf',
   });
   expect(onSaved).toHaveBeenCalledWith(fullDriver);
+});
+
+it('saves a legacy driver edit and corrects the birthdate across Manila midnight', async () => {
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout'],
+    shouldAdvanceTime: true,
+  });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  vi.setSystemTime(new Date('2026-11-30T15:59:00.000Z'));
+  const legacy = { ...fullDriver, birthdate: '2026-12-01' };
+  request.mockResolvedValue(legacy);
+  show(legacy);
+  const contact = screen.getByLabelText('Contact number');
+  await user.clear(contact);
+  await user.type(contact, '09181112222');
+  const save = screen.getByRole('button', { name: 'Save changes' });
+  await user.click(save);
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    '/drivers/driver-1',
+    expect.objectContaining({
+      method: 'PATCH',
+      json: { contactNumber: '09181112222' },
+    }),
+  );
+  // Select an initially valid correction and exercise the submit-time rule after a clock change.
+  await user.click(screen.getByRole('button', { name: 'Birthdate' }));
+  const priorDay = screen.getByRole('button', { name: /November 29th, 2026/ });
+  await user.click(priorDay);
+  vi.setSystemTime(new Date('2026-11-29T15:59:00.000Z'));
+  await user.click(save);
+  expect(screen.getByRole('button', { name: 'Birthdate' })).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+  expect(contact).toHaveValue('09181112222');
+  expect(request).toHaveBeenCalledTimes(1);
+
+  cleanup();
+  vi.setSystemTime(new Date('2026-11-30T15:59:00.000Z'));
+  show({ ...legacy, contactNumber: '09181112222' });
+  const retainedContact = screen.getByLabelText('Contact number');
+  await user.clear(retainedContact);
+  await user.type(retainedContact, '09182223333');
+  await user.click(screen.getByRole('button', { name: 'Birthdate' }));
+  const today = () =>
+    screen.getByRole('button', { name: /November 30th, 2026/ });
+  expect(today()).toBeDisabled();
+  act(() => vi.advanceTimersByTime(120_000));
+  expect(today()).toBeEnabled();
+  await user.click(today());
+  expect(retainedContact).toHaveValue('09182223333');
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenLastCalledWith(
+    '/drivers/driver-1',
+    expect.objectContaining({
+      method: 'PATCH',
+      json: { contactNumber: '09182223333', birthdate: '2026-11-30' },
+    }),
+  );
+});
+
+it('saves an unrelated edit to an imported license and validates a replacement', async () => {
+  const imported = { ...fullDriver, licenseNumber: '---' };
+  request.mockResolvedValueOnce({ ...imported, contactNumber: '09181112222' });
+  show(imported);
+  const contact = screen.getByLabelText('Contact number');
+  const save = screen.getByRole('button', { name: 'Save changes' });
+  await userEvent.clear(contact);
+  await userEvent.type(contact, '09181112222');
+  await userEvent.click(save);
+  expect(request).toHaveBeenCalledExactlyOnceWith('/drivers/driver-1', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { contactNumber: '09181112222' },
+  });
+  await userEvent.click(screen.getByRole('tab', { name: 'License' }));
+  const license = screen.getByLabelText('License number');
+  await userEvent.clear(license);
+  await userEvent.type(license, '...');
+  await userEvent.click(save);
+  expect(license).toHaveAttribute('aria-invalid', 'true');
+  expect(request).toHaveBeenCalledTimes(1);
+  await userEvent.clear(license);
+  await userEvent.type(license, 'N01-12-345678');
+  request.mockResolvedValueOnce({
+    ...imported,
+    licenseNumber: 'N01-12-345678',
+  });
+  await userEvent.click(save);
+  expect(request).toHaveBeenLastCalledWith(
+    '/drivers/driver-1',
+    expect.objectContaining({
+      json: expect.objectContaining({ licenseNumber: 'N01-12-345678' }),
+    }),
+  );
 });
 
 it('refuses an expiry date on or before the issue date and opens the License tab (AC-25.3)', async () => {
@@ -144,6 +295,26 @@ it('shows a license number already in use on its field (AC-25.2)', async () => {
   expect(screen.getByRole('tab', { name: 'License' })).toHaveAttribute(
     'aria-selected',
     'true',
+  );
+});
+
+it('opens the Person tab and focuses Birthdate for a server field error', async () => {
+  const message = 'Choose a birthdate before today.';
+  request.mockRejectedValueOnce(
+    new ApiError(400, {
+      code: 'VALIDATION_FAILED',
+      message: 'Some fields are invalid.',
+      details: [{ field: 'birthdate', message }],
+    }),
+  );
+  show(fullDriver);
+  await userEvent.click(screen.getByRole('tab', { name: 'License' }));
+  await userEvent.type(screen.getByLabelText('License number'), '0');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  const birthdate = await screen.findByRole('button', { name: 'Birthdate' });
+  await waitFor(() => expect(birthdate).toHaveFocus());
+  expect(birthdate).toHaveAccessibleDescription(
+    expect.stringContaining(message),
   );
 });
 

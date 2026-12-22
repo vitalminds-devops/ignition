@@ -2,11 +2,12 @@ import { z } from 'zod';
 import { confirmWarningsSchema } from '#src/common/confirmations.js';
 import {
   booleanQuerySchema,
+  databaseText,
   idSchema,
   paginationQuerySchema,
 } from '#src/common/schemas.js';
 
-const noteSchema = z.string().trim().max(500).nullable().optional();
+const noteSchema = databaseText.trim().max(500).nullable().optional();
 
 export const createAssignmentSchema = z.strictObject({
   driverId: idSchema,

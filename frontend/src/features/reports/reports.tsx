@@ -18,7 +18,6 @@ import {
   getBrowserApi,
 } from '@/lib/api-client';
 import { MANILA_TIME_ZONE, manilaToday } from '@/lib/formatters';
-import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ReportPreview } from './report-preview';
@@ -48,18 +47,6 @@ const REPORTS_TUTORIAL = [
   },
 ];
 
-const EXPORT_TUTORIAL: TutorialRegistration = {
-  id: 'action:report.export',
-  label: 'Download report',
-  steps: [
-    {
-      target: 'report-download',
-      title: 'Download the report',
-      body: 'Saves this report for the chosen dates as an Excel file (.xlsx). Preview report shows it here instead.',
-    },
-  ],
-};
-
 export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
   useTutorial({
     id: 'page:reports',
@@ -86,6 +73,7 @@ export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
   });
   const required = type === 'vehicle-summary';
   const ready = Boolean(type) && (!required || Boolean(vehicleId));
+  const canDownload = ready && !pending;
   const params = new URLSearchParams();
   if (vehicleId) params.set('vehicleId', vehicleId);
   if (from) params.set('from', from);
@@ -108,7 +96,7 @@ export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
   }
 
   async function download() {
-    if (!ready || pending) return;
+    if (!canDownload) return;
     setPending(true);
     setDownloadError('');
     try {
@@ -135,8 +123,24 @@ export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
       setPending(false);
     }
   }
+  const downloadTipBody = ready
+    ? 'Saves this report for the chosen dates as an Excel file (.xlsx). Preview report shows it here instead.'
+    : 'Choose a report type and a vehicle if the report requires one. Then select Download .xlsx.';
   const guardedDownload = useGuardedAction(
-    EXPORT_TUTORIAL,
+    {
+      id: 'action:report.export',
+      label: 'Download report',
+      canContinueOnReplay: canDownload,
+      steps: [
+        {
+          target: 'report-download',
+          title: 'Download the report',
+          body: pending
+            ? 'Wait for the current download to finish.'
+            : downloadTipBody,
+        },
+      ],
+    },
     () => void download(),
   );
 
@@ -272,7 +276,7 @@ export function Reports({ reportTypes }: { reportTypes: ReportType[] }) {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={!ready || pending}
+                  disabled={!canDownload}
                   data-tour="report-download"
                   onClick={guardedDownload}
                 >

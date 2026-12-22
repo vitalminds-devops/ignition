@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { findPage } from '#src/common/pagination.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
 import type { Paginated } from '#src/common/schemas.js';
@@ -65,20 +66,35 @@ export class AuditService {
 
   async record(tx: Prisma.TransactionClient, event: AuditEvent): Promise<void> {
     await tx.auditLog.create({
-      data: {
-        action: event.action,
-        actorId: event.actorId,
-        entityType: event.entityType,
-        entityId: event.entityId,
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- nestjs-cls types getId() as string, but it is undefined outside a request
-        requestId: this.cls.getId()?.slice(0, 64),
-        changes: buildAuditDiff(event.before, event.after),
-        metadata: event.metadata
-          ? sanitizeAuditRecord(event.metadata)
-          : undefined,
-      },
+      data: this.writeData(event),
       select: { id: true },
     });
+  }
+
+  async recordMany(
+    tx: Prisma.TransactionClient,
+    events: AuditEvent[],
+  ): Promise<void> {
+    if (events.length) {
+      await tx.auditLog.createMany({
+        data: events.map((event) => this.writeData(event)),
+      });
+    }
+  }
+
+  private writeData(event: AuditEvent): Prisma.AuditLogCreateManyInput {
+    return {
+      action: event.action,
+      actorId: event.actorId,
+      entityType: event.entityType,
+      entityId: event.entityId,
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- nestjs-cls types getId() as string, but it is undefined outside a request
+      requestId: this.cls.getId()?.slice(0, 64),
+      changes: buildAuditDiff(event.before, event.after),
+      metadata: event.metadata
+        ? sanitizeAuditRecord(event.metadata)
+        : undefined,
+    };
   }
 
   // Decorated handlers use this client for every write in the audited operation.
@@ -112,18 +128,20 @@ export class AuditService {
       createdAt: manilaTimestampRange(query),
     };
     const [rows, totalItems] = await Promise.all([
-      this.prisma.auditLog.findMany({
-        where,
-        orderBy: latestFirst,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        select: {
-          ...historySelect,
-          entityId: true,
-          metadata: true,
-          requestId: true,
-        },
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.auditLog.findMany({
+          where,
+          orderBy: latestFirst,
+          skip: offset,
+          take: pageSize,
+          select: {
+            ...historySelect,
+            entityId: true,
+            metadata: true,
+            requestId: true,
+          },
+        }),
+      ),
       this.prisma.auditLog.count({ where }),
     ]);
     return {
@@ -148,13 +166,15 @@ export class AuditService {
   ): Promise<Paginated<HistoryEntry>> {
     const where = { entityType, entityId };
     const [rows, totalItems] = await Promise.all([
-      this.prisma.auditLog.findMany({
-        where,
-        orderBy: latestFirst,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        select: historySelect,
-      }),
+      findPage(page, pageSize, (offset) =>
+        this.prisma.auditLog.findMany({
+          where,
+          orderBy: latestFirst,
+          skip: offset,
+          take: pageSize,
+          select: historySelect,
+        }),
+      ),
       this.prisma.auditLog.count({ where }),
     ]);
     return {

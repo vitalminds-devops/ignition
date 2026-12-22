@@ -7,7 +7,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { basename } from 'node:path';
+import { basename, extname } from 'node:path';
 import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { ApiException } from '#src/common/api-error.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
@@ -49,12 +49,17 @@ export class FilesService {
       /\p{Cc}/gu,
       '_',
     );
-    const originalName = Array.from(safeName).slice(0, 255).join('');
     const { mimeType, thumbnail } = await inspectUpload(
       category,
-      originalName,
+      safeName,
       file.buffer,
     );
+    const extension = extname(safeName);
+    const stem = safeName.slice(0, safeName.length - extension.length);
+    const originalName =
+      Array.from(stem)
+        .slice(0, 255 - extension.length)
+        .join('') + extension;
     const directory =
       input.category === 'COMPLIANCE_DOCUMENT'
         ? `${category}/${input.complianceType}`

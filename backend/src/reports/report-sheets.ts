@@ -7,7 +7,7 @@ import { fromDay, toDay } from '#src/compliance/compliance-view.js';
 import { fuelEfficiency } from '#src/fuel/fuel-efficiency.js';
 import { pricePerLiter } from '#src/fuel/fuel-rules.js';
 import { fuelEntrySelect } from '#src/fuel/fuel-view.js';
-import type { Prisma } from '#src/generated/prisma/client.js';
+import { Prisma } from '#src/generated/prisma/client.js';
 import { NO_COMPLIANCE } from '#src/vehicles/vehicle-compliance.registry.js';
 import type { VehicleComplianceRegistry } from '#src/vehicles/vehicle-compliance.registry.js';
 import { effectiveStatus } from '#src/vehicles/vehicle-status.js';
@@ -373,7 +373,9 @@ export function reportSheets(
             amount(row.poAmount),
             amount(row.actualAmount),
             amount(row.liters, 3),
-            Number(pricePerLiter(row.actualAmount, row.liters)),
+            amount(
+              new Prisma.Decimal(pricePerLiter(row.actualAmount, row.liters)),
+            ),
             row.salesInvoice,
             row.fuelStation.name,
             row.department.name,
