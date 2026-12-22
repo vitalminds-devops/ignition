@@ -1,6 +1,6 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.17 · Updated 2026-12-22 · Based on PRD v3.4, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
+> Status: Approved · Version 0.18 · Updated 2026-12-22 · Based on PRD v3.5, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -858,6 +858,8 @@
 | T-8.3 | Checklist picker includes vehicles under repair or maintenance | backend | T-4.2 | AC-27.1a | #270 |
 | T-8.4 | Top load compliance API, status, and reminders | backend | T-1.7, T-1.9, T-5.1, T-8.2 | US-46, BR-08, BR-11, BR-12, BR-40 | #292 |
 | T-8.5 | Top load compliance pages and tutorials | frontend | T-8.4, T-1.8, T-1.10, T-5.2, T-7.4, T-7.9 | US-46, AC-06.1, AC-12.1 | #293 |
+| T-8.6 | Driver license renewals API | backend | T-2.1, T-1.9, T-5.1 | US-47, AC-25.1, AC-25.4, BR-41 | |
+| T-8.7 | License history on the driver record | frontend | T-8.6, T-2.2, T-7.3 | US-47, AC-25.4 | |
 
 #### T-8.1: Editable job order numbers
 - **What:**
@@ -915,6 +917,28 @@
   - [ ] Component tests for the Top load section, Not applicable, and the board column and filter.
   - [ ] The compliance Playwright journey (J5) still passes, extended with a top load period.
 - **Refs:** US-46, AC-06.1, AC-06.4, AC-12.1 to AC-12.4, AC-38.2, US-45.
+
+#### T-8.6: Driver license renewals API
+- **What:**
+  - Schema change and data migration (needs the dev's OK in the task plan): a license entry per driver with an expiry date, front and back images, and void fields. Each existing driver's expiry date and images become their first entry. License number, type, and issue date stay on the driver.
+  - Add, edit, and void license entries for Admins and Fleet Officers. A renewal's expiry must be after the current license's expiry, and voiding the only non-voided entry is refused. Images keep the existing file checks and access rules (ADR-0004).
+  - The current license (BR-41) replaces the driver's own expiry and images everywhere they're read: license status, the driver list, reminders and the daily digest, the Expiring page, the dashboard, the assignment warning (AC-26.5), and reports. Creating a driver still takes the expiry and images and saves them as the first entry.
+- **Acceptance criteria:**
+  - [ ] Unit tests for choosing the current license, including voided entries and early renewals.
+  - [ ] API tests: add a renewal, refuse an expiry that isn't later, edit with a replaced image kept, void with a reason, refuse voiding the last entry, 403 for every other role, and images served only through the existing access check.
+  - [ ] The migration test: an existing driver reads back with one entry holding their expiry and images.
+  - [ ] TC-25.x, TC-13.x, and TC-26.5 still pass, reading the current license.
+- **Refs:** US-47, AC-25.1, AC-25.3, AC-25.4, AC-26.5, BR-12, BR-41, ADR-0004.
+
+#### T-8.7: License history on the driver record
+- **What:**
+  - The driver record gets a License history section: each entry's expiry, front and back preview and download, who added it and when, and Voided entries marked. Add renewed license, Edit, and Void open Dialogs.
+  - The driver edit form keeps license number, type, and issue date, and drops the expiry date and images, which now change through the License history.
+  - The driver tutorials (T-7.3) cover the new section and its actions.
+- **Acceptance criteria:**
+  - [ ] Component tests for the License history list, the Add renewed license Dialog with the later-expiry error, and Void.
+  - [ ] The driver Playwright journey still passes, extended with adding a renewal.
+- **Refs:** US-47, AC-25.4, AC-47.5, US-45.
 
 ## 4. Definition of done (every task)
 - Code follows the team standards. Typecheck, lint, tests, and build pass.
@@ -977,3 +1001,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.15 | 2026-12-17 | Add T-8.2 for separate OR and CR registration documents under PRD v3.1. Approved by the dev on 2026-12-17. |
 | 0.16 | 2026-12-17 | Add T-8.3 so the checklist vehicle picker includes vehicles under repair or maintenance, under PRD v3.3. Approved by the dev on 2026-12-17. |
 | 0.17 | 2026-12-22 | Add T-8.4 and T-8.5 for top load compliance under PRD v3.4. Approved by the dev on 2026-12-22. |
+| 0.18 | 2026-12-22 | Add T-8.6 and T-8.7 for driver license renewals under PRD v3.5. Approved by the dev on 2026-12-22. |
