@@ -2,10 +2,18 @@
 export type Day = string;
 
 export type ComplianceStatus =
-  'MISSING' | 'UPCOMING' | 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED';
+  | 'MISSING'
+  | 'UPCOMING'
+  | 'ACTIVE'
+  | 'EXPIRING_SOON'
+  | 'EXPIRED'
+  | 'NOT_APPLICABLE';
 export type OverallCompliance =
   'COMPLIANT' | 'EXPIRING_SOON' | 'EXPIRED' | 'MISSING';
-export type PeriodCoverage = Exclude<ComplianceStatus, 'MISSING'>;
+export type PeriodCoverage = Exclude<
+  ComplianceStatus,
+  'MISSING' | 'NOT_APPLICABLE'
+>;
 
 export interface PeriodDates {
   startDate: Day;
@@ -86,13 +94,12 @@ const OVERALL_ORDER: [OverallCompliance, ComplianceStatus[]][] = [
   ['EXPIRING_SOON', ['EXPIRING_SOON']],
 ];
 
-/** Compliant only when both are Active; otherwise the worst state wins (BR-08). */
+/** Compliant only when every applicable type is Active; otherwise the worst state wins (BR-08, BR-40). */
 export function computeOverall(
-  registration: ComplianceStatus,
-  insurance: ComplianceStatus,
+  typeStatuses: ComplianceStatus[],
 ): OverallCompliance {
   for (const [overall, statuses] of OVERALL_ORDER) {
-    if (statuses.includes(registration) || statuses.includes(insurance))
+    if (typeStatuses.some((status) => statuses.includes(status)))
       return overall;
   }
   return 'COMPLIANT';

@@ -55,6 +55,27 @@ describe('buildDigest (TC-13.2)', () => {
     ]);
   });
 
+  it('puts top load in its own group after insurance (BR-12)', () => {
+    const digest = buildDigest(
+      [
+        item({
+          kind: 'DRIVER_LICENSE',
+          vehicle: null,
+          driver: { id: 'd1', name: 'Juan D. Cruz' },
+          recordId: 'd1',
+        }),
+        item({ kind: 'TOP_LOAD' }),
+        item({ kind: 'INSURANCE' }),
+      ],
+      ORIGIN,
+    );
+    expect(digest.groups.map(({ title }) => title)).toEqual([
+      'Insurance',
+      'Top load',
+      'Driver licenses',
+    ]);
+  });
+
   it('groups items by type, most urgent first, with days left and links', () => {
     const digest = buildDigest(
       [

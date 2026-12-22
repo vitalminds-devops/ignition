@@ -70,6 +70,7 @@ enum ManualVehicleStatus {
 enum ComplianceType {
   REGISTRATION
   INSURANCE
+  TOP_LOAD
 
   @@map("compliance_type")
 }

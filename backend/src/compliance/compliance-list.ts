@@ -1,4 +1,5 @@
 import type { VehicleCompliance } from '#src/vehicles/vehicle-compliance.registry.js';
+import { typeState } from './compliance-view.js';
 import type { ListComplianceQuery } from './compliance.schemas.js';
 
 interface Row extends VehicleCompliance {
@@ -16,14 +17,16 @@ const URGENCY = {
 export function matchesFilters(row: Row, query: ListComplianceQuery): boolean {
   if (query.overall && row.overall !== query.overall) return false;
   if (!query.type || !query.status) return true;
-  const state =
-    query.type === 'REGISTRATION' ? row.registration : row.insurance;
-  return state.status === query.status;
+  return typeState(row, query.type).status === query.status;
 }
 
 function fewestDaysLeft(row: Row): number {
-  const days = [row.registration.daysLeft, row.insurance.daysLeft];
-  return Math.min(...days.map((value) => value ?? Number.NEGATIVE_INFINITY));
+  const applicable = [row.registration, row.insurance, row.topLoad].filter(
+    ({ status }) => status !== 'NOT_APPLICABLE',
+  );
+  return Math.min(
+    ...applicable.map(({ daysLeft }) => daysLeft ?? Number.NEGATIVE_INFINITY),
+  );
 }
 
 export function compareUrgency(

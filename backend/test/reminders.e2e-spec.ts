@@ -9,6 +9,7 @@ import { AppModule } from '#src/app.module.js';
 import { CLOCK } from '#src/common/clock.js';
 import { configureApp } from '#src/configure-app.js';
 import type { User, UserRole, Vehicle } from '#src/generated/prisma/client.js';
+import type { ComplianceType } from '#src/generated/prisma/enums.js';
 import { MAIL_SENDER, SmtpMailSender } from '#src/mail/mail-sender.js';
 import type { MailMessage, MailSender } from '#src/mail/mail-sender.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
@@ -85,7 +86,7 @@ async function sessionFor(
 
 async function addPeriod(
   vehicle: Vehicle,
-  type: 'REGISTRATION' | 'INSURANCE',
+  type: ComplianceType,
   startDate: string,
   endDate: string,
 ): Promise<void> {
@@ -105,9 +106,12 @@ async function addPeriod(
 }
 
 /** A vehicle whose registration expires on 10 Dec 2026 and insurance on 28 Nov 2026. */
-async function dueVehicle(): Promise<Vehicle> {
+async function dueVehicle(
+  overrides: { hasTopLoad?: boolean } = {},
+): Promise<Vehicle> {
   const vehicle = await createCompanyVehicle(prisma, {
     brand: 'Due ' + randomUUID().slice(0, 6),
+    ...overrides,
   });
   await addPeriod(vehicle, 'REGISTRATION', '2025-12-11', '2026-12-10');
   await addPeriod(vehicle, 'INSURANCE', '2025-11-29', '2026-11-28');
@@ -201,6 +205,32 @@ describe('reminders API', () => {
     });
   });
 
+  it('lists top load only where the vehicle has one (TC-46.2, TC-46.4)', async () => {
+    await start();
+    const withTopLoad = await dueVehicle({ hasTopLoad: true });
+    await addPeriod(withTopLoad, 'TOP_LOAD', '2025-12-06', '2026-12-05');
+    const turnedOff = await dueVehicle();
+    await addPeriod(turnedOff, 'TOP_LOAD', '2025-12-06', '2026-12-05');
+
+    const viewer = await sessionFor('VIEWER');
+    const list = await http()
+      .get(api + '/reminders')
+      .set(viewer)
+      .query({ kind: 'TOP_LOAD', pageSize: 100 })
+      .expect(200);
+    const items = dataOf(list.body) as ReminderBody[];
+    expect(items).toContainEqual(
+      expect.objectContaining({
+        kind: 'TOP_LOAD',
+        status: 'EXPIRING_SOON',
+        dueDate: '2026-12-05',
+        daysLeft: 5,
+        vehicle: expect.objectContaining({ id: withTopLoad.id }) as unknown,
+      }),
+    );
+    expect(items.map((item) => item.vehicle?.id)).not.toContain(turnedOff.id);
+  });
+
   it('lists licenses of active drivers that are expiring or expired (TC-13.1, BR-12)', async () => {
     await start();
     const expiring = await createDriver(prisma, {
@@ -274,6 +304,8 @@ describe('daily digest', () => {
     const mail = capturingSender();
     await start({ mail });
     const vehicle = await dueVehicle();
+    const topLoad = await dueVehicle({ hasTopLoad: true });
+    await addPeriod(topLoad, 'TOP_LOAD', '2025-12-06', '2026-12-05');
     const driver = await createDriver(prisma, {
       firstName: 'Dina',
       lastName: 'Digest',
@@ -314,6 +346,10 @@ describe('daily digest', () => {
     );
     expect(message.text).toContain(
       `${origin}/vehicles/${vehicle.id}?tab=compliance`,
+    );
+    expect(message.text).toContain('Top load');
+    expect(message.text).toContain(
+      `${topLoad.plateNumber} ${topLoad.brand} L300: Expires in 5 days (5 Dec 2026)`,
     );
     // BR-13: the driver's name and dates, never the license number.
     expect(message.text).toContain(

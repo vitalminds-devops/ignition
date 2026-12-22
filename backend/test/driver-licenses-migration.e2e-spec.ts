@@ -3,7 +3,7 @@ import type { Client } from 'pg';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { setupSchemaBefore } from './setup-database.js';
 
-const MIGRATION = '20261223000000_add_driver_licenses';
+const MIGRATION = '20261223100000_add_driver_licenses';
 let client: Client;
 let applyMigration: () => Promise<void>;
 let cleanup: () => Promise<void>;
