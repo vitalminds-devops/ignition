@@ -967,6 +967,11 @@ Vehicles and the vehicle profile (F2).
           "status": "MISSING",
           "endDate": "2026-11-24",
           "daysLeft": 42
+        },
+        "topLoad": {
+          "status": "NOT_APPLICABLE",
+          "endDate": null,
+          "daysLeft": null
         }
       },
       "latestOdometer": "48231.5",
@@ -987,7 +992,7 @@ Vehicles and the vehicle profile (F2).
 
 #### `POST /vehicles`: Register a vehicle
 - Permission: `create Vehicle`
-- Notes: 409 CONFLICT when the plate is taken (BR-05), with the message "Plate number already registered to {plate} ({brand} {model})" and a `plateNumber` field detail. 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together (at most one per type, Company only).
+- Notes: 409 CONFLICT when the plate is taken (BR-05), with the message "Plate number already registered to {plate} ({brand} {model})" and a `plateNumber` field detail. 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together (at most one per type, Company only; a top load period needs `hasTopLoad` on, else 422 TOP_LOAD_NOT_APPLICABLE).
 - Request:
 ```json
 {
@@ -1055,6 +1060,11 @@ Vehicles and the vehicle profile (F2).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     },
     "latestOdometer": "48231.5",
@@ -1110,6 +1120,11 @@ Vehicles and the vehicle profile (F2).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     },
     "latestOdometer": "48231.5",
@@ -1184,6 +1199,11 @@ Vehicles and the vehicle profile (F2).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     },
     "latestOdometer": "48231.5",
@@ -1247,6 +1267,11 @@ Vehicles and the vehicle profile (F2).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     },
     "latestOdometer": "48231.5",
@@ -1303,6 +1328,11 @@ Vehicles and the vehicle profile (F2).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     },
     "latestOdometer": "48231.5",
@@ -1389,7 +1419,7 @@ Registration and insurance (F3).
 #### `GET /compliance`: Compliance status per company vehicle
 - Permission: `read CompliancePeriod`
 - Query: `overall`, `type`, `status`, `page`, `pageSize`, `sort`, `q`
-- Notes: Default sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; `sort=plateNumber:asc` also works. Disposed vehicles excluded. `daysLeft` counts to the end of continuous coverage and is negative once Expired; it is null when Missing or Upcoming. `status` filters one type and needs `type`.
+- Notes: Default sort: most urgent first (daysLeft:asc): Expired and Missing first, then fewest days left; `sort=plateNumber:asc` also works. Disposed vehicles excluded. `daysLeft` counts to the end of continuous coverage and is negative once Expired; it is null when Missing or Upcoming. `status` filters one type and needs `type`. `topLoad` is NOT_APPLICABLE unless the vehicle has `hasTopLoad` on (BR-40); then it's left out of `overall` and the days-left sort, and `type=TOP_LOAD&status=NOT_APPLICABLE` lists those vehicles.
 - Response 200:
 ```json
 {
@@ -1411,6 +1441,11 @@ Registration and insurance (F3).
         "status": "MISSING",
         "endDate": "2026-11-24",
         "daysLeft": 42
+      },
+      "topLoad": {
+        "status": "NOT_APPLICABLE",
+        "endDate": null,
+        "daysLeft": null
       }
     }
   ],
@@ -1478,7 +1513,7 @@ Registration and insurance (F3).
 
 #### `POST /vehicles/{vehicleId}/compliance-periods`: Add a period or renewal
 - Permission: `create CompliancePeriod`
-- Notes: 422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate. Registration takes the OR as `documentFileId` and the CR as `crDocumentFileId`, both required and different (AC-09.5); insurance takes one `documentFileId` and refuses `crDocumentFileId` (400).
+- Notes: 422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, TOP_LOAD_NOT_APPLICABLE, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate. Registration takes the OR as `documentFileId` and the CR as `crDocumentFileId`, both required and different (AC-09.5); insurance and top load take one `documentFileId` and refuse `crDocumentFileId` (400, AC-46.1). A TOP_LOAD period needs the vehicle's `hasTopLoad` on (BR-40); existing top load periods can still be corrected and voided when it's off (AC-46.3).
 - Request:
 ```json
 {
@@ -1531,7 +1566,7 @@ Registration and insurance (F3).
 
 #### `PATCH /compliance-periods/{periodId}`: Correct a period
 - Permission: `update CompliancePeriod`
-- Notes: 422 PERIOD_VOIDED, PERIOD_OVERLAP. Send `documentFileId` or `crDocumentFileId` only to replace that file; the replaced file stays in the history. 400 when a registration period would still have no CR (periods saved before the OR and CR split, AC-09.5), when the OR and the CR would be the same file, or when an insurance period sends `crDocumentFileId`.
+- Notes: 422 PERIOD_VOIDED, PERIOD_OVERLAP. Send `documentFileId` or `crDocumentFileId` only to replace that file; the replaced file stays in the history. 400 when a registration period would still have no CR (periods saved before the OR and CR split, AC-09.5), when the OR and the CR would be the same file, or when an insurance or top load period sends `crDocumentFileId`.
 - Request:
 ```json
 {
@@ -1635,7 +1670,7 @@ Expiry reminders (F4).
 #### `GET /reminders`: Expiring and expired items
 - Permission: `read Reminder (office roles)`
 - Query: `kind`, `status`, `page`, `pageSize`, `sort`
-- Notes: Sort: dueDate:asc (default). Registration and insurance of active, non-Disposed Company vehicles that are Expiring soon or Expired (BR-12); licenses join with T-2.1. `recordId` is the vehicle.
+- Notes: Sort: dueDate:asc (default). Registration, insurance, and top load (where BR-40 applies) of active, non-Disposed Company vehicles that are Expiring soon or Expired (BR-12); licenses join with T-2.1. `recordId` is the vehicle.
 - Response 200:
 ```json
 {
@@ -5065,7 +5100,7 @@ Excel exports (F13).
 - Permission: `export Report (Maintenance Officers: job-orders, job-orders-with-materials, spare-parts, stock-ledger, checklists, car-washes)`
 - Query: `vehicleId`, `from`, `to`
 - Notes: Streamed. Filters are printed at the top of every sheet. Personal fields are masked except for Admin and Fleet Officer. A vehicle is required for the vehicle summary.
-- Dates are inclusive Manila days. Operational records use the date of the purchase, request, stock movement, wash, assignment start, or trip start. Master lists use creation date. The compliance report filters by the displayed registration or insurance expiry. The vehicle summary keeps the selected vehicle and its current compliance as context and applies dates to its activity sheets.
+- Dates are inclusive Manila days. Operational records use the date of the purchase, request, stock movement, wash, assignment start, or trip start. Master lists use creation date. The compliance report filters by the displayed registration, insurance, or top load expiry, and shows Top load status and Top load expires columns (US-46). The vehicle summary keeps the selected vehicle and its current compliance as context and applies dates to its activity sheets.
 - Returns 422 `REPORT_TOO_LARGE` when the workbook would exceed 50,000 data rows across its sheets.
 - Response 200: file stream (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`)
 - Errors: 400, 401, 403, 404, 422
@@ -5163,6 +5198,7 @@ The health routes use the `/api` base URL.
 | `VEHICLE_HAS_OPEN_WORK` | 422 | Can't dispose a vehicle with a current driver or open job order |
 | `PERIOD_OVERLAP` | 422 | The period overlaps another active period (AC-09.3) |
 | `PERIOD_VOIDED` | 422 | The period is voided and can't change |
+| `TOP_LOAD_NOT_APPLICABLE` | 422 | A new top load period for a vehicle without Has top load (BR-40) |
 | `DRIVER_INACTIVE` | 422 | The driver is inactive |
 | `DRIVER_ACTIVE` | 422 | Only inactive drivers can be anonymized |
 | `DRIVER_ANONYMIZED` | 422 | An anonymized driver can't be reactivated |

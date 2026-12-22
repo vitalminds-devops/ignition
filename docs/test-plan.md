@@ -63,7 +63,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-10.2 | US-10 | the vehicle isn't flagged as Expiring | TC-10.2 | Unit, API, E2E |
 | AC-11.1 | US-11 | the change is saved, the old document is kept in the history, and the audit trail records the change | TC-11.1 | API |
 | AC-11.2 | US-11 | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited | TC-11.2 | API |
-| AC-12.1 | US-12 | it lists every active Company vehicle with registration and insurance status and days left, sorted by most… | TC-12.1 | Unit, API |
+| AC-12.1 | US-12 | it lists every active Company vehicle with registration, insurance, and top load status and days left, sorted by most… | TC-12.1 | Unit, API |
 | AC-12.2 | US-12 | preview and download both enforce the owning record's access rules | TC-12.2 | API |
 | AC-12.3 | US-12 | a PDF, JPG, or PNG previews in the Compliance dialog without starting a download | TC-12.3 | E2E |
 | AC-12.4 | US-12 | the separate Download action saves the original using its original filename | TC-12.4 | E2E |
@@ -195,6 +195,10 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-45.2 | US-45 | the workflow stays open with its values; only its own controls execute it | TC-45.2 | FE unit |
 | AC-45.3 | US-45 | the workflow proceeds normally and offers replay that preserves its state | TC-45.3 | FE unit |
 | AC-45.4 | US-45 | the tutorial explains the action first; it runs only on an explicit Continue, also on replay | TC-45.4 | FE unit |
+| AC-46.1 | US-46 | a top load period is saved with one document and the vehicle's compliance updates | TC-46.1 | Unit, API |
+| AC-46.2 | US-46 | top load is Not applicable, left out of the overall status and reminders, and a new top load period is refused | TC-46.2 | Unit, API |
+| AC-46.3 | US-46 | the periods stay; top load stops counting until the flag is turned back on | TC-46.3 | Unit, API |
+| AC-46.4 | US-46 | top load status shows wherever registration and insurance status show | TC-46.4 | API |
 
 169 acceptance criteria, 169 covered.
 
@@ -265,17 +269,21 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-10.2 | AC-10.2 | Unit, API, E2E | a vehicle whose current period expires within the reminder window but which has an Upcoming period covering the day after the current end date | the vehicle isn't flagged as Expiring (unit: BR-08 continuous coverage) |
 | TC-11.1 | AC-11.1 | API | a period, including a replaced OR and a replaced CR | the change is saved, each replaced document is kept in the history and still served, and the audit trail records the change |
 | TC-11.2 | AC-11.2 | API | a period entered by mistake | it no longer counts toward compliance, stays visible in the history as Voided, and can't be edited |
-| TC-12.1 | AC-12.1 | Unit, API | the compliance page | it lists every active Company vehicle with registration and insurance status and days left, sorted by most urgent, and can be filtered by status and type (unit: BR-08 compliance status calculator) |
+| TC-12.1 | AC-12.1 | Unit, API | the compliance page | it lists every active Company vehicle with registration, insurance, and top load status and days left (top load Not applicable without Has top load), sorted by most urgent, and can be filtered by status and type, including Top load (unit: BR-08 compliance status calculator) |
 | TC-12.2 | AC-12.2 | API | a period's document, the OR or the CR, is requested through the original-file or image preview route | both routes enforce authentication and owning-record access |
 | TC-12.3 | AC-12.3 | E2E | View document is chosen on a registration or insurance period, including a voided period | the PDF, JPG, or PNG displays in the dialog without initiating a download |
 | TC-12.4 | AC-12.4 | E2E | Download is chosen independently of View document | the original file downloads with its original filename |
 | TC-12.5 | AC-12.5 | FE unit | a registration period with an OR and a CR, one without a CR, and an insurance period | View OR, Download OR, View CR, and Download CR point at their own files; each is one split button labelled OR or CR; a period without a CR shows "CR not uploaded"; insurance shows View policy and Download policy |
+| TC-46.1 | AC-46.1 | Unit, API | a Company vehicle with Has top load on | a top load period with one document is saved, edited, and voided like insurance; a CR is refused; overlap and document checks apply; the vehicle is Compliant only with all three types Active (unit: BR-08 with three types) |
+| TC-46.2 | AC-46.2 | Unit, API | a Company vehicle with Has top load off | `topLoad.status` is NOT_APPLICABLE and doesn't affect `overall`; a new top load period is refused with 422 TOP_LOAD_NOT_APPLICABLE; no top load reminder |
+| TC-46.3 | AC-46.3 | Unit, API | a vehicle with top load periods, then Has top load turned off and on | the periods stay listed and can be corrected or voided; top load is Not applicable while off and counts again once on |
+| TC-46.4 | AC-46.4 | API | a vehicle with an Expiring soon top load | it shows in the vehicle response, the compliance board (type filter TOP_LOAD), "My vehicle", the dashboard renewals, `GET /reminders` (kind TOP_LOAD), the digest's Top load group, and the Compliance report columns |
 
 #### F4. Expiry reminders
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
 | TC-13.1 | AC-13.1 | FE unit, API | periods or licenses that are Expiring soon or Expired | a reminder count shows in the header and links to the "Expiring" page |
-| TC-13.2 | AC-13.2 | Unit, API (job run against Mailpit) | at least one item Expiring soon or Expired | every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links to the records (unit: Digest builder groups items) |
+| TC-13.2 | AC-13.2 | Unit, API (job run against Mailpit) | at least one item Expiring soon or Expired, including a top load | every active Admin and Fleet Officer receives one email digest grouped by type (Registration, Insurance, Top load, Driver licenses), with days left and links to the records (unit: Digest builder groups items) |
 | TC-13.3 | AC-13.3 | Unit, API (job run against Mailpit) | nothing Expiring soon or Expired | no email is sent (unit: Digest skips when nothing is due) |
 | TC-13.4 | AC-13.4 | Unit, API (job run against Mailpit) | the email service is down | the failure is logged and retried, and the in-app reminders still work (unit: Digest retry and run log) |
 
@@ -461,7 +469,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-BR-05 | BR-05 | Unit, API | `plateKey` normalization: "nbc-1234", "NBC 1234", "NBC1234" collide; check runs on create and edit |
 | TC-BR-07 | BR-07 | Unit | Status priority table: manual > repair > maintenance > assigned > available; repair beats maintenance with two open job orders |
 | TC-BR-07a | BR-07a | API | Personal vehicles are refused by assignments, job orders, checklists, car washes, compliance, and stock issue (422 VEHICLE_NOT_COMPANY) |
-| TC-BR-08 | BR-08, BR-09 | Unit | Table-driven: Missing, Upcoming, Active, Expiring (30 days, and a changed window), Expired; end date today is still covered (Expiring soon, 0 days left) and tomorrow Expired; overall maps Upcoming to Missing; continuous coverage across an Upcoming period |
+| TC-BR-08 | BR-08, BR-09, BR-40 | Unit | Table-driven: Missing, Upcoming, Active, Expiring (30 days, and a changed window), Expired; end date today is still covered (Expiring soon, 0 days left) and tomorrow Expired; overall maps Upcoming to Missing; continuous coverage across an Upcoming period; overall counts top load only where BR-40 applies (NOT_APPLICABLE ignored) |
 | TC-BR-10 | BR-10 | API, DB | Voided periods stay listed, can't be edited (422 PERIOD_VOIDED), and their document stays downloadable |
 | TC-BR-15 | BR-15 | Unit | km/L with readings before and inside the range, with only in-range readings, and with fewer than two readings (null) |
 | TC-BR-16 | BR-16, BR-25, BR-30, BR-33 | API | No delete endpoints exist for fuel entries, drivers, assignments, car washes, vendors, mechanics, lookups (405/404 on DELETE) |

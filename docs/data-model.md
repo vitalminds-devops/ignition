@@ -169,7 +169,7 @@ Company and personal vehicles. Serves: US-04 to US-08
 - Indexes: `plateKey` (unique), `(ownership, manualStatus, derivedStatus)` for lists and dashboard counts, `companyId`, `categoryId`, `partnerId`, `ownerDepartmentId`, `(brand, model)` for search.
 
 ### CompliancePeriod (`compliance_periods`)
-Registration and insurance periods. Serves: US-09 to US-12, US-13
+Registration, insurance, and top load periods. Serves: US-09 to US-12, US-13, US-46
 
 | Field | Type | Constraints | Notes |
 |---|---|---|---|
@@ -178,8 +178,8 @@ Registration and insurance periods. Serves: US-09 to US-12, US-13
 | referenceNumber | varchar(50) | required | Registration number or policy number |
 | startDate | date | required | |
 | endDate | date | required | CHECK > startDate (AC-09.2) |
-| documentFileId | UUID | FK files, required | The OR for registration, the policy for insurance. Older documents stay in `files`; the audit diff keeps the old id (AC-11.1) |
-| crDocumentFileId | UUID | FK files, optional | The CR, registration only (AC-09.5). Required on create and on any edit of a registration period; null on insurance and on registration periods saved before the OR and CR split (#255) |
+| documentFileId | UUID | FK files, required | The OR for registration, the policy for insurance, the top load document for top load. Older documents stay in `files`; the audit diff keeps the old id (AC-11.1) |
+| crDocumentFileId | UUID | FK files, optional | The CR, registration only (AC-09.5). Required on create and on any edit of a registration period; null on insurance, top load, and registration periods saved before the OR and CR split (#255) |
 | status | PeriodStatus | default ACTIVE | ACTIVE or VOIDED |
 | voidReason | varchar(500) | optional | Required when VOIDED (BR-10) |
 | voidedAt | timestamptz | optional | |
@@ -528,7 +528,7 @@ Scheduled job log (ADR-0006). Serves: US-13
 | VehicleOwnership | COMPANY, PERSONAL | Vehicle |
 | DerivedVehicleStatus | AVAILABLE, ASSIGNED, UNDER_REPAIR, UNDER_MAINTENANCE | Vehicle |
 | ManualVehicleStatus | OUT_OF_SERVICE, FOR_DISPOSAL, DISPOSED | Vehicle |
-| ComplianceType | REGISTRATION, INSURANCE | CompliancePeriod |
+| ComplianceType | REGISTRATION, INSURANCE, TOP_LOAD | CompliancePeriod |
 | PeriodStatus | ACTIVE, VOIDED | CompliancePeriod |
 | FuelConsumerType | VEHICLE, CONTAINER | FuelEntry |
 | ServiceType | REPAIR, MAINTENANCE | JobOrder |
@@ -644,6 +644,7 @@ enum ManualVehicleStatus {
 enum ComplianceType {
   REGISTRATION
   INSURANCE
+  TOP_LOAD
 
   @@map("compliance_type")
 }
