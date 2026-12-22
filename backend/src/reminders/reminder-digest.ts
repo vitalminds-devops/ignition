@@ -1,4 +1,8 @@
-export type ReminderKind = 'REGISTRATION' | 'INSURANCE' | 'DRIVER_LICENSE';
+export type ReminderKind =
+  | 'REGISTRATION'
+  | 'INSURANCE'
+  | 'TOP_LOAD'
+  | 'DRIVER_LICENSE';
 
 export interface ReminderItem {
   kind: ReminderKind;
@@ -26,6 +30,7 @@ export interface Digest {
 const GROUP_TITLES: Record<ReminderKind, string> = {
   REGISTRATION: 'Registration',
   INSURANCE: 'Insurance',
+  TOP_LOAD: 'Top load',
   DRIVER_LICENSE: 'Driver licenses',
 };
 // "10 Dec 2026", the app's date style (DESIGN.md).

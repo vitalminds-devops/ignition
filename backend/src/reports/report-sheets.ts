@@ -170,6 +170,8 @@ export function reportSheets(
           'Registration expires',
           'Insurance status',
           'Insurance expires',
+          'Top load status',
+          'Top load expires',
         ],
         async load(take, skip = 0) {
           const filterExpiry = !summary && ranged;
@@ -202,11 +204,12 @@ export function reportSheets(
             );
             for (const { id, plateNumber } of vehicles) {
               const state = states.get(id) ?? NO_COMPLIANCE;
-              const { registration, insurance } = state;
+              const { registration, insurance, topLoad } = state;
               if (
                 filterExpiry &&
                 !matchesDay(registration.endDate) &&
-                !matchesDay(insurance.endDate)
+                !matchesDay(insurance.endDate) &&
+                !matchesDay(topLoad.endDate)
               )
                 continue;
               rows.push([
@@ -216,6 +219,8 @@ export function reportSheets(
                 registration.endDate,
                 insurance.status,
                 insurance.endDate,
+                topLoad.status,
+                topLoad.endDate,
               ]);
               if (rows.length === wanted) return rows.slice(skip);
             }

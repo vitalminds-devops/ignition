@@ -189,6 +189,7 @@ export class DashboardService {
       for (const [kind, coverage] of [
         ['REGISTRATION', state.registration],
         ['INSURANCE', state.insurance],
+        ['TOP_LOAD', state.topLoad],
       ] as const) {
         if (!coverage.endDate || coverage.endDate < today) continue;
         upcoming.push({

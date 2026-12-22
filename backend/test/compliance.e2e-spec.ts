@@ -47,6 +47,7 @@ interface ComplianceBody {
     daysLeft: number | null;
   };
   insurance: { status: string };
+  topLoad: { status: string; endDate: string | null };
 }
 
 beforeAll(async () => {
@@ -921,6 +922,158 @@ it('saves a new vehicle with its first periods, or nothing (TC-04.4)', async () 
     .set(fleet)
     .send(body([await period('REGISTRATION'), await period('REGISTRATION')]))
     .expect(400);
+  const withTopLoad = await http()
+    .post(api + '/vehicles')
+    .set(fleet)
+    .send({
+      ...body([
+        await period('REGISTRATION'),
+        await period('INSURANCE'),
+        await period('TOP_LOAD'),
+      ]),
+      hasTopLoad: true,
+    })
+    .expect(201);
+  expect(dataOf(withTopLoad.body)).toMatchObject({
+    compliance: { overall: 'COMPLIANT', topLoad: { status: 'ACTIVE' } },
+  });
+  const noTopLoad = body([await period('TOP_LOAD')]);
+  const refused = await http()
+    .post(api + '/vehicles')
+    .set(fleet)
+    .send(noTopLoad)
+    .expect(422);
+  expect(errorOf(refused.body).code).toBe('TOP_LOAD_NOT_APPLICABLE');
+  expect(
+    await prisma.vehicle.count({
+      where: { plateNumber: noTopLoad.plateNumber },
+    }),
+  ).toBe(0);
+});
+
+it('tracks top load with one document while the vehicle has a top load (TC-46.1 to TC-46.4)', async () => {
+  const fleet = await sessionFor('FLEET_OFFICER');
+  const brand = 'Brand ' + randomUUID();
+  const vehicle = await createCompanyVehicle(prisma, {
+    brand,
+    hasTopLoad: true,
+  });
+  for (const type of ['REGISTRATION', 'INSURANCE'] as const)
+    await addPeriod(
+      fleet,
+      vehicle,
+      { type, startDate: '2026-01-01', endDate: '2027-06-30' },
+      201,
+    );
+  expect(await complianceOf(fleet, vehicle)).toMatchObject({
+    overall: 'MISSING',
+    topLoad: { status: 'MISSING' },
+  });
+
+  const withCr = await addPeriod(
+    fleet,
+    vehicle,
+    {
+      type: 'TOP_LOAD',
+      startDate: '2026-01-01',
+      endDate: '2027-06-30',
+      crDocumentFileId: await uploadDocument(fleet, 'TOP_LOAD'),
+    },
+    400,
+  );
+  expect(errorOf(withCr.body).details).toContainEqual({
+    field: 'crDocumentFileId',
+    message: 'Top load periods have one document.',
+  });
+  const created = await addPeriod(
+    fleet,
+    vehicle,
+    { type: 'TOP_LOAD', startDate: '2026-01-01', endDate: '2027-06-30' },
+    201,
+  );
+  const period = dataOf(created.body) as PeriodBody;
+  expect(period).toMatchObject({ coverage: 'ACTIVE', crDocument: null });
+  expect(await complianceOf(fleet, vehicle)).toMatchObject({
+    overall: 'COMPLIANT',
+    topLoad: { status: 'ACTIVE', endDate: '2027-06-30' },
+  });
+  await addPeriod(
+    fleet,
+    vehicle,
+    { type: 'TOP_LOAD', startDate: '2026-06-01', endDate: '2026-12-31' },
+    422,
+  );
+
+  await http()
+    .patch(`${api}/compliance-periods/${period.id}`)
+    .set(fleet)
+    .send({ endDate: '2026-12-15' })
+    .expect(200);
+  expect(await complianceOf(fleet, vehicle)).toMatchObject({
+    overall: 'EXPIRING_SOON',
+    topLoad: { status: 'EXPIRING_SOON' },
+  });
+  const viewer = await sessionFor('VIEWER');
+  const expiring = await http()
+    .get(api + '/compliance')
+    .set(viewer)
+    .query({ q: brand, type: 'TOP_LOAD', status: 'EXPIRING_SOON' })
+    .expect(200);
+  expect(dataOf(expiring.body)).toMatchObject([
+    { vehicle: { id: vehicle.id } },
+  ]);
+  await http()
+    .get(`${api}/files/${period.document.id}`)
+    .set(viewer)
+    .expect(200);
+  const driver = await http()
+    .get(`${api}/files/${period.document.id}`)
+    .set(await sessionFor('DRIVER'));
+  expect([403, 404]).toContain(driver.status);
+
+  await prisma.vehicle.update({
+    where: { id: vehicle.id },
+    data: { hasTopLoad: false },
+  });
+  expect(await complianceOf(fleet, vehicle)).toMatchObject({
+    overall: 'COMPLIANT',
+    topLoad: { status: 'NOT_APPLICABLE', endDate: null },
+  });
+  const notApplicable = await http()
+    .get(api + '/compliance')
+    .set(viewer)
+    .query({ q: brand, type: 'TOP_LOAD', status: 'NOT_APPLICABLE' })
+    .expect(200);
+  expect(dataOf(notApplicable.body)).toMatchObject([
+    { vehicle: { id: vehicle.id } },
+  ]);
+  const refused = await addPeriod(
+    fleet,
+    vehicle,
+    { type: 'TOP_LOAD', startDate: '2027-07-01', endDate: '2028-06-30' },
+    422,
+  );
+  expect(errorOf(refused.body).code).toBe('TOP_LOAD_NOT_APPLICABLE');
+  const kept = await http()
+    .get(`${api}/vehicles/${vehicle.id}/compliance-periods`)
+    .set(viewer)
+    .query({ type: 'TOP_LOAD' })
+    .expect(200);
+  expect(dataOf(kept.body)).toMatchObject([{ id: period.id }]);
+
+  const setTopLoad = (hasTopLoad: boolean) =>
+    prisma.vehicle.update({ where: { id: vehicle.id }, data: { hasTopLoad } });
+  await setTopLoad(true);
+  expect(await complianceOf(fleet, vehicle)).toMatchObject({
+    overall: 'EXPIRING_SOON',
+    topLoad: { status: 'EXPIRING_SOON', endDate: '2026-12-15' },
+  });
+  await setTopLoad(false);
+  await http()
+    .post(`${api}/compliance-periods/${period.id}/void`)
+    .set(fleet)
+    .send({ reason: 'Entered by mistake' })
+    .expect(200);
 });
 
 it('refuses periods on Personal or Disposed vehicles', async () => {

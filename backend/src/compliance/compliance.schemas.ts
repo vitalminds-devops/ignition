@@ -25,15 +25,15 @@ interface PeriodDocuments {
   crDocumentFileId?: string | null;
 }
 
-/** AC-09.5: registration needs a separate OR and CR; insurance has one document. */
+/** AC-09.5, AC-46.1: registration needs a separate OR and CR; insurance and top load have one document. */
 export function periodDocumentsIssue({
   type,
   documentFileId,
   crDocumentFileId,
 }: PeriodDocuments): string | undefined {
-  if (type === 'INSURANCE')
+  if (type !== 'REGISTRATION')
     return crDocumentFileId
-      ? 'Insurance periods have one document.'
+      ? `${type === 'INSURANCE' ? 'Insurance' : 'Top load'} periods have one document.`
       : undefined;
   if (!crDocumentFileId) return 'Attach the CR.';
   if (crDocumentFileId === documentFileId)
@@ -52,10 +52,10 @@ export const createPeriodSchema = periodFields
       ctx.addIssue({ code: 'custom', path: ['crDocumentFileId'], message });
   });
 
-/** AC-04.4: at most one first registration and one first insurance. */
+/** AC-04.4, US-46: at most one first period of each type. */
 export const initialPeriodsSchema = z
   .array(createPeriodSchema)
-  .max(2)
+  .max(Object.values(ComplianceType).length)
   .refine(
     (periods) =>
       new Set(periods.map(({ type }) => type)).size === periods.length,
@@ -86,6 +86,7 @@ const typeStatusSchema = z.enum([
   'ACTIVE',
   'EXPIRING_SOON',
   'EXPIRED',
+  'NOT_APPLICABLE',
 ]);
 export const overallSchema = z.enum([
   'COMPLIANT',
