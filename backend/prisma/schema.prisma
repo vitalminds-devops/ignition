@@ -131,6 +131,8 @@ model User {
   auditLogs          AuditLog[]
   uploadedFiles      File[]
   periodsVoided      CompliancePeriod[] @relation("PeriodVoidedBy")
+  licensesAdded      DriverLicense[]    @relation("LicenseCreatedBy")
+  licensesVoided     DriverLicense[]    @relation("LicenseVoidedBy")
   assignmentsStarted Assignment[]       @relation("AssignmentStartedBy")
   assignmentsEnded   Assignment[]       @relation("AssignmentEndedBy")
   idempotencyKeys    IdempotencyKey[]
@@ -223,8 +225,8 @@ model File {
 
   compliancePeriods   CompliancePeriod[] @relation("PeriodDocument")
   crCompliancePeriods CompliancePeriod[] @relation("PeriodCrDocument")
-  driverLicenseFront  Driver?            @relation("DriverLicenseFront")
-  driverLicenseBack   Driver?            @relation("DriverLicenseBack")
+  driverLicenseFront  DriverLicense?     @relation("DriverLicenseFront")
+  driverLicenseBack   DriverLicense?     @relation("DriverLicenseBack")
   jobOrderReceipt     JobOrderReceipt?   @relation("ReceiptFile")
   checklistOdoIn      Checklist?         @relation("ChecklistOdometerIn")
   checklistOdoOut     Checklist?         @relation("ChecklistOdometerOut")
@@ -359,19 +361,17 @@ model Driver {
   licenseKey         String      @unique @map("license_key") @db.VarChar(50)
   licenseType        LicenseType @map("license_type")
   licenseIssuedOn    DateTime?   @map("license_issued_on") @db.Date
+  /// Cache of the current license's expiry (BR-41); only DriversService.recalculateCurrentLicense writes it after create.
   licenseExpiresOn   DateTime    @map("license_expires_on") @db.Date
-  licenseFrontFileId String?     @unique @map("license_front_file_id") @db.Uuid
-  licenseBackFileId  String?     @unique @map("license_back_file_id") @db.Uuid
   isActive           Boolean     @default(true) @map("is_active")
   anonymizedAt       DateTime?   @map("anonymized_at") @db.Timestamptz(3)
   createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  partner      LookupValue? @relation("DriverPartner", fields: [partnerId], references: [id], onDelete: Restrict)
-  licenseFront File?        @relation("DriverLicenseFront", fields: [licenseFrontFileId], references: [id], onDelete: Restrict)
-  licenseBack  File?        @relation("DriverLicenseBack", fields: [licenseBackFileId], references: [id], onDelete: Restrict)
+  partner LookupValue? @relation("DriverPartner", fields: [partnerId], references: [id], onDelete: Restrict)
 
   user        User?
+  licenses    DriverLicense[]
   assignments Assignment[]
   fuelEntries FuelEntry[]
   jobOrders   JobOrder[]
@@ -382,6 +382,32 @@ model Driver {
   @@index([isActive, licenseExpiresOn])
   @@index([lastName, firstName])
   @@map("drivers")
+}
+
+/// A license entry (US-47). Entries are never deleted; voided ones stop counting (BR-41).
+model DriverLicense {
+  id          String    @id @default(uuid()) @db.Uuid
+  driverId    String    @map("driver_id") @db.Uuid
+  expiresOn   DateTime  @map("expires_on") @db.Date
+  frontFileId String?   @unique @map("front_file_id") @db.Uuid
+  backFileId  String?   @unique @map("back_file_id") @db.Uuid
+  createdById String?   @map("created_by_id") @db.Uuid
+  voidReason  String?   @map("void_reason") @db.VarChar(500)
+  voidedAt    DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidedById  String?   @map("voided_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  driver    Driver @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  front     File?  @relation("DriverLicenseFront", fields: [frontFileId], references: [id], onDelete: Restrict)
+  back      File?  @relation("DriverLicenseBack", fields: [backFileId], references: [id], onDelete: Restrict)
+  createdBy User?  @relation("LicenseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  voidedBy  User?  @relation("LicenseVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([driverId, voidedAt, expiresOn])
+  @@index([createdById])
+  @@index([voidedById])
+  @@map("driver_licenses")
 }
 
 model Assignment {

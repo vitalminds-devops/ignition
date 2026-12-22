@@ -1,15 +1,10 @@
 import type { FileOwnerResolver } from '#src/files/file-owner.registry.js';
+import { licenseIdsForImage } from './license-images.js';
 
-function driverWith(fileId: string) {
-  return {
-    OR: [{ licenseFrontFileId: fileId }, { licenseBackFileId: fileId }],
-  };
-}
-
-/** AC-25.4: license images go only to roles that can read them (Admin and Fleet Officer). */
+/** AC-25.4, AC-47.3: license images, voided and replaced ones included, go only to roles that can read them (Admin and Fleet Officer). */
 export const licenseImageResolver: FileOwnerResolver = {
   async isReferenced(fileId, tx) {
-    return (await tx.driver.count({ where: driverWith(fileId) })) > 0;
+    return (await licenseIdsForImage(tx, fileId)).length > 0;
   },
 
   async canRead(fileId, ability, tx) {
@@ -18,6 +13,6 @@ export const licenseImageResolver: FileOwnerResolver = {
       !ability.can('read', 'Driver', 'licenseBack')
     )
       return false;
-    return (await tx.driver.count({ where: driverWith(fileId) })) > 0;
+    return (await licenseIdsForImage(tx, fileId)).length > 0;
   },
 };

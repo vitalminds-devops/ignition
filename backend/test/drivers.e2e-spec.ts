@@ -414,16 +414,29 @@ it('refuses an expiry date on or before the issue date (TC-25.3)', async () => {
     expect.objectContaining({ field: 'licenseExpiresOn' }),
   ]);
   const driver = await createViaApi(fleet);
-  await http()
-    .patch(`${drivers}/${driver.id}`)
-    .set(fleet)
-    .send({ licenseExpiresOn: '2024-01-09' })
-    .expect(400);
-  await http()
+  const lateIssue = await http()
     .patch(`${drivers}/${driver.id}`)
     .set(fleet)
     .send({ licenseIssuedOn: '2034-02-01' })
     .expect(400);
+  expect(errorOf(lateIssue.body).details).toEqual([
+    expect.objectContaining({ field: 'licenseIssuedOn' }),
+  ]);
+});
+
+it('changes the expiry and images only through the license history (AC-47.5)', async () => {
+  const fleet = await sessionFor('FLEET_OFFICER');
+  const driver = await createViaApi(fleet);
+  for (const field of [
+    { licenseExpiresOn: '2035-01-09' },
+    { licenseFrontFileId: await uploadLicenseImage(fleet) },
+    { licenseBackFileId: await uploadLicenseImage(fleet) },
+  ])
+    await http()
+      .patch(`${drivers}/${driver.id}`)
+      .set(fleet)
+      .send(field)
+      .expect(400);
 });
 
 it('checks the partner is an active PARTNER lookup and files are unused license images', async () => {
@@ -470,11 +483,11 @@ it('accepts an omitted issue date and lets an editor clear a stored issue date',
   const cleared = await http()
     .patch(`${drivers}/${dated.id}`)
     .set(fleet)
-    .send({ licenseIssuedOn: null, licenseExpiresOn: '2024-01-09' })
+    .send({ licenseIssuedOn: null })
     .expect(200);
   expect(dataOf(cleared.body)).toMatchObject({
     licenseIssuedOn: null,
-    licenseExpiresOn: '2024-01-09',
+    licenseExpiresOn: '2034-01-10',
   });
 });
 

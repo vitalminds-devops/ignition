@@ -10,13 +10,16 @@ import { SettingsModule } from '#src/settings/settings.module.js';
 import { DriversController } from './drivers.controller.js';
 import { DriverDeactivationRegistry } from './driver-deactivation.registry.js';
 import { DriversService } from './drivers.service.js';
+import { DriverLicensesController } from './driver-licenses.controller.js';
+import { DriverLicensesService } from './driver-licenses.service.js';
 import { licenseImageResolver } from './license-image.resolver.js';
 
 @Module({
   imports: [PrismaModule, AuditModule, AuthModule, FilesModule, SettingsModule],
-  controllers: [DriversController],
+  controllers: [DriversController, DriverLicensesController],
   providers: [
     DriversService,
+    DriverLicensesService,
     DriverDeactivationRegistry,
     { provide: CLOCK, useValue: () => new Date() },
   ],

@@ -32,6 +32,7 @@ import {
 import { daysUntil, licenseStatus, toLicenseKey } from './driver-rules.js';
 import { checkedKey, LICENSE_KEY_LIMIT } from '#src/common/normalized-key.js';
 import { DriverDeactivationRegistry } from './driver-deactivation.registry.js';
+import { attachLicenseImages, releaseLicenseImages } from './license-images.js';
 import { driverSelect, toDriverSnapshot, toDriverView } from './driver-view.js';
 import type {
   DriverRecord,
@@ -126,16 +127,32 @@ export class DriversService {
     );
     await assertLicenseFree(tx, licenseKey);
     await this.assertPartner(tx, input.partnerId);
-    await this.attachLicenseImages(tx, input);
+    const { licenseFrontFileId, licenseBackFileId, ...fields } = input;
+    await attachLicenseImages(this.files, tx, {
+      front: licenseFrontFileId,
+      back: licenseBackFileId,
+      backField: 'licenseBackFileId',
+      uploaderId: this.userId(),
+    });
+    const licenseExpiresOn = fromDay(input.licenseExpiresOn);
     const record = await tx.driver.create({
       data: {
-        ...input,
+        ...fields,
         birthdate: fromDay(input.birthdate),
         licenseIssuedOn: input.licenseIssuedOn
           ? fromDay(input.licenseIssuedOn)
           : null,
-        licenseExpiresOn: fromDay(input.licenseExpiresOn),
+        licenseExpiresOn,
         licenseKey,
+        // AC-25.1: the form's expiry and images are the first license entry.
+        licenses: {
+          create: {
+            expiresOn: licenseExpiresOn,
+            frontFileId: licenseFrontFileId,
+            backFileId: licenseBackFileId,
+            createdById: this.userId(),
+          },
+        },
       },
       select: driverSelect,
     });
@@ -166,7 +183,6 @@ export class DriversService {
           );
     if (licenseKey) await assertLicenseFree(tx, licenseKey, driverId);
     await this.assertPartner(tx, input.partnerId, before.partner?.id);
-    await this.attachLicenseImages(tx, input, before);
     const after = await tx.driver.update({
       where: { id: driverId },
       data: { ...withDates(input), licenseKey },
@@ -230,14 +246,12 @@ export class DriversService {
         contactNumber: ANONYMIZED_CONTACT,
         licenseNumber: ANONYMIZED_LICENSE,
         licenseKey: `ANON-${driverId}`,
-        licenseFrontFileId: null,
-        licenseBackFileId: null,
         anonymizedAt: this.clock(),
       },
       select: driverSelect,
     });
-    for (const fileId of [before.licenseFrontFileId, before.licenseBackFileId])
-      if (fileId) await this.files.delete(tx, fileId);
+    for (const fileId of await releaseLicenseImages(tx, driverId))
+      await this.files.delete(tx, fileId);
     // No "before": the audit entry must not keep what was just removed.
     return this.audited(tx, after);
   }
@@ -284,38 +298,6 @@ export class DriversService {
         recordId: driver.id,
       };
     });
-  }
-
-  private async attachLicenseImages(
-    tx: Tx,
-    input: Pick<UpdateDriverInput, 'licenseFrontFileId' | 'licenseBackFileId'>,
-    before?: DriverRecord,
-  ): Promise<void> {
-    const front = input.licenseFrontFileId;
-    const back = input.licenseBackFileId;
-    if (front && front === back) {
-      throw new ApiException(400, 'VALIDATION_FAILED', {
-        message: 'Some fields are invalid.',
-        details: [
-          {
-            field: 'licenseBackFileId',
-            message: 'Upload a different image for the back.',
-          },
-        ],
-      });
-    }
-    for (const [fileId, currentId] of [
-      [front, before?.licenseFrontFileId],
-      [back, before?.licenseBackFileId],
-    ] as const) {
-      if (fileId && fileId !== currentId)
-        await this.files.lockForAttachment(
-          tx,
-          fileId,
-          'LICENSE_IMAGE',
-          this.userId(),
-        );
-    }
   }
 
   private assertPartner(
@@ -394,7 +376,7 @@ export class DriversService {
 }
 
 function withDates(input: UpdateDriverInput) {
-  const { birthdate, licenseIssuedOn, licenseExpiresOn, ...rest } = input;
+  const { birthdate, licenseIssuedOn, ...rest } = input;
   return {
     ...rest,
     birthdate: birthdate === undefined ? undefined : fromDay(birthdate),
@@ -402,28 +384,22 @@ function withDates(input: UpdateDriverInput) {
       typeof licenseIssuedOn === 'string'
         ? fromDay(licenseIssuedOn)
         : licenseIssuedOn,
-    licenseExpiresOn:
-      licenseExpiresOn === undefined ? undefined : fromDay(licenseExpiresOn),
   };
 }
 
-/** AC-25.3 on edits that change one date: compare with the stored other one. */
+/** AC-25.3 on edits: a new issue date must be before the current license's expiry. */
 function assertLicenseDates(
   before: DriverRecord,
   input: UpdateDriverInput,
 ): void {
-  const issuedOn =
-    input.licenseIssuedOn === undefined && before.licenseIssuedOn
-      ? toDay(before.licenseIssuedOn)
-      : input.licenseIssuedOn;
-  const expiresOn = input.licenseExpiresOn ?? toDay(before.licenseExpiresOn);
-  if (!issuedOn || expiresOn > issuedOn) return;
+  const issuedOn = input.licenseIssuedOn;
+  if (!issuedOn || toDay(before.licenseExpiresOn) > issuedOn) return;
   throw new ApiException(400, 'VALIDATION_FAILED', {
     message: 'Some fields are invalid.',
     details: [
       {
-        field: 'licenseExpiresOn',
-        message: 'The expiry date must be after the issue date.',
+        field: 'licenseIssuedOn',
+        message: "The issue date must be before the current license's expiry.",
       },
     ],
   });

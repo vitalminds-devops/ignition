@@ -16,6 +16,12 @@ const fileSelect = {
   },
 } as const;
 
+/** BR-41 as a query: the same order pickCurrentLicense uses. */
+export const CURRENT_LICENSE_ORDER = [
+  { expiresOn: 'desc' },
+  { createdAt: 'desc' },
+] as const satisfies Prisma.DriverLicenseOrderByWithRelationInput[];
+
 export const driverSelect = {
   id: true,
   firstName: true,
@@ -28,10 +34,12 @@ export const driverSelect = {
   licenseType: true,
   licenseIssuedOn: true,
   licenseExpiresOn: true,
-  licenseFrontFileId: true,
-  licenseBackFileId: true,
-  licenseFront: fileSelect,
-  licenseBack: fileSelect,
+  licenses: {
+    where: { voidedAt: null },
+    orderBy: CURRENT_LICENSE_ORDER,
+    take: 1,
+    select: { front: fileSelect, back: fileSelect },
+  },
   isActive: true,
   anonymizedAt: true,
   user: { select: { id: true } },
@@ -52,7 +60,7 @@ export type DriverRecord = Prisma.DriverGetPayload<{
   select: typeof driverSelect;
 }>;
 
-type FileRecord = NonNullable<DriverRecord['licenseFront']>;
+type FileRecord = NonNullable<DriverRecord['licenses'][number]['front']>;
 interface FileRef extends Omit<FileRecord, 'thumbnailKey'> {
   hasThumbnail: boolean;
 }
@@ -109,6 +117,7 @@ function restrictedFields(
   | 'licenseBack'
 > {
   const canRead = (field: string) => ability.can('read', 'Driver', field);
+  const current = record.licenses.at(0);
   return {
     ...(canRead('birthdate') && { birthdate: toDay(record.birthdate) }),
     ...(canRead('contactNumber') && { contactNumber: record.contactNumber }),
@@ -116,10 +125,10 @@ function restrictedFields(
       ? record.licenseNumber
       : maskLicenseNumber(record.licenseNumber),
     ...(canRead('licenseFront') && {
-      licenseFront: toFileRef(record.licenseFront),
+      licenseFront: toFileRef(current?.front ?? null),
     }),
     ...(canRead('licenseBack') && {
-      licenseBack: toFileRef(record.licenseBack),
+      licenseBack: toFileRef(current?.back ?? null),
     }),
   };
 }
@@ -167,8 +176,6 @@ export function toDriverSnapshot(record: DriverRecord) {
       ? toDay(record.licenseIssuedOn)
       : null,
     licenseExpiresOn: toDay(record.licenseExpiresOn),
-    licenseFrontFileId: record.licenseFrontFileId,
-    licenseBackFileId: record.licenseBackFileId,
     isActive: record.isActive,
     anonymizedAt: record.anonymizedAt,
   };

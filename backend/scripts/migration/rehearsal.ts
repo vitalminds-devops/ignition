@@ -570,7 +570,23 @@ async function insertRecords(
   await tx.user.createMany({ data: payload.users });
   await tx.mechanic.createMany({ data: payload.mechanics });
   await tx.file.createMany({ data: payload.documents.map(({ data }) => data) });
-  await tx.driver.createMany({ data: createIds(mappings.drivers) });
+  const drivers = createIds(mappings.drivers);
+  await tx.driver.createMany({
+    data: drivers.map(
+      ({ licenseFrontFileId: _front, licenseBackFileId: _back, ...driver }) =>
+        driver,
+    ),
+  });
+  // BR-41: the legacy expiry and images become each driver's first license entry.
+  await tx.driverLicense.createMany({
+    data: drivers.map((driver) => ({
+      driverId: driver.id,
+      expiresOn: driver.licenseExpiresOn,
+      frontFileId: driver.licenseFrontFileId,
+      backFileId: driver.licenseBackFileId,
+      createdAt: driver.createdAt,
+    })),
+  });
   await tx.vehicle.createMany({ data: createIds(mappings.vehicles) });
   await tx.compliancePeriod.createMany({
     data: createIds(payload.compliance),

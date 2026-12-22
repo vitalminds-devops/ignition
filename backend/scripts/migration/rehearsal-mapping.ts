@@ -215,6 +215,14 @@ const categories = {
   receipt: 'JOB_ORDER_RECEIPT',
 } as const satisfies Record<string, FileCategory>;
 type Attachment = Awaited<ReturnType<typeof auditFiles>>['entries'][number];
+
+/** A driver plus the images that become its first license entry on insert. */
+export interface LegacyDriverRow extends Prisma.DriverCreateManyInput {
+  id: string;
+  licenseExpiresOn: Date;
+  licenseFrontFileId: string;
+  licenseBackFileId: string;
+}
 type Decisions = ReturnType<
   typeof applyReviewedInputs
 >['summary']['secondPassDecisions'];
@@ -361,7 +369,7 @@ export function mapRehearsal(input: {
       data,
     };
   });
-  const drivers: Prisma.DriverCreateManyInput[] = rows.drivers.map((row) => ({
+  const drivers: LegacyDriverRow[] = rows.drivers.map((row) => ({
     id: businessId('drivers', row.id),
     firstName: row.firstName,
     middleName: row.middleName,
