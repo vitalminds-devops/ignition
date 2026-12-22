@@ -132,7 +132,7 @@ app/
 - Layout, top to bottom:
   - "Awaiting my approval" banner (approvers, AC-38.6).
   - Fleet status counts as stat cards, each linking to `/vehicles?status=` (AC-38.1).
-  - Compliance counts plus a list of the next 10 renewals and license expiries (AC-38.2).
+  - Compliance counts plus a list of the next 10 renewals (registration, insurance, top load) and license expiries (AC-38.2).
   - Job orders: for approval, in progress, on hold. Checklists: flagged, overdue (AC-38.3).
   - Fuel for the range: liters and spend for vehicles vs containers, average price per liter, fleet km/L, and a bar chart of the top 10 vehicles by spend (AC-38.4).
   - Low-stock parts and the 10 latest activity entries (AC-38.5).
@@ -146,7 +146,7 @@ app/
 - Data: `GET /reminders` (kind, status; most urgent first)
 - Actions: open the vehicle's compliance tab, or the driver page
 - Empty: "Nothing is expiring soon." (the window is in Admin settings, which other office roles can't read)
-- Components: DataTable, *app* ComplianceBadge, Tabs (All · Registration · Insurance; Licenses joins with T-2.1)
+- Components: DataTable, *app* ComplianceBadge, Tabs (All · Registration · Insurance · Top load · Licenses)
 - Stories: US-13, AC-13.1
 
 ### `/vehicles`: Vehicles
@@ -180,7 +180,7 @@ app/
   | Tab | Data | Notes |
   |---|---|---|
   | Overview | `GET /vehicles/{id}/summary?from&to` | Fuel liters, spend, distance, km/L; maintenance cost (AC-06.2, AC-06.3). A bar chart shows liters per month in the range, for roles that read fuel |
-  | Compliance | `GET /vehicles/{id}/compliance-periods` | Registration and Insurance timelines list Upcoming, Active, Expiring, Expired, and Voided periods. Each period offers **View document** and **Download**. Add, edit, and void actions follow §4.6. |
+  | Compliance | `GET /vehicles/{id}/compliance-periods` | Registration, Insurance, and Top load timelines list Upcoming, Active, Expiring, Expired, and Voided periods. Each period offers **View document** and **Download**. Add, edit, and void actions follow §4.6. Without **Has top load**, the Top load section says "Not applicable" and has no Add; its existing periods stay listed and can still be edited or voided (AC-46.2, AC-46.3). |
   | Job orders | `GET /job-orders?vehicleId=` | Number, type, status, total for orders requested in the range; the range total (non-cancelled) comes from `GET /vehicles/{id}/summary` |
   | Fuel | `GET /fuel-entries?vehicleId=` | With totals from `meta.totals` |
   | Trips | `GET /checklists?vehicleId=` | Flagged and overdue badges |
@@ -191,7 +191,8 @@ app/
 
 - Personal vehicles show only Overview (fuel only), Fuel, and History, with no status or compliance (BR-07a).
 - Each tab appears once its data exists: M1 ships Compliance and History (History only for Personal vehicles); the others join with their tasks.
-- ComplianceBadge: Active or Compliant is plain secondary text ("Valid to 14 Mar 2027"); Expiring soon is `warning` ("Expires in 12 days"); Expired ("Expired 24 Nov 2026") and Missing are `danger`; Upcoming is `neutral` ("Starts 11 Dec 2026").
+- The header shows Registration, Insurance, and (where it applies, BR-40) Top load status (AC-06.1).
+- ComplianceBadge: Not applicable is plain secondary text; Active or Compliant is plain secondary text ("Valid to 14 Mar 2027"); Expiring soon is `warning` ("Expires in 12 days"); Expired ("Expired 24 Nov 2026") and Missing are `danger`; Upcoming is `neutral` ("Starts 11 Dec 2026").
 - States: tab-level loading, empty ("No fuel entries for this vehicle in this range"), and error. A Disposed vehicle gets a banner, and the create actions are hidden (AC-07.5).
 - Components: Card, Tabs, Badge, DataTable, Dialog, AlertDialog, Chart (fuel by month), DropdownMenu (actions), *app* HistoryList, *app* FileLink
 - Stories: US-06, US-07, US-09 to US-11, AC-35.3, AC-40.3
@@ -199,9 +200,11 @@ app/
 ### `/compliance`: Compliance board
 - Roles: office roles
 - Data: `GET /compliance` (overall, type, status, q; most urgent first)
-- Actions: row → vehicle Compliance tab; "Add period" opens the period Dialog for that vehicle (create CompliancePeriod)
+- Columns: Plate, Vehicle, Registration, Insurance, Top load (Not applicable where BR-40 excludes it), Overall
+- Filters: a Type select (All types · Registration · Insurance · Top load). With All types the status tabs filter `overall`; with a type they filter that type's `status`, and Top load adds a Not applicable tab (AC-12.1)
+- Actions: row → vehicle Compliance tab; the row's ⋯ menu offers "Add registration period", "Add insurance period", and, where top load applies, "Add top load period" (create CompliancePeriod)
 - Empty: "No company vehicles yet."
-- Components: DataTable, ComplianceBadge, Tabs (All · Expired · Expiring soon · Missing)
+- Components: DataTable, ComplianceBadge, Select, Tabs (All · Expired · Expiring soon · Missing, plus Not applicable for Top load)
 - Stories: US-12
 
 ### `/drivers` and `/drivers/{id}`
@@ -430,7 +433,7 @@ app/
 
 ### Driver: `/m/vehicle`
 - Data: `GET /auth/me` · `GET /vehicles/{assignedVehicleId}` · `GET /checklists?vehicleId={assignedVehicleId}&pageSize=5`
-- Shows plate, brand and model, compliance badges with dates, the latest odometer, and the driver's recent trips on the assigned vehicle (AC-06.4). Empty when nothing is assigned.
+- Shows plate, brand and model, compliance badges with dates (Top load only where it applies), the latest odometer, and the driver's recent trips on the assigned vehicle (AC-06.4). Empty when nothing is assigned.
 - Stories: AC-06.4
 
 ## 4. Forms
@@ -502,7 +505,7 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 | Has top load | Switch | | |
 | Owner first, middle, last name | Input | first and last required (Personal), ≤ 100 | |
 | Owner department | Combobox | required (Personal) | DEPARTMENT |
-| First registration / first insurance | Registration and Insurance tabs with the §4.6 fields | optional, create only, Company | saved together (AC-04.4) |
+| First registration / first insurance / first top load | Registration, Insurance, and (with **Has top load** on) Top load tabs with the §4.6 fields | optional, create only, Company | saved together (AC-04.4, US-46); turning Has top load off drops the top load draft from the request |
 
 ### 4.4 Manual status (Dialog)
 | Field | Input | Validation | Notes |
@@ -515,20 +518,20 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 |---|---|---|---|
 | Reason | Textarea | required, ≤ 500 | "The period stays in history as Voided" |
 
-### 4.6 Registration or insurance period (Dialog)
+### 4.6 Registration, insurance, or top load period (Dialog)
 
 On the Compliance timeline, **View document** opens a dialog named for the file. It displays a JPG or PNG image or a paginated PDF. **Download** saves the original separately. Both actions use the private file API, including for voided periods. If the preview fails, the dialog reports the error and the download action remains available on the timeline.
 
-Each period document is one split button: its label (**OR**, **CR**, or **Policy**) opens the preview, and a download icon beside it saves the original. Their accessible names are **View OR** and **Download OR**, **View CR** and **Download CR** (AC-12.5), and **View policy** and **Download policy**. A registration period saved before the OR and CR split shows "CR not uploaded" in place of the CR button.
+Each period document is one split button: its label (**OR**, **CR**, or **Policy**) opens the preview, and a download icon beside it saves the original. Their accessible names are **View OR** and **Download OR**, **View CR** and **Download CR** (AC-12.5), **View policy** and **Download policy**, and for top load **View document** and **Download document**. A registration period saved before the OR and CR split shows "CR not uploaded" in place of the CR button.
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Type | Hidden or Select | required | from the section opened |
-| Registration / policy number | Input | required, ≤ 50 | label follows the type |
+| Registration / policy / reference number | Input | required, ≤ 50 | label follows the type |
 | Start date | Date | required | defaults to the day after the latest period's end (renewal) |
 | End date | Date | required, after start | defaults to start + 1 year − 1 day |
 | OR | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | registration; required on create ("Attach the OR.") | category COMPLIANCE_DOCUMENT; on edit "Replace OR (optional)" |
 | CR | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | registration; required on create, and on edit when the period has no CR yet ("Attach the CR.") | category COMPLIANCE_DOCUMENT; on edit "Replace CR (optional)" when one exists; must differ from the OR (AC-09.5) |
-| Document | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | insurance; required on create | category COMPLIANCE_DOCUMENT; on edit "Replace document (optional)" |
+| Document | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | insurance and top load; required on create | category COMPLIANCE_DOCUMENT; on edit "Replace document (optional)" |
 
 Errors: PERIOD_OVERLAP shows the conflicting dates under the date fields.
 
@@ -944,7 +947,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:wash-new`: the wash details, photo, and notes, and Record car wash. The page and the sheet over Wash share this tutorial. The sheet covers the driver header, so **Take a tour** is a text button in the sheet header, and the tutorial starts inside the open sheet.
     - `page:outbox`: Send now, and the entries (or Nothing waiting). No step opens Discard.
   - Compliance, driver, and assignment action tutorials (T-7.9). Each starts the first time its dialog opens. Every entry point to the same workflow shares one ID, and each form and confirmation has **Take a tour** in its header. Steps point at the fields and the dialog's own submit or confirm button, and are skipped when that control isn't shown:
-    - `action:compliance-period.add`: the number, the dates (filled in for a renewal), the document, and Add period. Registration and insurance share it.
+    - `action:compliance-period.add`: the number, the dates (filled in for a renewal), the document, and Add period. Registration, insurance, and top load share it.
     - `action:compliance-period.edit`: the number, the dates, Replace document, and Save period.
     - `action:compliance-period.void`: the reason and Void period.
     - `action:document.view`: the preview of a compliance document, license image, or job order receipt (T-7.10).
