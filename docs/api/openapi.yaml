@@ -1164,7 +1164,7 @@ paths:
       summary: "Register a vehicle"
       tags:
         - "Vehicles"
-      description: "**Permission:** create Vehicle. **Stories:** US-04.\n\n409 CONFLICT when the plate is taken (BR-05). 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE. Vehicle and initial periods save together."
+      description: "**Permission:** create Vehicle. **Stories:** US-04.\n\n409 CONFLICT when the plate is taken (BR-05). 422 PERIOD_OVERLAP, LOOKUP_TYPE_MISMATCH, INACTIVE_REFERENCE, TOP_LOAD_NOT_APPLICABLE (a top load initial period without hasTopLoad, BR-40). Vehicle and initial periods save together."
       x-permission: "create Vehicle"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -1526,7 +1526,7 @@ paths:
       summary: "Add a period or renewal"
       tags:
         - "Compliance"
-      description: "**Permission:** create CompliancePeriod. **Stories:** US-09, US-10.\n\n422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate, when a registration period has no crDocumentFileId or uses the same file for the OR and the CR, or when an insurance period sends crDocumentFileId."
+      description: "**Permission:** create CompliancePeriod. **Stories:** US-09, US-10.\n\n422 PERIOD_OVERLAP (shows the conflicting dates), VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, TOP_LOAD_NOT_APPLICABLE (a TOP_LOAD period for a vehicle with hasTopLoad off, BR-40, US-46), FILE_CATEGORY_MISMATCH. 400 when endDate ≤ startDate, when a registration period has no crDocumentFileId or uses the same file for the OR and the CR, or when an insurance or top load period sends crDocumentFileId."
       x-permission: "create CompliancePeriod"
       parameters:
         - name: "vehicleId"
@@ -4385,14 +4385,17 @@ components:
       enum:
         - "REGISTRATION"
         - "INSURANCE"
+        - "TOP_LOAD"
     ComplianceStatus:
       type: "string"
+      description: "NOT_APPLICABLE only for top load on a vehicle BR-40 excludes"
       enum:
         - "MISSING"
         - "UPCOMING"
         - "ACTIVE"
         - "EXPIRING_SOON"
         - "EXPIRED"
+        - "NOT_APPLICABLE"
     OverallCompliance:
       type: "string"
       enum:
@@ -4493,6 +4496,7 @@ components:
       enum:
         - "REGISTRATION"
         - "INSURANCE"
+        - "TOP_LOAD"
         - "DRIVER_LICENSE"
     WarningCode:
       type: "string"
@@ -5251,6 +5255,7 @@ components:
         - "overall"
         - "registration"
         - "insurance"
+        - "topLoad"
       properties:
         overall:
           "$ref": "#/components/schemas/OverallCompliance"
@@ -5258,6 +5263,9 @@ components:
           "$ref": "#/components/schemas/ComplianceState"
         insurance:
           "$ref": "#/components/schemas/ComplianceState"
+        topLoad:
+          "$ref": "#/components/schemas/ComplianceState"
+          description: "NOT_APPLICABLE unless the vehicle is Company with hasTopLoad on (BR-40)"
     PersonalOwner:
       type: "object"
       required:
@@ -5404,10 +5412,10 @@ components:
           "$ref": "#/components/schemas/Date"
         documentFileId:
           "$ref": "#/components/schemas/Uuid"
-          description: "The OR for registration, the policy for insurance"
+          description: "The OR for registration, the policy for insurance, the top load document for top load"
         crDocumentFileId:
           "$ref": "#/components/schemas/Uuid"
-          description: "The CR. Required for REGISTRATION and different from documentFileId; refused for INSURANCE (AC-09.5)"
+          description: "The CR. Required for REGISTRATION and different from documentFileId; refused for INSURANCE and TOP_LOAD (AC-09.5, AC-46.1)"
     CreateCompanyVehicleRequest:
       type: "object"
       required:
@@ -5455,8 +5463,8 @@ components:
           type: "array"
           items:
             "$ref": "#/components/schemas/CreatePeriodRequest"
-          maxItems: 2
-          description: "Optional first registration and/or insurance (AC-04.4)"
+          maxItems: 3
+          description: "Optional first registration, insurance, and (with hasTopLoad on) top load, at most one of each (AC-04.4, US-46)"
     CreatePersonalVehicleRequest:
       type: "object"
       required:
@@ -5641,6 +5649,7 @@ components:
         - "overall"
         - "registration"
         - "insurance"
+        - "topLoad"
       properties:
         vehicle:
           "$ref": "#/components/schemas/VehicleRef"
@@ -5650,6 +5659,9 @@ components:
           "$ref": "#/components/schemas/ComplianceState"
         insurance:
           "$ref": "#/components/schemas/ComplianceState"
+        topLoad:
+          "$ref": "#/components/schemas/ComplianceState"
+          description: "NOT_APPLICABLE unless the vehicle is Company with hasTopLoad on (BR-40)"
     CompliancePeriod:
       type: "object"
       description: "coverage is null when VOIDED"
@@ -5697,7 +5709,7 @@ components:
             - "EXPIRED"
         document:
           "$ref": "#/components/schemas/FileRef"
-          description: "The OR for registration, the policy for insurance"
+          description: "The OR for registration, the policy for insurance, the top load document for top load"
         crDocument:
           description: "The CR for registration (AC-12.5); null for insurance and for registration periods saved before the OR and CR split"
           oneOf:

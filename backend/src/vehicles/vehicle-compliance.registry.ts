@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '#src/generated/prisma/client.js';
 
 type ComplianceStatus =
-  'MISSING' | 'UPCOMING' | 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED';
+  | 'MISSING'
+  | 'UPCOMING'
+  | 'ACTIVE'
+  | 'EXPIRING_SOON'
+  | 'EXPIRED'
+  | 'NOT_APPLICABLE';
 export type OverallCompliance =
   'COMPLIANT' | 'EXPIRING_SOON' | 'EXPIRED' | 'MISSING';
 
@@ -16,10 +21,12 @@ export interface VehicleCompliance {
   overall: OverallCompliance;
   registration: ComplianceTypeState;
   insurance: ComplianceTypeState;
+  /** NOT_APPLICABLE unless a Company vehicle has a top load (BR-40). */
+  topLoad: ComplianceTypeState;
 }
 
 export interface InitialPeriod {
-  type: 'REGISTRATION' | 'INSURANCE';
+  type: 'REGISTRATION' | 'INSURANCE' | 'TOP_LOAD';
   referenceNumber: string;
   startDate: string;
   endDate: string;
@@ -45,10 +52,16 @@ const MISSING: ComplianceTypeState = {
   endDate: null,
   daysLeft: null,
 };
+export const NOT_APPLICABLE: ComplianceTypeState = {
+  status: 'NOT_APPLICABLE',
+  endDate: null,
+  daysLeft: null,
+};
 export const NO_COMPLIANCE: VehicleCompliance = {
   overall: 'MISSING',
   registration: MISSING,
   insurance: MISSING,
+  topLoad: NOT_APPLICABLE,
 };
 
 @Injectable()

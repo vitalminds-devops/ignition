@@ -167,6 +167,7 @@ it('registers a Company vehicle as Available and audits it (TC-04.1)', async () 
       overall: 'MISSING',
       registration: { status: 'MISSING', endDate: null, daysLeft: null },
       insurance: { status: 'MISSING', endDate: null, daysLeft: null },
+      topLoad: { status: 'MISSING', endDate: null, daysLeft: null },
     },
   });
   const event = await prisma.auditLog.findFirstOrThrow({

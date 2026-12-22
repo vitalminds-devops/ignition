@@ -108,15 +108,22 @@ describe('computeTypeState (TC-BR-08)', () => {
 
 describe('computeOverall', () => {
   it.each([
-    ['ACTIVE', 'ACTIVE', 'COMPLIANT'],
-    ['ACTIVE', 'EXPIRING_SOON', 'EXPIRING_SOON'],
-    ['EXPIRING_SOON', 'UPCOMING', 'MISSING'],
-    ['MISSING', 'ACTIVE', 'MISSING'],
-    ['MISSING', 'EXPIRED', 'EXPIRED'],
-    ['EXPIRED', 'ACTIVE', 'EXPIRED'],
-  ] as const)('%s and %s are %s', (registration, insurance, overall) => {
-    expect(computeOverall(registration, insurance)).toBe(overall);
-  });
+    ['ACTIVE', 'ACTIVE', 'NOT_APPLICABLE', 'COMPLIANT'],
+    ['ACTIVE', 'EXPIRING_SOON', 'NOT_APPLICABLE', 'EXPIRING_SOON'],
+    ['EXPIRING_SOON', 'UPCOMING', 'NOT_APPLICABLE', 'MISSING'],
+    ['MISSING', 'ACTIVE', 'NOT_APPLICABLE', 'MISSING'],
+    ['MISSING', 'EXPIRED', 'NOT_APPLICABLE', 'EXPIRED'],
+    ['EXPIRED', 'ACTIVE', 'NOT_APPLICABLE', 'EXPIRED'],
+    ['ACTIVE', 'ACTIVE', 'ACTIVE', 'COMPLIANT'],
+    ['ACTIVE', 'ACTIVE', 'MISSING', 'MISSING'],
+    ['ACTIVE', 'ACTIVE', 'EXPIRING_SOON', 'EXPIRING_SOON'],
+    ['ACTIVE', 'EXPIRING_SOON', 'EXPIRED', 'EXPIRED'],
+  ] as const)(
+    '%s, %s, and top load %s are %s',
+    (registration, insurance, topLoad, overall) => {
+      expect(computeOverall([registration, insurance, topLoad])).toBe(overall);
+    },
+  );
 });
 
 it('gives each period its own coverage', () => {

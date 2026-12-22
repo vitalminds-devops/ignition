@@ -15,7 +15,7 @@ import type { Paginated } from '#src/common/schemas.js';
 import { FilesService } from '#src/files/files.service.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
-import type { ComplianceType } from '#src/generated/prisma/enums.js';
+import { ComplianceType } from '#src/generated/prisma/enums.js';
 import { SettingsService } from '#src/settings/settings.service.js';
 import type {
   InitialPeriod,
@@ -33,6 +33,7 @@ import {
   toDay,
   toPeriodSnapshot,
   toPeriodView,
+  typeState,
   vehicleCompliance,
 } from './compliance-view.js';
 import type { PeriodRecord, PeriodView } from './compliance-view.js';
@@ -85,6 +86,11 @@ export class ComplianceService implements VehicleComplianceProvider {
         where: { vehicleId: { in: ids }, status: 'ACTIVE' },
         select: { vehicleId: true, type: true, startDate: true, endDate: true },
       });
+      const withTopLoad = await client.vehicle.findMany({
+        where: { id: { in: ids }, ownership: 'COMPANY', hasTopLoad: true },
+        select: { id: true },
+      });
+      const topLoadIds = new Set(withTopLoad.map(({ id }) => id));
       const byVehicle = new Map<string, typeof periods>();
       for (const period of periods) {
         const matching = byVehicle.get(period.vehicleId);
@@ -94,15 +100,20 @@ export class ComplianceService implements VehicleComplianceProvider {
       for (const id of ids)
         states.set(
           id,
-          vehicleCompliance(byVehicle.get(id) ?? [], today, windowDays),
+          vehicleCompliance(byVehicle.get(id) ?? [], {
+            today,
+            windowDays,
+            hasTopLoad: topLoadIds.has(id),
+          }),
         );
     }
     return states;
   }
 
   /**
-   * Registration and insurance that are Expiring soon or Expired on active,
-   * non-Disposed Company vehicles (BR-12). Runs without a user, for the digest too.
+   * Registration, insurance, and applicable top load that are Expiring soon or
+   * Expired on active, non-Disposed Company vehicles (BR-12, BR-40). Runs
+   * without a user, for the digest too.
    */
   async dueItems(): Promise<ReminderItem[]> {
     const vehicles = await this.prisma.vehicle.findMany({
@@ -118,9 +129,8 @@ export class ComplianceService implements VehicleComplianceProvider {
     );
     return vehicles.flatMap((vehicle) => {
       const state = compliance.get(vehicle.id) as VehicleCompliance;
-      return (['REGISTRATION', 'INSURANCE'] as const).flatMap((kind) => {
-        const { status, endDate, daysLeft } =
-          kind === 'REGISTRATION' ? state.registration : state.insurance;
+      return Object.values(ComplianceType).flatMap((kind) => {
+        const { status, endDate, daysLeft } = typeState(state, kind);
         if (status !== 'EXPIRING_SOON' && status !== 'EXPIRED') return [];
         if (endDate === null || daysLeft === null) return [];
         return [
@@ -319,6 +329,11 @@ export class ComplianceService implements VehicleComplianceProvider {
     if (vehicle.ownership !== 'COMPANY') {
       throw new ApiException(422, 'VEHICLE_NOT_COMPANY', {
         message: 'Registration and insurance apply to Company vehicles only.',
+      });
+    }
+    if (input.type === 'TOP_LOAD' && !vehicle.hasTopLoad) {
+      throw new ApiException(422, 'TOP_LOAD_NOT_APPLICABLE', {
+        message: 'Turn on Has top load before adding a top load period.',
       });
     }
     await this.vehicles.assertNotDisposed(vehicleId, tx);
