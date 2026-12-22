@@ -234,3 +234,13 @@ it('voids with a reason and shows a refusal from the API (AC-47.4, BR-41)', asyn
     ),
   ).toBeVisible();
 });
+
+it('says Expired once an entry’s expiry day has passed (#321)', async () => {
+  show([currentLicense, { ...migratedLicense, expiresOn: '2020-01-10' }]);
+  expect(
+    await screen.findByText('Expired 10 Jan 2020', { exact: false }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText('Expires 10 Jan 2034', { exact: false }),
+  ).toBeInTheDocument();
+});

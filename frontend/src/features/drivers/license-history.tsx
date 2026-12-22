@@ -20,7 +20,7 @@ import { DocumentActions } from '@/features/compliance/document-actions';
 import { ReasonDialog } from '@/features/compliance/reason-dialog';
 import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { formatManilaDate } from '@/lib/formatters';
+import { formatManilaDate, manilaToday } from '@/lib/formatters';
 import { driverKeys, driverLicenseUrl, listDriverLicenses } from './api';
 import type { Driver, DriverLicense } from './api';
 import { LicenseDialog, refreshDriverLicenses } from './license-dialog';
@@ -191,7 +191,9 @@ function LicenseRow({
             isVoided ? 'font-normal text-muted-foreground line-through' : ''
           }
         >
-          Expires {formatManilaDate(license.expiresOn)}
+          {/* Valid through its expiry day, so the status badge turns Expired the day after too. */}
+          {license.expiresOn < manilaToday() ? 'Expired' : 'Expires'}{' '}
+          {formatManilaDate(license.expiresOn)}
         </ItemTitle>
         <ItemDescription className="text-[13px]">
           {addedBy(license)}
