@@ -315,6 +315,8 @@ export function TutorialLayer({
             sideOffset={pinned ? VIEWPORT_PADDING : TIP_OFFSET}
             collisionPadding={VIEWPORT_PADDING}
             avoidCollisions={!pinned}
+            // Follow a target that moves without resizing, as the cutout does (#312).
+            updatePositionStrategy="always"
             style={{ maxWidth, maxHeight }}
             aria-labelledby={titleId}
             aria-describedby={bodyId}
