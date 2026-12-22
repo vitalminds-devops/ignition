@@ -858,8 +858,8 @@
 | T-8.3 | Checklist picker includes vehicles under repair or maintenance | backend | T-4.2 | AC-27.1a | #270 |
 | T-8.4 | Top load compliance API, status, and reminders | backend | T-1.7, T-1.9, T-5.1, T-8.2 | US-46, BR-08, BR-11, BR-12, BR-40 | #292 |
 | T-8.5 | Top load compliance pages and tutorials | frontend | T-8.4, T-1.8, T-1.10, T-5.2, T-7.4, T-7.9 | US-46, AC-06.1, AC-12.1 | #293 |
-| T-8.6 | Driver license renewals API | backend | T-2.1, T-1.9, T-5.1 | US-47, AC-25.1, AC-25.4, BR-41 | |
-| T-8.7 | License history on the driver record | frontend | T-8.6, T-2.2, T-7.3 | US-47, AC-25.4 | |
+| T-8.6 | Driver license renewals API | backend | T-2.1, T-1.9, T-5.1 | US-47, AC-25.1, AC-25.4, BR-41 | #298 |
+| T-8.7 | License history on the driver record | frontend | T-8.6, T-2.2, T-7.3 | US-47, AC-25.4 | #299 |
 
 #### T-8.1: Editable job order numbers
 - **What:**
