@@ -25,7 +25,13 @@ const INSPECTION = [
   'Tools',
   'Self',
 ];
-const OFFLINE_PAGES = ['/m', '/m/trips/new', '/m/trips/end', '/m/outbox'];
+const OFFLINE_PAGES = [
+  '/m',
+  '/m/trips/new',
+  '/m/trips/end',
+  '/m/wash/new',
+  '/m/outbox',
+];
 
 traceOfflineCaching();
 
@@ -393,6 +399,8 @@ test('replays a corrected queued wash and retains the drafts with removed and at
   await page.goto('/m/wash/new');
   const location = page.getByLabel('Location', { exact: true });
   await expect(location).toBeVisible();
+  // Offline too early, the outbox opens without its scripts and never enables Send now (#304).
+  await waitForTripPages(page);
   await context.setOffline(true);
   await location.fill('Off-site wash');
   await page.getByLabel('Wash photo').setInputFiles(photo('offline-wash.png'));
