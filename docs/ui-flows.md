@@ -905,7 +905,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:expiring`: reminder type tabs.
     - `page:vehicles`: Add vehicle, the Company and Personal tabs, and search and filters.
     - `page:vehicle-profile`: the vehicle's actions, section tabs, and date range.
-    - `page:compliance`: status tabs, and plate search with the row menu for adding coverage.
+    - `page:compliance`: status tabs, the Type select, and plate search with the row menu for adding coverage.
     - `page:drivers`: Add driver, and search and filters.
     - `page:driver-detail`: Assign and login actions, and section tabs.
     - `page:assignments`: New assignment and the filters.
@@ -991,7 +991,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:outbox.discard`: what discarding removes, including a queued end of the same trip, and Discard. **Take a tour** is in its header.
     - `action:app.install`: starts when the iPhone Install Ignition card shows and points at its steps and the X that hides the card. It sits beside the page's own tutorial in **Take a tour**. On Android, Chrome offers the install itself.
   - Vehicle action tutorials (T-7.4). Equivalent entry points share one ID, and each dialog has **Take a tour** in its header:
-    - `action:vehicle.create`: New vehicle on Vehicles. It starts the first time the Dialog opens, separately from `page:vehicles`. Steps: the Vehicle, Registration, and Insurance tabs (a new Company vehicle only), the fields on the shown tab, which change with Company or Personal, and Register vehicle. No step switches tabs or ownership.
+    - `action:vehicle.create`: New vehicle on Vehicles. It starts the first time the Dialog opens, separately from `page:vehicles`. Steps: the Vehicle, Registration, Insurance, and (with Has top load on) Top load tabs (a new Company vehicle only), the fields on the shown tab, which change with Company or Personal, and Register vehicle. No step switches tabs or ownership.
     - `action:vehicle.edit`: Edit vehicle on the profile and Edit in the Vehicles row menu. Steps: the fields, with ownership locked, and Save changes.
     - `action:vehicle.manual-status`: Set manual status on the profile and the row menu. Steps: the status, the reason, and Set status.
     - `action:vehicle.clear-status`: Clear manual status on the profile and the row menu is an immediate action. The first use shows the tip at the menu button, and only Continue clears the status. A replay from the Vehicles **Take a tour** menu only explains it and ends with Done, since it can't tell which row to clear.
