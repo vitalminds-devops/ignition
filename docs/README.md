@@ -41,11 +41,11 @@ The `1.0.0` release baseline is recorded in the [`v1.0.0` tag](https://github.co
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
 | PRD | [prd.md](prd.md) | Approved | 3.5 | 2026-12-22 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.10 | 2026-12-17 |
-| Data model | [data-model.md](data-model.md) | Approved | 0.3 | 2026-12-17 |
-| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.3 | 2026-12-18 |
-| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.6 | 2026-12-17 |
-| Test plan | [test-plan.md](test-plan.md) | Approved | 0.4 | 2026-12-18 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.11 | 2026-12-23 |
+| Data model | [data-model.md](data-model.md) | Approved | 0.4 | 2026-12-23 |
+| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.4 | 2026-12-23 |
+| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.7 | 2026-12-23 |
+| Test plan | [test-plan.md](test-plan.md) | Approved | 0.5 | 2026-12-23 |
 | Build plan | [build-plan.md](build-plan.md) | Approved | 0.18 | 2026-12-22 |
 
 Statuses progress from Not started to Draft to Approved. Standalone edits to an Approved document return it to Draft for review. Release entries retain the status of the document because the task PRs approved the changes.
