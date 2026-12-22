@@ -235,30 +235,33 @@ it('voids with a reason and shows a refusal from the API (AC-47.4, BR-41)', asyn
   ).toBeVisible();
 });
 
-it('says Expired once an entry’s expiry day has passed (#321)', async () => {
-  show([currentLicense, { ...migratedLicense, expiresOn: '2020-01-10' }]);
-  expect(
-    await screen.findByText('Expired 10 Jan 2020', { exact: false }),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByText('Expires 10 Jan 2034', { exact: false }),
-  ).toBeInTheDocument();
+it('shows a past entry as Expired plain text, like an Ended compliance period (#321)', async () => {
+  const expired = { ...currentLicense, expiresOn: '2020-01-10' };
+  show([expired, { ...migratedLicense, expiresOn: '2019-01-10' }], {
+    driver: { ...fullDriver, licenseStatus: 'EXPIRED' },
+  });
+  const current = await entry('10 Jan 2020');
+  expect(current.getByText('Valid until 10 Jan 2020')).toBeInTheDocument();
+  // The driver header carries the Expired badge; the history stays plain.
+  expect(current.getByText('Expired 10 Jan 2020')).toHaveClass(
+    'text-muted-foreground',
+  );
+  expect(current.queryByText('Current')).toBeNull();
+  const older = await entry('10 Jan 2019');
+  expect(older.getByText('Expired 10 Jan 2019')).toBeInTheDocument();
 });
 
 it.each([
   ['VALID', 'Current'],
   ['EXPIRING_SOON', 'Expiring soon'],
-  ['EXPIRED', 'Expired'],
 ] as const)(
   'shows a %s current license like a compliance period (#321)',
   async (licenseStatus, label) => {
     show([currentLicense, migratedLicense], {
       driver: { ...fullDriver, licenseStatus },
     });
-    const current = await entry('10 Jan 2034');
-    expect(current.getByText(label)).toBeInTheDocument();
-    // Only the current license carries a status.
-    const older = await entry('10 Jan 2029');
-    expect(older.queryByText(label)).toBeNull();
+    expect((await entry('10 Jan 2034')).getByText(label)).toBeInTheDocument();
+    // Only the current license carries a status while it's valid.
+    expect((await entry('10 Jan 2029')).queryByText(label)).toBeNull();
   },
 );

@@ -197,9 +197,7 @@ function LicenseRow({
             isVoided ? 'font-normal text-muted-foreground line-through' : ''
           }
         >
-          {/* Valid through its expiry day, so the status badge turns Expired the day after too. */}
-          {license.expiresOn < manilaToday() ? 'Expired' : 'Expires'}{' '}
-          {formatManilaDate(license.expiresOn)}
+          Valid until {formatManilaDate(license.expiresOn)}
         </ItemTitle>
         <ItemDescription className="text-[13px]">
           {addedBy(license)}
@@ -211,7 +209,7 @@ function LicenseRow({
         )}
       </ItemContent>
       <ItemActions className="flex-wrap">
-        {license.isCurrent && <CurrentStatus status={currentStatus} />}
+        <EntryStatus license={license} currentStatus={currentStatus} />
         {isVoided && (
           <StatusBadge tone="neutral" icon="off">
             Voided
@@ -252,11 +250,28 @@ function LicenseRow({
   );
 }
 
-/** Like a compliance period: plain text while valid, a badge when it needs attention. */
-function CurrentStatus({ status }: { status: LicenseStatus }) {
-  if (status === 'EXPIRED')
-    return <StatusBadge tone="danger">Expired</StatusBadge>;
-  if (status === 'EXPIRING_SOON')
+/**
+ * Like a compliance period's coverage: a past entry reads "Expired {date}" as
+ * plain text (like "Ended"), the current one "Current" or an Expiring soon
+ * badge. The driver header carries the Expired alarm.
+ */
+function EntryStatus({
+  license,
+  currentStatus,
+}: {
+  license: DriverLicense;
+  currentStatus: LicenseStatus;
+}) {
+  if (license.voidedAt) return null;
+  // Valid through its expiry day, so it reads Expired the day after.
+  if (license.expiresOn < manilaToday())
+    return (
+      <span className="text-muted-foreground">
+        Expired {formatManilaDate(license.expiresOn)}
+      </span>
+    );
+  if (!license.isCurrent) return null;
+  if (currentStatus === 'EXPIRING_SOON')
     return <StatusBadge tone="warning">Expiring soon</StatusBadge>;
   return <span className="text-muted-foreground">Current</span>;
 }
