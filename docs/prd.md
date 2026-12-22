@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 3.4 · Updated 2026-12-22 · Owner: nodexmon
+> Status: Approved · Version 3.5 · Updated 2026-12-22 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -33,7 +33,7 @@ Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fle
 - **F4. Expiry reminders:** in-app and email reminders for registration, insurance, and driver licenses.
 - **F5. Fuel usage:** fuel purchases charged to vehicles or containers, with odometer-based efficiency.
 - **F6. Job orders:** repair and maintenance requests with an enforced lifecycle, approval, materials, costs, receipts, and a printable form.
-- **F7. Drivers and assignments:** driver records, licenses, and one current vehicle per driver, with history.
+- **F7. Drivers and assignments:** driver records, licenses with their renewal history, and one current vehicle per driver, with history. (Renewals added by CR 2026-12-22.)
 - **F8. Daily checklists:** pre-trip inspection and odometer in and out with photos, filed from a phone.
 - **F9. Car wash:** wash records with a GPS photo, filed from a phone.
 - **F10. Spare parts and stock:** parts inventory with a stock movement ledger, issued to vehicles and job orders.
@@ -314,12 +314,19 @@ Edge cases and errors
 
 ### F7. Drivers and assignments
 **US-25** As a Fleet Officer, I want to keep driver records with their licenses so that only licensed drivers are assigned.
-- **AC-25.1** Given the driver form, when the officer saves names, birthdate, contact number (09XXXXXXXXX or +639XXXXXXXXX), partner, license number, license type (Professional or Non-professional), license issue and expiry dates, and license images front and back (PDF, JPG, or PNG, at most 5 MB each), then the driver is created as Active.
+- **AC-25.1** Given the driver form, when the officer saves names, birthdate, contact number (09XXXXXXXXX or +639XXXXXXXXX), partner, license number, license type (Professional or Non-professional), license issue and expiry dates, and license images front and back (PDF, JPG, or PNG, at most 5 MB each), then the driver is created as Active. The expiry date and images become the driver's first license entry (US-47). (Changed by CR 2026-12-22.)
 - **AC-25.2** Given a license number already used by another driver (ignoring case and spaces), when the officer creates or edits a driver with it, then the save is refused.
 - **AC-25.3** The license issue date is optional. If supplied, the expiry date must be after it. The expiry date is required.
-- **AC-25.4** Only Admins and Fleet Officers can preview the front and back inside the driver record or download each original separately. Both actions enforce the license image's access rules.
+- **AC-25.4** Only Admins and Fleet Officers can preview the front and back of each license entry inside the driver record or download each original separately. Both actions enforce the license image's access rules. (Changed by CR 2026-12-22.)
 - **AC-25.5** Given a driver, when the officer deactivates them, then their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in.
 - **AC-25.6** Given a driver record, Admins and Fleet Officers see whether the driver has a login. When the driver has none, an Admin can choose **Create login**, which opens Add user with the Driver role and that driver already picked. (Added by CR 2026-12-08.)
+
+**US-47** As a Fleet Officer, I want to add a driver's renewed license so that the new expiry counts and the old license stays on record. (Added by CR 2026-12-22.)
+- **AC-47.1** Given an active driver, when an Admin or Fleet Officer adds a renewed license with a new expiry date and front and back images (PDF, JPG, or PNG, at most 5 MB each), then it becomes the current license (BR-41). License status, reminders, the Expiring page, the dashboard, and the assignment warning (AC-26.5) use its expiry.
+- **AC-47.2** Given a renewal whose expiry date isn't after the current license's expiry, when the officer saves, then the save is refused with the current expiry shown.
+- **AC-47.3** Given a driver record, then it shows a License history: every entry with its expiry date, front and back images (AC-25.4), and who added it and when. Voided entries are marked Voided.
+- **AC-47.4** Given a license entry entered by mistake, when the officer edits its expiry date or images, then the change is saved, the replaced image is kept, and the audit trail records the change. When the officer voids it with a reason, it stays visible as Voided and stops counting.
+- **AC-47.5** Given the driver edit form, then license number, license type, and issue date stay editable there. The expiry date and images change only through the License history.
 
 **US-26** As a Fleet Officer, I want to assign, transfer, and release drivers so that each vehicle has a known driver.
 - **AC-26.1** Given an active driver with no vehicle and a Company vehicle with no driver that isn't Disposed, when the officer assigns them, then the assignment starts now and records who made it.
@@ -333,6 +340,11 @@ Business rules
 - **BR-24** A driver has at most one current vehicle, and a vehicle has at most one current driver.
 - **BR-25** Drivers aren't deleted, only deactivated. Assignment history is never deleted.
 - **BR-26** A Driver user is linked to one driver record (AC-03.3). Their "own" records are those where they are the driver.
+- **BR-41** A driver's current license is their non-voided license entry with the latest expiry date. License entries are never deleted, and voiding needs a reason. License number, type, and issue date belong to the driver, not to an entry. (Added by CR 2026-12-22.)
+
+Edge cases and errors
+- Voiding a driver's only non-voided license entry → refused, because a driver's expiry date is required (AC-25.3). (CR 2026-12-22.)
+- Drivers recorded before license renewals existed → their current expiry date and images become their first license entry. (Decided by the dev, CR 2026-12-22.)
 
 ### F8. Daily checklists
 One checklist per trip: the driver inspects the vehicle and records the odometer before leaving, then records the odometer when they return.
@@ -600,3 +612,4 @@ Edge cases and errors
 | 3.2 | 2026-12-17 | Add F6 edge cases for a JO number jump warning and the automatic numbering limit (#254). |
 | 3.3 | 2026-12-17 | Let a Driver with no assigned vehicle pick Under repair and Under maintenance vehicles for a checklist: change AC-27.1a. The car wash picker already lists them (AC-31.1). The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
 | 3.4 | 2026-12-22 | Add top load as a third compliance type for vehicles marked Has top load, at the request of Ms. Medelyn Magundayao: change F3, AC-06.1, AC-12.1, BR-08, BR-11, and BR-12, and add US-46 (AC-46.1 to AC-46.4), BR-40, an edge case, and a glossary entry. The dev approved the [change request](README.md#change-requests) on 2026-12-22. |
+| 3.5 | 2026-12-22 | Add driver license renewals with a license history, requested by the dev: change F7, AC-25.1, and AC-25.4, and add US-47 (AC-47.1 to AC-47.5), BR-41, and F7 edge cases. The dev approved the [change request](README.md#change-requests) on 2026-12-22. |
