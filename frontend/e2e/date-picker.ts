@@ -20,7 +20,8 @@ export async function chooseDate(page: Page, label: string, day: string) {
       .selectOption(String(year));
     await calendar
       .getByRole('combobox', { name: /month/i })
-      .selectOption({ label: month });
+      // The options are short names (Jan), so pick the month by position.
+      .selectOption({ index: target.getUTCMonth() });
   }
   await date.click();
 }
