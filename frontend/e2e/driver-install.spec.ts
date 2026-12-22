@@ -4,6 +4,9 @@ import {
   seedDriver,
   signInAsDriver,
 } from './driver-fixtures';
+import { traceOfflineCaching } from './offline-diagnostics';
+
+traceOfflineCaching();
 
 test('J10 the manifest installs the driver home without a session', async ({
   playwright,

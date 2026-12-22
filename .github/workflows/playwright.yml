@@ -214,3 +214,12 @@ jobs:
           else
             pnpm --dir frontend exec playwright test --workers=2
           fi
+      # Traces and #296 diagnostics for failed tests; Playwright keeps them only on failure.
+      - name: Upload Playwright results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-results-${{ matrix.suite }}
+          path: frontend/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

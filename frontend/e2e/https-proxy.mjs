@@ -25,7 +25,10 @@ createServer(tls, (incoming, outgoing) => {
       response.pipe(outgoing);
     },
   );
-  upstream.on('error', () => {
+  upstream.on('error', (error) => {
+    console.error(
+      `${new Date().toISOString()} 502 ${incoming.method} ${incoming.url}: ${error.code ?? error.message}`,
+    );
     outgoing.writeHead(502).end();
   });
   incoming.pipe(upstream);
