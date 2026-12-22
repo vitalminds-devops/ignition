@@ -74,8 +74,13 @@ async function cachePageWithFiles(url) {
   const response = await fetch(url.pathname);
   if (!response.ok || response.redirected) return;
   const html = await response.clone().text();
-  // Files first: a cached page whose scripts aren't cached yet would open offline dead.
-  await cacheStaticUrls([...new Set(html.match(STATIC_IN_HTML) ?? [])]);
+  const files = [...new Set(html.match(STATIC_IN_HTML) ?? [])];
+  await cacheStaticUrls(files);
+  // A cached page whose scripts aren't cached would open offline dead, and a
+  // cached page isn't fetched again, so skip it until every file is in (#304).
+  const cache = await caches.open(STATIC_CACHE);
+  const cached = await Promise.all(files.map((file) => cache.match(file)));
+  if (!cached.every(Boolean)) return;
   await cacheDriverPage(url, response);
 }
 
