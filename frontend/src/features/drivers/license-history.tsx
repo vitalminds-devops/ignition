@@ -20,9 +20,9 @@ import { DocumentActions } from '@/features/compliance/document-actions';
 import { ReasonDialog } from '@/features/compliance/reason-dialog';
 import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { formatManilaDate } from '@/lib/formatters';
+import { formatManilaDate, manilaToday } from '@/lib/formatters';
 import { driverKeys, driverLicenseUrl, listDriverLicenses } from './api';
-import type { Driver, DriverLicense } from './api';
+import type { Driver, DriverLicense, LicenseStatus } from './api';
 import { LicenseDialog, refreshDriverLicenses } from './license-dialog';
 
 const VOID_TUTORIAL: TutorialRegistration = {
@@ -104,6 +104,7 @@ export function LicenseHistory({
           licenses={licenses.data.pages.flatMap(({ data }) => data)}
           csrfToken={csrfToken}
           canChange={canChange}
+          currentStatus={driver.licenseStatus}
         />
       )}
       {licenses.hasNextPage && (
@@ -127,10 +128,12 @@ function LicenseRows({
   licenses,
   csrfToken,
   canChange,
+  currentStatus,
 }: {
   licenses: DriverLicense[];
   csrfToken: string;
   canChange: boolean;
+  currentStatus: LicenseStatus;
 }) {
   if (!licenses.length) return <EmptyState title="No licenses yet." />;
   return (
@@ -144,6 +147,7 @@ function LicenseRows({
           license={license}
           csrfToken={csrfToken}
           canChange={canChange}
+          currentStatus={currentStatus}
         />
       ))}
     </ItemGroup>
@@ -151,7 +155,7 @@ function LicenseRows({
 }
 
 function addedBy({ createdBy, createdAt }: DriverLicense): string {
-  if (!createdBy) return 'From the earlier system';
+  if (!createdBy) return 'Added before license history';
   return `Added by ${createdBy.name} on ${formatManilaDate(createdAt)}`;
 }
 
@@ -159,10 +163,12 @@ function LicenseRow({
   license,
   csrfToken,
   canChange,
+  currentStatus,
 }: {
   license: DriverLicense;
   csrfToken: string;
   canChange: boolean;
+  currentStatus: LicenseStatus;
 }) {
   const queryClient = useQueryClient();
   const [isVoiding, setIsVoiding] = useState(false);
@@ -191,7 +197,7 @@ function LicenseRow({
             isVoided ? 'font-normal text-muted-foreground line-through' : ''
           }
         >
-          Expires {formatManilaDate(license.expiresOn)}
+          Valid until {formatManilaDate(license.expiresOn)}
         </ItemTitle>
         <ItemDescription className="text-[13px]">
           {addedBy(license)}
@@ -203,7 +209,7 @@ function LicenseRow({
         )}
       </ItemContent>
       <ItemActions className="flex-wrap">
-        {license.isCurrent && <StatusBadge tone="done">Current</StatusBadge>}
+        <EntryStatus license={license} currentStatus={currentStatus} />
         {isVoided && (
           <StatusBadge tone="neutral" icon="off">
             Voided
@@ -242,6 +248,32 @@ function LicenseRow({
       </ItemActions>
     </Item>
   );
+}
+
+/**
+ * Like a compliance period's coverage: a past entry reads "Expired {date}" as
+ * plain text (like "Ended"), the current one "Current" or an Expiring soon
+ * badge. The driver header carries the Expired alarm.
+ */
+function EntryStatus({
+  license,
+  currentStatus,
+}: {
+  license: DriverLicense;
+  currentStatus: LicenseStatus;
+}) {
+  if (license.voidedAt) return null;
+  // Valid through its expiry day, so it reads Expired the day after.
+  if (license.expiresOn < manilaToday())
+    return (
+      <span className="text-muted-foreground">
+        Expired {formatManilaDate(license.expiresOn)}
+      </span>
+    );
+  if (!license.isCurrent) return null;
+  if (currentStatus === 'EXPIRING_SOON')
+    return <StatusBadge tone="warning">Expiring soon</StatusBadge>;
+  return <span className="text-muted-foreground">Current</span>;
 }
 
 /** The API checks access to license images for both preview and download (AC-25.4). */

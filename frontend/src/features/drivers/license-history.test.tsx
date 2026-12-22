@@ -90,7 +90,7 @@ it('lists every entry with the current one, voided ones, and who added them (AC-
   expect(wrong.queryByRole('button', { name: 'Edit' })).toBeNull();
   expect(wrong.queryByRole('button', { name: 'Void' })).toBeNull();
   const old = await entry('10 Jan 2029');
-  expect(old.getByText('From the earlier system')).toBeInTheDocument();
+  expect(old.getByText('Added before license history')).toBeInTheDocument();
   expect(old.getByText('No images')).toBeInTheDocument();
   expect(old.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
 });
@@ -234,3 +234,34 @@ it('voids with a reason and shows a refusal from the API (AC-47.4, BR-41)', asyn
     ),
   ).toBeVisible();
 });
+
+it('shows a past entry as Expired plain text, like an Ended compliance period (#321)', async () => {
+  const expired = { ...currentLicense, expiresOn: '2020-01-10' };
+  show([expired, { ...migratedLicense, expiresOn: '2019-01-10' }], {
+    driver: { ...fullDriver, licenseStatus: 'EXPIRED' },
+  });
+  const current = await entry('10 Jan 2020');
+  expect(current.getByText('Valid until 10 Jan 2020')).toBeInTheDocument();
+  // The driver header carries the Expired badge; the history stays plain.
+  expect(current.getByText('Expired 10 Jan 2020')).toHaveClass(
+    'text-muted-foreground',
+  );
+  expect(current.queryByText('Current')).toBeNull();
+  const older = await entry('10 Jan 2019');
+  expect(older.getByText('Expired 10 Jan 2019')).toBeInTheDocument();
+});
+
+it.each([
+  ['VALID', 'Current'],
+  ['EXPIRING_SOON', 'Expiring soon'],
+] as const)(
+  'shows a %s current license like a compliance period (#321)',
+  async (licenseStatus, label) => {
+    show([currentLicense, migratedLicense], {
+      driver: { ...fullDriver, licenseStatus },
+    });
+    expect((await entry('10 Jan 2034')).getByText(label)).toBeInTheDocument();
+    // Only the current license carries a status while it's valid.
+    expect((await entry('10 Jan 2029')).queryByText(label)).toBeNull();
+  },
+);
