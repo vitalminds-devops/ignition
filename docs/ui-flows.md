@@ -1,6 +1,6 @@
 # UI pages and flows: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.6 · Updated 2026-12-17 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
+> Status: Approved · Version 0.7 · Updated 2026-12-23 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
@@ -1129,3 +1129,6 @@ None.
 | 0.6 | 2026-12-17 | Cover the no-link open trip message and the Outbox link in Driver trips errors (#243). |
 | 0.6 | 2026-12-17 | Add the optional JO number field and the Change JO number Dialog (#254). |
 | 0.6 | 2026-12-17 | Add the OR and CR upload fields and the split document buttons on the Compliance timeline (#255). |
+| 0.7 | 2026-12-23 | Add top load to the Compliance page, vehicle profile, `/m/vehicle`, `/expiring`, dashboard renewals, forms, and tutorials (#293). |
+| 0.7 | 2026-12-23 | Add the License history on `/drivers/{id}` with Add renewed license, Edit, and Void (§4.7a), and drop the expiry and images from Edit driver (#299). |
+| 0.7 | 2026-12-23 | Label License history entries "Valid until" with Current, Expiring soon, and Expired states (#321). |
