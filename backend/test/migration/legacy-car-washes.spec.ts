@@ -144,7 +144,7 @@ describe('normalizeName', () => {
   });
 
   it('keeps letters such as Ñ', () => {
-    expect(normalizeName('Quiñones')).toBe('QUIÑONES');
+    expect(normalizeName('Peñafiel')).toBe('PEÑAFIEL');
   });
 });
 
