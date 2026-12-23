@@ -107,7 +107,12 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-22.1 | US-22 | all of them are attached, or none are if any file fails | TC-22.1 | API, E2E |
 | AC-22.2 | US-22 | authorized users can preview and download receipts separately | TC-22.2 | API, Component, E2E |
 | AC-22.3 | US-22 | it's removed and the removal is audited. Receipts on Completed job orders can't be removed | TC-22.3 | API |
-| AC-23.1 | US-23 | they get an A4 page with the job order details, materials, totals, approval status, approver, and… | TC-23.1 | API |
+| AC-23.1 | US-23 | they get an A4 job order form in titled sections with the details, materials, totals, approval, and a status stamp | TC-23.1 | API |
+| AC-23.2 | US-23 | every page has the header and the Page X of Y footer; the first page has the QR code | TC-23.2 | Unit, API |
+| AC-23.3 | US-23 | long job orders continue onto more pages with nothing cut off and page subtotals | TC-23.3 | Unit, API |
+| AC-23.4 | US-23 | vehicle details, form-matching materials, cost summary with amount in words, and notes | TC-23.4 | Unit |
+| AC-23.5 | US-23 | five signature lines with dates and designations | TC-23.5 | Unit |
+| AC-23.6 | US-23 | receipts follow the form in upload order, one per page | TC-23.6 | API |
 | AC-24.1 | US-24 | matching job orders show with their total cost | TC-24.1 | FE unit, API |
 | AC-25.1 | US-25 | the driver is created as Active | TC-25.1 | API |
 | AC-25.2 | US-25 | the save is refused | TC-25.2 | API |
@@ -335,7 +340,12 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-22.1 | AC-22.1 | API, E2E | a job order that isn't Cancelled | all of them are attached, or none are if any file fails |
 | TC-22.2 | AC-22.2 | API, Component, E2E | an attached receipt | View receipt opens the in-app preview, Download saves the original, and both requests enforce access to the receipt |
 | TC-22.3 | AC-22.3 | API | a job order that isn't Completed | it's removed and the removal is audited. Receipts on Completed job orders can't be removed |
-| TC-23.1 | AC-23.1 | API | any job order | they get an A4 page with the job order details, materials, totals, approval status, approver, and signature lines for requested by, approved by, and completed by |
+| TC-23.1 | AC-23.1 | API | any job order | the PDF is A4, its sections hold the job order and vehicle details, work text, materials, totals, approval status, and approver, and the stamp shows the status with its date |
+| TC-23.2 | AC-23.2 | Unit, API | a printed job order | page 1 has the company header, title, JO number, and a QR code for the job order's page; every page's footer shows Page X of Y, the Manila print time, and the printer's name |
+| TC-23.3 | AC-23.3 | Unit, API | a job order with 100 materials and a long complaint | the PDF has more than one page, every material line is present, and each page the table continues from shows its subtotal |
+| TC-23.4 | AC-23.4 | Unit | a job order with linked and typed material lines and a cancel reason | typed lines show a dash for part code and remarks, the cost summary writes the total in words, and the cancel reason appears |
+| TC-23.5 | AC-23.5 | Unit | a job order with no approver or completer | all five signature labels and date lines print; approver and completer names are blank; designations use the job title, else the role |
+| TC-23.6 | AC-23.6 | API | a job order with a JPG, a 3-page PDF, and a PNG receipt | the receipts add 5 pages after the form in upload order |
 | TC-24.1 | AC-24.1 | FE unit, API | the job order list | matching job orders show with their total cost |
 
 #### F7. Drivers and assignments
@@ -512,7 +522,9 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-RPT-01 | AC-39.2 | API | Every report type returns a valid .xlsx (opened with exceljs in the test) with the expected sheets and headers; personal fields masked for Viewer and Maintenance Officer |
 | TC-RPT-02 | AC-39.5 | API | Check preview and workbook worksheet order, headers, ordered matching rows, applied filters, the 20-row cap, and empty results. |
 | TC-RPT-03 | AC-39.6 | API | Verify report permissions, personal-field masking, required vehicle and invalid filters, no caching, and unchanged export audit counts. |
-| TC-PDF-01 | AC-23.1 | API | The job order PDF is a valid one-page A4 PDF containing the number, materials, totals, approval status, and signature labels. Long orders stay on one page and show an overflow note and full totals |
+| TC-PDF-01 | AC-23.1, AC-23.3 | API | The job order PDF is valid A4 on every page. Long orders run to more pages with nothing shortened; 401 without a session, 403 for a Driver, 404 for an unknown job order |
+| TC-PDF-02 | AC-23.6, ADR-0015 | API | An encrypted PDF receipt and a PDF with no pages each print one placeholder page and the request still returns 200; a rotated 4000×3000 photo and a receipt with a 255-character file name each take exactly one page |
+| TC-PDF-03 | AC-23.4 | Unit | The amount in words covers zero, one peso, centavos, thousands, and millions from the decimal string |
 | TC-UI-01 | AC-03.1, AC-03.2 | FE unit, E2E | Add user Dialog: a valid create shows the temporary password once with a copy button and adds the row; CONFLICT shows "Username already taken" on the field; a failed save keeps the entered values |
 | TC-UI-02 | AC-03.4, AC-03.6 | FE unit | Row Actions menu: Edit, Reset password, Deactivate or Activate, and View details open the right Dialog or page; focus returns to the menu button when the Dialog closes |
 | TC-UI-03 | AC-03.5, BR-01 | FE unit | Edit Dialog sends only changed fields; LAST_ADMIN shows as an Alert in the form and the Dialog stays open |

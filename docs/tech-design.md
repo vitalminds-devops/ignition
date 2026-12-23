@@ -37,7 +37,7 @@ flowchart LR
 |---|---|---|---|
 | Excel reports (F13, US-39) | `exceljs` streaming writer | Approved list | – |
 | Printable job order, A4 (US-23) | `pdfmake` | Approved list | – |
-| Receipt pages appended to the job order printout (AC-23.6) | `pdf-lib` (MIT, pure JavaScript) | New pick, approved by the dev 2026-12-23 | [ADR-0014](adr/0014-pdf-lib-receipt-pages.md) |
+| Receipt pages appended to the job order printout (AC-23.6) | `pdf-lib` (MIT, pure JavaScript) | New pick, approved by the dev 2026-12-23 | [ADR-0014](adr/0014-pdf-lib-receipt-pages.md), [ADR-0015](adr/0015-pdfmake-receipt-frames.md) |
 | Expiry reminder email (F4) | `nodemailer` over SMTP, MJML templates (`mjml`) | Approved list | [ADR-0005](adr/0005-email-swappable-sender.md) |
 | Password hashing (F1) | `argon2` (argon2id) | Approved list | – |
 | Session tokens (F1) | Built-in `crypto` (random bytes, SHA-256) | Platform | [ADR-0002](adr/0002-auth-server-sessions.md) |

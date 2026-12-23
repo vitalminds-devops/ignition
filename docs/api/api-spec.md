@@ -103,7 +103,7 @@
 | POST | `/job-orders/{jobOrderId}/number` | Change JO number | `update JobOrder` | AC-17.5, AC-17.6, BR-19, BR-21 |
 | GET | `/job-orders/{jobOrderId}/events` | Lifecycle timeline | `read JobOrder` | BR-23 |
 | GET | `/job-orders/{jobOrderId}/history` | Change history | `read JobOrder (office roles)` | AC-40.3 |
-| GET | `/job-orders/{jobOrderId}/pdf` | Printable A4 job order | `read JobOrder` | US-23 |
+| GET | `/job-orders/{jobOrderId}/pdf` | Printable A4 job order, multi-page, with receipts appended | `read JobOrder` | US-23 |
 | GET | `/job-orders/{jobOrderId}/receipts` | List receipts | `read JobOrder` | US-22 |
 | POST | `/job-orders/{jobOrderId}/receipts` | Attach 1–10 uploaded receipts | `update JobOrder` | AC-22.1 |
 | DELETE | `/job-orders/{jobOrderId}/receipts/{receiptId}` | Remove a receipt | `update JobOrder` | AC-22.3 |

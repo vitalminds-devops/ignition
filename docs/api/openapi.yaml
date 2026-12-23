@@ -3149,7 +3149,7 @@ paths:
       summary: "Printable A4 job order"
       tags:
         - "JobOrders"
-      description: "**Permission:** read JobOrder. **Stories:** US-23.\n\nThe PDF fits one A4 page. Long details may be shortened, with an overflow note and totals for the full order."
+      description: "**Permission:** read JobOrder. **Stories:** US-23.\n\nThe PDF is an A4 job order form that runs to as many pages as it needs, with nothing shortened. The job order's receipts follow the form, one per page: images scaled to fit, every page of PDF receipts, and a placeholder page for a receipt that can't be read."
       x-permission: "read JobOrder"
       parameters:
         - name: "jobOrderId"
