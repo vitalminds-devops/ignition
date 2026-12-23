@@ -1,6 +1,6 @@
 # VMS legacy migration handoff
 
-> Status: Draft · Version 0.2 · Updated 2026-12-11 · Owner: VMS engineering
+> Status: Draft · Version 0.3 · Updated 2026-12-23 · Owner: VMS engineering
 
 The owner accepted the local UI rehearsal. A fresh disposable rehearsal verified the timestamp fix against all 38 workbook vehicles, and repeat verification passed. The next engineering task is to prepare the development-capable loader. Development and production imports are pending. The execution command accepts only the disposable rehearsal database.
 
@@ -185,3 +185,4 @@ The default is a dry run. It resolves every vehicle and driver, checks photo typ
 | Version | Date | Change |
 |---|---|---|
 | 0.2 | 2026-12-11 | Document reuse of destination records, exact-plan approval, snapshot checks, and remaining preservation and retry verification. |
+| 0.3 | 2026-12-23 | Add section 7, Legacy car wash import (#328). |
