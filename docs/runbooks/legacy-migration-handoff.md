@@ -158,6 +158,7 @@ Decisions (#328):
 - Double-submits are rows with the same vehicle, wash date, driver, and identical photo bytes. Only the first is imported, which turns 54 rows into 47 washes.
 - Two rows from December 2025 have no photo. Each gets a generated "No photo – legacy record" placeholder image, and its notes start with `[Legacy import: no photo in legacy system]`. The driver name comes from the legacy notes.
 - One photo used for two different wash dates is imported for both washes.
+- Some legacy JPEGs were cut short. The server's strict check rejects them, but they decode in full when read leniently. The importer re-saves those as clean JPEGs and keeps their EXIF data. The dry run marks them `ready (truncated photo repaired)`.
 - Every imported wash's notes start with `[Legacy import]`. The wash date is preserved. Created by and created at are the importer account and the run time.
 - Photos that no row references aren't imported.
 
