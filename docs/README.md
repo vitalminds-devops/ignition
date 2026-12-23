@@ -40,12 +40,12 @@ The `1.0.0` release baseline is recorded in the [`v1.0.0` tag](https://github.co
 
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
-| PRD | [prd.md](prd.md) | Approved | 3.6 | 2026-12-23 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.12 | 2026-12-23 |
+| PRD | [prd.md](prd.md) | Approved | 3.7 | 2026-12-23 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.13 | 2026-12-23 |
 | Data model | [data-model.md](data-model.md) | Approved | 0.4 | 2026-12-23 |
-| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.4 | 2026-12-23 |
+| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.5 | 2026-12-23 |
 | UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.7 | 2026-12-23 |
-| Test plan | [test-plan.md](test-plan.md) | Approved | 0.5 | 2026-12-23 |
+| Test plan | [test-plan.md](test-plan.md) | Approved | 0.6 | 2026-12-23 |
 | Build plan | [build-plan.md](build-plan.md) | Approved | 0.19 | 2026-12-23 |
 
 Statuses progress from Not started to Draft to Approved. Standalone edits to an Approved document return it to Draft for review. Release entries retain the status of the document because the task PRs approved the changes.
@@ -58,7 +58,7 @@ Statuses progress from Not started to Draft to Approved. Standalone edits to an 
 | External PostgreSQL | [external-postgres.md](runbooks/external-postgres.md) | Draft | 0.2 | 2026-12-15 |
 | Backup and restore | [backup-restore.md](runbooks/backup-restore.md) | Draft | 0.3 | 2026-12-15 |
 | Incident response | [incidents.md](runbooks/incidents.md) | Draft | 0.2 | 2026-12-11 |
-| Legacy migration handoff | [legacy-migration-handoff.md](runbooks/legacy-migration-handoff.md) | Draft | 0.2 | 2026-12-11 |
+| Legacy migration handoff | [legacy-migration-handoff.md](runbooks/legacy-migration-handoff.md) | Draft | 0.3 | 2026-12-23 |
 | Design system | [DESIGN.md](../DESIGN.md) | Approved | 0.1 | 2026-12-11 |
 | Backend setup | [README.md](../backend/README.md) | Reference | 0.1 | 2026-12-11 |
 
@@ -78,7 +78,8 @@ Statuses progress from Not started to Draft to Approved. Standalone edits to an 
 | [0011](adr/0011-minio-upload-storage.md) | Private upload storage in MinIO | Accepted |
 | [0012](adr/0012-mariadb-snapshot-reader.md) | MariaDB snapshot reader for the legacy migration CLI | Accepted |
 | [0013](adr/0013-browser-tour-preferences.md) | Browser-local tutorial preferences | Accepted |
-| [0014](adr/0014-pdf-lib-receipt-pages.md) | pdf-lib for receipt pages in the job order printout | Accepted |
+| [0014](adr/0014-pdf-lib-receipt-pages.md) | pdf-lib for receipt pages in the job order printout | Accepted; page assembly superseded by 0015 |
+| [0015](adr/0015-pdfmake-receipt-frames.md) | pdfmake lays out receipt pages; pdf-lib only embeds PDF receipts | Accepted |
 
 ## Change requests
 Client requests made after planning, one row each, logged by `/change-request`. Decisions: Already covered, Accepted, Later, Declined, Ask the client.
