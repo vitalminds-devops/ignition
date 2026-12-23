@@ -14,7 +14,7 @@ pdfmake lays out every page of the printout, receipt pages included: the header,
 
 ## Consequences
 
-One font and one page numbering across the whole printout, a single pdfmake render, and no fontkit dependency. The frame coordinates are shared constants between the layout and the embedding step, and a receipt page's heading must never push its frame onto a second page.
+One font and one page numbering across the whole printout, and no fontkit dependency. pdfmake draws footers before its page-break hook runs, so the page subtotals take a first layout pass of the form without receipts; the final render is the second. The frame coordinates are shared constants between the layout and the embedding step, and a receipt page's heading must never push its frame onto a second page.
 
 ## Alternatives considered
 

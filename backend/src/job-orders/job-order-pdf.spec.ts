@@ -1,9 +1,11 @@
 import { PDFDocument, PDFName } from 'pdf-lib';
 import type { PDFPage } from 'pdf-lib';
+import pdfMake from 'pdfmake';
 import { expect, it } from 'vitest';
 import {
   buildJobOrderDocument,
   collectRowPages,
+  RECEIPT_FRAME,
   pageSubtotals,
   renderJobOrderPdf,
 } from './job-order-pdf.js';
@@ -300,4 +302,40 @@ it('appends receipt pages and embeds each PDF receipt page in its frame', async 
   const receiptPages = pages.slice(-5);
   expect(receiptPages.slice(0, 3).every(hasXObject)).toBe(true);
   expect(receiptPages.slice(3).some(hasXObject)).toBe(false);
+});
+
+it('lays out row pages without rendering the receipts', async () => {
+  const broken = {
+    ...receipt('scan.jpg'),
+    kind: 'image' as const,
+    image: 'data:image/jpeg;base64,AAAA',
+  };
+  const rowPages = await collectRowPages(printData({ receipts: [broken] }));
+  expect(rowPages.get(1)).toBe(1);
+});
+
+it('keeps a long receipt heading above the receipt frame', async () => {
+  const data = printData({
+    receipts: [
+      {
+        ...receipt('x'.repeat(251) + '.pdf'),
+        uploadedBy: 'Maria Concepcion Villanueva-Dela Cruz Santos Reyes',
+      },
+    ],
+  });
+  let metaTop: number | undefined;
+  await pdfMake
+    .createPdf({
+      ...buildJobOrderDocument(data),
+      pageBreakBefore: (node) => {
+        if (node.id === 'receipt-meta-1') metaTop = node.startPosition.top;
+        return false;
+      },
+    })
+    .getBuffer();
+  const lineHeight = 12;
+  expect(metaTop).toBeDefined();
+  expect((metaTop ?? Infinity) + lineHeight).toBeLessThanOrEqual(
+    RECEIPT_FRAME.y,
+  );
 });

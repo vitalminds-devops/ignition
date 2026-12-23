@@ -36,7 +36,7 @@ const COMPANY_ADDRESS = '[Company address]';
 const PAGE_MARGINS: [number, number, number, number] = [40, 64, 40, 56];
 const MAX_HEADING_FILE_NAME = 80;
 /** Where a PDF receipt page goes, in points from the page's top-left corner. */
-export const RECEIPT_FRAME = { x: 40, y: 112, width: 515.28, height: 664 };
+export const RECEIPT_FRAME = { x: 40, y: 124, width: 515.28, height: 652 };
 
 const INK = '#14191B';
 const MUTED = '#626B6F';
@@ -402,15 +402,15 @@ function receiptPages(receipts: PrintReceipt[]): Content[] {
             style: 'section',
             ...(page === 0 ? { id: `receipt-${String(index + 1)}` } : {}),
           },
+          { text: receiptHeadingName(receipt), bold: true, noWrap: true },
           {
-            columns: [
-              { text: receiptHeadingName(receipt), bold: true, width: '*' },
-              {
-                text: `Uploaded ${receipt.uploadedOn} by ${receipt.uploadedBy}`,
-                color: MUTED,
-                width: 'auto',
-              },
-            ],
+            text: shorten(
+              `Uploaded ${receipt.uploadedOn} by ${receipt.uploadedBy}`,
+              MAX_HEADING_FILE_NAME,
+            ),
+            color: MUTED,
+            noWrap: true,
+            ...(page === 0 ? { id: `receipt-meta-${String(index + 1)}` } : {}),
           },
         ],
       };
@@ -567,9 +567,11 @@ export async function collectRowPages(
   data: PrintData,
 ): Promise<Map<number, number>> {
   const rowPages = new Map<number, number>();
+  if (data.materials.length === 0) return rowPages;
+  // Receipts come after the materials table, so leaving them out can't move its rows.
   await pdfMake
     .createPdf({
-      ...buildJobOrderDocument(data),
+      ...buildJobOrderDocument({ ...data, receipts: [] }),
       pageBreakBefore: (node) => {
         const lineNo = /^mat-(\d+)$/.exec(node.id ?? '')?.[1];
         if (lineNo) rowPages.set(Number(lineNo), node.startPosition.pageNumber);

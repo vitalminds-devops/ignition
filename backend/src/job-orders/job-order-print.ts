@@ -191,6 +191,28 @@ async function readAll(stream: Readable): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** Reads one stored receipt; a storage failure prints a placeholder like any unreadable file (AC-23.6). */
+export async function readReceipt(
+  storage: FileStorage,
+  row: Pick<
+    PrintOrder['receipts'][number],
+    'createdAt' | 'file' | 'uploadedBy'
+  >,
+): Promise<PrintReceipt> {
+  const meta = {
+    fileName: row.file.originalName,
+    uploadedBy: formatPersonName(row.uploadedBy),
+    uploadedOn: formatManilaTime(row.createdAt).slice(0, 10),
+  };
+  try {
+    const stream = await storage.open(row.file.storageKey);
+    if (!stream) return unreadable(meta);
+    return await prepareReceipt(meta, row.file.mimeType, await readAll(stream));
+  } catch {
+    return unreadable(meta);
+  }
+}
+
 const nameSelect = { firstName: true, middleName: true, lastName: true };
 const signatorySelect = { ...nameSelect, jobTitle: true, role: true };
 const printInclude = {
@@ -357,20 +379,8 @@ export class JobOrderPrintService {
     rows: PrintOrder['receipts'],
   ): Promise<PrintReceipt[]> {
     const receipts: PrintReceipt[] = [];
-    // One file at a time keeps memory to a single receipt (up to 5 MB each).
-    for (const row of rows) {
-      const meta = {
-        fileName: row.file.originalName,
-        uploadedBy: formatPersonName(row.uploadedBy),
-        uploadedOn: formatManilaTime(row.createdAt).slice(0, 10),
-      };
-      const stream = await this.storage.open(row.file.storageKey);
-      receipts.push(
-        stream
-          ? await prepareReceipt(meta, row.file.mimeType, await readAll(stream))
-          : unreadable(meta),
-      );
-    }
+    // Sequential reads keep one file in flight; prepared receipts stay in memory until the render.
+    for (const row of rows) receipts.push(await readReceipt(this.storage, row));
     return receipts;
   }
 }
