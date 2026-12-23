@@ -39,8 +39,25 @@ pdfMake.addFonts({
 type DocumentDefinition = Parameters<typeof pdfMake.createPdf>[0];
 
 // Placeholders until the company supplies its details (PRD open question).
-const COMPANY_NAME = '[Company name]';
-const COMPANY_ADDRESS = '[Company address]';
+const COMPANY_NAME = 'MyFi Network Inc.';
+const COMPANY_ADDRESS_LINES = [
+  'VRA Bldg., Roxas Drive corner Gumamela Street,',
+  'Brgy. Lumang Bayan, Calapan City, Oriental Mindoro',
+];
+const LOGO_SIZE = 46;
+// The MyFi wifi mark, traced from the company's logo; drawn inline so no file access is needed.
+const COMPANY_LOGO_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">',
+  '<title>MyFi Network Inc.</title>',
+  '<path d="M-0.22 58.32 A81.5 81.5 0 0 1 128.22 58.32 L118.37 66.02 A69 69 0 0 0 9.63 66.02 Z" fill="#5FB9E3"/>',
+  '<path d="M9.63 66.02 A69 69 0 0 1 118.37 66.02 L108.92 73.41 A57 57 0 0 0 19.08 73.41 Z" fill="#3F9ED3"/>',
+  '<path d="M28.15 80.49 A45.5 45.5 0 0 1 99.85 80.49 L90.00 88.18 A33 33 0 0 0 38.00 88.18 Z" fill="#3D98CE"/>',
+  '<path d="M38.00 88.18 A33 33 0 0 1 90.00 88.18 L81.34 94.96 A22 22 0 0 0 46.66 94.96 Z" fill="#0F6FA6"/>',
+  '<circle cx="63.5" cy="108.5" r="10.5" fill="#035689"/>',
+  '<path d="M0 97 L31 128 L0 128 Z" fill="#055587"/>',
+  '<path d="M128 97 L97 128 L128 128 Z" fill="#055587"/>',
+  '</svg>',
+].join('');
 
 const PAGE_MARGINS: [number, number, number, number] = [40, 64, 40, 56];
 const PAGE_WIDTH = 595.28;
@@ -59,8 +76,9 @@ const SIGNATURE_WIDTH =
   SIGNATURE_COUNT;
 const SIGNING_SPACE = 28;
 // In the empty middle of the page-1 header, so it never covers the approver or other details.
-const STAMP_SPOT = { x: 196, y: 20 };
-// Small enough that the stamp stays clear of the company name and the JO number.
+// Over the Noted by column, relative to the top of the signature columns, like a stamp beside the signatures.
+const STAMP_SPOT = { x: 299, y: -24 };
+// Small enough that the stamp stays clear of the signers' names and the Received by column.
 const STAMP_JITTER = { x: 10, y: 4 };
 const STAMP_TILT = { min: -12, max: -4 };
 const STAMP_OPACITY = { min: 0.75, max: 0.9 };
@@ -262,7 +280,8 @@ function stamp(data: PrintData): Content {
   const style = stampStyle(data.id);
   return {
     svg: stampSvg(data, style),
-    absolutePosition: { x: style.x, y: style.y },
+    // Detached: drawn over the signatures without taking space in the layout.
+    relativePosition: { x: style.x, y: style.y },
   };
 }
 
@@ -281,11 +300,16 @@ function firstPageHeader(data: PrintData): Content {
     stack: [
       {
         columns: [
+          { svg: COMPANY_LOGO_SVG, width: LOGO_SIZE, height: LOGO_SIZE },
           {
             width: '*',
             stack: [
               { text: COMPANY_NAME, fontSize: 14, bold: true },
-              { text: COMPANY_ADDRESS, color: MUTED },
+              ...COMPANY_ADDRESS_LINES.map((line) => ({
+                text: line,
+                color: MUTED,
+                fontSize: 8,
+              })),
             ],
           },
           {
@@ -334,7 +358,6 @@ function firstPageHeader(data: PrintData): Content {
         ],
         margin: [0, 0, 0, 4],
       },
-      stamp(data),
     ],
   };
 }
@@ -597,6 +620,8 @@ function signatures(data: PrintData, slack: number): Content[] {
       margin: [0, slack, 0, 0],
       stack: [
         section('Signatures'),
+        // Before the columns, so its offset counts from the top of the signatures.
+        stamp(data),
         {
           columns: [
             signatureLine('Requested by', signatories.requestedBy),

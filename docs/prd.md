@@ -569,7 +569,7 @@ Edge cases and errors
 - [x] "With budget" flag: dropped. (Answered 2026-11-24)
 - [x] Partners: one shared list for vehicles and drivers (BR-35). (Answered 2026-11-24)
 - [x] Brand: a fresh look, designed in the UI flows. (Answered 2026-11-24)
-- [ ] Company name, address, and logo file for the job order printout header (AC-23.2). Assumption: they're fixed in the app, so changing them needs a code change. (Dev)
+- [x] Company name, address, and logo for the job order printout header (AC-23.2): MyFi Network Inc., VRA Bldg., Roxas Drive corner Gumamela Street, Brgy. Lumang Bayan, Calapan City, Oriental Mindoro, with the MyFi wifi logo. Fixed in the app, so changing them needs a code change. (Answered 2026-12-23, #335)
 
 ## 11. Glossary
 | Term | Meaning |
