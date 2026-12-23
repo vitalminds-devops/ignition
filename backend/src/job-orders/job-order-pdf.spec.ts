@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { buildJobOrderDocument, renderJobOrderPdf } from './job-order-pdf.js';
+import {
+  buildJobOrderDocument,
+  collectRowPages,
+  pageSubtotals,
+  renderJobOrderPdf,
+} from './job-order-pdf.js';
 import type { PrintData, PrintReceipt } from './job-order-print.js';
 
 const officer = { name: 'Maria Santos', designation: 'Motorpool Supervisor' };
@@ -207,4 +212,55 @@ it('runs a long job order onto more A4 pages instead of cutting it off', async (
   expect(
     pdf.toString('latin1').match(/\/MediaBox \[0 0 595\.28 841\.89\]/g),
   ).toHaveLength(pages);
+});
+
+const threeLines = printData()
+  .materials.slice(0, 1)
+  .flatMap((line) =>
+    [
+      ['1', '10.00'],
+      ['2', '2.50'],
+      ['3', '1.00'],
+    ].map(([lineNo, lineTotal]) => ({
+      ...line,
+      lineNo: Number(lineNo),
+      lineTotal,
+    })),
+  );
+
+it('subtotals each page the materials table continues from', () => {
+  const rowPages = new Map([
+    [1, 1],
+    [2, 1],
+    [3, 2],
+  ]);
+  expect(pageSubtotals(rowPages, threeLines)).toEqual(new Map([[1, '12.50']]));
+});
+
+it('prints the page subtotal in the footer', () => {
+  const rowPages = new Map([
+    [1, 1],
+    [2, 1],
+    [3, 2],
+  ]);
+  const doc = buildJobOrderDocument(
+    printData({ materials: threeLines }),
+    rowPages,
+  );
+  const footer = doc.footer as (page: number, count: number) => unknown;
+  expect(JSON.stringify(footer(1, 3))).toContain(
+    'Subtotal this page PHP 12.50 · continued on page 2',
+  );
+  expect(JSON.stringify(footer(2, 3))).not.toContain('Subtotal');
+});
+
+it('records the page of every material row in a real layout', async () => {
+  const materials = Array.from({ length: 100 }, (_, index) => ({
+    ...threeLines[0],
+    lineNo: index + 1,
+  }));
+  const rowPages = await collectRowPages(printData({ materials }));
+  expect(rowPages.size).toBe(100);
+  expect(rowPages.get(1)).toBe(1);
+  expect(Math.max(...rowPages.values())).toBeGreaterThan(1);
 });

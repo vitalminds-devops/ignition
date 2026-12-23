@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import pdfMake from 'pdfmake';
 import type { Content, TableCell, TableLayout } from 'pdfmake';
+import { Prisma } from '#src/generated/prisma/client.js';
 import { amountInWords } from './amount-in-words.js';
 import type {
   PrintData,
@@ -459,28 +460,66 @@ function slimHeader(data: PrintData): Content {
   };
 }
 
-function footer(data: PrintData) {
-  return (currentPage: number, pageCount: number): Content => ({
-    margin: [PAGE_MARGINS[0], 20, PAGE_MARGINS[2], 0],
-    columns: [
-      {
-        text: `${data.number} · Printed ${data.printedAt} (Asia/Manila) by ${data.printedBy}`,
-        color: MUTED,
-        fontSize: 7.5,
-      },
-      {
-        text: `Page ${String(currentPage)} of ${String(pageCount)}`,
-        alignment: 'right',
-        bold: true,
-        fontSize: 7.5,
-        width: 'auto',
-      },
-    ],
-  });
+/** Page → materials subtotal for each page the materials table continues from. */
+export function pageSubtotals(
+  rowPages: ReadonlyMap<number, number>,
+  materials: PrintData['materials'],
+): Map<number, string> {
+  const lastPage = Math.max(0, ...rowPages.values());
+  const totals = new Map<number, Prisma.Decimal>();
+  for (const line of materials) {
+    const page = rowPages.get(line.lineNo);
+    if (page === undefined || page === lastPage) continue;
+    totals.set(
+      page,
+      (totals.get(page) ?? new Prisma.Decimal(0)).plus(line.lineTotal),
+    );
+  }
+  return new Map([...totals].map(([page, total]) => [page, total.toFixed(2)]));
+}
+
+function footer(data: PrintData, rowPages: ReadonlyMap<number, number>) {
+  return (currentPage: number, pageCount: number): Content => {
+    const subtotal = pageSubtotals(rowPages, data.materials).get(currentPage);
+    return {
+      margin: [PAGE_MARGINS[0], subtotal ? 6 : 20, PAGE_MARGINS[2], 0],
+      stack: [
+        ...(subtotal
+          ? [
+              {
+                text: `Subtotal this page PHP ${peso(subtotal)} · continued on page ${String(currentPage + 1)}`,
+                alignment: 'right' as const,
+                fontSize: 8,
+                margin: [0, 0, 0, 6] as [number, number, number, number],
+              },
+            ]
+          : []),
+        {
+          columns: [
+            {
+              text: `${data.number} · Printed ${data.printedAt} (Asia/Manila) by ${data.printedBy}`,
+              color: MUTED,
+              fontSize: 7.5,
+            },
+            {
+              text: `Page ${String(currentPage)} of ${String(pageCount)}`,
+              alignment: 'right',
+              bold: true,
+              fontSize: 7.5,
+              width: 'auto',
+            },
+          ],
+        },
+      ],
+    };
+  };
 }
 
 /** The job order printout as a pdfmake document: form pages, then one page per receipt page. */
-export function buildJobOrderDocument(data: PrintData): DocumentDefinition {
+export function buildJobOrderDocument(
+  data: PrintData,
+  rowPages: ReadonlyMap<number, number> = new Map(),
+): DocumentDefinition {
   return {
     pageSize: 'A4',
     pageMargins: PAGE_MARGINS,
@@ -498,7 +537,7 @@ export function buildJobOrderDocument(data: PrintData): DocumentDefinition {
     },
     header: (currentPage: number) =>
       currentPage === 1 ? null : slimHeader(data),
-    footer: footer(data),
+    footer: footer(data, rowPages),
     content: [
       firstPageHeader(data),
       section('Job order and vehicle'),
@@ -522,6 +561,27 @@ export function buildJobOrderDocument(data: PrintData): DocumentDefinition {
   };
 }
 
-export function renderJobOrderPdf(data: PrintData): Promise<Buffer> {
-  return pdfMake.createPdf(buildJobOrderDocument(data)).getBuffer();
+/** Lays the document out once and records the page each material row lands on. */
+export async function collectRowPages(
+  data: PrintData,
+): Promise<Map<number, number>> {
+  const rowPages = new Map<number, number>();
+  await pdfMake
+    .createPdf({
+      ...buildJobOrderDocument(data),
+      pageBreakBefore: (node) => {
+        const lineNo = /^mat-(\d+)$/.exec(node.id ?? '')?.[1];
+        if (lineNo) rowPages.set(Number(lineNo), node.startPosition.pageNumber);
+        return false;
+      },
+    })
+    .getBuffer();
+  return rowPages;
+}
+
+export async function renderJobOrderPdf(data: PrintData): Promise<Buffer> {
+  // pdfmake draws footers before page-break hooks run, so the subtotals need a first layout pass.
+  // Footers sit outside the content area, so both passes lay out the same pages.
+  const rowPages = await collectRowPages(data);
+  return pdfMake.createPdf(buildJobOrderDocument(data, rowPages)).getBuffer();
 }
