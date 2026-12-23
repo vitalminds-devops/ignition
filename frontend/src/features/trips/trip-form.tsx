@@ -277,7 +277,7 @@ export const EDIT_TRIP_TUTORIAL = [
   {
     target: 'trip-step',
     title: 'Correct an answer',
-    body: 'The vehicle stays the same. A changed odometer reading needs a new photo.',
+    body: 'The vehicle stays the same. You can correct an odometer reading without a new photo.',
   },
   {
     target: 'trip-actions',
@@ -540,14 +540,6 @@ function TripSteps({
   }
 
   async function submit(values: TripFormValues): Promise<void> {
-    const missingPhoto = trip && photoNeeded(values, trip);
-    if (missingPhoto) {
-      setStep(1);
-      form.setError(missingPhoto, {
-        message: 'Take a new photo for the changed reading.',
-      });
-      return;
-    }
     try {
       await save(values);
     } catch (error) {
@@ -759,24 +751,6 @@ function TripSteps({
 }
 
 /** BR-28: the photo field still showing the old photo for a changed reading, if any. */
-function photoNeeded(
-  values: TripFormValues,
-  trip: Trip,
-): 'odometerInPhotoId' | 'odometerOutPhotoId' | null {
-  if (
-    Number(values.odometerIn) !== Number(trip.odometerIn) &&
-    values.odometerInPhotoId === trip.odometerInPhoto.id
-  )
-    return 'odometerInPhotoId';
-  if (
-    trip.odometerOut &&
-    Number(values.odometerOut) !== Number(trip.odometerOut) &&
-    values.odometerOutPhotoId === trip.odometerOutPhoto?.id
-  )
-    return 'odometerOutPhotoId';
-  return null;
-}
-
 function OdometerOutFields({
   form,
   csrfToken,
@@ -796,7 +770,7 @@ function OdometerOutFields({
             onChange={field.onChange}
             decimalPlaces={1}
             error={fieldState.error?.message}
-            hint="A changed reading needs a new photo."
+            hint="The photo stays unless you take a new one."
           />
         )}
       />
@@ -1098,7 +1072,7 @@ function OdometerStep({
               lastOut
                 ? `Last odometer out: ${formatOdometer(lastOut)}`
                 : isEdit
-                  ? 'A changed reading needs a new photo.'
+                  ? 'The photo stays unless you take a new one.'
                   : undefined
             }
           />

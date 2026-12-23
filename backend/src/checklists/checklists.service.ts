@@ -278,7 +278,7 @@ export class ChecklistsService {
     return this.audited(tx, after, before);
   }
 
-  /** AC-30.1, AC-30.3: corrections; a changed reading needs a new photo (BR-28). */
+  /** AC-30.1, AC-30.3: corrections; a changed reading keeps its photo unless a new one is sent (BR-28). */
   async update(
     checklistId: string,
     input: UpdateChecklistInput,
@@ -352,13 +352,13 @@ export class ChecklistsService {
         input.odometerOutPhotoId !== undefined)
     )
       throw invalid('odometerOut', 'Record the odometer out with End trip.');
-    const isInChanged = await this.checkReading(tx, 'odometerIn', {
+    const isInChanged = await this.checkReading(tx, {
       current: before.odometerIn,
       next: input.odometerIn,
       currentPhotoId: before.odometerInPhoto.id,
       nextPhotoId: input.odometerInPhotoId,
     });
-    const isOutChanged = await this.checkReading(tx, 'odometerOut', {
+    const isOutChanged = await this.checkReading(tx, {
       current: before.odometerOut,
       next: input.odometerOut,
       currentPhotoId: before.odometerOutPhoto?.id,
@@ -406,10 +406,9 @@ export class ChecklistsService {
     return tripDistance(odometerIn, odometerOut);
   }
 
-  /** Whether a reading changes; a changed reading needs a new, unused photo. */
+  /** Whether a reading changes; a new photo, when sent, replaces the current one. */
   private async checkReading(
     tx: Tx,
-    field: 'odometerIn' | 'odometerOut',
     reading: {
       current: Prisma.Decimal | null;
       next: string | undefined;
@@ -420,16 +419,10 @@ export class ChecklistsService {
     const isChanged =
       reading.next !== undefined &&
       !(reading.current?.equals(reading.next) ?? false);
-    const isNewPhoto =
+    if (
       reading.nextPhotoId !== undefined &&
-      reading.nextPhotoId !== reading.currentPhotoId;
-    if (isChanged && !isNewPhoto) {
-      throw new ApiException(422, 'PHOTO_REQUIRED_FOR_READING', {
-        message: 'A changed odometer reading needs a new photo.',
-        details: [{ field: field + 'PhotoId', message: 'Add a new photo.' }],
-      });
-    }
-    if (isNewPhoto && reading.nextPhotoId)
+      reading.nextPhotoId !== reading.currentPhotoId
+    )
       await this.attachPhoto(tx, reading.nextPhotoId);
     return isChanged;
   }

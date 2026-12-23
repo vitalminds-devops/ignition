@@ -755,7 +755,7 @@ it('lets a Driver edit only their own Open checklist (TC-30.3)', async () => {
   await edit(session, checklist.id, { remarks: 'Too late' }).expect(403);
 });
 
-it('lets an officer correct a checklist; a changed reading needs a new photo (TC-30.1)', async () => {
+it('lets an officer correct a checklist; a changed reading keeps its photo unless replaced (TC-30.1)', async () => {
   const { session, checklist } = await openTrip();
   const outPhoto = await uploadPhoto(session);
   await complete(session, checklist.id, {
@@ -764,15 +764,12 @@ it('lets an officer correct a checklist; a changed reading needs a new photo (TC
   }).expect(200);
   const officer = await sessionFor('MAINTENANCE_OFFICER');
   const noPhoto = await edit(officer, checklist.id, {
-    odometerOut: '1260.0',
-  }).expect(422);
-  expect(errorOf(noPhoto.body).code).toBe('PHOTO_REQUIRED_FOR_READING');
-  const samePhoto = await edit(officer, checklist.id, {
-    odometerOut: '1260.0',
-    odometerOutPhotoId: outPhoto,
-  }).expect(422);
-  expect(errorOf(samePhoto.body).code).toBe('PHOTO_REQUIRED_FOR_READING');
-
+    odometerOut: '1255.0',
+  }).expect(200);
+  expect(dataOf(noPhoto.body)).toMatchObject({
+    odometerOut: '1255.0',
+    odometerOutPhoto: { id: outPhoto },
+  });
   const newPhoto = await uploadPhoto(officer);
   const corrected = await edit(officer, checklist.id, {
     odometerOut: '1260.0',
@@ -789,13 +786,15 @@ it('lets an officer correct a checklist; a changed reading needs a new photo (TC
     inspection: { oil: 'BAD' },
     tools: [{ lineNo: 1, name: 'Flashlight' }],
   });
-  const entry = await prisma.auditLog.findFirst({
+  const entries = await prisma.auditLog.findMany({
     where: { entityId: checklist.id, action: 'checklist.updated' },
+    orderBy: { createdAt: 'asc' },
     select: { changes: true },
   });
-  expect(entry?.changes).toMatchObject({
-    odometerOut: { from: '1250.0', to: '1260.0' },
-  });
+  expect(entries.map((entry) => entry.changes)).toMatchObject([
+    { odometerOut: { from: '1250.0', to: '1255.0' } },
+    { odometerOut: { from: '1255.0', to: '1260.0' } },
+  ]);
   const below = await edit(officer, checklist.id, {
     odometerOut: '1100.0',
     odometerOutPhotoId: await uploadPhoto(officer),

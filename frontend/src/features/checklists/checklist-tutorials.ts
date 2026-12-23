@@ -8,7 +8,7 @@ export const EDIT_CHECKLIST_TUTORIAL: TutorialRegistration = {
     {
       target: 'checklist-fix-odometer',
       title: 'Correct the odometer readings',
-      body: 'A changed reading needs a new photo. On a completed checklist, you can also correct the odometer out.',
+      body: 'You can correct a reading without a new photo. On a completed checklist, you can also correct the odometer out.',
     },
     {
       target: 'checklist-fix-trip',
