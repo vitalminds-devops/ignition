@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import {
   buildJobOrderDocument,
   collectRowPages,
+  placeReceiptImage,
   RECEIPT_FRAME,
   pageSubtotals,
   renderJobOrderPdf,
@@ -129,7 +130,8 @@ it('links the QR code to the job order page', () => {
 });
 
 it('prints dashes for a typed material line without remarks', () => {
-  const row = materialsTable(printData())[2];
+  // Rows: section title, column headings, then the material lines.
+  const row = materialsTable(printData())[3];
   expect(JSON.stringify(row[1])).toContain('—');
   expect(JSON.stringify(row[3])).toContain('—');
   expect(JSON.stringify(row[2])).toContain('Shop rag');
@@ -252,9 +254,10 @@ it('prints the page subtotal in the footer', () => {
     rowPages,
   );
   const footer = doc.footer as (page: number, count: number) => unknown;
-  expect(JSON.stringify(footer(1, 3))).toContain(
-    'Subtotal this page PHP 12.50 · continued on page 2',
-  );
+  const output = JSON.stringify(footer(1, 3));
+  expect(output).toContain('Subtotal this page ');
+  expect(output).toContain('PHP 12.50');
+  expect(output).toContain(' · continued on page 2');
   expect(JSON.stringify(footer(2, 3))).not.toContain('Subtotal');
 });
 
@@ -359,8 +362,8 @@ it('formats the odometer and quantities like the job order form', () => {
       ],
     }),
   );
-  expect(JSON.stringify(rows[1][4])).toContain('"2.50"');
-  expect(JSON.stringify(rows[2][4])).toContain('"5"');
+  expect(JSON.stringify(rows[2][4])).toContain('"2.50"');
+  expect(JSON.stringify(rows[3][4])).toContain('"5"');
 });
 
 it('draws the status stamp as an angled SVG', () => {
@@ -404,12 +407,26 @@ it('centers an image receipt in its grey frame', () => {
   const image = nodes(buildJobOrderDocument(data).content).find(
     (node) => 'image' in node,
   );
-  const scale = Math.min(
-    RECEIPT_FRAME.width / 1500,
-    RECEIPT_FRAME.height / 2000,
+  const placed = placeReceiptImage({ width: 1500, height: 2000 });
+  expect(image?.width).toBeCloseTo(placed.width);
+  expect(image?.absolutePosition).toEqual({ x: placed.x, y: placed.y });
+});
+
+it('fits a receipt image inside the frame with padding, centered', () => {
+  const placed = placeReceiptImage({ width: 1500, height: 2000 });
+  const padding = 12;
+  expect(placed.height).toBeCloseTo(RECEIPT_FRAME.height - 2 * padding);
+  expect(placed.x - RECEIPT_FRAME.x).toBeCloseTo(
+    RECEIPT_FRAME.x + RECEIPT_FRAME.width - (placed.x + placed.width),
   );
-  expect(image?.width).toBeCloseTo(1500 * scale);
-  expect((image?.absolutePosition as { x: number } | undefined)?.x).toBeCloseTo(
-    RECEIPT_FRAME.x + (RECEIPT_FRAME.width - 1500 * scale) / 2,
+  expect(placed.x).toBeGreaterThanOrEqual(RECEIPT_FRAME.x + padding);
+});
+
+it('labels each page of a PDF receipt, even a single page', () => {
+  const data = printData({
+    receipts: [{ ...receipt('invoice.pdf'), kind: 'pdf', pageCount: 1 }],
+  });
+  expect(text(data)).toContain(
+    'Uploaded 2026-12-06 by Maria Santos · page 1 of 1',
   );
 });

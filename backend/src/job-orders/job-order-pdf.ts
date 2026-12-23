@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PDFDocument } from 'pdf-lib';
 import pdfMake from 'pdfmake';
-import type { Content, TableCell, TableLayout } from 'pdfmake';
+import type { Content, CustomTableLayout, TableCell } from 'pdfmake';
 import { Prisma } from '#src/generated/prisma/client.js';
 import { amountInWords } from './amount-in-words.js';
 import type {
@@ -46,10 +46,12 @@ const PAGE_MARGINS: [number, number, number, number] = [40, 64, 40, 56];
 const PAGE_WIDTH = 595.28;
 const CONTENT_WIDTH = PAGE_WIDTH - PAGE_MARGINS[0] - PAGE_MARGINS[2];
 const ACCENT_BAR_HEIGHT = 5;
-const STAMP_POSITION = { x: 430, y: 140 };
+// In the empty middle of the page-1 header, so it never covers the approver or other details.
+const STAMP_POSITION = { x: 196, y: 20 };
 const MAX_HEADING_FILE_NAME = 80;
 /** Where a PDF receipt page goes, in points from the page's top-left corner. */
-export const RECEIPT_FRAME = { x: 40, y: 124, width: 515.28, height: 652 };
+export const RECEIPT_FRAME = { x: 40, y: 124, width: 515.28, height: 666 };
+const RECEIPT_IMAGE_PADDING = 12;
 
 const INK = '#14191B';
 const MUTED = '#626B6F';
@@ -59,14 +61,18 @@ const ZEBRA = '#F7F8F8';
 const ACCENT = '#1F4F8F';
 const ACCENT_TINT = '#EBF1F9';
 const MONO = 'RobotoMono';
+const PAPER = '#FFFFFF';
 const DASH = '—';
+const SECTION_RULE_Y = 4.5;
+// Page 1 has no running header, so its header block starts higher than later pages' content.
+const FIRST_PAGE_LIFT = 40;
 
 const STAMP_COLORS: Partial<Record<PrintData['status'], string>> = {
   COMPLETED: '#0B6B35',
   CANCELLED: '#B42318',
 };
 
-const gridLayout: TableLayout = {
+const gridLayout: CustomTableLayout = {
   hLineWidth: () => 0.5,
   vLineWidth: () => 0.5,
   hLineColor: () => HAIR,
@@ -74,13 +80,43 @@ const gridLayout: TableLayout = {
   paddingTop: () => 4,
   paddingBottom: () => 4,
 };
-const materialsLayout: TableLayout = {
-  ...gridLayout,
+/** One hairline box around the whole table, no inner rules. */
+const outlineLayout: CustomTableLayout = {
+  hLineWidth: (row, node) =>
+    row === 0 || row === node.table.body.length ? 0.5 : 0,
+  vLineWidth: (column, node) =>
+    column === 0 || column === node.table.body[0].length ? 0.5 : 0,
+  hLineColor: () => HAIR,
+  vLineColor: () => HAIR,
+  paddingTop: () => 3,
+  paddingBottom: () => 3,
+  paddingLeft: () => 8,
+  paddingRight: () => 8,
+};
+// #, part code, material, remarks, qty, unit, unit price, amount.
+const MATERIAL_WIDTHS: (number | '*')[] = [14, 46, '*', 124, 24, 34, 50, 54];
+// Row 0 is the section title, row 1 the column headings, then the lines.
+const MATERIAL_HEADINGS_ROW = 1;
+const materialsLayout: CustomTableLayout = {
   vLineWidth: () => 0,
-  // A dark rule under the column headings, hairlines between rows.
-  hLineWidth: (row: number) => (row === 1 ? 1 : 0.5),
-  hLineColor: (row: number) => (row === 1 ? INK : HAIR),
-  fillColor: (row: number) => (row === 0 ? FILL : row % 2 === 0 ? ZEBRA : null),
+  // No rule above the title, a dark rule under the headings and at the end, faint rules between lines.
+  hLineWidth: (row, node) => {
+    if (row === 0) return 0;
+    if (row === MATERIAL_HEADINGS_ROW + 1) return 1;
+    return row === node.table.body.length ? 1.5 : 0.5;
+  },
+  hLineColor: (row, node) =>
+    row === MATERIAL_HEADINGS_ROW + 1 || row === node.table.body.length
+      ? INK
+      : FILL,
+  fillColor: (row) => {
+    if (row === MATERIAL_HEADINGS_ROW) return FILL;
+    return row > MATERIAL_HEADINGS_ROW && row % 2 === 1 ? ZEBRA : null;
+  },
+  paddingLeft: (column) => (column === 0 ? 0 : 3),
+  paddingRight: () => 3,
+  paddingTop: (row) => (row === 0 ? 0 : 3),
+  paddingBottom: (row) => (row === 0 ? 0 : 3),
 };
 
 function peso(amount: string): string {
@@ -111,28 +147,41 @@ function shorten(value: string, limit: number): string {
     : chars.slice(0, limit - 1).join('') + '…';
 }
 
-function section(title: string): Content {
-  // A hairline runs from the title to the right margin, as on the paper form.
+interface Section {
+  margin: [number, number, number, number];
+  stack: Content[];
+}
+
+function section(
+  title: string,
+  options: { id?: string; width?: number } = {},
+): Section {
+  const width = options.width ?? CONTENT_WIDTH;
   return {
     margin: [0, 10, 0, 4],
-    table: {
-      widths: ['auto', '*'],
-      body: [
-        [
-          { text: title.toUpperCase(), style: 'section' },
-          { text: '', border: [false, false, false, true] },
+    stack: [
+      // The hairline runs behind the title at mid-height; the title's paper background hides it there.
+      {
+        canvas: [
+          {
+            type: 'line',
+            x1: 0,
+            y1: SECTION_RULE_Y,
+            x2: width,
+            y2: SECTION_RULE_Y,
+            lineWidth: 0.5,
+            lineColor: HAIR,
+          },
         ],
-      ],
-    },
-    layout: {
-      defaultBorder: false,
-      hLineWidth: () => 0.5,
-      hLineColor: () => HAIR,
-      paddingLeft: (column: number) => (column === 0 ? 0 : 6),
-      paddingRight: () => 0,
-      paddingTop: () => 0,
-      paddingBottom: () => 2,
-    },
+        margin: [0, 0, 0, -SECTION_RULE_Y - 0.5],
+      },
+      {
+        text: title.toUpperCase() + '   ',
+        style: 'section',
+        background: PAPER,
+        ...(options.id ? { id: options.id } : {}),
+      },
+    ],
   };
 }
 
@@ -159,6 +208,7 @@ function field(label: string, value: string | null): TableCell {
 
 function firstPageHeader(data: PrintData): Content {
   return {
+    margin: [0, -FIRST_PAGE_LIFT, 0, 0],
     stack: [
       {
         columns: [
@@ -262,18 +312,34 @@ function detailsGrid(data: PrintData): Content {
 function textRows(rows: [string, string | null][]): Content {
   return {
     table: {
-      widths: [84, '*'],
+      widths: [64, '*'],
       body: rows.map(([label, value]) => [
         { text: label.toUpperCase(), style: 'label', margin: [0, 2, 0, 0] },
         { text: value ?? DASH },
       ]),
     },
-    layout: gridLayout,
+    // Outer box and row rules only; no rule between the label and its text.
+    layout: {
+      ...gridLayout,
+      vLineWidth: (column, node) =>
+        column === 0 || column === node.table.body[0].length ? 0.5 : 0,
+    },
   };
 }
 
 function materialsTable(data: PrintData): Content {
-  if (data.materials.length === 0) return { text: 'No materials recorded.' };
+  if (data.materials.length === 0)
+    return {
+      stack: [section('Materials'), { text: 'No materials recorded.' }],
+    };
+  // The section title is a header row so it repeats with the column headings on every page.
+  const title: TableCell[] = [
+    {
+      ...section('Materials', { width: CONTENT_WIDTH }),
+      colSpan: MATERIAL_WIDTHS.length,
+    },
+    ...MATERIAL_WIDTHS.slice(1).map(() => ({})),
+  ];
   const header = [
     '#',
     'Part code',
@@ -299,7 +365,7 @@ function materialsTable(data: PrintData): Content {
       ? { text: line.partCode, color: MUTED, font: MONO, fontSize: 8 }
       : { text: DASH, color: MUTED },
     { text: line.description },
-    { text: line.remarks ?? DASH, color: MUTED, fontSize: 8 },
+    { text: line.remarks ?? DASH, color: MUTED, fontSize: 7.5 },
     { text: quantityText(line.quantity), alignment: 'right' },
     { text: line.unit },
     { text: peso(line.unitPrice), alignment: 'right' },
@@ -307,21 +373,21 @@ function materialsTable(data: PrintData): Content {
   ]);
   return {
     table: {
-      headerRows: 1,
+      headerRows: 2,
       dontBreakRows: true,
-      widths: [16, 52, '*', 90, 34, 40, 58, 62],
-      body: [header, ...rows],
+      widths: MATERIAL_WIDTHS,
+      body: [title, header, ...rows],
     },
     layout: materialsLayout,
   };
 }
 
-const totalsLayout: TableLayout = {
+const totalsLayout: CustomTableLayout = {
   // A heavy outline and a heavy rule above the total, hairlines elsewhere.
   hLineWidth: (row, node) =>
     row === 0 || row >= node.table.body.length - 1 ? 1.2 : 0.5,
   vLineWidth: (column, node) =>
-    column === 0 || column === node.table.widths?.length ? 1.2 : 0,
+    column === 0 || column === node.table.body[0].length ? 1.2 : 0,
   hLineColor: (row, node) =>
     row === 0 || row >= node.table.body.length - 1 ? INK : HAIR,
   vLineColor: () => INK,
@@ -349,7 +415,7 @@ function costSummary(data: PrintData): Content {
                   {
                     text: amountInWords(data.costs.total),
                     bold: true,
-                    fontSize: 11,
+                    fontSize: 9.5,
                     margin: [0, 3, 0, 0],
                   },
                 ],
@@ -415,11 +481,13 @@ function receiptList(receipts: PrintReceipt[]): Content[] {
           `${String(index + 1)} · ${receiptHeadingName(receipt)}`,
           {
             text: ['Page ', { pageReference: `receipt-${String(index + 1)}` }],
+            // Left-aligned: pdfmake reserves width for the page number before it's known.
             color: MUTED,
+            fontSize: 8,
           },
         ]),
       },
-      layout: gridLayout,
+      layout: outlineLayout,
     },
   ];
 }
@@ -488,18 +556,24 @@ function receiptPages(receipts: PrintReceipt[]): Content[] {
   return receipts.flatMap((receipt, index) => {
     const pages = Math.max(receipt.pageCount, 1);
     return Array.from({ length: pages }, (_, page): Content => {
+      const pageLabel =
+        receipt.kind === 'pdf'
+          ? ` · page ${String(page + 1)} of ${String(pages)}`
+          : '';
       const heading: Content = {
         pageBreak: 'before',
         stack: [
           {
-            text: `Receipt ${String(index + 1)} of ${String(receipts.length)}${pages > 1 ? ` · page ${String(page + 1)} of ${String(pages)}` : ''}`.toUpperCase(),
-            style: 'section',
-            ...(page === 0 ? { id: `receipt-${String(index + 1)}` } : {}),
+            ...section(
+              `Receipt ${String(index + 1)} of ${String(receipts.length)}`,
+              page === 0 ? { id: `receipt-${String(index + 1)}` } : {},
+            ),
+            margin: [0, 0, 0, 4],
           },
           { text: receiptHeadingName(receipt), bold: true, noWrap: true },
           {
             text: shorten(
-              `Uploaded ${receipt.uploadedOn} by ${receipt.uploadedBy}`,
+              `Uploaded ${receipt.uploadedOn} by ${receipt.uploadedBy}${pageLabel}`,
               MAX_HEADING_FILE_NAME,
             ),
             color: MUTED,
@@ -513,59 +587,75 @@ function receiptPages(receipts: PrintReceipt[]): Content[] {
   });
 }
 
+function receiptFrame(fill?: string): Content {
+  return {
+    canvas: [
+      {
+        type: 'rect',
+        x: 0,
+        y: 0,
+        w: RECEIPT_FRAME.width,
+        h: RECEIPT_FRAME.height,
+        lineColor: HAIR,
+        lineWidth: 0.5,
+        ...(fill ? { color: fill } : {}),
+      },
+    ],
+    absolutePosition: { x: RECEIPT_FRAME.x, y: RECEIPT_FRAME.y },
+  };
+}
+
+/** Fits an image inside the frame with padding, centered both ways. */
+export function placeReceiptImage(size: { width: number; height: number }): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const room = {
+    width: RECEIPT_FRAME.width - 2 * RECEIPT_IMAGE_PADDING,
+    height: RECEIPT_FRAME.height - 2 * RECEIPT_IMAGE_PADDING,
+  };
+  const scale = Math.min(room.width / size.width, room.height / size.height);
+  const width = size.width * scale;
+  const height = size.height * scale;
+  return {
+    x: RECEIPT_FRAME.x + (RECEIPT_FRAME.width - width) / 2,
+    y: RECEIPT_FRAME.y + (RECEIPT_FRAME.height - height) / 2,
+    width,
+    height,
+  };
+}
+
 function receiptBody(receipt: PrintReceipt): Content {
   if (receipt.kind === 'image' && receipt.image && receipt.imageSize) {
-    const { width, height } = receipt.imageSize;
-    const scale = Math.min(
-      RECEIPT_FRAME.width / width,
-      RECEIPT_FRAME.height / height,
-    );
+    const { x, y, width, height } = placeReceiptImage(receipt.imageSize);
     return {
       stack: [
-        {
-          canvas: [
-            {
-              type: 'rect',
-              x: 0,
-              y: 0,
-              w: RECEIPT_FRAME.width,
-              h: RECEIPT_FRAME.height,
-              color: FILL,
-            },
-          ],
-          absolutePosition: { x: RECEIPT_FRAME.x, y: RECEIPT_FRAME.y },
-        },
+        receiptFrame(FILL),
         {
           image: receipt.image,
-          width: width * scale,
-          height: height * scale,
-          absolutePosition: {
-            x: RECEIPT_FRAME.x + (RECEIPT_FRAME.width - width * scale) / 2,
-            y: RECEIPT_FRAME.y + (RECEIPT_FRAME.height - height * scale) / 2,
-          },
+          width,
+          height,
+          absolutePosition: { x, y },
         },
       ],
     };
   }
-  if (receipt.kind === 'pdf')
-    return {
-      canvas: [
-        {
-          type: 'rect',
-          x: 0,
-          y: 0,
-          w: RECEIPT_FRAME.width,
-          h: RECEIPT_FRAME.height,
-          lineColor: HAIR,
-          lineWidth: 0.5,
-        },
-      ],
-      absolutePosition: { x: RECEIPT_FRAME.x, y: RECEIPT_FRAME.y },
-    };
+  if (receipt.kind === 'pdf') return receiptFrame();
   return {
-    text: "This receipt couldn't be printed. Open it in Ignition to view it.",
-    margin: [0, 24, 0, 0],
-    color: MUTED,
+    stack: [
+      receiptFrame(FILL),
+      {
+        text: "This receipt couldn't be printed. Open it in Ignition to view it.",
+        color: MUTED,
+        alignment: 'center',
+        absolutePosition: {
+          x: RECEIPT_FRAME.x,
+          y: RECEIPT_FRAME.y + RECEIPT_FRAME.height / 2 - 6,
+        },
+      },
+    ],
   };
 }
 
@@ -589,7 +679,7 @@ function slimHeader(data: PrintData): Content {
                 text: 'JOB ORDER',
                 color: ACCENT,
                 bold: true,
-                fontSize: 7,
+                fontSize: 8.5,
                 characterSpacing: 2,
               },
               { text: data.number, font: MONO, bold: true, fontSize: 13 },
@@ -656,13 +746,34 @@ function footer(data: PrintData, rowPages: ReadonlyMap<number, number>) {
         ...(subtotal
           ? [
               {
-                text: `Subtotal this page PHP ${peso(subtotal)} · continued on page ${String(currentPage + 1)}`,
+                text: [
+                  { text: 'Subtotal this page ', color: MUTED },
+                  { text: `PHP ${peso(subtotal)}`, bold: true },
+                  {
+                    text: ` · continued on page ${String(currentPage + 1)}`,
+                    color: MUTED,
+                  },
+                ],
                 alignment: 'right' as const,
                 fontSize: 8,
                 margin: [0, 0, 0, 6] as [number, number, number, number],
               },
             ]
           : []),
+        {
+          canvas: [
+            {
+              type: 'line',
+              x1: 0,
+              y1: 0,
+              x2: CONTENT_WIDTH,
+              y2: 0,
+              lineWidth: 0.5,
+              lineColor: HAIR,
+            },
+          ],
+          margin: [0, 0, 0, 5] as [number, number, number, number],
+        },
         {
           columns: [
             {
@@ -718,7 +829,6 @@ export function buildJobOrderDocument(
         ['Work done', data.workDescription],
         ['Remarks', data.remarks],
       ]),
-      section('Materials'),
       materialsTable(data),
       section('Cost summary'),
       costSummary(data),
