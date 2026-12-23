@@ -1,3 +1,5 @@
+import { PDFDocument, PDFName } from 'pdf-lib';
+import type { PDFPage } from 'pdf-lib';
 import { expect, it } from 'vitest';
 import {
   buildJobOrderDocument,
@@ -263,4 +265,39 @@ it('records the page of every material row in a real layout', async () => {
   expect(rowPages.size).toBe(100);
   expect(rowPages.get(1)).toBe(1);
   expect(Math.max(...rowPages.values())).toBeGreaterThan(1);
+});
+
+async function blankPdf(pages: number): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  for (let page = 0; page < pages; page++)
+    doc
+      .addPage([595.28, 841.89])
+      .drawRectangle({ x: 40, y: 40, width: 100, height: 50 });
+  return doc.save();
+}
+
+function hasXObject(page: PDFPage): boolean {
+  const resources = page.node.Resources();
+  return Boolean(resources?.lookup(PDFName.of('XObject')));
+}
+
+it('appends receipt pages and embeds each PDF receipt page in its frame', async () => {
+  const formOnly = await PDFDocument.load(await renderJobOrderPdf(printData()));
+  const pdfBytes = await blankPdf(3);
+  const output = await PDFDocument.load(
+    await renderJobOrderPdf(
+      printData({
+        receipts: [
+          { ...receipt('scan.pdf'), kind: 'pdf', pdf: pdfBytes, pageCount: 3 },
+          receipt('locked.pdf'),
+          { ...receipt('x'.repeat(251) + '.pdf'), kind: 'unreadable' },
+        ],
+      }),
+    ),
+  );
+  const pages = output.getPages();
+  expect(pages).toHaveLength(formOnly.getPageCount() + 5);
+  const receiptPages = pages.slice(-5);
+  expect(receiptPages.slice(0, 3).every(hasXObject)).toBe(true);
+  expect(receiptPages.slice(3).some(hasXObject)).toBe(false);
 });

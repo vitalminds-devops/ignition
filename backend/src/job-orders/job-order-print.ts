@@ -1,6 +1,9 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
+import type { Readable } from 'node:stream';
 import { ClsService } from 'nestjs-cls';
+import { PDFDocument } from 'pdf-lib';
+import sharp from 'sharp';
 import { formatPersonName } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
 import type { AuthSession } from '#src/auth/sessions.service.js';
@@ -8,6 +11,8 @@ import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
 import { toDay } from '#src/compliance/compliance-view.js';
 import { appConfig } from '#src/config/app-config.js';
+import { FILE_STORAGE } from '#src/files/file-storage.js';
+import type { FileStorage } from '#src/files/file-storage.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type {
   JobOrderStatus,
@@ -120,6 +125,70 @@ export function formatManilaTime(date: Date): string {
     manilaTime.formatToParts(date).map(({ type, value }) => [type, value]),
   );
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
+}
+
+// Big enough for a sharp print in the A4 frame, small enough to keep the PDF light.
+const RECEIPT_IMAGE_BOX = { width: 1600, height: 2000 };
+const RECEIPT_IMAGE_QUALITY = 80;
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/png']);
+
+type ReceiptMeta = Pick<PrintReceipt, 'fileName' | 'uploadedBy' | 'uploadedOn'>;
+
+async function imageReceipt(
+  meta: ReceiptMeta,
+  bytes: Buffer,
+): Promise<PrintReceipt> {
+  const jpeg = await sharp(bytes)
+    .rotate()
+    .resize({ ...RECEIPT_IMAGE_BOX, fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: RECEIPT_IMAGE_QUALITY })
+    .toBuffer();
+  return {
+    ...meta,
+    kind: 'image',
+    image: 'data:image/jpeg;base64,' + jpeg.toString('base64'),
+    pageCount: 1,
+  };
+}
+
+async function pdfReceipt(
+  meta: ReceiptMeta,
+  bytes: Buffer,
+): Promise<PrintReceipt> {
+  const source = await PDFDocument.load(bytes);
+  const pageCount = source.getPageCount();
+  if (pageCount === 0) return unreadable(meta);
+  // Embedding later must not fail the whole printout, so try it now (e.g. pages without content).
+  const trial = await PDFDocument.create();
+  await trial.embedPdf(source, source.getPageIndices());
+  await trial.flush();
+  return { ...meta, kind: 'pdf', pdf: new Uint8Array(bytes), pageCount };
+}
+
+function unreadable(meta: ReceiptMeta): PrintReceipt {
+  return { ...meta, kind: 'unreadable', pageCount: 1 };
+}
+
+/** Readies one receipt for the printout; a file that can't be read becomes a placeholder page. */
+export async function prepareReceipt(
+  meta: ReceiptMeta,
+  mimeType: string,
+  bytes: Buffer,
+): Promise<PrintReceipt> {
+  try {
+    if (IMAGE_TYPES.has(mimeType)) return await imageReceipt(meta, bytes);
+    if (mimeType === 'application/pdf') return await pdfReceipt(meta, bytes);
+  } catch {
+    // Encrypted, damaged, or mislabeled files print as a placeholder (AC-23.6).
+  }
+  return unreadable(meta);
+}
+
+async function readAll(stream: Readable): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream)
+    chunks.push(Buffer.from(chunk as Uint8Array));
+  return Buffer.concat(chunks);
 }
 
 const nameSelect = { firstName: true, middleName: true, lastName: true };
@@ -264,6 +333,7 @@ export class JobOrderPrintService {
     @Inject(appConfig.KEY)
     private readonly config: ConfigType<typeof appConfig>,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
   ) {}
 
   async load(orderId: string): Promise<PrintData> {
@@ -279,13 +349,28 @@ export class JobOrderPrintService {
         printedBy: formatPersonName(user),
         now: this.clock(),
       }),
-      receipts: order.receipts.map((row) => ({
+      receipts: await this.receipts(order.receipts),
+    };
+  }
+
+  private async receipts(
+    rows: PrintOrder['receipts'],
+  ): Promise<PrintReceipt[]> {
+    const receipts: PrintReceipt[] = [];
+    // One file at a time keeps memory to a single receipt (up to 5 MB each).
+    for (const row of rows) {
+      const meta = {
         fileName: row.file.originalName,
         uploadedBy: formatPersonName(row.uploadedBy),
         uploadedOn: formatManilaTime(row.createdAt).slice(0, 10),
-        kind: 'unreadable' as const,
-        pageCount: 1,
-      })),
-    };
+      };
+      const stream = await this.storage.open(row.file.storageKey);
+      receipts.push(
+        stream
+          ? await prepareReceipt(meta, row.file.mimeType, await readAll(stream))
+          : unreadable(meta),
+      );
+    }
+    return receipts;
   }
 }

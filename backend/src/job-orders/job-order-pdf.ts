@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { PDFDocument } from 'pdf-lib';
 import pdfMake from 'pdfmake';
 import type { Content, TableCell, TableLayout } from 'pdfmake';
 import { Prisma } from '#src/generated/prisma/client.js';
@@ -583,5 +584,47 @@ export async function renderJobOrderPdf(data: PrintData): Promise<Buffer> {
   // pdfmake draws footers before page-break hooks run, so the subtotals need a first layout pass.
   // Footers sit outside the content area, so both passes lay out the same pages.
   const rowPages = await collectRowPages(data);
-  return pdfMake.createPdf(buildJobOrderDocument(data, rowPages)).getBuffer();
+  const form = await pdfMake
+    .createPdf(buildJobOrderDocument(data, rowPages))
+    .getBuffer();
+  return embedPdfReceipts(form, data.receipts);
+}
+
+/** Draws each PDF receipt page into the empty frame pdfmake left for it (ADR-0015). */
+async function embedPdfReceipts(
+  printout: Buffer,
+  receipts: PrintReceipt[],
+): Promise<Buffer> {
+  if (!receipts.some((receipt) => receipt.kind === 'pdf')) return printout;
+  const doc = await PDFDocument.load(printout);
+  const pages = doc.getPages();
+  // Receipt pages are always the last ones, one page per receipt page, in order.
+  let index =
+    pages.length -
+    receipts.reduce((sum, receipt) => sum + receipt.pageCount, 0);
+  for (const receipt of receipts) {
+    if (receipt.kind === 'pdf' && receipt.pdf) {
+      const source = await PDFDocument.load(receipt.pdf);
+      const embedded = await doc.embedPdf(source, source.getPageIndices());
+      embedded.forEach((page, offset) => {
+        const scale = Math.min(
+          RECEIPT_FRAME.width / page.width,
+          RECEIPT_FRAME.height / page.height,
+          1,
+        );
+        const width = page.width * scale;
+        const height = page.height * scale;
+        const target = pages[index + offset];
+        target.drawPage(page, {
+          x: RECEIPT_FRAME.x + (RECEIPT_FRAME.width - width) / 2,
+          // pdf-lib measures y from the bottom of the page.
+          y: target.getHeight() - RECEIPT_FRAME.y - height,
+          width,
+          height,
+        });
+      });
+    }
+    index += receipt.pageCount;
+  }
+  return Buffer.from(await doc.save());
 }
