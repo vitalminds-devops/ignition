@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import { createCompanyVehicle } from './factories/vehicle.factory.js';
@@ -240,7 +241,7 @@ it('counts non-cancelled vehicle job orders within inclusive requested dates', a
   });
 });
 
-it('returns a one-page A4 PDF for a large order', async () => {
+it('returns a multi-page A4 PDF with every material for a large order', async () => {
   const [officer, driver] = await Promise.all([
     sessionFor(),
     sessionFor('DRIVER'),
@@ -268,6 +269,97 @@ it('returns a one-page A4 PDF for a large order', async () => {
     .expect(200);
   const pdf = (result.body as Buffer).toString('latin1');
   expect(pdf).toMatch(/^%PDF-/);
-  expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(1);
-  expect(pdf).toMatch(/\/MediaBox \[0 0 595\.28 841\.89\]/);
+  const pages = pdf.match(/\/Type \/Page\b/g) ?? [];
+  expect(pages.length).toBeGreaterThan(1);
+  expect(pdf.match(/\/MediaBox \[0 0 595\.28 841\.89\]/g)).toHaveLength(
+    pages.length,
+  );
+});
+
+async function uploadFile(actor: Session, bytes: Buffer, name: string) {
+  const result = await http()
+    .post('/api/v1/files')
+    .set(actor)
+    .field('category', 'JOB_ORDER_RECEIPT')
+    .attach('file', bytes, name)
+    .expect(201);
+  return (dataOf(result.body) as { id: string }).id;
+}
+
+async function receiptPdf(pages: number): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  for (let page = 0; page < pages; page++)
+    doc
+      .addPage([595.28, 841.89])
+      .drawRectangle({ x: 40, y: 40, width: 100, height: 50 });
+  return Buffer.from(
+    await doc.save({ useObjectStreams: false, addDefaultPage: false }),
+  );
+}
+
+async function printedPages(actor: Session, orderId: string) {
+  const result = await http()
+    .get(orders + '/' + orderId + '/pdf')
+    .set(actor)
+    .expect(200);
+  return (await PDFDocument.load(result.body as Buffer)).getPageCount();
+}
+
+async function printWithReceipts(files: [Buffer, string][]) {
+  const officer = await sessionFor();
+  const { id } = await createOrder(officer);
+  const before = await printedPages(officer, id);
+  const fileIds = [];
+  for (const [bytes, name] of files)
+    fileIds.push(await uploadFile(officer, bytes, name));
+  await http()
+    .post(orders + '/' + id + '/receipts')
+    .set(officer)
+    .send({ fileIds })
+    .expect(201);
+  return { before, after: await printedPages(officer, id) };
+}
+
+it('prints JPG, PNG, and PDF receipts after the form', async () => {
+  const image = sharp({
+    create: { width: 40, height: 60, channels: 3, background: 'white' },
+  });
+  const { before, after } = await printWithReceipts([
+    [await image.clone().jpeg().toBuffer(), 'photo.jpg'],
+    [await receiptPdf(3), 'invoice.pdf'],
+    [await image.clone().png().toBuffer(), 'scan.png'],
+  ]);
+  expect(after).toBe(before + 5);
+});
+
+it('prints a placeholder page for an unreadable receipt', async () => {
+  const encrypted = Buffer.from(
+    (await receiptPdf(1))
+      .toString('latin1')
+      .replace(
+        'xref',
+        '99 0 obj\n<< /Filter /Standard /V 1 /R 2 >>\nendobj\nxref',
+      )
+      .replace('trailer\n<<', 'trailer\n<<\n/Encrypt 99 0 R'),
+    'latin1',
+  );
+  const { before, after } = await printWithReceipts([
+    [encrypted, 'locked.pdf'],
+    [await receiptPdf(0), 'empty.pdf'],
+  ]);
+  expect(after).toBe(before + 2);
+});
+
+it('prints a rotated phone photo and a long file name on one page each', async () => {
+  const photo = await sharp({
+    create: { width: 4000, height: 3000, channels: 3, background: 'white' },
+  })
+    .jpeg()
+    .withMetadata({ orientation: 6 })
+    .toBuffer();
+  const { before, after } = await printWithReceipts([
+    [photo, 'phone.jpg'],
+    [await receiptPdf(1), 'x'.repeat(251) + '.pdf'],
+  ]);
+  expect(after).toBe(before + 2);
 });

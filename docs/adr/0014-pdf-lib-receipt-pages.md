@@ -1,6 +1,6 @@
 # ADR-0014 pdf-lib for receipt pages in the job order printout
 
-Status — Accepted
+Status — Accepted; the page assembly in the second paragraph of the Decision is superseded by [ADR-0015](0015-pdfmake-receipt-frames.md)
 
 Date — 2026-12-23
 

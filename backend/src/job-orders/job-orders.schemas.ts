@@ -74,12 +74,10 @@ export const changeNumberSchema = z.strictObject({
   numberSeq,
   confirmWarnings: confirmWarningsSchema,
 });
-export const orderUpdateSchema = editable
-  .partial()
-  .extend({
-    dateStarted: storedDaySchema.nullish(),
-    dateCompleted: storedDaySchema.nullish(),
-  });
+export const orderUpdateSchema = editable.partial().extend({
+  dateStarted: storedDaySchema.nullish(),
+  dateCompleted: storedDaySchema.nullish(),
+});
 export const orderListSchema = paginationQuerySchema
   .extend({
     status: z.enum(JobOrderStatus).optional(),
