@@ -860,7 +860,7 @@
 | T-8.5 | Top load compliance pages and tutorials | frontend | T-8.4, T-1.8, T-1.10, T-5.2, T-7.4, T-7.9 | US-46, AC-06.1, AC-12.1 | #293 |
 | T-8.6 | Driver license renewals API | backend | T-2.1, T-1.9, T-5.1 | US-47, AC-25.1, AC-25.4, BR-41 | #298 |
 | T-8.7 | License history on the driver record | frontend | T-8.6, T-2.2, T-7.3 | US-47, AC-25.4 | #299 |
-| T-8.8 | Enhanced job order printout | backend | T-3.7 | AC-23.1 to AC-23.6 | |
+| T-8.8 | Enhanced job order printout | backend | T-3.7 | AC-23.1 to AC-23.6 | #332 |
 
 #### T-8.1: Editable job order numbers
 - **What:**
