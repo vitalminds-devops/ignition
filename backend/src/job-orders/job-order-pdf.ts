@@ -46,6 +46,18 @@ const PAGE_MARGINS: [number, number, number, number] = [40, 64, 40, 56];
 const PAGE_WIDTH = 595.28;
 const CONTENT_WIDTH = PAGE_WIDTH - PAGE_MARGINS[0] - PAGE_MARGINS[2];
 const ACCENT_BAR_HEIGHT = 5;
+const PAGE_BOTTOM = 841.89 - PAGE_MARGINS[3];
+// Keeps the pinned signatures a hair above the bottom margin so rounding never pushes them to a new page.
+const SLACK_BUFFER = 4;
+const SIGNATURE_GAP = 18;
+const SIGNATURE_COUNT = 5;
+const SIGNATURE_WIDTH =
+  (PAGE_WIDTH -
+    PAGE_MARGINS[0] -
+    PAGE_MARGINS[2] -
+    (SIGNATURE_COUNT - 1) * SIGNATURE_GAP) /
+  SIGNATURE_COUNT;
+const SIGNING_SPACE = 28;
 // In the empty middle of the page-1 header, so it never covers the approver or other details.
 const STAMP_POSITION = { x: 196, y: 20 };
 const MAX_HEADING_FILE_NAME = 80;
@@ -79,19 +91,6 @@ const gridLayout: CustomTableLayout = {
   vLineColor: () => HAIR,
   paddingTop: () => 4,
   paddingBottom: () => 4,
-};
-/** One hairline box around the whole table, no inner rules. */
-const outlineLayout: CustomTableLayout = {
-  hLineWidth: (row, node) =>
-    row === 0 || row === node.table.body.length ? 0.5 : 0,
-  vLineWidth: (column, node) =>
-    column === 0 || column === node.table.body[0].length ? 0.5 : 0,
-  hLineColor: () => HAIR,
-  vLineColor: () => HAIR,
-  paddingTop: () => 3,
-  paddingBottom: () => 3,
-  paddingLeft: () => 8,
-  paddingRight: () => 8,
 };
 // #, part code, material, remarks, qty, unit, unit price, amount.
 const MATERIAL_WIDTHS: (number | '*')[] = [14, 46, '*', 124, 24, 34, 50, 54];
@@ -152,11 +151,7 @@ interface Section {
   stack: Content[];
 }
 
-function section(
-  title: string,
-  options: { id?: string; width?: number } = {},
-): Section {
-  const width = options.width ?? CONTENT_WIDTH;
+function section(title: string, width = CONTENT_WIDTH): Section {
   return {
     margin: [0, 10, 0, 4],
     stack: [
@@ -179,7 +174,6 @@ function section(
         text: title.toUpperCase() + '   ',
         style: 'section',
         background: PAPER,
-        ...(options.id ? { id: options.id } : {}),
       },
     ],
   };
@@ -335,7 +329,7 @@ function materialsTable(data: PrintData): Content {
   // The section title is a header row so it repeats with the column headings on every page.
   const title: TableCell[] = [
     {
-      ...section('Materials', { width: CONTENT_WIDTH }),
+      ...section('Materials'),
       colSpan: MATERIAL_WIDTHS.length,
     },
     ...MATERIAL_WIDTHS.slice(1).map(() => ({})),
@@ -468,30 +462,6 @@ function receiptHeadingName(receipt: PrintReceipt): string {
   return shorten(receipt.fileName, MAX_HEADING_FILE_NAME);
 }
 
-function receiptList(receipts: PrintReceipt[]): Content[] {
-  if (receipts.length === 0) return [];
-  return [
-    section(
-      `Receipts · ${String(receipts.length)} attached, printed on the following pages`,
-    ),
-    {
-      table: {
-        widths: ['*', 'auto'],
-        body: receipts.map((receipt, index) => [
-          `${String(index + 1)} · ${receiptHeadingName(receipt)}`,
-          {
-            text: ['Page ', { pageReference: `receipt-${String(index + 1)}` }],
-            // Left-aligned: pdfmake reserves width for the page number before it's known.
-            color: MUTED,
-            fontSize: 8,
-          },
-        ]),
-      },
-      layout: outlineLayout,
-    },
-  ];
-}
-
 function notes(data: PrintData): Content[] {
   const rows: [string, string | null][] = [
     ['Returned', data.notes.returned],
@@ -505,15 +475,21 @@ function notes(data: PrintData): Content[] {
 function signatureLine(label: string, person: PrintSignatory | null): Content {
   return {
     stack: [
-      { text: label.toUpperCase(), style: 'label', color: ACCENT, bold: true },
-      { text: ' ', margin: [0, 18, 0, 0] },
+      {
+        text: label.toUpperCase(),
+        style: 'label',
+        color: ACCENT,
+        bold: true,
+        alignment: 'center',
+      },
+      { text: ' ', margin: [0, SIGNING_SPACE, 0, 0] },
       {
         canvas: [
           {
             type: 'line',
             x1: 0,
             y1: 0,
-            x2: 94,
+            x2: SIGNATURE_WIDTH,
             y2: 0,
             lineWidth: 0.75,
             lineColor: INK,
@@ -527,29 +503,40 @@ function signatureLine(label: string, person: PrintSignatory | null): Content {
         fontSize: 8,
         alignment: 'center',
       },
-      { text: 'Date: ____________', fontSize: 8, margin: [0, 6, 0, 0] },
+      {
+        text: 'Date: ____________',
+        fontSize: 8,
+        alignment: 'center',
+        margin: [0, 6, 0, 0],
+      },
     ],
   };
 }
 
-function signatures(data: PrintData): Content {
+/** `slack` points of space above the block push it down to the bottom of its page. */
+function signatures(data: PrintData, slack: number): Content[] {
   const { signatories } = data;
-  return {
-    unbreakable: true,
-    stack: [
-      section('Signatures'),
-      {
-        columns: [
-          signatureLine('Requested by', signatories.requestedBy),
-          signatureLine('Approved by', signatories.approvedBy),
-          signatureLine('Completed by', signatories.completedBy),
-          signatureLine('Noted by', null),
-          signatureLine('Received by', signatories.receivedBy),
-        ],
-        columnGap: 10,
-      },
-    ],
-  };
+  return [
+    {
+      unbreakable: true,
+      margin: [0, slack, 0, 0],
+      stack: [
+        section('Signatures'),
+        {
+          columns: [
+            signatureLine('Requested by', signatories.requestedBy),
+            signatureLine('Approved by', signatories.approvedBy),
+            signatureLine('Completed by', signatories.completedBy),
+            signatureLine('Noted by', null),
+            signatureLine('Received by', signatories.receivedBy),
+          ],
+          columnGap: SIGNATURE_GAP,
+        },
+      ],
+    },
+    // A marker right after the block, so the first layout pass can see where it ends.
+    { text: ' ', fontSize: 1, lineHeight: 1, id: 'signatures-end' },
+  ];
 }
 
 function receiptPages(receipts: PrintReceipt[]): Content[] {
@@ -566,7 +553,6 @@ function receiptPages(receipts: PrintReceipt[]): Content[] {
           {
             ...section(
               `Receipt ${String(index + 1)} of ${String(receipts.length)}`,
-              page === 0 ? { id: `receipt-${String(index + 1)}` } : {},
             ),
             margin: [0, 0, 0, 4],
           },
@@ -795,10 +781,20 @@ function footer(data: PrintData, rowPages: ReadonlyMap<number, number>) {
   };
 }
 
+/** What the first layout pass learns for the final one. */
+export interface FormLayout {
+  /** Material line number → the page it lands on. */
+  rowPages: ReadonlyMap<number, number>;
+  /** Free space below the signatures on their page, in points. */
+  signatureSlack: number;
+}
+
+const NO_LAYOUT: FormLayout = { rowPages: new Map(), signatureSlack: 0 };
+
 /** The job order printout as a pdfmake document: form pages, then one page per receipt page. */
 export function buildJobOrderDocument(
   data: PrintData,
-  rowPages: ReadonlyMap<number, number> = new Map(),
+  { rowPages, signatureSlack }: FormLayout = NO_LAYOUT,
 ): DocumentDefinition {
   return {
     pageSize: 'A4',
@@ -832,40 +828,43 @@ export function buildJobOrderDocument(
       materialsTable(data),
       section('Cost summary'),
       costSummary(data),
-      ...receiptList(data.receipts),
       ...notes(data),
-      signatures(data),
+      ...signatures(data, signatureSlack),
       ...receiptPages(data.receipts),
     ],
   };
 }
 
-/** Lays the document out once and records the page each material row lands on. */
-export async function collectRowPages(
-  data: PrintData,
-): Promise<Map<number, number>> {
+/** Lays the form out once: where each material row lands and how much room is left under the signatures. */
+export async function measureLayout(data: PrintData): Promise<FormLayout> {
   const rowPages = new Map<number, number>();
-  if (data.materials.length === 0) return rowPages;
-  // Receipts come after the materials table, so leaving them out can't move its rows.
+  let signaturesEnd = PAGE_BOTTOM;
+  // Receipts come after the form, so leaving them out can't move anything measured here.
   await pdfMake
     .createPdf({
       ...buildJobOrderDocument({ ...data, receipts: [] }),
       pageBreakBefore: (node) => {
         const lineNo = /^mat-(\d+)$/.exec(node.id ?? '')?.[1];
         if (lineNo) rowPages.set(Number(lineNo), node.startPosition.pageNumber);
+        if (node.id === 'signatures-end')
+          signaturesEnd = node.startPosition.top;
         return false;
       },
     })
     .getBuffer();
-  return rowPages;
+  return {
+    rowPages,
+    signatureSlack: Math.max(0, PAGE_BOTTOM - SLACK_BUFFER - signaturesEnd),
+  };
 }
 
 export async function renderJobOrderPdf(data: PrintData): Promise<Buffer> {
-  // pdfmake draws footers before page-break hooks run, so the subtotals need a first layout pass.
-  // Footers sit outside the content area, so both passes lay out the same pages.
-  const rowPages = await collectRowPages(data);
+  // pdfmake draws footers before page-break hooks run, and only a finished layout shows the space
+  // under the signatures, so both need a first pass. Footers sit outside the content area and the
+  // signature margin only fills space already empty, so both passes break pages the same way.
+  const layout = await measureLayout(data);
   const form = await pdfMake
-    .createPdf(buildJobOrderDocument(data, rowPages))
+    .createPdf(buildJobOrderDocument(data, layout))
     .getBuffer();
   return embedPdfReceipts(form, data.receipts);
 }

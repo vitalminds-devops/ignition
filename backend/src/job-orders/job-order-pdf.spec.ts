@@ -4,7 +4,7 @@ import pdfMake from 'pdfmake';
 import { expect, it } from 'vitest';
 import {
   buildJobOrderDocument,
-  collectRowPages,
+  measureLayout,
   placeReceiptImage,
   RECEIPT_FRAME,
   pageSubtotals,
@@ -181,12 +181,13 @@ it('shows the page number, print time, and printer in the footer', () => {
   expect(output).toContain('Ana Cruz');
 });
 
-it('lists each receipt with its page and starts each on a new page', () => {
+it('starts each receipt on a new page without listing them on the form', () => {
   const data = printData({
     receipts: [receipt('a.jpg'), receipt('b.pdf'), receipt('c.png')],
   });
   const all = nodes(buildJobOrderDocument(data).content);
-  expect(all.filter((node) => 'pageReference' in node)).toHaveLength(3);
+  expect(JSON.stringify(all)).not.toContain('RECEIPTS ·');
+  expect(all.filter((node) => 'pageReference' in node)).toHaveLength(0);
   const headings = all.filter((node) => node.pageBreak === 'before');
   expect(headings).toHaveLength(3);
   expect(JSON.stringify(headings[0])).toContain('RECEIPT 1 OF 3');
@@ -249,10 +250,10 @@ it('prints the page subtotal in the footer', () => {
     [2, 1],
     [3, 2],
   ]);
-  const doc = buildJobOrderDocument(
-    printData({ materials: threeLines }),
+  const doc = buildJobOrderDocument(printData({ materials: threeLines }), {
     rowPages,
-  );
+    signatureSlack: 0,
+  });
   const footer = doc.footer as (page: number, count: number) => unknown;
   const output = JSON.stringify(footer(1, 3));
   expect(output).toContain('Subtotal this page ');
@@ -266,7 +267,7 @@ it('records the page of every material row in a real layout', async () => {
     ...threeLines[0],
     lineNo: index + 1,
   }));
-  const rowPages = await collectRowPages(printData({ materials }));
+  const { rowPages } = await measureLayout(printData({ materials }));
   expect(rowPages.size).toBe(100);
   expect(rowPages.get(1)).toBe(1);
   expect(Math.max(...rowPages.values())).toBeGreaterThan(1);
@@ -321,7 +322,7 @@ it('lays out row pages without rendering the receipts', async () => {
     kind: 'image' as const,
     image: 'data:image/jpeg;base64,AAAA',
   };
-  const rowPages = await collectRowPages(printData({ receipts: [broken] }));
+  const { rowPages } = await measureLayout(printData({ receipts: [broken] }));
   expect(rowPages.get(1)).toBe(1);
 });
 
@@ -429,4 +430,56 @@ it('labels each page of a PDF receipt, even a single page', () => {
   expect(text(data)).toContain(
     'Uploaded 2026-12-06 by Maria Santos · page 1 of 1',
   );
+});
+
+const PAGE_BOTTOM = 841.89 - 56;
+
+async function signaturesEnd(data: PrintData, slack: number) {
+  let end: { top: number; page: number } | undefined;
+  let pages = 0;
+  await pdfMake
+    .createPdf({
+      ...buildJobOrderDocument(data, {
+        rowPages: new Map(),
+        signatureSlack: slack,
+      }),
+      pageBreakBefore: (node) => {
+        if (node.id === 'signatures-end')
+          end = {
+            top: node.startPosition.top,
+            page: node.startPosition.pageNumber,
+          };
+        pages = Math.max(pages, node.startPosition.pageNumber);
+        return false;
+      },
+    })
+    .getBuffer();
+  return { end, pages };
+}
+
+it('measures the free space below the signatures', async () => {
+  const { signatureSlack } = await measureLayout(printData());
+  const before = await signaturesEnd(printData(), 0);
+  expect(signatureSlack).toBeGreaterThan(100);
+  expect((before.end?.top ?? 0) + signatureSlack).toBeLessThanOrEqual(
+    PAGE_BOTTOM,
+  );
+});
+
+it('pins the signatures to the bottom of the page without adding a page', async () => {
+  const data = printData();
+  const { signatureSlack } = await measureLayout(data);
+  const before = await signaturesEnd(data, 0);
+  const after = await signaturesEnd(data, signatureSlack);
+  expect(after.end?.page).toBe(before.end?.page);
+  expect(after.pages).toBe(before.pages);
+  expect(after.end?.top ?? 0).toBeGreaterThan(PAGE_BOTTOM - 12);
+});
+
+it('centers the date line under each signature', () => {
+  const dates = nodes(buildJobOrderDocument(printData()).content).filter(
+    (node) => typeof node.text === 'string' && node.text.startsWith('Date:'),
+  );
+  expect(dates).toHaveLength(5);
+  expect(dates.every((node) => node.alignment === 'center')).toBe(true);
 });
