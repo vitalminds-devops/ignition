@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 3.5 · Updated 2026-12-22 · Owner: nodexmon
+> Status: Approved · Version 3.6 · Updated 2026-12-23 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -292,7 +292,12 @@ stateDiagram-v2
 - **AC-22.3** Given a job order that isn't Completed, when the officer removes a receipt, then it's removed and the removal is audited. Receipts on Completed job orders can't be removed.
 
 **US-23** As an office user, I want to print a job order so that it can be signed on paper.
-- **AC-23.1** Given any job order, when the user prints it, then they get an A4 page with the job order details, materials, totals, approval status, approver, and signature lines for requested by, approved by, and completed by.
+- **AC-23.1** Given any job order, when the user prints it, then they get an A4 job order form in titled sections with the job order and vehicle details, the work text, materials, totals, approval status, and approver, and a status stamp showing the current status and its date. (Changed by CR 2026-12-23.)
+- **AC-23.2** Given the printed form, then the first page's header has the company logo, company name and address, the title "Job order", the JO number, and a QR code that opens the job order in Ignition (sign-in and the usual access rules apply). Later pages repeat the company name, title, and JO number. Every page's footer shows "Page X of Y", the print date and time in Asia/Manila, and the name of the user who printed it. (Added by CR 2026-12-23.)
+- **AC-23.3** Given a job order whose materials or text don't fit on one page, when it's printed, then it continues onto more pages with nothing cut off, the materials table's column headings repeat on each page, and each page the table continues from shows that page's subtotal. (Added by CR 2026-12-23.)
+- **AC-23.4** Given the printed form, then it shows the vehicle's plate number, brand, model, ownership, category, and company; the materials table with the same fields as the job order form: line number, part code (a dash for lines not linked to a part), material, remarks, quantity, unit, unit price, and amount; a cost summary with the materials cost, other cost, total, and the total in words in pesos and centavos; and the return note, hold reason, and cancel reason when present. (Added by CR 2026-12-23.)
+- **AC-23.5** Given the printed form, then the signature block has lines for Requested by, Approved by, Completed by, Noted by, and Received by, each with a date line. Requested by, Approved by, and Completed by show the recorded user's name with their role as the designation, and Received by shows the job order's driver with "Driver". A line with no recorded person, and Noted by always, is left blank to fill in by hand. (Added by CR 2026-12-23.)
+- **AC-23.6** Given a job order with receipts, when it's printed, then the form lists them with the page each one starts on, and every receipt follows the form in upload order, each starting on a new page headed "Receipt N of M" with its file name, uploader, and upload date. JPG and PNG receipts print as an image scaled to fit the page, turned upright; PDF receipts print every page. A receipt that can't be read, such as a password-protected PDF, prints a page saying so with its file name, and the rest of the printout still prints. (Added by CR 2026-12-23.)
 
 **US-24** As an office user, I want to find job orders so that I can follow up on work.
 - **AC-24.1** Given the job order list, when the user filters by status, service type, vehicle, mechanic, or date requested, or searches by number or complaint, then matching job orders show with their total cost.
@@ -564,6 +569,7 @@ Edge cases and errors
 - [x] "With budget" flag: dropped. (Answered 2026-11-24)
 - [x] Partners: one shared list for vehicles and drivers (BR-35). (Answered 2026-11-24)
 - [x] Brand: a fresh look, designed in the UI flows. (Answered 2026-11-24)
+- [ ] Company name, address, and logo file for the job order printout header (AC-23.2). Assumption: they're fixed in the app, so changing them needs a code change. (Dev)
 
 ## 11. Glossary
 | Term | Meaning |
@@ -613,3 +619,4 @@ Edge cases and errors
 | 3.3 | 2026-12-17 | Let a Driver with no assigned vehicle pick Under repair and Under maintenance vehicles for a checklist: change AC-27.1a. The car wash picker already lists them (AC-31.1). The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
 | 3.4 | 2026-12-22 | Add top load as a third compliance type for vehicles marked Has top load, at the request of Ms. Medelyn Magundayao: change F3, AC-06.1, AC-12.1, BR-08, BR-11, and BR-12, and add US-46 (AC-46.1 to AC-46.4), BR-40, an edge case, and a glossary entry. The dev approved the [change request](README.md#change-requests) on 2026-12-22. |
 | 3.5 | 2026-12-22 | Add driver license renewals with a license history, requested by the dev: change F7, AC-25.1, and AC-25.4, and add US-47 (AC-47.1 to AC-47.5), BR-41, and F7 edge cases. The dev approved the [change request](README.md#change-requests) on 2026-12-22. |
+| 3.6 | 2026-12-23 | Enhance the printable job order, a team suggestion: change AC-23.1 and add AC-23.2 to AC-23.6 for a company header with a verification QR code, a status stamp, a page footer, multiple pages with nothing cut off, vehicle details, materials laid out like the form, a cost summary with the amount in words, notes, a five-line signature block with dates and designations, and the attached receipts printed after the form. The dev approved the [change request](README.md#change-requests) on 2026-12-23. |

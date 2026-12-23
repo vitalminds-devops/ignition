@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.11 · Updated 2026-12-23 · Owner: nodexmon · Based on PRD v3.1
+> Status: Approved · Version 0.12 · Updated 2026-12-23 · Owner: nodexmon · Based on PRD v3.1
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -37,6 +37,7 @@ flowchart LR
 |---|---|---|---|
 | Excel reports (F13, US-39) | `exceljs` streaming writer | Approved list | – |
 | Printable job order, A4 (US-23) | `pdfmake` | Approved list | – |
+| Receipt pages appended to the job order printout (AC-23.6) | `pdf-lib` (MIT, pure JavaScript) | New pick, approved by the dev 2026-12-23 | [ADR-0014](adr/0014-pdf-lib-receipt-pages.md) |
 | Expiry reminder email (F4) | `nodemailer` over SMTP, MJML templates (`mjml`) | Approved list | [ADR-0005](adr/0005-email-swappable-sender.md) |
 | Password hashing (F1) | `argon2` (argon2id) | Approved list | – |
 | Session tokens (F1) | Built-in `crypto` (random bytes, SHA-256) | Platform | [ADR-0002](adr/0002-auth-server-sessions.md) |
@@ -441,3 +442,4 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.9 | 2026-12-15 | Extend tutorial entry points to all authorized action workflows, including those with immediate effects. Approved by the dev on 2026-12-15. |
 | 0.10 | 2026-12-17 | Describe hand-entered job order numbers: the counter moves past them and duplicates return 409 (PRD v3.1, AC-17.4 to AC-17.6). Approved by the dev on 2026-12-17. |
 | 0.11 | 2026-12-23 | Describe driver license entries, the cached current license written by `recalculateCurrentLicense`, and their permissions and reminders (#298). |
+| 0.12 | 2026-12-23 | Print job order receipts after the form: pdfmake builds the form, `sharp` normalizes JPG and PNG receipts, and `pdf-lib` appends PDF receipt pages (PRD v3.6, AC-23.6). See ADR-0014, approved by the dev on 2026-12-23. |
