@@ -113,7 +113,9 @@ it('prints the header, signature labels, and the total in words', () => {
   const output = text(printData());
   for (const expected of [
     'JO-2026-0137',
-    '[Company name]',
+    'MyFi Network Inc.',
+    'VRA Bldg., Roxas Drive corner Gumamela Street,',
+    'Brgy. Lumang Bayan, Calapan City, Oriental Mindoro',
     'REQUESTED BY',
     'APPROVED BY',
     'COMPLETED BY',
@@ -371,7 +373,7 @@ it('formats the odometer and quantities like the job order form', () => {
 
 it('draws the status stamp as an angled SVG', () => {
   const svg = nodes(buildJobOrderDocument(printData()).content).find(
-    (node) => typeof node.svg === 'string',
+    (node) => typeof node.svg === 'string' && node.svg.includes('rotate('),
   );
   expect(svg?.svg).toContain('COMPLETED');
   expect(svg?.svg).toContain('2026-12-09');
@@ -491,7 +493,7 @@ it('places the stamp the same way every time for one job order', () => {
   expect(stampStyle('order-a')).not.toEqual(stampStyle('order-b'));
 });
 
-it('keeps every stamp tilt and offset within the empty header space', () => {
+it('keeps every stamp tilt and offset over the Noted by column', () => {
   const ids = Array.from(
     { length: 200 },
     (_, index) => `order-${String(index)}`,
@@ -499,10 +501,10 @@ it('keeps every stamp tilt and offset within the empty header space', () => {
   for (const style of ids.map(stampStyle)) {
     expect(style.angle).toBeGreaterThanOrEqual(-12);
     expect(style.angle).toBeLessThanOrEqual(-4);
-    expect(style.x).toBeGreaterThanOrEqual(186);
-    expect(style.x).toBeLessThanOrEqual(206);
-    expect(style.y).toBeGreaterThanOrEqual(16);
-    expect(style.y).toBeLessThanOrEqual(24);
+    expect(style.x).toBeGreaterThanOrEqual(289);
+    expect(style.x).toBeLessThanOrEqual(309);
+    expect(style.y).toBeGreaterThanOrEqual(-28);
+    expect(style.y).toBeLessThanOrEqual(-20);
     expect(style.opacity).toBeGreaterThanOrEqual(0.75);
     expect(style.opacity).toBeLessThanOrEqual(0.9);
   }
@@ -512,7 +514,7 @@ it('keeps every stamp tilt and offset within the empty header space', () => {
 
 it('draws the stamp with a worn double border', () => {
   const svg = nodes(buildJobOrderDocument(printData()).content).find(
-    (node) => typeof node.svg === 'string',
+    (node) => typeof node.svg === 'string' && node.svg.includes('rotate('),
   )?.svg as string;
   const style = stampStyle(printData().id);
   expect(svg).toContain(`rotate(${style.angle.toFixed(2)}`);
@@ -528,4 +530,33 @@ it('shrinks long status labels to fit inside the stamp', () => {
     expect(
       label.length * (stampFontSize(label) * 0.68 + 2),
     ).toBeLessThanOrEqual(104);
+});
+
+it('draws the MyFi logo in the first-page header', () => {
+  const svgs = nodes(buildJobOrderDocument(printData()).content)
+    .map((node) => node.svg)
+    .filter((svg): svg is string => typeof svg === 'string');
+  const logo = svgs.find((svg) =>
+    svg.includes('<title>MyFi Network Inc.</title>'),
+  );
+  expect(logo).toBeDefined();
+  expect(logo).not.toContain('<rect');
+});
+
+it('names the company in the header of later pages', () => {
+  const doc = buildJobOrderDocument(printData());
+  const header = doc.header as (page: number) => unknown;
+  expect(JSON.stringify(header(2))).toContain('MyFi Network Inc.');
+  expect(header(1)).toBeNull();
+});
+
+it('stamps the signature block, not the header', () => {
+  const content = buildJobOrderDocument(printData()).content as unknown[];
+  expect(JSON.stringify(content[0])).not.toContain('rotate(');
+  const block = nodes(content).find((node) => node.unbreakable === true);
+  const stamp = nodes(block).find(
+    (node) => typeof node.svg === 'string' && node.svg.includes('rotate('),
+  );
+  expect(stamp?.relativePosition).toBeDefined();
+  expect(stamp?.absolutePosition).toBeUndefined();
 });
