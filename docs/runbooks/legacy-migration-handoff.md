@@ -148,6 +148,30 @@ pnpm.cmd run migration development-plan --as-of 2026-12-03
 - [ ] Execute once, verify immediately, and publish an aggregate reconciliation summary to the owner. Keep source and per-record evidence private. Record all deferrals so they can be reviewed later.
 - [ ] After sign-off, remove temporary access through the normal access process and retain evidence according to the project's retention rules. Keep the original source read-only.
 
+## 7. Legacy car wash import
+
+**Owner** Backend engineer prepares. The operator runs each environment: development, then staging, then production.
+
+Source: the legacy car wash export (an HTML `.xls` export of 54 rows) and its `car_wash/` photos, kept in the ignored `migration-workspace/carwash-legacy/`. The main legacy batch didn't cover car washes. The importer works through the API as an office user (Admin or Maintenance Officer). Each wash is a `POST /files` (`CAR_WASH_PHOTO`) followed by `POST /car-washes`. The app's validation, thumbnails, audit log, and storage apply unchanged.
+
+Decisions (#328):
+- Double-submits are rows with the same vehicle, wash date, driver, and identical photo bytes. Only the first is imported, which turns 54 rows into 46 washes.
+- Two rows from December 2025 have no photo. Each gets a generated "No photo – legacy record" placeholder image, and its notes start with `[Legacy import: no photo in legacy system]`. The driver name comes from the legacy notes.
+- One photo used for two different wash dates is imported for both washes.
+- Every imported wash's notes start with `[Legacy import]`. The wash date is preserved. Created by and created at are the importer account and the run time.
+- Photos that no row references aren't imported.
+
+Prerequisites per environment: every plate and driver exists, and the vehicles are company vehicles in service. Legacy driver names map to Ignition drivers through a reviewed `migration-workspace/carwash-legacy/driver-map.json`.
+
+From `backend/`, with `IMPORT_API_URL`, `IMPORT_USERNAME`, and `IMPORT_PASSWORD` set for the target environment:
+
+```powershell
+pnpm.cmd run car-washes:import-legacy ../migration-workspace/carwash-legacy
+pnpm.cmd run car-washes:import-legacy ../migration-workspace/carwash-legacy --execute
+```
+
+The default is a dry run. It resolves every vehicle and driver, checks photo type and size, and lists washes that already exist. It writes nothing. `--execute` skips washes already present for the same vehicle, date, and driver, so a rerun after an interruption is safe. Review the dry run before each execute, and confirm a fresh backup first on staging and production.
+
 ## Recovery decision for any stopped run
 
 1. Record the run ID or plan fingerprint and retain the file manifest, logs, and database tracking state.
