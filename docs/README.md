@@ -40,13 +40,13 @@ The `1.0.0` release baseline is recorded in the [`v1.0.0` tag](https://github.co
 
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
-| PRD | [prd.md](prd.md) | Approved | 3.5 | 2026-12-22 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.11 | 2026-12-23 |
+| PRD | [prd.md](prd.md) | Approved | 3.6 | 2026-12-23 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.12 | 2026-12-23 |
 | Data model | [data-model.md](data-model.md) | Approved | 0.4 | 2026-12-23 |
 | API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.4 | 2026-12-23 |
 | UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.7 | 2026-12-23 |
 | Test plan | [test-plan.md](test-plan.md) | Approved | 0.5 | 2026-12-23 |
-| Build plan | [build-plan.md](build-plan.md) | Approved | 0.18 | 2026-12-22 |
+| Build plan | [build-plan.md](build-plan.md) | Approved | 0.19 | 2026-12-23 |
 
 Statuses progress from Not started to Draft to Approved. Standalone edits to an Approved document return it to Draft for review. Release entries retain the status of the document because the task PRs approved the changes.
 
@@ -78,6 +78,7 @@ Statuses progress from Not started to Draft to Approved. Standalone edits to an 
 | [0011](adr/0011-minio-upload-storage.md) | Private upload storage in MinIO | Accepted |
 | [0012](adr/0012-mariadb-snapshot-reader.md) | MariaDB snapshot reader for the legacy migration CLI | Accepted |
 | [0013](adr/0013-browser-tour-preferences.md) | Browser-local tutorial preferences | Accepted |
+| [0014](adr/0014-pdf-lib-receipt-pages.md) | pdf-lib for receipt pages in the job order printout | Accepted |
 
 ## Change requests
 Client requests made after planning, one row each, logged by `/change-request`. Decisions: Already covered, Accepted, Later, Declined, Ask the client.
@@ -93,6 +94,7 @@ Client requests made after planning, one row each, logged by `/change-request`. 
 | 2026-12-17 | Show all vehicles in the Driver's car wash picker, including Under repair and Under maintenance. | Already covered | AC-31.1 | — |
 | 2026-12-22 | Top load compliance. Requested by Ms. Medelyn Magundayao, relayed by the dev: “add topload compliance. its another compliance besides OR CR and insurance.” Approved scope: a third compliance type for vehicles marked Has top load, with periods, a reference number, and one document like insurance; it counts toward overall compliance and reminders; Not applicable when the flag is off, keeping existing periods. | Accepted | F3, US-46, AC-06.1, AC-12.1, BR-08, BR-11, BR-12, BR-40 | T-8.4, T-8.5 (M8) |
 | 2026-12-22 | Driver license renewals. Request from the dev: “add also a feature for renewal of license similar to registrations/insurance/topload where we just add renewed license.” Approved scope: Admins and Fleet Officers add a renewed license with a later expiry and new front and back images; earlier licenses stay in a License history; entries can be edited or voided; number, type, and issue date stay on the driver; existing licenses become each driver's first entry. | Accepted | F7, US-47, AC-25.1, AC-25.4, BR-41 | T-8.6, T-8.7 (M8) |
+| 2026-12-23 | Enhanced job order printout. Team suggestion from the dev: “lets enhance the job order printable.” Approved scope: a titled-section form with a fixed company logo, name, and address header, a verification QR code, a status stamp, and a page footer (page X of Y, printed on and by); multiple pages with nothing cut off; vehicle details, a materials table that matches the form (line number, part code, remarks), a cost summary with the amount in words, and notes; Requested, Approved, Completed, Noted, and Received by lines with dates and role designations; every attached receipt printed after the form, with pdf-lib for PDF receipts (ADR-0014). | Accepted | AC-23.1 to AC-23.6, ADR-0014 | T-8.8 (M8) |
 | 2026-11-27 | Use Windows and local PostgreSQL for development, with manual health checks | Accepted | M0 | T-0.14 (#15) |
 | 2026-11-27 | Waive branch protection for the private repository | Accepted | M0 | T-0.1 (#2), T-0.6 (#7) |
 | 2026-12-05 | Compliance document preview and download. Client wording relayed by the dev: “Client wants the view document to be viewable in the system with a spearate download button.” | Accepted | AC-12.2 to AC-12.4 | T-1.12 (M1) |
