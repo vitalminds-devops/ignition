@@ -27,6 +27,7 @@
     "db:wipe:volume": "tsx prisma/seed-volume.ts --wipe",
     "migration": "tsx scripts/migration/cli.ts",
     "uploads:copy-to-s3": "tsx scripts/copy-uploads-to-s3.ts",
+    "car-washes:import-legacy": "tsx scripts/import-legacy-car-washes.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
