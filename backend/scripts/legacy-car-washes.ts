@@ -120,6 +120,43 @@ export function planWashes(
   return { washes, duplicates };
 }
 
+const MAX_INPUT_PIXELS = 40_000_000;
+
+/**
+ * Runs the server's thumbnail step on a photo. Some legacy uploads were cut
+ * short: they fail that strict decode but still decode leniently in full, so
+ * those JPEGs are re-encoded (EXIF kept) instead of being rejected.
+ */
+export async function preparePhoto(
+  data: Buffer,
+  isJpeg: boolean,
+): Promise<{ data: Buffer; isRepaired: boolean }> {
+  const isDecodable = await sharp(data, { limitInputPixels: MAX_INPUT_PIXELS })
+    .autoOrient()
+    .resize({
+      width: 320,
+      height: 320,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
+    .jpeg()
+    .toBuffer()
+    .then(
+      () => true,
+      () => false,
+    );
+  if (isDecodable) return { data, isRepaired: false };
+  if (!isJpeg) throw new Error('the image cannot be decoded');
+  const repaired = await sharp(data, {
+    failOn: 'none',
+    limitInputPixels: MAX_INPUT_PIXELS,
+  })
+    .keepMetadata()
+    .jpeg({ quality: 90 })
+    .toBuffer();
+  return { data: repaired, isRepaired: true };
+}
+
 export function sha256(data: Buffer): string {
   return createHash('sha256').update(data).digest('hex');
 }

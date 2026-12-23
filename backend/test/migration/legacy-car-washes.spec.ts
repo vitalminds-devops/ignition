@@ -4,6 +4,7 @@ import {
   normalizeName,
   parseLegacyExport,
   planWashes,
+  preparePhoto,
   renderNoPhotoPlaceholder,
   type LegacyRow,
 } from '../../scripts/legacy-car-washes.js';
@@ -155,5 +156,45 @@ describe('renderNoPhotoPlaceholder', () => {
       format: 'png',
       width: 800,
     });
+  });
+});
+
+describe('preparePhoto', () => {
+  async function jpeg(): Promise<Buffer> {
+    return sharp({
+      create: {
+        width: 256,
+        height: 256,
+        channels: 3,
+        background: '#888',
+        noise: { type: 'gaussian', mean: 128, sigma: 30 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+  }
+
+  it('passes an intact photo through unchanged', async () => {
+    const data = await jpeg();
+
+    expect(await preparePhoto(data, true)).toEqual({ data, isRepaired: false });
+  });
+
+  it('re-encodes a truncated JPEG into one the server accepts', async () => {
+    const data = await jpeg();
+    const truncated = data.subarray(0, data.length - 500);
+
+    const photo = await preparePhoto(truncated, true);
+
+    expect(photo.isRepaired).toBe(true);
+    expect(await preparePhoto(photo.data, true)).toMatchObject({
+      isRepaired: false,
+    });
+  });
+
+  it('rejects an undecodable PNG', async () => {
+    await expect(
+      preparePhoto(Buffer.from('not an image'), false),
+    ).rejects.toThrow('cannot be decoded');
   });
 });

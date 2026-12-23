@@ -6,6 +6,7 @@ import {
   normalizeName,
   parseLegacyExport,
   planWashes,
+  preparePhoto,
   renderNoPhotoPlaceholder,
   sha256,
   type PlannedWash,
@@ -54,6 +55,7 @@ interface Target {
   driverId?: string;
   problems: string[];
   exists: boolean;
+  isRepaired?: boolean;
 }
 
 class Api {
@@ -116,19 +118,28 @@ class Api {
   }
 }
 
-async function checkPhoto(
+async function loadPhoto(
   path: string,
   name: string,
-): Promise<string | undefined> {
-  const data = await readFile(path).catch(() => undefined);
-  if (!data) return `photo ${name} is missing`;
-  if (data.length > MAX_PHOTO_BYTES) return `photo ${name} is over 5 MiB`;
-  const type = await fileTypeFromBuffer(data);
+): Promise<{ data: Buffer; isRepaired: boolean }> {
+  const original = await readFile(path).catch(() => undefined);
+  if (!original) throw new Error(`photo ${name} is missing`);
+  const type = await fileTypeFromBuffer(original);
   if (
     !type ||
     !PHOTO_EXTENSIONS[type.mime]?.includes(extname(name).toLowerCase())
   )
-    return `photo ${name} is not a JPEG or PNG matching its extension`;
+    throw new Error(
+      `photo ${name} is not a JPEG or PNG matching its extension`,
+    );
+  const photo = await preparePhoto(original, type.mime === 'image/jpeg').catch(
+    (error: unknown) => {
+      throw new Error(`photo ${name}: ${(error as Error).message}`);
+    },
+  );
+  if (photo.data.length > MAX_PHOTO_BYTES)
+    throw new Error(`photo ${name} is over 5 MiB`);
+  return photo;
 }
 
 async function resolveVehicle(api: Api, plate: string) {
@@ -169,11 +180,14 @@ async function resolveTarget(
 ): Promise<Target> {
   const target: Target = { wash, problems: [], exists: false };
   if (wash.photo) {
-    const problem = await checkPhoto(
-      join(context.photos, wash.photo),
-      wash.photo,
+    await loadPhoto(join(context.photos, wash.photo), wash.photo).then(
+      ({ isRepaired }) => {
+        target.isRepaired = isRepaired;
+      },
+      (error: unknown) => {
+        target.problems.push((error as Error).message);
+      },
     );
-    if (problem) target.problems.push(problem);
   }
   if (wash.location.length === 0 || wash.location.length > 100)
     target.problems.push('location must be 1–100 characters');
@@ -213,7 +227,7 @@ async function importWash(
 ): Promise<void> {
   const { wash, plateNumber = wash.plate } = target;
   const [data, name] = wash.photo
-    ? [await readFile(join(photos, wash.photo)), wash.photo]
+    ? [(await loadPhoto(join(photos, wash.photo), wash.photo)).data, wash.photo]
     : [
         await renderNoPhotoPlaceholder(plateNumber, wash.washDate),
         `legacy-no-photo-${wash.washDate}.png`,
@@ -271,7 +285,9 @@ function formatTarget(target: Target): string {
     ? `BLOCKED: ${target.problems.join('; ')}`
     : target.exists
       ? 'EXISTS, skipped'
-      : 'ready';
+      : target.isRepaired
+        ? 'ready (truncated photo repaired)'
+        : 'ready';
   return `${wash.plate.padEnd(8)} ${wash.washDate}  ${photo.padEnd(26)} ${status}`;
 }
 
