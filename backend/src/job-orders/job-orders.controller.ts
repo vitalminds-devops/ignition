@@ -20,6 +20,7 @@ import { JobOrderLifecycleService } from './job-order-lifecycle.service.js';
 import type { TransitionInput } from './job-order-lifecycle.service.js';
 import { JobOrderReceiptsService } from './job-order-receipts.service.js';
 import { renderJobOrderPdf } from './job-order-pdf.js';
+import { JobOrderPrintService } from './job-order-print.js';
 import {
   attachReceiptsSchema,
   changeNumberSchema,
@@ -50,6 +51,7 @@ export class JobOrdersController {
     private readonly orders: JobOrdersService,
     private readonly lifecycle: JobOrderLifecycleService,
     private readonly receipts: JobOrderReceiptsService,
+    private readonly print: JobOrderPrintService,
   ) {}
 
   @Get()
@@ -220,10 +222,10 @@ export class JobOrdersController {
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   async pdf(@Param(...id) orderId: string) {
-    const order = await this.orders.get(orderId);
-    return new StreamableFile(await renderJobOrderPdf(order), {
+    const data = await this.print.load(orderId);
+    return new StreamableFile(await renderJobOrderPdf(data), {
       type: 'application/pdf',
-      disposition: `inline; filename="${order.number}.pdf"`,
+      disposition: `inline; filename="${data.number}.pdf"`,
     });
   }
 }

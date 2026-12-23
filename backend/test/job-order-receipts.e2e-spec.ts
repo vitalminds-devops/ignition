@@ -240,7 +240,7 @@ it('counts non-cancelled vehicle job orders within inclusive requested dates', a
   });
 });
 
-it('returns a one-page A4 PDF for a large order', async () => {
+it('returns a multi-page A4 PDF with every material for a large order', async () => {
   const [officer, driver] = await Promise.all([
     sessionFor(),
     sessionFor('DRIVER'),
@@ -268,6 +268,9 @@ it('returns a one-page A4 PDF for a large order', async () => {
     .expect(200);
   const pdf = (result.body as Buffer).toString('latin1');
   expect(pdf).toMatch(/^%PDF-/);
-  expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(1);
-  expect(pdf).toMatch(/\/MediaBox \[0 0 595\.28 841\.89\]/);
+  const pages = pdf.match(/\/Type \/Page\b/g) ?? [];
+  expect(pages.length).toBeGreaterThan(1);
+  expect(pdf.match(/\/MediaBox \[0 0 595\.28 841\.89\]/g)).toHaveLength(
+    pages.length,
+  );
 });

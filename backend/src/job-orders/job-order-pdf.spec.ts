@@ -1,0 +1,210 @@
+import { expect, it } from 'vitest';
+import { buildJobOrderDocument, renderJobOrderPdf } from './job-order-pdf.js';
+import type { PrintData, PrintReceipt } from './job-order-print.js';
+
+const officer = { name: 'Maria Santos', designation: 'Motorpool Supervisor' };
+
+function printData(overrides: Partial<PrintData> = {}): PrintData {
+  return {
+    id: '3f2a9c1e-0000-4000-8000-000000000137',
+    number: 'JO-2026-0137',
+    status: 'COMPLETED',
+    serviceType: 'REPAIR',
+    dateRequested: '2026-12-02',
+    dateStarted: '2026-12-03',
+    dateCompleted: '2026-12-09',
+    odometer: '84215.0',
+    complaint: 'Grinding noise when braking',
+    diagnosis: 'Pads worn',
+    workDescription: 'Replace pads',
+    remarks: null,
+    approval: 'Approved · Ramon Reyes',
+    driverName: 'Juan Dela Cruz',
+    mechanicName: 'Pedro Villanueva',
+    vehicle: {
+      plateNumber: 'NBX 4821',
+      brand: 'Toyota',
+      model: 'Hilux',
+      ownership: 'Company',
+      category: 'Pickup',
+      company: 'Sample Vehicle Co.',
+    },
+    materials: [
+      {
+        lineNo: 1,
+        partCode: 'SP-00112',
+        description: 'Front brake pad set',
+        remarks: 'Bought from the Calapan supplier',
+        quantity: '1.00',
+        unit: 'Set',
+        unitPrice: '2850.00',
+        lineTotal: '2850.00',
+      },
+      {
+        lineNo: 2,
+        partCode: null,
+        description: 'Shop rag',
+        remarks: null,
+        quantity: '5.00',
+        unit: 'Pieces',
+        unitPrice: '25.00',
+        lineTotal: '125.00',
+      },
+    ],
+    costs: { materials: '41460.50', other: '3500.00', total: '44960.50' },
+    notes: { returned: null, onHold: null, cancelled: null },
+    signatories: {
+      requestedBy: officer,
+      approvedBy: { name: 'Ramon Reyes', designation: 'Admin' },
+      completedBy: officer,
+      receivedBy: { name: 'Juan Dela Cruz', designation: 'Driver' },
+    },
+    stamp: { label: 'Completed', date: '2026-12-09' },
+    qrUrl: 'https://ignition.example.com/job-orders/3f2a9c1e',
+    printedBy: 'Ana Cruz',
+    printedAt: '2026-12-23 10:42',
+    receipts: [],
+    ...overrides,
+  };
+}
+
+function receipt(fileName: string): PrintReceipt {
+  return {
+    fileName,
+    uploadedBy: 'Maria Santos',
+    uploadedOn: '2026-12-06',
+    kind: 'unreadable',
+    pageCount: 1,
+  };
+}
+
+function nodes(value: unknown): Record<string, unknown>[] {
+  if (Array.isArray(value)) return value.flatMap(nodes);
+  if (value === null || typeof value !== 'object') return [];
+  const node = value as Record<string, unknown>;
+  return [node, ...Object.values(node).flatMap(nodes)];
+}
+
+function text(data: PrintData) {
+  return JSON.stringify(buildJobOrderDocument(data));
+}
+
+function materialsTable(data: PrintData) {
+  const table = nodes(buildJobOrderDocument(data).content).find(
+    (node) =>
+      (node.table as { widths?: unknown[] } | undefined)?.widths?.length === 8,
+  );
+  return (table?.table as { body: unknown[][] }).body;
+}
+
+it('prints the header, signature labels, and the total in words', () => {
+  const output = text(printData());
+  for (const expected of [
+    'JO-2026-0137',
+    '[Company name]',
+    'Requested by',
+    'Approved by',
+    'Completed by',
+    'Noted by',
+    'Received by',
+    'Forty-four thousand nine hundred sixty pesos and fifty centavos only',
+  ])
+    expect(output).toContain(expected);
+});
+
+it('links the QR code to the job order page', () => {
+  const qr = nodes(buildJobOrderDocument(printData()).content).find(
+    (node) => 'qr' in node,
+  );
+  expect(qr?.qr).toBe('https://ignition.example.com/job-orders/3f2a9c1e');
+});
+
+it('prints dashes for a typed material line without remarks', () => {
+  const row = materialsTable(printData())[2];
+  expect(JSON.stringify(row[1])).toContain('—');
+  expect(JSON.stringify(row[3])).toContain('—');
+  expect(JSON.stringify(row[2])).toContain('Shop rag');
+});
+
+it('keeps every signature line when nobody approved or completed', () => {
+  const data = printData({
+    status: 'DRAFT',
+    approval: 'Not approved',
+    signatories: {
+      requestedBy: officer,
+      approvedBy: null,
+      completedBy: null,
+      receivedBy: null,
+    },
+  });
+  const output = text(data);
+  for (const label of [
+    'Requested by',
+    'Approved by',
+    'Completed by',
+    'Noted by',
+    'Received by',
+  ])
+    expect(output).toContain(label);
+  expect(output).not.toContain('Ramon Reyes');
+  expect(output.match(/Date: _+/g)).toHaveLength(5);
+});
+
+it('prints notes only when the job order has them', () => {
+  expect(text(printData())).not.toContain('NOTES');
+  const cancelled = text(
+    printData({
+      notes: { returned: null, onHold: null, cancelled: 'Vehicle sold' },
+    }),
+  );
+  expect(cancelled).toContain('NOTES');
+  expect(cancelled).toContain('Vehicle sold');
+});
+
+it('shows the page number, print time, and printer in the footer', () => {
+  const doc = buildJobOrderDocument(printData());
+  const footer = doc.footer as (page: number, count: number) => unknown;
+  const output = JSON.stringify(footer(2, 5));
+  expect(output).toContain('Page 2 of 5');
+  expect(output).toContain('2026-12-23 10:42 (Asia/Manila)');
+  expect(output).toContain('Ana Cruz');
+});
+
+it('lists each receipt with its page and starts each on a new page', () => {
+  const data = printData({
+    receipts: [receipt('a.jpg'), receipt('b.pdf'), receipt('c.png')],
+  });
+  const all = nodes(buildJobOrderDocument(data).content);
+  expect(all.filter((node) => 'pageReference' in node)).toHaveLength(3);
+  const headings = all.filter((node) => node.pageBreak === 'before');
+  expect(headings).toHaveLength(3);
+  expect(JSON.stringify(headings[0])).toContain('Receipt 1 of 3');
+});
+
+function pageCount(pdf: Buffer): number {
+  return pdf.toString('latin1').match(/\/Type \/Page\b/g)?.length ?? 0;
+}
+
+it('runs a long job order onto more A4 pages instead of cutting it off', async () => {
+  const materials = Array.from({ length: 100 }, (_, index) => ({
+    lineNo: index + 1,
+    partCode: null,
+    description: `Material ${String(index + 1)}`,
+    remarks: null,
+    quantity: '1.00',
+    unit: 'ea',
+    unitPrice: '2.00',
+    lineTotal: '2.00',
+  }));
+  const pdf = await renderJobOrderPdf(
+    printData({
+      complaint: 'Inspect and replace components. '.repeat(150),
+      materials,
+    }),
+  );
+  const pages = pageCount(pdf);
+  expect(pages).toBeGreaterThan(1);
+  expect(
+    pdf.toString('latin1').match(/\/MediaBox \[0 0 595\.28 841\.89\]/g),
+  ).toHaveLength(pages);
+});
