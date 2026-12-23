@@ -7,6 +7,8 @@ import {
   measureLayout,
   placeReceiptImage,
   RECEIPT_FRAME,
+  stampFontSize,
+  stampStyle,
   pageSubtotals,
   renderJobOrderPdf,
 } from './job-order-pdf.js';
@@ -482,4 +484,48 @@ it('centers the date line under each signature', () => {
   );
   expect(dates).toHaveLength(5);
   expect(dates.every((node) => node.alignment === 'center')).toBe(true);
+});
+
+it('places the stamp the same way every time for one job order', () => {
+  expect(stampStyle('order-a')).toEqual(stampStyle('order-a'));
+  expect(stampStyle('order-a')).not.toEqual(stampStyle('order-b'));
+});
+
+it('keeps every stamp tilt and offset within the empty header space', () => {
+  const ids = Array.from(
+    { length: 200 },
+    (_, index) => `order-${String(index)}`,
+  );
+  for (const style of ids.map(stampStyle)) {
+    expect(style.angle).toBeGreaterThanOrEqual(-12);
+    expect(style.angle).toBeLessThanOrEqual(-4);
+    expect(style.x).toBeGreaterThanOrEqual(186);
+    expect(style.x).toBeLessThanOrEqual(206);
+    expect(style.y).toBeGreaterThanOrEqual(16);
+    expect(style.y).toBeLessThanOrEqual(24);
+    expect(style.opacity).toBeGreaterThanOrEqual(0.75);
+    expect(style.opacity).toBeLessThanOrEqual(0.9);
+  }
+  const angles = new Set(ids.map((id) => stampStyle(id).angle.toFixed(1)));
+  expect(angles.size).toBeGreaterThan(20);
+});
+
+it('draws the stamp with a worn double border', () => {
+  const svg = nodes(buildJobOrderDocument(printData()).content).find(
+    (node) => typeof node.svg === 'string',
+  )?.svg as string;
+  const style = stampStyle(printData().id);
+  expect(svg).toContain(`rotate(${style.angle.toFixed(2)}`);
+  expect(svg.match(/<rect /g)).toHaveLength(2);
+  expect(svg.match(/<circle /g)?.length).toBe(style.speckles.length);
+  expect(style.speckles.length).toBeGreaterThan(0);
+});
+
+it('shrinks long status labels to fit inside the stamp', () => {
+  expect(stampFontSize('DRAFT')).toBe(14);
+  // Roboto caps run about 0.68 em wide, plus 2 pt letter spacing, inside a 104 pt border.
+  for (const label of ['FOR APPROVAL', 'IN PROGRESS', 'COMPLETED', 'CANCELLED'])
+    expect(
+      label.length * (stampFontSize(label) * 0.68 + 2),
+    ).toBeLessThanOrEqual(104);
 });

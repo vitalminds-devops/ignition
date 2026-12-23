@@ -59,7 +59,17 @@ const SIGNATURE_WIDTH =
   SIGNATURE_COUNT;
 const SIGNING_SPACE = 28;
 // In the empty middle of the page-1 header, so it never covers the approver or other details.
-const STAMP_POSITION = { x: 196, y: 20 };
+const STAMP_SPOT = { x: 196, y: 20 };
+// Small enough that the stamp stays clear of the company name and the JO number.
+const STAMP_JITTER = { x: 10, y: 4 };
+const STAMP_TILT = { min: -12, max: -4 };
+const STAMP_OPACITY = { min: 0.75, max: 0.9 };
+const STAMP_SPECKLES = 14;
+const STAMP_TEXT_WIDTH = 104;
+const STAMP_LETTER_SPACING = 2;
+const STAMP_MAX_FONT_SIZE = 14;
+// Average width of an uppercase letter, as a share of the font size.
+const CAPS_WIDTH_PER_EM = 0.68;
 const MAX_HEADING_FILE_NAME = 80;
 /** Where a PDF receipt page goes, in points from the page's top-left corner. */
 export const RECEIPT_FRAME = { x: 40, y: 124, width: 515.28, height: 666 };
@@ -179,16 +189,81 @@ function section(title: string, width = CONTENT_WIDTH): Section {
   };
 }
 
-function stampSvg(data: PrintData): string {
+/** A repeatable pseudo-random sequence in [0, 1) from a string (FNV-1a seed, mulberry32 steps). */
+function seededRandom(seed: string): () => number {
+  let hash = 2166136261;
+  for (const char of seed)
+    hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  let state = hash >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = Math.imul(state ^ (state >>> 15), state | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface StampStyle {
+  x: number;
+  y: number;
+  angle: number;
+  opacity: number;
+  /** Paper-coloured specks over the ink, like a worn rubber stamp. */
+  speckles: { cx: number; cy: number; r: number }[];
+}
+
+/**
+ * How the status stamp lands on one job order: a hand-stamped look that differs between job
+ * orders but is the same on every reprint of one, so copies match.
+ */
+export function stampStyle(seed: string): StampStyle {
+  const random = seededRandom(seed);
+  const between = (min: number, max: number): number =>
+    min + random() * (max - min);
+  return {
+    x: STAMP_SPOT.x + between(-STAMP_JITTER.x, STAMP_JITTER.x),
+    y: STAMP_SPOT.y + between(-STAMP_JITTER.y, STAMP_JITTER.y),
+    angle: between(STAMP_TILT.min, STAMP_TILT.max),
+    opacity: between(STAMP_OPACITY.min, STAMP_OPACITY.max),
+    speckles: Array.from({ length: STAMP_SPECKLES }, () => ({
+      cx: between(6, 124),
+      cy: between(10, 50),
+      r: between(0.5, 1.6),
+    })),
+  };
+}
+
+/** The largest label size, up to 14 pt, that fits inside the stamp's border. */
+export function stampFontSize(label: string): number {
+  const perCharacter = STAMP_TEXT_WIDTH / label.length - STAMP_LETTER_SPACING;
+  return Math.min(STAMP_MAX_FONT_SIZE, perCharacter / CAPS_WIDTH_PER_EM);
+}
+
+function stampSvg(data: PrintData, style: StampStyle): string {
   const color = STAMP_COLORS[data.status] ?? ACCENT;
+  const label = data.stamp.label.toUpperCase();
+  const specks = style.speckles.map(
+    ({ cx, cy, r }) =>
+      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(2)}" fill="${PAPER}" fill-opacity="0.85"/>`,
+  );
   return [
     '<svg width="130" height="60" viewBox="0 0 130 60">',
-    '<g transform="rotate(-8 65 30)" opacity="0.85">',
+    `<g transform="rotate(${style.angle.toFixed(2)} 65 30)" opacity="${style.opacity.toFixed(2)}">`,
     `<rect x="6" y="10" width="118" height="40" fill="none" stroke="${color}" stroke-width="2.5"/>`,
-    `<text x="65" y="32" text-anchor="middle" font-size="14" font-weight="bold" letter-spacing="2" fill="${color}">${data.stamp.label.toUpperCase()}</text>`,
-    `<text x="65" y="44" text-anchor="middle" font-size="8" fill="${color}">${data.stamp.date}</text>`,
+    `<rect x="10" y="14" width="110" height="32" fill="none" stroke="${color}" stroke-width="0.8"/>`,
+    `<text x="65" y="32" text-anchor="middle" font-size="${stampFontSize(label).toFixed(1)}" font-weight="bold" letter-spacing="${String(STAMP_LETTER_SPACING)}" fill="${color}">${label}</text>`,
+    `<text x="65" y="43" text-anchor="middle" font-size="8" fill="${color}">${data.stamp.date}</text>`,
+    ...specks,
     '</g></svg>',
   ].join('');
+}
+
+function stamp(data: PrintData): Content {
+  const style = stampStyle(data.id);
+  return {
+    svg: stampSvg(data, style),
+    absolutePosition: { x: style.x, y: style.y },
+  };
 }
 
 function field(label: string, value: string | null): TableCell {
@@ -259,7 +334,7 @@ function firstPageHeader(data: PrintData): Content {
         ],
         margin: [0, 0, 0, 4],
       },
-      { svg: stampSvg(data), absolutePosition: STAMP_POSITION },
+      stamp(data),
     ],
   };
 }
