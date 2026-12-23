@@ -111,11 +111,11 @@ it('prints the header, signature labels, and the total in words', () => {
   for (const expected of [
     'JO-2026-0137',
     '[Company name]',
-    'Requested by',
-    'Approved by',
-    'Completed by',
-    'Noted by',
-    'Received by',
+    'REQUESTED BY',
+    'APPROVED BY',
+    'COMPLETED BY',
+    'NOTED BY',
+    'RECEIVED BY',
     'Forty-four thousand nine hundred sixty pesos and fifty centavos only',
   ])
     expect(output).toContain(expected);
@@ -148,11 +148,11 @@ it('keeps every signature line when nobody approved or completed', () => {
   });
   const output = text(data);
   for (const label of [
-    'Requested by',
-    'Approved by',
-    'Completed by',
-    'Noted by',
-    'Received by',
+    'REQUESTED BY',
+    'APPROVED BY',
+    'COMPLETED BY',
+    'NOTED BY',
+    'RECEIVED BY',
   ])
     expect(output).toContain(label);
   expect(output).not.toContain('Ramon Reyes');
@@ -187,7 +187,7 @@ it('lists each receipt with its page and starts each on a new page', () => {
   expect(all.filter((node) => 'pageReference' in node)).toHaveLength(3);
   const headings = all.filter((node) => node.pageBreak === 'before');
   expect(headings).toHaveLength(3);
-  expect(JSON.stringify(headings[0])).toContain('Receipt 1 of 3');
+  expect(JSON.stringify(headings[0])).toContain('RECEIPT 1 OF 3');
 });
 
 function pageCount(pdf: Buffer): number {
@@ -284,21 +284,29 @@ function hasXObject(page: PDFPage): boolean {
 }
 
 it('appends receipt pages and embeds each PDF receipt page in its frame', async () => {
-  const formOnly = await PDFDocument.load(await renderJobOrderPdf(printData()));
+  const others = [
+    receipt('locked.pdf'),
+    { ...receipt('x'.repeat(251) + '.pdf'), kind: 'unreadable' as const },
+  ];
+  // Same form and receipt list, with the 3-page PDF swapped for a 1-page placeholder.
+  const baseline = await PDFDocument.load(
+    await renderJobOrderPdf(
+      printData({ receipts: [receipt('scan.pdf'), ...others] }),
+    ),
+  );
   const pdfBytes = await blankPdf(3);
   const output = await PDFDocument.load(
     await renderJobOrderPdf(
       printData({
         receipts: [
           { ...receipt('scan.pdf'), kind: 'pdf', pdf: pdfBytes, pageCount: 3 },
-          receipt('locked.pdf'),
-          { ...receipt('x'.repeat(251) + '.pdf'), kind: 'unreadable' },
+          ...others,
         ],
       }),
     ),
   );
   const pages = output.getPages();
-  expect(pages).toHaveLength(formOnly.getPageCount() + 5);
+  expect(pages).toHaveLength(baseline.getPageCount() + 2);
   const receiptPages = pages.slice(-5);
   expect(receiptPages.slice(0, 3).every(hasXObject)).toBe(true);
   expect(receiptPages.slice(3).some(hasXObject)).toBe(false);
@@ -337,5 +345,71 @@ it('keeps a long receipt heading above the receipt frame', async () => {
   expect(metaTop).toBeDefined();
   expect((metaTop ?? Infinity) + lineHeight).toBeLessThanOrEqual(
     RECEIPT_FRAME.y,
+  );
+});
+
+it('formats the odometer and quantities like the job order form', () => {
+  const output = text(printData());
+  expect(output).toContain('84,215 km');
+  const rows = materialsTable(
+    printData({
+      materials: [
+        { ...printData().materials[0], quantity: '2.50' },
+        printData().materials[1],
+      ],
+    }),
+  );
+  expect(JSON.stringify(rows[1][4])).toContain('"2.50"');
+  expect(JSON.stringify(rows[2][4])).toContain('"5"');
+});
+
+it('draws the status stamp as an angled SVG', () => {
+  const svg = nodes(buildJobOrderDocument(printData()).content).find(
+    (node) => typeof node.svg === 'string',
+  );
+  expect(svg?.svg).toContain('COMPLETED');
+  expect(svg?.svg).toContain('2026-12-09');
+  expect(svg?.svg).toContain('rotate(');
+});
+
+it('counts the material lines in the cost summary', () => {
+  expect(text(printData())).toContain('Materials (2 lines)');
+});
+
+it('sets the JO number and part codes in Roboto Mono', () => {
+  const all = nodes(buildJobOrderDocument(printData()).content);
+  const number = all.find((node) => node.text === 'JO-2026-0137');
+  expect(number?.font).toBe('RobotoMono');
+  const partCode = all.find((node) => node.text === 'SP-00112');
+  expect(partCode?.font).toBe('RobotoMono');
+});
+
+it('draws the accent bar at the top of every page', () => {
+  const doc = buildJobOrderDocument(printData());
+  const background = doc.background as (page: number) => unknown;
+  expect(JSON.stringify(background(3))).toContain('#1F4F8F');
+});
+
+it('centers an image receipt in its grey frame', () => {
+  const data = printData({
+    receipts: [
+      {
+        ...receipt('scan.jpg'),
+        kind: 'image',
+        image: 'data:image/jpeg;base64,AAAA',
+        imageSize: { width: 1500, height: 2000 },
+      },
+    ],
+  });
+  const image = nodes(buildJobOrderDocument(data).content).find(
+    (node) => 'image' in node,
+  );
+  const scale = Math.min(
+    RECEIPT_FRAME.width / 1500,
+    RECEIPT_FRAME.height / 2000,
+  );
+  expect(image?.width).toBeCloseTo(1500 * scale);
+  expect((image?.absolutePosition as { x: number } | undefined)?.x).toBeCloseTo(
+    RECEIPT_FRAME.x + (RECEIPT_FRAME.width - 1500 * scale) / 2,
   );
 });

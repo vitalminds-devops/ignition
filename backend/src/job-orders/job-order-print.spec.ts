@@ -37,6 +37,7 @@ it('turns a rotated phone photo upright and shrinks it to fit', async () => {
     (receipt.image ?? '').replace('data:image/jpeg;base64,', ''),
     'base64',
   );
+  expect(receipt.imageSize).toEqual({ width: 1500, height: 2000 });
   expect(await sharp(image).metadata()).toMatchObject({
     format: 'jpeg',
     width: 1500,

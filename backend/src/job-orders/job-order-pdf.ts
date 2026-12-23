@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PDFDocument } from 'pdf-lib';
 import pdfMake from 'pdfmake';
 import type { Content, TableCell, TableLayout } from 'pdfmake';
@@ -17,13 +18,21 @@ const fonts = join(
   'fonts',
   'Roboto',
 );
+// Roboto Mono ships with this module (SIL OFL, fonts/OFL.txt); the build copies it next to the output.
+const monoFonts = fileURLToPath(new URL('./fonts/', import.meta.url));
 // The document only embeds the bundled fonts; never fetch URLs or read other files.
 pdfMake.setUrlAccessPolicy(() => false);
-pdfMake.setLocalAccessPolicy((path) => path.startsWith(fonts));
+pdfMake.setLocalAccessPolicy(
+  (path) => path.startsWith(fonts) || path.startsWith(monoFonts),
+);
 pdfMake.addFonts({
   Roboto: {
     normal: join(fonts, 'Roboto-Regular.ttf'),
     bold: join(fonts, 'Roboto-Medium.ttf'),
+  },
+  RobotoMono: {
+    normal: join(monoFonts, 'RobotoMono-Regular.ttf'),
+    bold: join(monoFonts, 'RobotoMono-Medium.ttf'),
   },
 });
 
@@ -34,6 +43,10 @@ const COMPANY_NAME = '[Company name]';
 const COMPANY_ADDRESS = '[Company address]';
 
 const PAGE_MARGINS: [number, number, number, number] = [40, 64, 40, 56];
+const PAGE_WIDTH = 595.28;
+const CONTENT_WIDTH = PAGE_WIDTH - PAGE_MARGINS[0] - PAGE_MARGINS[2];
+const ACCENT_BAR_HEIGHT = 5;
+const STAMP_POSITION = { x: 430, y: 140 };
 const MAX_HEADING_FILE_NAME = 80;
 /** Where a PDF receipt page goes, in points from the page's top-left corner. */
 export const RECEIPT_FRAME = { x: 40, y: 124, width: 515.28, height: 652 };
@@ -44,6 +57,8 @@ const HAIR = '#D3D8D9';
 const FILL = '#F1F3F3';
 const ZEBRA = '#F7F8F8';
 const ACCENT = '#1F4F8F';
+const ACCENT_TINT = '#EBF1F9';
+const MONO = 'RobotoMono';
 const DASH = '—';
 
 const STAMP_COLORS: Partial<Record<PrintData['status'], string>> = {
@@ -62,12 +77,31 @@ const gridLayout: TableLayout = {
 const materialsLayout: TableLayout = {
   ...gridLayout,
   vLineWidth: () => 0,
+  // A dark rule under the column headings, hairlines between rows.
+  hLineWidth: (row: number) => (row === 1 ? 1 : 0.5),
+  hLineColor: (row: number) => (row === 1 ? INK : HAIR),
   fillColor: (row: number) => (row === 0 ? FILL : row % 2 === 0 ? ZEBRA : null),
 };
 
 function peso(amount: string): string {
   const [whole, cents = '00'] = amount.split('.');
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + cents;
+}
+
+function withThousands(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** `84215.0` → `84,215`; a reading with tenths keeps them. */
+function odometerText(odometer: string): string {
+  const [whole, tenths = '0'] = odometer.split('.');
+  return withThousands(whole) + (tenths === '0' ? '' : '.' + tenths);
+}
+
+/** `5.00` → `5`; `2.50` stays `2.50`, as entered on the form. */
+function quantityText(quantity: string): string {
+  const [whole, fraction = '00'] = quantity.split('.');
+  return fraction === '00' ? withThousands(whole) : quantity;
 }
 
 function shorten(value: string, limit: number): string {
@@ -78,7 +112,40 @@ function shorten(value: string, limit: number): string {
 }
 
 function section(title: string): Content {
-  return { text: title.toUpperCase(), style: 'section' };
+  // A hairline runs from the title to the right margin, as on the paper form.
+  return {
+    margin: [0, 10, 0, 4],
+    table: {
+      widths: ['auto', '*'],
+      body: [
+        [
+          { text: title.toUpperCase(), style: 'section' },
+          { text: '', border: [false, false, false, true] },
+        ],
+      ],
+    },
+    layout: {
+      defaultBorder: false,
+      hLineWidth: () => 0.5,
+      hLineColor: () => HAIR,
+      paddingLeft: (column: number) => (column === 0 ? 0 : 6),
+      paddingRight: () => 0,
+      paddingTop: () => 0,
+      paddingBottom: () => 2,
+    },
+  };
+}
+
+function stampSvg(data: PrintData): string {
+  const color = STAMP_COLORS[data.status] ?? ACCENT;
+  return [
+    '<svg width="130" height="60" viewBox="0 0 130 60">',
+    '<g transform="rotate(-8 65 30)" opacity="0.85">',
+    `<rect x="6" y="10" width="118" height="40" fill="none" stroke="${color}" stroke-width="2.5"/>`,
+    `<text x="65" y="32" text-anchor="middle" font-size="14" font-weight="bold" letter-spacing="2" fill="${color}">${data.stamp.label.toUpperCase()}</text>`,
+    `<text x="65" y="44" text-anchor="middle" font-size="8" fill="${color}">${data.stamp.date}</text>`,
+    '</g></svg>',
+  ].join('');
 }
 
 function field(label: string, value: string | null): TableCell {
@@ -91,7 +158,6 @@ function field(label: string, value: string | null): TableCell {
 }
 
 function firstPageHeader(data: PrintData): Content {
-  const stampColor = STAMP_COLORS[data.status] ?? ACCENT;
   return {
     stack: [
       {
@@ -113,28 +179,10 @@ function firstPageHeader(data: PrintData): Content {
                 bold: true,
                 characterSpacing: 2,
               },
-              { text: data.number, fontSize: 16, bold: true },
+              { text: data.number, fontSize: 16, bold: true, font: MONO },
               {
                 text: `${data.serviceType === 'REPAIR' ? 'Repair' : 'Maintenance'} · requested ${data.dateRequested}`,
                 color: MUTED,
-              },
-              {
-                margin: [0, 4, 0, 0],
-                table: {
-                  body: [
-                    [
-                      {
-                        text: `${data.stamp.label.toUpperCase()} · ${data.stamp.date}`,
-                        color: stampColor,
-                        bold: true,
-                      },
-                    ],
-                  ],
-                },
-                layout: {
-                  hLineColor: () => stampColor,
-                  vLineColor: () => stampColor,
-                },
               },
             ],
           },
@@ -159,7 +207,7 @@ function firstPageHeader(data: PrintData): Content {
             type: 'line',
             x1: 0,
             y1: 6,
-            x2: 515.28,
+            x2: CONTENT_WIDTH,
             y2: 6,
             lineWidth: 1,
             lineColor: INK,
@@ -167,6 +215,7 @@ function firstPageHeader(data: PrintData): Content {
         ],
         margin: [0, 0, 0, 4],
       },
+      { svg: stampSvg(data), absolutePosition: STAMP_POSITION },
     ],
   };
 }
@@ -183,7 +232,10 @@ function detailsGrid(data: PrintData): Content {
             data.serviceType === 'REPAIR' ? 'Repair' : 'Maintenance',
           ),
           field('Date requested', data.dateRequested),
-          field('Odometer', data.odometer ? `${data.odometer} km` : null),
+          field(
+            'Odometer',
+            data.odometer ? `${odometerText(data.odometer)} km` : null,
+          ),
           field('Approval', data.approval),
         ],
         [
@@ -243,10 +295,12 @@ function materialsTable(data: PrintData): Content {
       color: MUTED,
       id: `mat-${String(line.lineNo)}`,
     },
-    { text: line.partCode ?? DASH, color: MUTED },
+    line.partCode
+      ? { text: line.partCode, color: MUTED, font: MONO, fontSize: 8 }
+      : { text: DASH, color: MUTED },
     { text: line.description },
     { text: line.remarks ?? DASH, color: MUTED, fontSize: 8 },
-    { text: line.quantity, alignment: 'right' },
+    { text: quantityText(line.quantity), alignment: 'right' },
     { text: line.unit },
     { text: peso(line.unitPrice), alignment: 'right' },
     { text: peso(line.lineTotal), alignment: 'right' },
@@ -262,14 +316,47 @@ function materialsTable(data: PrintData): Content {
   };
 }
 
+const totalsLayout: TableLayout = {
+  // A heavy outline and a heavy rule above the total, hairlines elsewhere.
+  hLineWidth: (row, node) =>
+    row === 0 || row >= node.table.body.length - 1 ? 1.2 : 0.5,
+  vLineWidth: (column, node) =>
+    column === 0 || column === node.table.widths?.length ? 1.2 : 0,
+  hLineColor: (row, node) =>
+    row === 0 || row >= node.table.body.length - 1 ? INK : HAIR,
+  vLineColor: () => INK,
+  fillColor: (row, node) =>
+    row === node.table.body.length - 1 ? ACCENT_TINT : null,
+  paddingTop: () => 5,
+  paddingBottom: () => 5,
+  paddingLeft: () => 8,
+  paddingRight: () => 8,
+};
+
 function costSummary(data: PrintData): Content {
+  const lines = data.materials.length;
   return {
     columns: [
       {
         width: '*',
         table: {
           widths: ['*'],
-          body: [[field('Amount in words', amountInWords(data.costs.total))]],
+          body: [
+            [
+              {
+                stack: [
+                  { text: 'AMOUNT IN WORDS', style: 'label' },
+                  {
+                    text: amountInWords(data.costs.total),
+                    bold: true,
+                    fontSize: 11,
+                    margin: [0, 3, 0, 0],
+                  },
+                ],
+                margin: [2, 8, 2, 8],
+              },
+            ],
+          ],
         },
         layout: gridLayout,
       },
@@ -279,7 +366,7 @@ function costSummary(data: PrintData): Content {
           widths: ['*', 'auto'],
           body: [
             [
-              'Materials',
+              `Materials (${String(lines)} ${lines === 1 ? 'line' : 'lines'})`,
               { text: peso(data.costs.materials), alignment: 'right' },
             ],
             [
@@ -287,17 +374,24 @@ function costSummary(data: PrintData): Content {
               { text: peso(data.costs.other), alignment: 'right' },
             ],
             [
-              { text: 'TOTAL · PHP', bold: true, color: ACCENT },
+              {
+                text: 'TOTAL · PHP',
+                bold: true,
+                color: ACCENT,
+                characterSpacing: 1,
+                fontSize: 8,
+                margin: [0, 3, 0, 0],
+              },
               {
                 text: peso(data.costs.total),
                 bold: true,
-                fontSize: 12,
+                fontSize: 13,
                 alignment: 'right',
               },
             ],
           ],
         },
-        layout: gridLayout,
+        layout: totalsLayout,
       },
     ],
     columnGap: 12,
@@ -343,7 +437,7 @@ function notes(data: PrintData): Content[] {
 function signatureLine(label: string, person: PrintSignatory | null): Content {
   return {
     stack: [
-      { text: label, style: 'label', color: ACCENT, bold: true },
+      { text: label.toUpperCase(), style: 'label', color: ACCENT, bold: true },
       { text: ' ', margin: [0, 18, 0, 0] },
       {
         canvas: [
@@ -398,7 +492,7 @@ function receiptPages(receipts: PrintReceipt[]): Content[] {
         pageBreak: 'before',
         stack: [
           {
-            text: `Receipt ${String(index + 1)} of ${String(receipts.length)}${pages > 1 ? ` · page ${String(page + 1)} of ${String(pages)}` : ''}`,
+            text: `Receipt ${String(index + 1)} of ${String(receipts.length)}${pages > 1 ? ` · page ${String(page + 1)} of ${String(pages)}` : ''}`.toUpperCase(),
             style: 'section',
             ...(page === 0 ? { id: `receipt-${String(index + 1)}` } : {}),
           },
@@ -420,12 +514,39 @@ function receiptPages(receipts: PrintReceipt[]): Content[] {
 }
 
 function receiptBody(receipt: PrintReceipt): Content {
-  if (receipt.kind === 'image' && receipt.image)
+  if (receipt.kind === 'image' && receipt.image && receipt.imageSize) {
+    const { width, height } = receipt.imageSize;
+    const scale = Math.min(
+      RECEIPT_FRAME.width / width,
+      RECEIPT_FRAME.height / height,
+    );
     return {
-      image: receipt.image,
-      fit: [RECEIPT_FRAME.width, RECEIPT_FRAME.height],
-      absolutePosition: { x: RECEIPT_FRAME.x, y: RECEIPT_FRAME.y },
+      stack: [
+        {
+          canvas: [
+            {
+              type: 'rect',
+              x: 0,
+              y: 0,
+              w: RECEIPT_FRAME.width,
+              h: RECEIPT_FRAME.height,
+              color: FILL,
+            },
+          ],
+          absolutePosition: { x: RECEIPT_FRAME.x, y: RECEIPT_FRAME.y },
+        },
+        {
+          image: receipt.image,
+          width: width * scale,
+          height: height * scale,
+          absolutePosition: {
+            x: RECEIPT_FRAME.x + (RECEIPT_FRAME.width - width * scale) / 2,
+            y: RECEIPT_FRAME.y + (RECEIPT_FRAME.height - height * scale) / 2,
+          },
+        },
+      ],
     };
+  }
   if (receipt.kind === 'pdf')
     return {
       canvas: [
@@ -450,12 +571,59 @@ function receiptBody(receipt: PrintReceipt): Content {
 
 function slimHeader(data: PrintData): Content {
   return {
-    margin: [PAGE_MARGINS[0], 24, PAGE_MARGINS[2], 0],
-    columns: [
-      { text: COMPANY_NAME, bold: true },
+    margin: [PAGE_MARGINS[0], 16, PAGE_MARGINS[2], 0],
+    stack: [
       {
-        text: [{ text: 'JOB ORDER  ', color: ACCENT, bold: true }, data.number],
-        alignment: 'right',
+        columns: [
+          {
+            text: COMPANY_NAME,
+            bold: true,
+            fontSize: 10,
+            margin: [0, 10, 0, 0],
+          },
+          {
+            width: 'auto',
+            alignment: 'right',
+            stack: [
+              {
+                text: 'JOB ORDER',
+                color: ACCENT,
+                bold: true,
+                fontSize: 7,
+                characterSpacing: 2,
+              },
+              { text: data.number, font: MONO, bold: true, fontSize: 13 },
+            ],
+          },
+        ],
+      },
+      {
+        canvas: [
+          {
+            type: 'line',
+            x1: 0,
+            y1: 4,
+            x2: CONTENT_WIDTH,
+            y2: 4,
+            lineWidth: 1,
+            lineColor: INK,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function accentBar(): Content {
+  return {
+    canvas: [
+      {
+        type: 'rect',
+        x: 0,
+        y: 0,
+        w: PAGE_WIDTH,
+        h: ACCENT_BAR_HEIGHT,
+        color: ACCENT,
       },
     ],
   };
@@ -533,9 +701,9 @@ export function buildJobOrderDocument(
         bold: true,
         color: ACCENT,
         characterSpacing: 1,
-        margin: [0, 10, 0, 4],
       },
     },
+    background: accentBar,
     header: (currentPage: number) =>
       currentPage === 1 ? null : slimHeader(data),
     footer: footer(data, rowPages),

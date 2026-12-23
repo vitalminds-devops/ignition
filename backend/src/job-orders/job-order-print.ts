@@ -33,6 +33,8 @@ export interface PrintReceipt {
   kind: 'image' | 'pdf' | 'unreadable';
   /** JPEG data URL for image receipts. */
   image?: string;
+  /** Pixel size of `image`, so the layout can center it. */
+  imageSize?: { width: number; height: number };
   /** Source bytes for PDF receipts; the renderer embeds them, the layout ignores them. */
   pdf?: Uint8Array;
   pageCount: number;
@@ -138,15 +140,16 @@ async function imageReceipt(
   meta: ReceiptMeta,
   bytes: Buffer,
 ): Promise<PrintReceipt> {
-  const jpeg = await sharp(bytes)
+  const { data, info } = await sharp(bytes)
     .rotate()
     .resize({ ...RECEIPT_IMAGE_BOX, fit: 'inside', withoutEnlargement: true })
     .jpeg({ quality: RECEIPT_IMAGE_QUALITY })
-    .toBuffer();
+    .toBuffer({ resolveWithObject: true });
   return {
     ...meta,
     kind: 'image',
-    image: 'data:image/jpeg;base64,' + jpeg.toString('base64'),
+    image: 'data:image/jpeg;base64,' + data.toString('base64'),
+    imageSize: { width: info.width, height: info.height },
     pageCount: 1,
   };
 }
