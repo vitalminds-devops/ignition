@@ -1,6 +1,6 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.20 · Updated 2026-12-27 · Based on PRD v3.8, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
+> Status: Approved · Version 0.21 · Updated 2026-12-27 · Based on PRD v3.9, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -862,6 +862,7 @@
 | T-8.7 | License history on the driver record | frontend | T-8.6, T-2.2, T-7.3 | US-47, AC-25.4 | #299 |
 | T-8.8 | Enhanced job order printout | backend | T-3.7 | AC-23.1 to AC-23.6 | #332 |
 | T-8.9 | Odometer corrections no longer need a new photo | backend, frontend | T-4.3, T-4.4, T-4.5 | US-30, AC-30.1, BR-28 | #338 |
+| T-8.10 | Refuse trips over 10,000 km | backend, frontend | T-4.3, T-4.4, T-4.5, T-6.12, T-8.9 | US-28, US-30, AC-28.3, AC-28.4, AC-30.1, AC-42.1, BR-42 |  |
 
 #### T-8.1: Editable job order numbers
 - **What:**
@@ -969,6 +970,20 @@
   - [ ] TC-30.1 passes, updated for the new rule.
 - **Refs:** US-30, AC-30.1, BR-28, `updateChecklist`, T-4.3.
 
+#### T-8.10: Refuse trips over 10,000 km
+- **What:**
+  - Completing a checklist, and correcting a reading on a Completed one, return 422 `TRIP_DISTANCE_TOO_HIGH` on `odometerOut` when the distance is over 10,000 km. `confirmWarnings` doesn't get past it. No schema change.
+  - Over 1,000 km, up to 10,000 km, keeps the `TRIP_DISTANCE_HIGH` confirmation.
+  - End trip and Edit checklist show the error on the odometer out, telling the user to check both readings, because a wrong odometer in can cause it too. End trip checks it on the phone before queuing a trip offline.
+  - Editing other fields of an existing trip over the limit still saves, because only changed readings are checked.
+  - Start after #356 is merged; both change the same forms.
+- **Acceptance criteria:**
+  - [ ] API tests: exactly 10,000.0 km asks for confirmation and saves once confirmed; 10,000.1 km is refused with and without `confirmWarnings`, both on completing a trip and on correcting either reading.
+  - [ ] API test: a saved trip over the limit can be corrected to a valid reading, and its other fields can be edited.
+  - [ ] Component tests: End trip and Edit checklist show the error with no confirm option and keep what was typed; an offline end trip over the limit isn't queued.
+  - [ ] TC-28.3, TC-30.1, and TC-42.1 are updated, and a new test case covers AC-28.4.
+- **Refs:** US-28, US-30, AC-28.3, AC-28.4, AC-30.1, AC-42.1, BR-29, BR-42, `completeChecklist`, `updateChecklist`.
+
 ## 4. Definition of done (every task)
 - Code follows the team standards. Typecheck, lint, tests, and build pass.
 - New logic has tests, including the test plan cases listed in its Refs. Affected Playwright specs pass.
@@ -1033,3 +1048,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.18 | 2026-12-22 | Add T-8.6 and T-8.7 for driver license renewals under PRD v3.5. Approved by the dev on 2026-12-22. |
 | 0.19 | 2026-12-23 | Add T-8.8 for the enhanced job order printout under PRD v3.6. Approved by the dev on 2026-12-23. |
 | 0.20 | 2026-12-27 | Add T-8.9 (#338) so odometer corrections no longer need a new photo, under PRD v3.8. Approved by the dev on 2026-12-23. |
+| 0.21 | 2026-12-27 | Add T-8.10 to refuse trips over 10,000 km, under PRD v3.9. Approved by the dev on 2026-12-27. |
