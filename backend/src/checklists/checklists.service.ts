@@ -14,14 +14,18 @@ import { assertCapturedAt } from '#src/common/captured-at.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
-import type { Warning } from '#src/common/confirmations.js';
+import type { WarningCode } from '#src/common/confirmations.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { FilesService } from '#src/files/files.service.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { assertLookupReferences } from '#src/lookups/lookup-references.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
 import type { VehicleRef } from '#src/vehicles/vehicles.service.js';
-import { tripDistance, tripDistanceWarning } from './checklist-rules.js';
+import {
+  isTripTooLong,
+  tripDistance,
+  tripDistanceWarning,
+} from './checklist-rules.js';
 import {
   checklistSelect,
   checklistSummarySelect,
@@ -236,7 +240,7 @@ export class ChecklistsService {
     return this.audited(tx, record);
   }
 
-  /** US-28: records the odometer out and ends the trip (AC-28.1 to AC-28.3, BR-29). */
+  /** US-28: records the odometer out and ends the trip (AC-28.1 to AC-28.4, BR-29). */
   async complete(
     checklistId: string,
     input: CompleteChecklistInput,
@@ -262,7 +266,7 @@ export class ChecklistsService {
     const odometerOut = new Prisma.Decimal(input.odometerOut);
     assertOutNotBelowIn(before.odometerIn, odometerOut);
     const distance = tripDistance(before.odometerIn, odometerOut);
-    assertConfirmed(warningsFor(distance), input.confirmWarnings);
+    assertDistance(distance, input.confirmWarnings);
     await this.attachPhoto(tx, input.odometerOutPhotoId);
     const after = await tx.checklist.update({
       where: { id: checklistId },
@@ -303,7 +307,7 @@ export class ChecklistsService {
       }
     }
     const distance = await this.checkReadings(tx, before, input, startChanged);
-    if (distance) assertConfirmed(warningsFor(distance), confirmWarnings);
+    if (distance) assertDistance(distance, confirmWarnings);
     await assertLookupReferences(tx, [
       {
         field: 'originSiteId',
@@ -682,7 +686,19 @@ function assertOutNotBelowIn(
   });
 }
 
-function warningsFor(distance: Prisma.Decimal): Warning[] {
+/** AC-28.3, AC-28.4: over 1,000 km is confirmed; over 10,000 km is refused. */
+function assertDistance(
+  distance: Prisma.Decimal,
+  confirmWarnings: readonly WarningCode[],
+): void {
+  if (isTripTooLong(distance)) {
+    const message =
+      'This trip is over 10,000 km. Check both odometer readings.';
+    throw new ApiException(422, 'TRIP_DISTANCE_TOO_HIGH', {
+      message,
+      details: [{ field: 'odometerOut', message }],
+    });
+  }
   const warning = tripDistanceWarning(distance);
-  return warning ? [warning] : [];
+  assertConfirmed(warning ? [warning] : [], confirmWarnings);
 }

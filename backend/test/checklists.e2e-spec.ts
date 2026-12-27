@@ -732,6 +732,58 @@ it('asks to confirm a trip over 1,000 km and accepts only that code (TC-28.3, TC
   expect(dataOf(confirmed.body)).toMatchObject({ distance: '1000.1' });
 });
 
+it('refuses to end a trip over 10,000 km, even confirmed (TC-28.4)', async () => {
+  const { session, checklist } = await openTrip();
+  const odometerOutPhotoId = await uploadPhoto(session);
+  const confirmWarnings = ['TRIP_DISTANCE_HIGH'];
+  const tooLong = { odometerOut: '11200.6', odometerOutPhotoId };
+  for (const body of [tooLong, { ...tooLong, confirmWarnings }]) {
+    const refused = await complete(session, checklist.id, body).expect(422);
+    expect(errorOf(refused.body)).toMatchObject({
+      code: 'TRIP_DISTANCE_TOO_HIGH',
+      details: [{ field: 'odometerOut' }],
+    });
+  }
+  const longest = { odometerOut: '11200.5', odometerOutPhotoId };
+  const asked = await complete(session, checklist.id, longest).expect(422);
+  expect(errorOf(asked.body).code).toBe('CONFIRMATION_REQUIRED');
+  const ended = await complete(session, checklist.id, {
+    ...longest,
+    confirmWarnings,
+  }).expect(200);
+  expect(dataOf(ended.body)).toMatchObject({ distance: '10000.0' });
+});
+
+it('refuses a correction over 10,000 km, and lets a saved one be fixed (TC-28.4, TC-30.1)', async () => {
+  const { session, checklist } = await openTrip();
+  await complete(session, checklist.id, {
+    odometerOut: '11200.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+    confirmWarnings: ['TRIP_DISTANCE_HIGH'],
+  }).expect(200);
+  const officer = await sessionFor('MAINTENANCE_OFFICER');
+  for (const reading of [
+    { odometerOut: '11200.6' },
+    { odometerIn: '1199.9' },
+  ]) {
+    const refused = await edit(officer, checklist.id, {
+      ...reading,
+      confirmWarnings: ['TRIP_DISTANCE_HIGH'],
+    }).expect(422);
+    expect(errorOf(refused.body).code).toBe('TRIP_DISTANCE_TOO_HIGH');
+  }
+  // A trip saved before the limit existed.
+  await prisma.checklist.update({
+    where: { id: checklist.id },
+    data: { odometerOut: '270000000.0', distance: '269998799.5' },
+  });
+  await edit(officer, checklist.id, { remarks: 'Checked' }).expect(200);
+  const fixed = await edit(officer, checklist.id, {
+    odometerOut: '1250.0',
+  }).expect(200);
+  expect(dataOf(fixed.body)).toMatchObject({ distance: '49.5' });
+});
+
 it('lets a Driver edit only their own Open checklist (TC-30.3)', async () => {
   const { session, checklist } = await openTrip();
   const other = await openTrip();
