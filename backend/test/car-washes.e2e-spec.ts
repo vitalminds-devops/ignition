@@ -548,6 +548,24 @@ it('replays a repeated Idempotency-Key and saves one car wash (TC-IDEM-01)', asy
   ).resolves.toBe(1);
 });
 
+it('replays an online wash resent from the Outbox, and refuses other data (TC-IDEM-02)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session } = await driverLogin();
+  const key = randomUUID();
+  const body = await washBody(session, vehicle);
+  const send = (json: Record<string, unknown>) =>
+    record(session, json).set('Idempotency-Key', key);
+  const first = await send(body).expect(201);
+  const resent = await send({
+    ...body,
+    washDate: '2026-11-01',
+    capturedAt: new Date().toISOString(),
+  }).expect(201);
+  expect(resent.body).toEqual(first.body);
+  const refused = await send({ ...body, location: 'Another yard' }).expect(422);
+  expect(errorOf(refused.body).code).toBe('IDEMPOTENCY_KEY_REUSED');
+});
+
 const KEY_TTL_MS = 8 * 24 * 60 * 60 * 1_000;
 const threeMinutesAgo = () => new Date(Date.now() + KEY_TTL_MS - 3 * 60_000);
 

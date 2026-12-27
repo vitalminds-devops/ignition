@@ -450,7 +450,7 @@ Validation messages appear next to their fields, and the form keeps the draft. D
 
 Lookup drag reorder and Sort A–Z save the entire type in one request. A stale or oversized request reloads the current order and shows a message. Compliance history offers **Load older periods**. Renewal waits for the latest active period of the selected type, then keeps the dates in the open draft through later refreshes. If the default coverage dates exceed the supported years, the dialog accepts typed ISO dates.
 
-On the Outbox, **Retry** resends a future capture with its original timestamp, submission key, and uploads. **Discard** is available while photos are uploading and disabled while the record is being submitted. An entry that changed in another tab leaves its open editor visible with Save disabled. If the capture expired, preceded the trip start, or has an ambiguous upload, the screen offers guidance to contact the office.
+On the Outbox, **Retry** resends a future capture with its original timestamp, submission key, and uploads. **Discard** is available while photos are uploading and disabled while the record is being submitted. An entry that changed in another tab leaves its open editor visible with Save disabled. If the capture expired, preceded the trip start, has an ambiguous upload, or was already saved with different details, the screen offers guidance to contact the office.
 Rules for every form:
 - React Hook Form with a Zod schema in `src/features/{feature}/schemas.ts` that mirrors the API schema.
 - Errors show under the field on blur and on submit.
@@ -510,7 +510,7 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 | Category | Select | required (Company) | VEHICLE_CATEGORY |
 | Partner | Select | optional | PARTNER |
 | MV number, OR number | Input | ≤ 30 | Company |
-| Has top load | Switch | | |
+| Has top load | Switch | Company only (BR-40) | A Personal vehicle that already has it on can turn it off |
 | Owner first, middle, last name | Input | first and last required (Personal), ≤ 100 | |
 | Owner department | Combobox | required (Personal) | DEPARTMENT |
 | First registration / first insurance / first top load | Registration, Insurance, and (with **Has top load** on) Top load tabs with the §4.6 fields | optional, create only, Company | saved together (AC-04.4, US-46); turning Has top load off drops the top load draft from the request |
@@ -642,7 +642,7 @@ For an offline trip started through the Outbox, the server uses the phone's capt
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Name | Input | required, ≤ 150 | code is generated |
-| Unit | Select (Pieces, Set, Liter) | required | |
+| Unit | Select (Pieces, Set, Liter) | required; can't change once the part has stock movements (AC-33.3) | |
 | Source | Select (In house, Purchased) | required | |
 | Condition | Select | required | |
 | Minimum stock | Input decimal | ≥ 0 | low-stock threshold |

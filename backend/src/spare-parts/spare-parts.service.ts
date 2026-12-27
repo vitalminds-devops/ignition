@@ -124,7 +124,11 @@ export class SparePartsService {
 
   async update(id: string, input: PartUpdate) {
     const tx = this.audit.getTransaction();
+    // Stock movements lock the part too, so none can slip in before the unit check.
+    await tx.$queryRaw`SELECT id FROM spare_parts WHERE id = ${id}::uuid FOR UPDATE`;
     const before = await this.find(id, tx);
+    if (input.unit && input.unit !== before.unit)
+      await this.assertUnitUnlocked(tx, before);
     if (input.defaultVendorId !== before.defaultVendorId)
       await this.checkVendor(tx, input.defaultVendorId);
     const after = await tx.sparePart.update({
@@ -137,6 +141,23 @@ export class SparePartsService {
 
   issueForJobOrder(lines: JobOrderIssueLine[], tx: Prisma.TransactionClient) {
     return this.movements.issueForJobOrder(lines, tx);
+  }
+
+  /** AC-33.3: recorded quantities would change meaning with the unit. */
+  private async assertUnitUnlocked(
+    tx: Prisma.TransactionClient,
+    part: Part,
+  ): Promise<void> {
+    const movements = await tx.stockMovement.count({
+      where: { sparePartId: part.id },
+    });
+    if (!movements && part.currentStock.isZero()) return;
+    const message =
+      "This part already has stock records, so its unit can't change. Add a new part for the other unit.";
+    throw new ApiException(422, 'PART_UNIT_LOCKED', {
+      message,
+      details: [{ field: 'unit', message }],
+    });
   }
 
   private async checkVendor(tx: Prisma.TransactionClient, id?: string | null) {

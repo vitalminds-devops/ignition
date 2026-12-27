@@ -3839,7 +3839,7 @@ paths:
       summary: "Edit a part"
       tags:
         - "SpareParts"
-      description: "**Permission:** update SparePart. **Stories:** US-33."
+      description: "**Permission:** update SparePart. **Stories:** US-33.\n\n422 PART_UNIT_LOCKED when the part has stock movements and unit changes (AC-33.3)."
       x-permission: "update SparePart"
       parameters:
         - name: "sparePartId"
@@ -3975,7 +3975,7 @@ paths:
       summary: "Record stock received, issued, returned, or adjusted"
       tags:
         - "SpareParts"
-      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle."
+      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED (issues only), PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle."
       x-permission: "create StockMovement"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -4281,7 +4281,7 @@ components:
       name: "Idempotency-Key"
       in: "header"
       required: false
-      description: "Client-generated UUID. Repeating a request with the same key within 8 days returns the first result."
+      description: "Client-generated UUID. Repeating a request with the same key within 8 days returns the first result; with different data, 422 IDEMPOTENCY_KEY_REUSED."
       schema:
         "$ref": "#/components/schemas/Uuid"
     CsrfToken:

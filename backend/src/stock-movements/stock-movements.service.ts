@@ -208,6 +208,21 @@ export class StockMovementsService {
         });
       }
     }
+    if (input.type === 'ISSUED') {
+      // Disposing waits for this issue, and this issue waits for a disposal.
+      await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${input.vehicleId}::uuid FOR SHARE`;
+      const vehicle = await tx.vehicle.findUnique({
+        where: { id: input.vehicleId },
+        select: { manualStatus: true },
+      });
+      if (vehicle?.manualStatus === 'DISPOSED') {
+        const message = 'This vehicle is Disposed. Choose another vehicle.';
+        throw new ApiException(422, 'VEHICLE_DISPOSED', {
+          message,
+          details: [{ field: 'vehicleId', message }],
+        });
+      }
+    }
     const user = this.cls.get<AuthSession>(REQUEST_SESSION).user;
     const change = new Prisma.Decimal(
       input.type === 'ADJUSTED' ? input.quantityChange : input.quantity,

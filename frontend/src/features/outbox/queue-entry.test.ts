@@ -193,7 +193,11 @@ it.each(['START_TRIP', 'END_TRIP', 'CAR_WASH'] as const)(
   },
 );
 
-it.each(['FILE_CATEGORY_MISMATCH', 'CAPTURED_AT_OUT_OF_RANGE'])(
+it.each([
+  'FILE_CATEGORY_MISMATCH',
+  'CAPTURED_AT_OUT_OF_RANGE',
+  'IDEMPOTENCY_KEY_REUSED',
+])(
   'refuses replacement of an entry requiring office correction (%s)',
   async (code) => {
     const entry = stored({

@@ -582,6 +582,17 @@ it('offers a first top load only with Has top load on (US-46)', async () => {
   expect(screen.queryByLabelText('CR')).not.toBeInTheDocument();
 });
 
+it('offers Has top load only for a Company vehicle (BR-40)', async () => {
+  show();
+  await userEvent.click(
+    await screen.findByRole('switch', { name: 'Has top load' }),
+  );
+  await userEvent.click(screen.getByRole('radio', { name: 'Personal' }));
+  expect(
+    screen.queryByRole('switch', { name: 'Has top load' }),
+  ).not.toBeInTheDocument();
+});
+
 it('puts first periods on tabs only when creating a Company vehicle', async () => {
   show();
   await userEvent.click(

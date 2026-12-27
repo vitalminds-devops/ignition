@@ -518,6 +518,7 @@ Replays of create requests sent with an `Idempotency-Key` header (API convention
 | key | UUID | required | The client's `Idempotency-Key` |
 | method | varchar(10) | required | |
 | path | varchar(200) | required | A key reused on another path is refused |
+| requestHash | char(64) | optional | SHA-256 of the request body; a saved key sent with other data is refused. Null on keys from before #380, which still replay |
 | statusCode | integer | optional | Null while the first request is still running |
 | responseBody | jsonb | optional | The first response, replayed on repeats |
 | expiresAt | timestamptz | required | 24 hours after the first request |
@@ -1477,6 +1478,7 @@ model IdempotencyKey {
   key          String    @db.Uuid
   method       String    @db.VarChar(10)
   path         String    @db.VarChar(200)
+  requestHash  String?   @map("request_hash") @db.Char(64)
   statusCode   Int?      @map("status_code")
   responseBody Json?     @map("response_body")
   expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
