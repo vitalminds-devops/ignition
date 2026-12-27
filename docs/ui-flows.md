@@ -891,7 +891,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Reduced motion keeps color and opacity changes and drops movement, scale, blur, and pulsing.
 - **Copy.** Use the office's terms (LTO registration, OR/CR, job order, assignment, site area). Buttons name the action and its object ("Add registration period"). No greetings, slogans, exclamation marks, or emoji on working screens.
 - **Office pages:**
-  - Design for 1280 px and wider, with a Sheet for office navigation on phones. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
+  - Design for 1280 px and wider, with a Sheet for office navigation on phones. At tablet widths (768 to 1023 px) the page never scrolls sideways: the header shows only the initials on the account menu, the plate search shrinks, and the fleet status chart sits above its cards. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
   - Make the plate the strongest identifier on vehicle records and keep it visible in the profile header across tabs.
   - The global search in the header jumps to a vehicle by plate (AC-08.3). The header button, or Ctrl/⌘+K, opens a Command dialog that calls `GET /vehicles?q=&pageSize=10` as the user types (plate, brand, or model). Results show the plate chip, brand, and model; choosing one opens `/vehicles/{id}`. With an empty box it lists the last 5 vehicles the user opened from it (kept per user in this browser). Shown only with `read Vehicle`; phones get an icon button.
   - List search fields search as the user types, 300 ms after typing stops, and keep the term in `?q=`. Enter or the search button searches at once.
