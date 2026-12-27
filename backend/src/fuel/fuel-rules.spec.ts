@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Prisma } from '#src/generated/prisma/client.js';
-import { odometerProblems, pricePerLiter } from './fuel-rules.js';
+import {
+  amountWarnings,
+  odometerProblems,
+  pricePerLiter,
+} from './fuel-rules.js';
 
 const reading = (value: string, purchaseDate = '2026-11-10') => ({
   odometer: new Prisma.Decimal(value),
@@ -23,6 +27,48 @@ describe('pricePerLiter (TC-14.6)', () => {
         new Prisma.Decimal('38.250'),
       ),
     ).toBe('51.91');
+  });
+});
+
+describe('amountWarnings (TC-14.7, TC-14.8)', () => {
+  const amounts = (actualAmount: string, poAmount = actualAmount) => ({
+    liters: new Prisma.Decimal('10'),
+    poAmount: new Prisma.Decimal(poAmount),
+    actualAmount: new Prisma.Decimal(actualAmount),
+  });
+
+  it.each(['300.00', '1500.00'])('accepts ₱%s for 10 L', (actual) => {
+    expect(amountWarnings(amounts(actual))).toEqual([]);
+  });
+
+  it.each([
+    ['299.90', '₱29.99'],
+    ['1500.10', '₱150.01'],
+    ['12345678.90', '₱1,234,567.89'],
+  ])('asks about ₱%s for 10 L', (actual, price) => {
+    const [warning, ...others] = amountWarnings(amounts(actual));
+    expect(others).toEqual([]);
+    expect(warning).toMatchObject({
+      code: 'FUEL_PRICE_UNUSUAL',
+      field: 'liters',
+    });
+    expect(warning.message).toContain(price + ' per liter');
+  });
+
+  it('asks only past 10% above the PO amount', () => {
+    expect(amountWarnings(amounts('1100.00', '1000.00'))).toEqual([]);
+    expect(amountWarnings(amounts('1100.01', '1000.00'))).toMatchObject([
+      { code: 'FUEL_ABOVE_PO', field: 'actualAmount' },
+    ]);
+  });
+
+  it('asks an edit only about the amounts it changes', () => {
+    const saved = amounts('9000.00', '1000.00');
+    expect(amountWarnings(amounts('9000.0', '1000.0'), saved)).toEqual([]);
+    expect(amountWarnings(amounts('9000', '1500'), saved)).toMatchObject([
+      { code: 'FUEL_ABOVE_PO' },
+    ]);
+    expect(amountWarnings(amounts('8000', '1000'), saved)).toHaveLength(2);
   });
 });
 
