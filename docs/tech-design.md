@@ -298,7 +298,7 @@ sequenceDiagram
 - Reuse the workflow's form or confirmation surface when available. For an immediate action, show first-use guidance before invoking the original handler. Continue calls the same handler through explicit user input and preserves the workflow's permission checks, confirmation prompts, and audit behavior. Closing or replaying guidance by itself leaves the workflow untouched.
 
 ## 8. Background jobs
-All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr/0006-in-process-jobs.md)), log start, end, and outcome, and record runs in `job_runs`. A run still marked `RUNNING` 15 minutes after it started was cut off by a restart, so the next trigger that day takes it over as a new attempt (AC-13.6). If the restart came after the email went out but before the run was recorded, a second digest is sent: a repeated reminder is better than a missed one. A nightly job runs again the next night.
+All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr/0006-in-process-jobs.md)), log start, end, and outcome, and record runs in `job_runs`. A run still marked `RUNNING` 15 minutes after it started was cut off by a restart, so the next trigger that day takes it over as a new attempt (AC-13.6). If the restart came after the email went out but before the run was recorded, a second digest is sent: a repeated reminder is better than a missed one. A digest run cut off at the last trigger of the day (18:00) isn't retried. A nightly job runs again the next night.
 
 | Job | Trigger or schedule | What it does | Idempotency |
 |---|---|---|---|

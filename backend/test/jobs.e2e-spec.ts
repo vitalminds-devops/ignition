@@ -171,18 +171,34 @@ describe('an interrupted run (TC-JOB-03)', () => {
   it("doesn't overwrite the attempt that took over when it finishes late", async () => {
     const jobs = app.get(JobRunsService);
     const jobName = 'late-finish-test';
+    let finishSecond = (): void => undefined;
+    const second = new Promise<'SENT'>((resolve) => {
+      finishSecond = () => resolve('SENT');
+    });
+    let secondRun: Promise<unknown> = Promise.resolve();
     await jobs.runOnce(
       jobName,
       async () => {
-        await jobs.runOnce(
-          jobName,
-          () => Promise.resolve('SENT' as const),
-          new Date(now.getTime() + 15 * 60_000),
-        );
+        await new Promise<void>((started) => {
+          secondRun = jobs.runOnce(
+            jobName,
+            () => {
+              started();
+              return second;
+            },
+            new Date(now.getTime() + 15 * 60_000),
+          );
+        });
         throw new Error('The first attempt fails late.');
       },
       now,
     );
+    await expect(
+      prisma.jobRun.findUnique(rowOf(jobName)),
+    ).resolves.toMatchObject({ status: 'RUNNING', attempts: 2 });
+
+    finishSecond();
+    await secondRun;
     await expect(
       prisma.jobRun.findUnique(rowOf(jobName)),
     ).resolves.toMatchObject({ status: 'SENT', attempts: 2, lastError: null });
