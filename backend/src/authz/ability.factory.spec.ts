@@ -84,6 +84,10 @@ describe('AbilityFactory', () => {
       );
       const otherOrder = subject('JobOrder', { submittedById: 'another-user' });
       const ownOrder = subject('JobOrder', { submittedById: 'test-user' });
+      const editedOrder = subject('JobOrder', {
+        submittedById: 'another-user',
+        approvalEditorIds: ['test-user'],
+      });
       expect(ability.can('approve', otherOrder)).toBe(true);
       expect(ability.can('return', otherOrder)).toBe(true);
       expect(ability.can('read', otherOrder)).toBe(true);
@@ -91,6 +95,10 @@ describe('AbilityFactory', () => {
       expect(() => {
         ForbiddenError.from(ability).throwUnlessCan('approve', ownOrder);
       }).toThrow('Another approver must approve this job order');
+      expect(() => {
+        ForbiddenError.from(ability).throwUnlessCan('approve', editedOrder);
+      }).toThrow('Another approver must approve this job order');
+      expect(ability.can('return', editedOrder)).toBe(true);
     },
   );
 

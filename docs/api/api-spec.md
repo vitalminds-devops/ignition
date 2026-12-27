@@ -94,7 +94,7 @@
 | PATCH | `/job-orders/{jobOrderId}` | Edit a job order | `update JobOrder` | US-18, AC-21.5, AC-21.6 |
 | POST | `/job-orders/{jobOrderId}/submit` | Submit for approval | `update JobOrder` | US-19 |
 | POST | `/job-orders/{jobOrderId}/return` | Return to Draft with a note | `return JobOrder` | AC-20.2 |
-| POST | `/job-orders/{jobOrderId}/approve` | Approve | `approve JobOrder` | AC-20.1, AC-20.3, AC-20.4, AC-20.6 |
+| POST | `/job-orders/{jobOrderId}/approve` | Approve | `approve JobOrder` | AC-20.1, AC-20.3, AC-20.4, AC-20.6, AC-20.7 |
 | POST | `/job-orders/{jobOrderId}/start` | Start work | `update JobOrder` | AC-21.1 |
 | POST | `/job-orders/{jobOrderId}/hold` | Put on hold | `update JobOrder` | AC-21.2 |
 | POST | `/job-orders/{jobOrderId}/resume` | Resume work | `update JobOrder` | AC-21.2 |
@@ -3397,7 +3397,7 @@ Job orders (F6).
 
 #### `POST /job-orders/{jobOrderId}/approve`: Approve
 - Permission: `approve JobOrder`
-- Notes: FOR_APPROVAL → APPROVED. `expectedUpdatedAt` is required: the `updatedAt` of the version the approver saw. 403 FORBIDDEN "Another approver must approve this job order" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since that version (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Notes: FOR_APPROVAL → APPROVED. `expectedUpdatedAt` is required: the `updatedAt` of the version the approver saw. 403 FORBIDDEN "Another approver must approve this job order" on own submission, or after changing its scope or cost while For approval (AC-20.7). 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since that version (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
 - Request:
 ```json
 {
@@ -3492,7 +3492,7 @@ Job orders (F6).
 }
 ```
 - Errors: 400, 401, 403, 404, 409, 422
-- Stories: AC-20.1, AC-20.3, AC-20.4, AC-20.6
+- Stories: AC-20.1, AC-20.3, AC-20.4, AC-20.6, AC-20.7
 
 #### `POST /job-orders/{jobOrderId}/start`: Start work
 - Permission: `update JobOrder`
@@ -4223,7 +4223,7 @@ Daily trip checklists (F8).
 
 #### `POST /checklists`: File a pre-trip checklist
 - Permission: `create Checklist` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39).
+- Notes: 422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (the vehicle or the driver already has an open checklist; details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39).
 - Request:
 ```json
 {

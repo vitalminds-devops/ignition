@@ -289,6 +289,11 @@ export class JobOrdersService {
       });
     assertConfirmed(warnings, confirmWarnings ?? []);
     const actorId = this.actor().id;
+    // Kept until someone else approves, even through a return (BR-20).
+    const isNewApprovalEditor =
+      scopeChanged &&
+      before.status === 'FOR_APPROVAL' &&
+      !before.approvalEditorIds.includes(actorId);
     const after = await tx.jobOrder.update({
       where: { id },
       data: {
@@ -298,6 +303,7 @@ export class JobOrdersService {
         dateStarted: dateStarted ? new Date(dateStarted) : dateStarted,
         dateCompleted: dateCompleted ? new Date(dateCompleted) : dateCompleted,
         materials: lines ? { deleteMany: {}, create: lines } : undefined,
+        approvalEditorIds: isNewApprovalEditor ? { push: actorId } : undefined,
         ...(reset && {
           status: reset,
           approvedById: null,

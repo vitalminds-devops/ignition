@@ -510,26 +510,27 @@ it(
   },
 );
 
-it(
-  'links to the open trip when the vehicle already has one',
-  FULL_FORM,
-  async () => {
-    show(() =>
-      Promise.reject(
-        new ApiError(422, {
-          code: 'CHECKLIST_OPEN_EXISTS',
-          message:
-            'This vehicle already has an open checklist. Complete it first.',
-          details: [{ field: 'openChecklistId', message: 'open-1' }],
-        }),
-      ),
-    );
-    await fillTrip();
-    await userEvent.click(screen.getByRole('button', { name: 'Save trip' }));
-    const link = await screen.findByRole('link', { name: 'Open that trip' });
-    expect(link.getAttribute('href')).toBe('/m/trips/open-1');
-  },
-);
+it('links to the open trip and says which one it is', FULL_FORM, async () => {
+  show(() =>
+    Promise.reject(
+      new ApiError(422, {
+        code: 'CHECKLIST_OPEN_EXISTS',
+        message:
+          'This driver already has an open trip on NBC 1234. End it first.',
+        details: [{ field: 'openChecklistId', message: 'open-1' }],
+      }),
+    ),
+  );
+  await fillTrip();
+  await userEvent.click(screen.getByRole('button', { name: 'Save trip' }));
+  const link = await screen.findByRole('link', { name: 'Open that trip' });
+  expect(link.getAttribute('href')).toBe('/m/trips/open-1');
+  expect(
+    screen.getByText(
+      'This driver already has an open trip on NBC 1234. End it first.',
+    ),
+  ).toBeTruthy();
+});
 
 it('shows another driver’s open trip without a link', FULL_FORM, async () => {
   const message =

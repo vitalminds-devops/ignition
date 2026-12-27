@@ -171,5 +171,8 @@ export function applyRoleRules(
     cannot('approve', 'JobOrder', { submittedById: user.id }).because(
       SELF_APPROVAL_MESSAGE,
     );
+    cannot('approve', 'JobOrder', {
+      approvalEditorIds: { has: user.id },
+    }).because(SELF_APPROVAL_MESSAGE);
   }
 }

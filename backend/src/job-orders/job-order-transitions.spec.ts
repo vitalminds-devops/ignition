@@ -64,6 +64,7 @@ it('offers changeNumber on every status only to users who can edit (BR-19, BR-21
   const order = (status: 'DRAFT' | 'COMPLETED' | 'CANCELLED') => ({
     status,
     submittedById: null,
+    approvalEditorIds: [],
     _count: { receipts: 0 },
   });
   const editor = abilityFor('MAINTENANCE_OFFICER');
