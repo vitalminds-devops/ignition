@@ -233,6 +233,19 @@ it('updates the trip distance as either reading is corrected (TC-30.1)', async (
   await user.type(out, '48261.7');
   expect(distance).toHaveTextContent('Trip distance30.2 km');
 
+  // A reading too long to save has no distance to show.
+  await user.clear(out);
+  await user.type(out, '1234567890');
+  expect(distance).toHaveTextContent('Trip distance—');
+  await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+  expect(
+    await dialog.findByText(
+      'Enter the reading, up to 9 digits and one decimal.',
+    ),
+  ).toBeInTheDocument();
+  await user.clear(out);
+  await user.type(out, '48261.7');
+
   const start = dialog.getByRole('textbox', { name: 'Odometer in (km)' });
   await user.clear(start);
   expect(distance).toHaveTextContent('Trip distance—');

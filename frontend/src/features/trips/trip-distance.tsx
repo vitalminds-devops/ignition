@@ -1,7 +1,6 @@
 import type { JSX } from 'react';
 import { formatOdometer } from '@/lib/formatters';
-
-const READING = /^\d+(\.\d)?$/;
+import { READING_PATTERN } from './schemas';
 
 export function distanceTenths(
   odometerIn: string,
@@ -19,7 +18,7 @@ export function TripDistance({
   odometerOut: string;
 }): JSX.Element {
   const tenths =
-    READING.test(odometerIn) && READING.test(odometerOut)
+    READING_PATTERN.test(odometerIn) && READING_PATTERN.test(odometerOut)
       ? distanceTenths(odometerIn, odometerOut)
       : -1;
   return (

@@ -6,9 +6,10 @@ const MAX_TOOLS = 20;
 const result = z.enum(['GOOD', 'BAD', 'FOR_REPAIR'], {
   error: 'Choose Good, Bad, or For repair.',
 });
+export const READING_PATTERN = /^\d{1,9}(\.\d)?$/;
 const reading = z
   .string()
-  .regex(/^\d{1,9}(\.\d)?$/, 'Enter the reading, with up to one decimal.');
+  .regex(READING_PATTERN, 'Enter the reading, up to 9 digits and one decimal.');
 
 const toolSchema = z.object({
   name: z.string().trim().min(1, 'Enter the tool.').max(100),
