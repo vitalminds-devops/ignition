@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.12 · Updated 2026-12-23 · Owner: nodexmon · Based on PRD v3.1
+> Status: Approved · Version 0.13 · Updated 2026-12-23 · Owner: nodexmon · Based on PRD v3.1
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -443,3 +443,4 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.10 | 2026-12-17 | Describe hand-entered job order numbers: the counter moves past them and duplicates return 409 (PRD v3.1, AC-17.4 to AC-17.6). Approved by the dev on 2026-12-17. |
 | 0.11 | 2026-12-23 | Describe driver license entries, the cached current license written by `recalculateCurrentLicense`, and their permissions and reminders (#298). |
 | 0.12 | 2026-12-23 | Print job order receipts after the form: pdfmake builds the form, `sharp` normalizes JPG and PNG receipts, and `pdf-lib` appends PDF receipt pages (PRD v3.6, AC-23.6). See ADR-0014, approved by the dev on 2026-12-23. |
+| 0.13 | 2026-12-23 | pdfmake lays out every printout page and pdf-lib only embeds PDF receipt pages (ADR-0015); the printout bundles Roboto Mono (SIL OFL 1.1) for the JO number and part codes (#332). |
