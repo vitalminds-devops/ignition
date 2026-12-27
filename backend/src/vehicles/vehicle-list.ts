@@ -47,6 +47,9 @@ function disposedWhere(isDisposed?: boolean): Where {
 }
 
 export function vehicleListWhere(query: ListVehiclesQuery): Where {
+  // The compliance page and the dashboard counts leave Disposed out (AC-38.2).
+  const isDisposed =
+    query.isDisposed ?? (query.compliance && !query.status ? false : undefined);
   return {
     AND: [
       {
@@ -56,7 +59,7 @@ export function vehicleListWhere(query: ListVehiclesQuery): Where {
         partnerId: query.partnerId,
       },
       statusWhere(query.status),
-      disposedWhere(query.isDisposed),
+      disposedWhere(isDisposed),
       searchWhere(query.q),
     ],
   };

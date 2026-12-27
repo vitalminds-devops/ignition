@@ -49,14 +49,20 @@ it('TC-38.1–5 counts Company vehicles by effective status and exposes the requ
     manualStatusReason: 'Test maintenance',
     manualStatusSetAt: new Date(),
   });
+  // Counted in the fleet, but left out of compliance like on its page (AC-38.2).
+  await createCompanyVehicle(prisma, {
+    manualStatus: 'DISPOSED',
+    manualStatusReason: 'Test sale',
+    manualStatusSetAt: new Date(),
+  });
   const response = await dashboard('ADMIN');
   expect(response.status).toBe(200);
   expect(dataOf(response.body)).toMatchObject({
     from: '2026-11-01',
     to: '2026-11-30',
     fleet: {
-      total: 2,
-      byStatus: { AVAILABLE: 0, ASSIGNED: 1, OUT_OF_SERVICE: 1 },
+      total: 3,
+      byStatus: { AVAILABLE: 0, ASSIGNED: 1, OUT_OF_SERVICE: 1, DISPOSED: 1 },
     },
     compliance: {
       counts: { COMPLIANT: 0, EXPIRING_SOON: 0, EXPIRED: 0, MISSING: 2 },

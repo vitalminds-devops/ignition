@@ -450,7 +450,7 @@ Business rules
 ### F12. Dashboard
 **US-38** As an office user, I want a dashboard that shows the fleet's state so that I know what needs attention today.
 - **AC-38.1** Given the dashboard, then it shows Company vehicle counts by status (Available, Assigned, Under repair, Under maintenance, Out of service), each count opening the filtered vehicle list.
-- **AC-38.2** Given the dashboard, then it shows compliance counts (Compliant, Expiring soon, Expired, Missing) and the next 10 renewals and license expiries.
+- **AC-38.2** Given the dashboard, then it shows compliance counts (Compliant, Expiring soon, Expired, Missing) and the next 10 renewals and license expiries. Disposed vehicles are left out, as on the compliance page and in the vehicle list each count opens.
 - **AC-38.3** Given the dashboard, then it shows job orders awaiting approval, In progress, and On hold, and checklists flagged with problems or Overdue.
 - **AC-38.4** Given a date range (default: current month), then it shows fuel liters and spend for vehicles and for containers, average price per liter, the top 10 vehicles by spend, and fleet km per liter.
 - **AC-38.5** Given the dashboard, then it shows parts at low stock and the 10 latest audit entries in plain words.
