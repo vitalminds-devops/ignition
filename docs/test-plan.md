@@ -382,7 +382,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-28.3 | AC-28.3 | Unit, API | a trip distance over 1,000 km | I'm asked to confirm the reading (unit: Trip distance warning threshold) |
 | TC-29.1 | AC-29.1 | Unit, API | a checklist with any item marked Bad or For repair | it's flagged in the checklist list, on the vehicle profile, and on the dashboard (unit: hasIssues from inspection items) |
 | TC-29.2 | AC-29.2 | API | a flagged checklist | the job order starts as a Draft with the vehicle, driver, odometer, and the flagged items as the complaint, and it links back to the checklist |
-| TC-30.1 | AC-30.1 | API, FE unit | any checklist | the change is saved and audited. A changed odometer reading without a new photo saves and keeps the existing photo; a new photo replaces it; the other odometer rules still apply |
+| TC-30.1 | AC-30.1 | API, FE unit | any checklist | the change is saved and audited. A changed odometer reading without a new photo saves and keeps the existing photo; a new photo replaces it; the Edit dialog updates the trip distance as either reading is typed; a correction that makes the trip over 1,000 km is confirmed first; the other odometer rules still apply |
 | TC-30.2 | AC-30.2 | Unit, API | a Driver | they see only checklists where they are the driver (unit: AbilityFactory Driver ownership) |
 | TC-30.3 | AC-30.3 | Unit, API | a Driver | it's refused. They can edit their own Open checklist (unit: AbilityFactory Driver open-only update) |
 

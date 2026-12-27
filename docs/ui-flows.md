@@ -306,7 +306,7 @@ app/
 - List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Sort by Started, with the newest first by default. Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
 - Detail: trip details and trip notes (tools, remarks, comments) as detail cards, inspection grid (11 items, colored by result), odometer in and out with photo thumbnails (Dialog to enlarge).
 - Detail actions:
-  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading keeps its photo unless a new one is taken, and a Completed checklist's odometer out can be corrected too.
+  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading keeps its photo unless a new one is taken, and a Completed checklist's odometer out can be corrected too, with the trip distance updating as either reading is typed. A correction that makes the trip over 1,000 km asks for confirmation first (AC-28.3).
   - Complete for the driver: a Dialog with the End trip fields.
   - "Create job order" on flagged checklists → `/job-orders/new?fromChecklist={id}` (AC-29.2).
 - Components: DataTable, Badge, Card, Dialog, *app* InspectionGrid
