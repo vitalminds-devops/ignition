@@ -121,6 +121,7 @@ Vehicles are Company or Personal. Company vehicles are the fleet. Personal vehic
 - **AC-07.3** Given a vehicle with no open job order and no driver, when its status is shown, then it reads "Available".
 - **AC-07.4** Given a Fleet Officer, when they set a manual status of Out of service, For disposal, or Disposed with a reason, then that status overrides the derived one until they clear it.
 - **AC-07.5** Given a Disposed vehicle, when someone starts a new assignment, job order, fuel entry, checklist, or car wash for it, then it isn't offered.
+- **AC-07.6** Given a vehicle with an open trip, when an officer sets it to Disposed, then it's refused until the trip ends. (Decided by the dev on 2026-12-28, #384.)
 
 **US-08** As an office user, I want to find vehicles quickly so that I can get to the one I need.
 - **AC-08.1** Given the vehicle list, when the user searches by plate, brand, or model, or filters by ownership, status, category, company, or compliance, then the list updates and stays paginated.
@@ -135,7 +136,7 @@ Business rules
 
 Edge cases and errors
 - Two open job orders of different types for one vehicle → status shows "Under repair" (repair beats maintenance).
-- A vehicle is set to Disposed while it has a driver or an open job order → refused until the assignment is ended and the job order is closed or cancelled.
+- A vehicle is set to Disposed while it has a driver, an open job order, or an open trip → refused until the assignment is ended, the job order is closed or cancelled, and the trip is ended.
 
 ### F3. Registration and insurance
 Each Company vehicle has a history of registration periods and a history of insurance periods. Each period has a start date, an end date, a reference number, and its documents: an insurance period has one document, and a registration period has two, the OR (Official Receipt) and the CR (Certificate of Registration). Otherwise the two behave the same way. (Changed by CR 2026-12-17.)

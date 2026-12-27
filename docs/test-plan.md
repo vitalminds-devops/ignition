@@ -51,6 +51,8 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-07.3 | US-07 | it reads "Available" | TC-07.3 | Unit, API |
 | AC-07.4 | US-07 | that status overrides the derived one until they clear it | TC-07.4 | Unit, API |
 | AC-07.5 | US-07 | it isn't offered | TC-07.5 | API |
+| TC-07.6 | AC-07.6 | API | a vehicle with an open trip set to For disposal, then Disposed, then Disposed again after the trip ends | For disposal saves; Disposed returns 422 VEHICLE_HAS_OPEN_WORK until the trip ends |
+| AC-07.6 | US-07 | it's refused until the trip ends | TC-07.6 | API |
 | AC-08.1 | US-08 | the list updates and stays paginated | TC-08.1 | FE unit, API |
 | AC-08.2 | US-08 | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) | TC-08.2 | FE unit |
 | AC-08.3 | US-08 | up to 10 matching vehicles are listed and choosing one opens its profile | TC-08.3 | FE unit |

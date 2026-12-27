@@ -15,6 +15,8 @@ import type {
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
 import { VehicleActivityRegistry } from '#src/vehicles/vehicle-activity.registry.js';
 import type { VehicleActivity } from '#src/vehicles/vehicle-status.js';
+import { createChecklist } from './factories/checklist.factory.js';
+import { createDriver } from './factories/driver.factory.js';
 import { createLookupValue } from './factories/lookup-value.factory.js';
 import { createUser } from './factories/user.factory.js';
 import {
@@ -472,6 +474,41 @@ it('refuses to dispose a vehicle with open work', async () => {
     .set(session)
     .send({ status: 'FOR_DISPOSAL', reason: 'After repair' })
     .expect(200);
+});
+
+it('refuses to dispose a vehicle on an open trip until the trip ends (AC-07.6)', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const [vehicle, driver, { id: createdById }] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createDriver(prisma),
+    createUser(prisma),
+  ]);
+  const { id, odometerIn } = await createChecklist(
+    prisma,
+    { driverId: driver.id, createdById },
+    { vehicleId: vehicle.id },
+  );
+  const setStatus = (status: string) =>
+    http()
+      .put(`${vehicles}/${vehicle.id}/manual-status`)
+      .set(session)
+      .send({ status, reason: 'Sold' });
+  const refused = await setStatus('DISPOSED').expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'VEHICLE_HAS_OPEN_WORK',
+    message: expect.stringContaining('an open trip') as string,
+  });
+  await setStatus('FOR_DISPOSAL').expect(200);
+  await prisma.checklist.update({
+    where: { id },
+    data: {
+      status: 'COMPLETED',
+      odometerOut: odometerIn.plus(10),
+      distance: 10,
+      completedAt: new Date(),
+    },
+  });
+  await setStatus('DISPOSED').expect(200);
 });
 
 it('refuses a manual status on a Personal vehicle or without a reason', async () => {
