@@ -19,8 +19,7 @@ import type { Paginated } from '#src/common/schemas.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
 import { fromDay, toDay } from '#src/compliance/compliance-view.js';
 import { FilesService } from '#src/files/files.service.js';
-import { PrismaClient } from '#src/generated/prisma/client.js';
-import type { Prisma } from '#src/generated/prisma/client.js';
+import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { assertLookupReferences } from '#src/lookups/lookup-references.js';
 import type { ReminderItem } from '#src/reminders/reminder-digest.js';
 import { SettingsService } from '#src/settings/settings.service.js';
@@ -135,27 +134,29 @@ export class DriversService {
       uploaderId: this.userId(),
     });
     const licenseExpiresOn = fromDay(input.licenseExpiresOn);
-    const record = await tx.driver.create({
-      data: {
-        ...fields,
-        birthdate: fromDay(input.birthdate),
-        licenseIssuedOn: input.licenseIssuedOn
-          ? fromDay(input.licenseIssuedOn)
-          : null,
-        licenseExpiresOn,
-        licenseKey,
-        // AC-25.1: the form's expiry and images are the first license entry.
-        licenses: {
-          create: {
-            expiresOn: licenseExpiresOn,
-            frontFileId: licenseFrontFileId,
-            backFileId: licenseBackFileId,
-            createdById: this.userId(),
+    const record = await saveLicense(() =>
+      tx.driver.create({
+        data: {
+          ...fields,
+          birthdate: fromDay(input.birthdate),
+          licenseIssuedOn: input.licenseIssuedOn
+            ? fromDay(input.licenseIssuedOn)
+            : null,
+          licenseExpiresOn,
+          licenseKey,
+          // AC-25.1: the form's expiry and images are the first license entry.
+          licenses: {
+            create: {
+              expiresOn: licenseExpiresOn,
+              frontFileId: licenseFrontFileId,
+              backFileId: licenseBackFileId,
+              createdById: this.userId(),
+            },
           },
         },
-      },
-      select: driverSelect,
-    });
+        select: driverSelect,
+      }),
+    );
     return this.audited(tx, record);
   }
 
@@ -183,11 +184,13 @@ export class DriversService {
           );
     if (licenseKey) await assertLicenseFree(tx, licenseKey, driverId);
     await this.assertPartner(tx, input.partnerId, before.partner?.id);
-    const after = await tx.driver.update({
-      where: { id: driverId },
-      data: { ...withDates(input), licenseKey },
-      select: driverSelect,
-    });
+    const after = await saveLicense(() =>
+      tx.driver.update({
+        where: { id: driverId },
+        data: { ...withDates(input), licenseKey },
+        select: driverSelect,
+      }),
+    );
     return this.audited(tx, after, before);
   }
 
@@ -406,7 +409,7 @@ function assertLicenseDates(
   });
 }
 
-/** AC-25.2; a concurrent save that races this check hits the unique index (409 too). */
+/** AC-25.2; `saveLicense` covers a concurrent save that races this check. */
 async function assertLicenseFree(
   tx: Tx,
   licenseKey: string,
@@ -416,10 +419,29 @@ async function assertLicenseFree(
     where: { licenseKey, id: exceptId ? { not: exceptId } : undefined },
     select: { id: true },
   });
-  if (!taken) return;
+  if (taken) throw licenseTaken();
+}
+
+function licenseTaken(): ApiException {
   const message = 'This license number is already used by another driver.';
-  throw new ApiException(409, 'CONFLICT', {
+  return new ApiException(409, 'CONFLICT', {
     message,
     details: [{ field: 'licenseNumber', message }],
   });
+}
+
+async function saveLicense(
+  write: () => Promise<DriverRecord>,
+): Promise<DriverRecord> {
+  try {
+    return await write();
+  } catch (error) {
+    // A concurrent save took the license number between the check and the write.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    )
+      throw licenseTaken();
+    throw error;
+  }
 }
