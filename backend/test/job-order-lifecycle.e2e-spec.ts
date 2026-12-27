@@ -698,6 +698,53 @@ it('issues only what was not already issued by hand, net of returns (TC-BR-22)',
   ).resolves.toMatchObject({ currentStock: new Prisma.Decimal(2) });
 });
 
+it('completes with a part deactivated during the work and issues it (TC-BR-22)', async () => {
+  const [author, approver, part] = await Promise.all([
+    sessionFor('MAINTENANCE_OFFICER'),
+    sessionFor('VIEWER', true),
+    prisma.sparePart.create({
+      data: {
+        name: 'Discontinued part',
+        unit: 'PIECES',
+        source: 'PURCHASED',
+        condition: 'NEW',
+        minimumStock: 0,
+        currentStock: 5,
+      },
+    }),
+  ]);
+  const { path } = await fixture(author, [
+    {
+      description: 'Fixture',
+      unit: 'Piece',
+      unitPrice: '1.00',
+      sparePartId: part.id,
+      quantity: '2.00',
+    },
+  ]);
+  await approve(path, author, approver);
+  await http()
+    .post(path + '/start')
+    .set(author)
+    .send({})
+    .expect(200);
+  await prisma.sparePart.update({
+    where: { id: part.id },
+    data: { isActive: false },
+  });
+  await http()
+    .post(path + '/complete')
+    .set(author)
+    .send({})
+    .expect(200);
+  await expect(
+    prisma.sparePart.findUniqueOrThrow({ where: { id: part.id } }),
+  ).resolves.toMatchObject({
+    isActive: false,
+    currentStock: new Prisma.Decimal(3),
+  });
+});
+
 it('changes only the number on completed and cancelled job orders and audits it (AC-17.5)', async () => {
   const [officer, approver] = await Promise.all([
     sessionFor('MAINTENANCE_OFFICER', true),
