@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -31,18 +32,17 @@ const request = vi.fn();
 function show(
   canManage: boolean,
   directory: 'vendors' | 'mechanics' = 'vendors',
+  record: object = {
+    id: 'vendor-id',
+    code: 'V-0001',
+    name: 'Test Supply',
+    isActive: true,
+    address: null,
+    contactNumber: null,
+  },
 ) {
   list.mockResolvedValue({
-    data: [
-      {
-        id: 'vendor-id',
-        code: 'V-0001',
-        name: 'Test Supply',
-        isActive: true,
-        address: null,
-        contactNumber: null,
-      },
-    ],
+    data: [record],
     meta: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
   });
   vi.mocked(getBrowserApi).mockReturnValue({ list, request, upload: vi.fn() });
@@ -152,6 +152,58 @@ it('keeps the vendor draft and focuses Name when the normalized value exceeds st
   expect(name).toHaveFocus();
   expect(name).toHaveValue(draft);
   expect(address).toHaveValue('Test address');
+});
+
+async function editFirst(singular: string, name: string) {
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Actions for ' + name }),
+  );
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+  return within(
+    await screen.findByRole('dialog', { name: 'Edit ' + singular }),
+  );
+}
+
+it('sends only the changed vendor fields (TC-UI-10)', async () => {
+  show(true);
+  request.mockResolvedValueOnce({});
+  const dialog = await editFirst('vendor', 'Test Supply');
+  await userEvent.type(dialog.getByLabelText(/^Address/), 'Test address');
+  await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledExactlyOnceWith('/vendors/vendor-id', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { address: 'Test address' },
+  });
+});
+
+it('sends only the changed mechanic fields, an emptied one as null (TC-UI-10)', async () => {
+  show(true, 'mechanics', {
+    id: 'mechanic-id',
+    firstName: 'Test',
+    middleName: 'Sample',
+    lastName: 'Mechanic',
+    isActive: true,
+    address: 'Test address',
+    contactNumber: null,
+  });
+  request.mockResolvedValueOnce({});
+  const dialog = await editFirst('mechanic', 'Test Sample Mechanic');
+  await userEvent.clear(dialog.getByLabelText(/^Middle name/));
+  await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  expect(request).toHaveBeenCalledExactlyOnceWith('/mechanics/mechanic-id', {
+    method: 'PATCH',
+    csrfToken: 'csrf',
+    json: { middleName: null },
+  });
+});
+
+it('closes the vendor dialog without saving when nothing changed (TC-UI-10)', async () => {
+  show(true);
+  const dialog = await editFirst('vendor', 'Test Supply');
+  await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(request).not.toHaveBeenCalled();
 });
 
 it('shows active vendors to a read-only Viewer without mutation controls', async () => {

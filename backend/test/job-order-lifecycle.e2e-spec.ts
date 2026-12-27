@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { manilaDate } from '#src/compliance/compliance-status.js';
+import { Prisma } from '#src/generated/prisma/client.js';
 import { createCompanyVehicle } from './factories/vehicle.factory.js';
 import { dataOf, errorOf } from './response-body.js';
 import { http, pinClock, prisma, sessionFor } from './stock-api-harness.js';
@@ -692,6 +693,72 @@ it('completes and issues every linked line atomically, reporting all shortages f
   expect(
     await prisma.stockMovement.count({ where: { jobOrderId: cancel.id } }),
   ).toBe(0);
+});
+
+it('issues only what was not already issued by hand, net of returns (TC-BR-22)', async () => {
+  pinClock(new Date('2026-12-01T01:00:00.000Z'));
+  const [author, approver, part] = await Promise.all([
+    sessionFor('MAINTENANCE_OFFICER'),
+    sessionFor('VIEWER', true),
+    prisma.sparePart.create({
+      data: {
+        name: 'Issued by hand',
+        unit: 'PIECES',
+        source: 'PURCHASED',
+        condition: 'NEW',
+        minimumStock: 0,
+      },
+    }),
+  ]);
+  const line = {
+    description: 'Fixture',
+    unit: 'Piece',
+    unitPrice: '1.00',
+    sparePartId: part.id,
+  };
+  const { path, id, vehicle } = await fixture(author, [
+    { ...line, quantity: '3.00' },
+    { ...line, quantity: '2.00' },
+  ]);
+  const move = (body: object) =>
+    http()
+      .post('/api/v1/stock-movements')
+      .set(author)
+      .send({ sparePartId: part.id, movementDate: '2026-12-01', ...body })
+      .expect(201);
+  const forVehicle = { vehicleId: vehicle.id };
+  await move({ type: 'RECEIVED', quantity: '9.00', unitPrice: '1.00' });
+  // An older issue to the vehicle isn't the job order's, and it stays outstanding.
+  await move({ type: 'ISSUED', quantity: '2.00', ...forVehicle });
+  await move({
+    type: 'ISSUED',
+    quantity: '4.00',
+    jobOrderId: id,
+    ...forVehicle,
+  });
+  await move({ type: 'RETURNED', quantity: '1.00', ...forVehicle });
+  await approve(path, author, approver);
+  await http()
+    .post(path + '/start')
+    .set(author)
+    .send({})
+    .expect(200);
+  // Stock is 4: enough for the 2 still needed, not for all 5 again.
+  await http()
+    .post(path + '/complete')
+    .set(author)
+    .send({ dateCompleted: '2026-12-01' })
+    .expect(200);
+  const issued = await prisma.stockMovement.findMany({
+    where: { jobOrderId: id },
+    orderBy: { createdAt: 'asc' },
+  });
+  expect(issued.map(({ quantityChange }) => quantityChange.toFixed(2))).toEqual(
+    ['-4.00', '-2.00'],
+  );
+  await expect(
+    prisma.sparePart.findUniqueOrThrow({ where: { id: part.id } }),
+  ).resolves.toMatchObject({ currentStock: new Prisma.Decimal(2) });
 });
 
 it('changes only the number on completed and cancelled job orders and audits it (AC-17.5)', async () => {

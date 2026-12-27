@@ -3787,7 +3787,7 @@ Job orders (F6).
 
 #### `POST /job-orders/{jobOrderId}/complete`: Complete
 - Permission: `update JobOrder`
-- Notes: IN_PROGRESS → COMPLETED. Issues linked stock parts in the same transaction; 422 INSUFFICIENT_STOCK lists the short parts. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Notes: IN_PROGRESS → COMPLETED. Issues linked stock parts in the same transaction, less what was already issued to the job order by hand, net of returns; 422 INSUFFICIENT_STOCK lists the short parts. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
 - Request:
 ```json
 {
