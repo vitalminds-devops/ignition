@@ -96,6 +96,7 @@ app/
 
 **Route protection** (pack: middleware plus server layout checks):
 - No session → `/login?next={path}`. `next` must be a relative in-app path (no open redirect).
+- If the user signs in again in another tab while a form is open, the form still saves (NFR-11). If someone else signed in, nothing is saved, the typed values stay, and the message says to sign in with the form owner's account and save again.
 - `mustChangePassword` → `/change-password` for every route except sign-out.
 - Driver opening an office route → `/m`. Office role opening `/m/*` → `/dashboard`.
 - A route the role can't use → the forbidden state, inside the layout.
