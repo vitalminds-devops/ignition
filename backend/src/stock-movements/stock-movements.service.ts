@@ -88,6 +88,47 @@ function audited(record: Movement): AuditedResult<ReturnType<typeof view>> {
   };
 }
 
+/**
+ * What a job order still holds of a part it was issued by hand. A return names
+ * only the vehicle, so it takes back that vehicle's latest issues first.
+ */
+async function issuedByHand(
+  tx: Prisma.TransactionClient,
+  sparePartId: string,
+  jobOrderId: string,
+): Promise<Prisma.Decimal> {
+  const movements = await tx.stockMovement.findMany({
+    where: {
+      sparePartId,
+      type: { in: ['ISSUED', 'RETURNED'] },
+      vehicle: { stockMovements: { some: { sparePartId, jobOrderId } } },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { quantityChange: true, vehicleId: true, jobOrderId: true },
+  });
+  const issues: {
+    vehicleId: string | null;
+    jobOrderId: string | null;
+    held: Prisma.Decimal;
+  }[] = [];
+  for (const { quantityChange, ...movement } of movements) {
+    if (quantityChange.isNegative()) {
+      issues.push({ ...movement, held: quantityChange.negated() });
+      continue;
+    }
+    let returned = quantityChange;
+    for (const issue of issues.toReversed()) {
+      if (issue.vehicleId !== movement.vehicleId) continue;
+      const taken = Prisma.Decimal.min(issue.held, returned);
+      issue.held = issue.held.minus(taken);
+      returned = returned.minus(taken);
+    }
+  }
+  return issues
+    .filter((issue) => issue.jobOrderId === jobOrderId)
+    .reduce((total, { held }) => total.plus(held), zero);
+}
+
 @Injectable()
 export class StockMovementsService {
   constructor(
@@ -187,6 +228,10 @@ export class StockMovementsService {
     return audited(movement);
   }
 
+  /**
+   * BR-22: issues what a completed job order still needs of each part, after
+   * what was already issued to it by hand.
+   */
   async issueForJobOrder(
     lines: JobOrderIssueLine[],
     tx: Prisma.TransactionClient,
@@ -208,10 +253,13 @@ export class StockMovementsService {
       );
     }
     const shortages = [];
-    for (const [id, quantity] of totals) {
+    for (const [id, required] of totals) {
       await tx.$queryRaw`SELECT id FROM spare_parts WHERE id = ${id}::uuid FOR UPDATE`;
       const part = await tx.sparePart.findUnique({ where: { id } });
       if (!part) throw new NotFoundException();
+      const issued = await issuedByHand(tx, id, ordered[0].jobOrderId);
+      const quantity = Prisma.Decimal.max(required.minus(issued), zero);
+      totals.set(id, quantity);
       if (quantity.gt(part.currentStock))
         shortages.push({
           field: 'materials',
@@ -232,7 +280,11 @@ export class StockMovementsService {
         details: shortages,
       });
     for (const line of ordered) {
-      const { quantity, ...reference } = line;
+      const remaining = totals.get(line.sparePartId) ?? zero;
+      const quantity = Prisma.Decimal.min(line.quantity, remaining);
+      if (quantity.isZero()) continue;
+      totals.set(line.sparePartId, remaining.minus(quantity));
+      const { quantity: _required, ...reference } = line;
       const record = await this.record(tx, {
         ...reference,
         type: 'ISSUED',

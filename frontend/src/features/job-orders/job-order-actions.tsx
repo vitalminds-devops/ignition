@@ -94,7 +94,7 @@ function dialogTutorial(
             {
               target: 'transition-parts',
               title: 'Check the parts',
-              body: 'These stock-linked parts are issued from stock when you complete the job order.',
+              body: 'These stock-linked parts are issued from stock when you complete the job order, less any already issued to it by hand.',
             },
           ]
         : []),
@@ -652,7 +652,7 @@ export function JobOrderRowActions({
   );
 }
 
-/** Stock-linked lines are issued from stock when the order completes. */
+/** Stock-linked lines are issued from stock when the order completes (BR-22). */
 function PartsToIssue({ order }: { order: JobOrder }) {
   const lines = order.materials.filter((line) => line.sparePart);
   if (!lines.length) return null;
@@ -667,6 +667,9 @@ function PartsToIssue({ order }: { order: JobOrder }) {
           </li>
         ))}
       </ul>
+      <p className="text-muted-foreground">
+        Quantities already issued to this job order aren&apos;t issued again.
+      </p>
     </div>
   );
 }
