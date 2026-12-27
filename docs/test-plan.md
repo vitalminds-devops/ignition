@@ -72,6 +72,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-13.2 | US-13 | every active Admin and Fleet Officer receives one email digest grouped by type, with days left and links… | TC-13.2 | Unit, API (job run against Mailpit) |
 | AC-13.3 | US-13 | no email is sent | TC-13.3 | Unit, API (job run against Mailpit) |
 | AC-13.4 | US-13 | the failure is logged and retried, and the in-app reminders still work | TC-13.4 | Unit, API (job run against Mailpit) |
+| AC-13.5 | US-13 | only half-hour times from 00:00 to 18:00 are accepted | TC-13.5 | Unit, API, FE unit |
 | AC-14.1 | US-14 | the entry is saved | TC-14.1 | API, E2E |
 | AC-14.2 | US-14 | the odometer reading at fill-up is required | TC-14.2 | API |
 | AC-14.3 | US-14 | the save is refused, and the previous reading and date are shown | TC-14.3 | API |
@@ -297,6 +298,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-13.2 | AC-13.2 | Unit, API (job run against Mailpit) | at least one item Expiring soon or Expired, including a top load | every active Admin and Fleet Officer receives one email digest grouped by type (Registration, Insurance, Top load, Driver licenses), with days left and links to the records (unit: Digest builder groups items) |
 | TC-13.3 | AC-13.3 | Unit, API (job run against Mailpit) | nothing Expiring soon or Expired | no email is sent (unit: Digest skips when nothing is due) |
 | TC-13.4 | AC-13.4 | Unit, API (job run against Mailpit) | the email service is down | the failure is logged and retried, and the in-app reminders still work (unit: Digest retry and run log) |
+| TC-13.5 | AC-13.5 | Unit, API, FE unit | an Admin sets the send time, or a time after 18:00 is already saved | 18:00 is accepted, and 18:30 and 23:30 are refused; every accepted time falls in the send window; a saved 20:00 reads as 18:00 and the digest sends at 18:00; the form offers only the accepted times |
 
 #### F5. Fuel usage
 | Test case | Covers | Level | Preconditions | Expected |

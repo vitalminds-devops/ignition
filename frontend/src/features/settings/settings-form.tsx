@@ -155,7 +155,7 @@ export function SettingsForm({
   const windowError = errors.reminderWindowDays?.message;
   const windowHint = 'Days before an expiry when it shows as expiring soon.';
   const timeError = errors.reminderSendTime?.message;
-  const timeHint = 'Asia/Manila time, in 30-minute steps.';
+  const timeHint = 'Asia/Manila time, in 30-minute steps up to 18:00.';
 
   return (
     <Card>

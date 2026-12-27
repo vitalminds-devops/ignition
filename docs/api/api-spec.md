@@ -539,11 +539,11 @@ System settings (F3, F4).
 }
 ```
 - Errors: 401, 403
-- Stories: BR-09, AC-13.4
+- Stories: BR-09, AC-13.4, AC-13.5
 
 #### `PATCH /settings`: Update system settings
 - Permission: `manage Setting`
-- Notes: reminderWindowDays 1–180; reminderSendTime HH:MM in 30-minute steps (Asia/Manila).
+- Notes: reminderWindowDays 1–180; reminderSendTime HH:MM in 30-minute steps, 00:00 to 18:00 (Asia/Manila). A later time saved earlier is returned as 18:00.
 - Request:
 ```json
 {

@@ -372,7 +372,7 @@ app/
 ### `/admin/settings`
 - Roles: Admin
 - Data: `GET /settings`, which includes the last reminder run with status, attempts, and error. A "Last reminder email" section shows it; a failed run shows an Alert that in-app reminders still work and it retries every 30 minutes until 18:00.
-- Action: `PATCH /settings` (reminder window 1–180 days, send time)
+- Action: `PATCH /settings` (reminder window 1–180 days, send time up to 18:00)
 - Components: Card, Form, Input (number), Select (time), Alert (last run failed)
 - Stories: BR-09, AC-13.4
 
@@ -662,7 +662,7 @@ For an offline trip started through the Outbox, the server uses the phone's capt
 | Vendor | Name (required, ≤ 150, CONFLICT on a duplicate), contact number (09/+639 format), address (≤ 255), active |
 | Mechanic | First and last name (required), middle name, contact number, address, active |
 | Lookup value | Name (required, ≤ 100, CONFLICT within its type), sort order, active |
-| Settings | Reminder window (integer 1–180), reminder send time (HH:MM, 30-minute steps) |
+| Settings | Reminder window (integer 1–180), reminder send time (HH:MM, 30-minute steps, 00:00 to 18:00; AC-13.5) |
 | Job order dialogs | Return note (required, ≤ 2000) · Hold / cancel reason (required, ≤ 500) · Start date · Completion date (required) |
 
 ## 5. User flows

@@ -18,8 +18,8 @@ export function getSettings(signal?: AbortSignal): Promise<SystemSettings> {
   return getBrowserApi().request<SystemSettings>('/settings', { signal });
 }
 
-/** Every half hour of the day, "00:00" to "23:30". */
-export const SEND_TIMES = Array.from({ length: 48 }, (_, index) =>
+/** Every half hour from "00:00" to "18:00", when the daily email stops (AC-13.5). */
+export const SEND_TIMES = Array.from({ length: 37 }, (_, index) =>
   [Math.floor(index / 2), (index % 2) * 30]
     .map((part) => String(part).padStart(2, '0'))
     .join(':'),
