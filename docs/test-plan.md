@@ -531,6 +531,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-UI-04 | AC-03.1, AC-03.6 | FE unit, E2E | User detail page: shows Person (with the full name) and Access as read-only fields with "—" for empty values and the temporary-password status; Edit user opens the Edit Dialog and the page updates after saving; Deactivate is in the ⋯ menu |
 | TC-UI-05 | US-17, US-21 | FE unit | Job order detail page: an empty Work section shows "No work recorded yet."; long text keeps its line breaks; People shows only when the timeline has no Created event or can't load |
 | TC-UI-06 | US-06 | FE unit | Vehicle profile: the details card shows above the tabs for Company and Personal vehicles |
+| TC-UI-07 | US-14, US-29, US-32, US-35 | FE unit | Fuel, spare part, car wash, and trip checklist detail pages: fields show in the shared cards with "—" for empty values; long text keeps its line breaks; the fuel card doesn't repeat the header |
 | TC-ANON-01 | NFR-08, BR-41 | API | Anonymizing an inactive driver with a current, a voided, and an edited entry deletes every entry's front and back images and the replaced ones; the entries stay with `front` and `back` null, and `GET /files/{id}` returns 404 for each deleted image |
 | TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |
 
