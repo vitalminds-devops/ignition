@@ -1,3 +1,5 @@
+import { workDayError } from '@/lib/formatters';
+
 export type MovementType = 'RECEIVED' | 'ISSUED' | 'RETURNED' | 'ADJUSTED';
 
 const quantityPattern = /^-?\d{1,10}(?:\.\d{1,2})?$/;
@@ -47,9 +49,8 @@ export function movementBody(
   outstanding = '0.00',
 ) {
   const errors: Record<string, string> = {};
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.movementDate)) {
-    errors.movementDate = 'Enter the movement date.';
-  }
+  const dateError = workDayError(input.movementDate);
+  if (dateError) errors.movementDate = dateError;
   const base = {
     type,
     sparePartId: input.sparePartId,

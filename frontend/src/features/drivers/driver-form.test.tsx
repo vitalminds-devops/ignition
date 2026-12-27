@@ -15,6 +15,7 @@ import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
 import type { Driver } from './api';
 import { DriverForm, driverPayload } from './driver-form';
+import { driverFormSchema, LICENSE_FIELDS, PERSON_FIELDS } from './schemas';
 import { fullDriver } from './test-fixtures';
 
 setupRadixDom();
@@ -143,8 +144,8 @@ it('saves a legacy driver edit and corrects the birthdate across Manila midnight
     shouldAdvanceTime: true,
   });
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  vi.setSystemTime(new Date('2026-11-30T15:59:00.000Z'));
-  const legacy = { ...fullDriver, birthdate: '2026-12-01' };
+  vi.setSystemTime(new Date('2026-11-20T15:59:00.000Z'));
+  const legacy = { ...fullDriver, birthdate: '2008-11-25' };
   request.mockResolvedValue(legacy);
   show(legacy);
   const contact = screen.getByLabelText('Contact number');
@@ -161,9 +162,9 @@ it('saves a legacy driver edit and corrects the birthdate across Manila midnight
   );
   // Select an initially valid correction and exercise the submit-time rule after a clock change.
   await user.click(screen.getByRole('button', { name: 'Birthdate' }));
-  const priorDay = screen.getByRole('button', { name: /November 29th, 2026/ });
+  const priorDay = screen.getByRole('button', { name: /November 20th, 2008/ });
   await user.click(priorDay);
-  vi.setSystemTime(new Date('2026-11-29T15:59:00.000Z'));
+  vi.setSystemTime(new Date('2026-11-19T15:59:00.000Z'));
   await user.click(save);
   expect(screen.getByRole('button', { name: 'Birthdate' })).toHaveAttribute(
     'aria-invalid',
@@ -173,14 +174,14 @@ it('saves a legacy driver edit and corrects the birthdate across Manila midnight
   expect(request).toHaveBeenCalledTimes(1);
 
   cleanup();
-  vi.setSystemTime(new Date('2026-11-30T15:59:00.000Z'));
+  vi.setSystemTime(new Date('2026-11-20T15:59:00.000Z'));
   show({ ...legacy, contactNumber: '09181112222' });
   const retainedContact = screen.getByLabelText('Contact number');
   await user.clear(retainedContact);
   await user.type(retainedContact, '09182223333');
   await user.click(screen.getByRole('button', { name: 'Birthdate' }));
   const today = () =>
-    screen.getByRole('button', { name: /November 30th, 2026/ });
+    screen.getByRole('button', { name: /November 21st, 2008/ });
   expect(today()).toBeDisabled();
   act(() => vi.advanceTimersByTime(120_000));
   expect(today()).toBeEnabled();
@@ -191,7 +192,7 @@ it('saves a legacy driver edit and corrects the birthdate across Manila midnight
     '/drivers/driver-1',
     expect.objectContaining({
       method: 'PATCH',
-      json: { contactNumber: '09182223333', birthdate: '2026-11-30' },
+      json: { contactNumber: '09182223333', birthdate: '2008-11-21' },
     }),
   );
 });
@@ -253,6 +254,31 @@ it('refuses an issue date on or after the current expiry and opens the License t
     'true',
   );
   expect(request).not.toHaveBeenCalled();
+});
+
+it('refuses an issue date in the future or before birth, for changed dates only (TC-BR-44)', () => {
+  const messages = (original: object, values: object) => {
+    const driver = { ...fullDriver, ...original };
+    const result = driverFormSchema(driver).safeParse({
+      ...Object.fromEntries(
+        [...PERSON_FIELDS, ...LICENSE_FIELDS].map((name) => [
+          name,
+          { ...driver, partnerId: '' }[name as 'partnerId'] ?? '',
+        ]),
+      ),
+      ...values,
+    });
+    return result.error?.issues.map(({ message }) => message) ?? [];
+  };
+  expect(messages({}, { licenseIssuedOn: '1990-05-20' })).toEqual([
+    'The issue date must be after the birthdate.',
+  ]);
+  expect(messages({}, { licenseIssuedOn: '2033-01-01' })).toEqual([
+    'Choose today or an earlier date.',
+  ]);
+  expect(
+    messages({ birthdate: '2025-01-01', licenseIssuedOn: '2024-01-10' }, {}),
+  ).toEqual([]);
 });
 
 it('leaves the expiry and images to the License history on edit (AC-47.5)', async () => {

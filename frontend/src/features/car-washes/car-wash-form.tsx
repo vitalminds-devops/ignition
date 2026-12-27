@@ -42,7 +42,11 @@ import type { PickedPhoto } from '@/features/outbox/queue-entry';
 import { isUncertainSave, needsSignIn } from '@/features/outbox/send-outbox';
 import type { VehicleRef } from '@/features/trips/api';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { formatManilaDate, manilaToday } from '@/lib/formatters';
+import {
+  EARLIEST_WORK_DAY,
+  formatManilaDate,
+  manilaToday,
+} from '@/lib/formatters';
 import { useManilaToday } from '@/lib/use-manila-today';
 import {
   carWashKeys,
@@ -384,6 +388,7 @@ export function CarWashForm({
                   ref={field.ref}
                   value={field.value}
                   onChange={(day) => field.onChange(day ?? '')}
+                  min={EARLIEST_WORK_DAY}
                   max={today}
                   disabled={isSubmitting || !!editBlock}
                   error={fieldState.error?.message}

@@ -43,7 +43,7 @@ import {
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { getPublicEnv } from '@/lib/env';
-import { manilaToday, parseCalendarDay } from '@/lib/formatters';
+import { EARLIEST_WORK_DAY, manilaToday, workDayError } from '@/lib/formatters';
 import { useManilaToday } from '@/lib/use-manila-today';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
@@ -717,9 +717,10 @@ export function TransitionDialog({
           ? 'Choose the date.'
           : `Enter a ${spec.field.label.toLowerCase()}.`,
       );
-    if (isDate && (!parseCalendarDay(trimmed) || trimmed > manilaToday())) {
+    const dateError = isDate && workDayError(trimmed);
+    if (dateError) {
       dateRef.current?.focus();
-      setError('Choose today or an earlier date from year 0001 through 9999.');
+      setError(dateError);
       return;
     }
     setError('');
@@ -766,6 +767,7 @@ export function TransitionDialog({
       <DatePicker
         label={spec.field.label}
         value={value}
+        min={EARLIEST_WORK_DAY}
         max={today}
         ref={dateRef}
         onChange={(next) => setValue(next ?? '')}

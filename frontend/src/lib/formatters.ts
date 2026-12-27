@@ -39,6 +39,20 @@ export function manilaToday(now = new Date()): string {
   return format(now, 'yyyy-MM-dd', { in: MANILA });
 }
 
+/** BR-43: work records can't be dated before this day. */
+export const EARLIEST_WORK_DAY = '2000-01-01';
+
+/** BR-43: why a job order, stock, trip, or car wash date is refused, if it is. */
+export function workDayError(
+  day: string,
+  today = manilaToday(),
+): string | undefined {
+  if (!parseCalendarDay(day)) return 'Choose a date.';
+  if (day > today) return 'Choose today or an earlier date.';
+  if (day < EARLIEST_WORK_DAY)
+    return 'Choose a date on or after 1 January 2000.';
+}
+
 export function formatManilaDate(value: Date | string): string {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const day = parseCalendarDay(value);
