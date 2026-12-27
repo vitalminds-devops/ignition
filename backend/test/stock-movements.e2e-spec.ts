@@ -10,6 +10,7 @@ import {
 import { dataOf, errorOf } from './response-body.js';
 import {
   http,
+  pinClock,
   prisma,
   sessionFor,
   sparePartsService,
@@ -191,7 +192,26 @@ it('records issues and returns, rejects excess and other-vehicle returns, and gu
       .post(movements)
       .set(session)
       .send({ sparePartId: part.id, movementDate, ...body });
-  await post({ type: 'RECEIVED', quantity: '4.25', unitPrice: '10.00' }).expect(
+  // TC-BR-43: a movement is dated from 2000 up to Manila today.
+  pinClock(new Date('2026-11-30T15:59:00.000Z'));
+  for (const day of ['1999-12-31', '2026-12-01']) {
+    const response = await post({
+      type: 'RECEIVED',
+      quantity: '4.25',
+      unitPrice: '10.00',
+      movementDate: day,
+    }).expect(400);
+    expect(errorOf(response.body).details).toMatchObject([
+      { field: 'movementDate' },
+    ]);
+  }
+  await post({
+    type: 'RECEIVED',
+    quantity: '1.00',
+    unitPrice: '10.00',
+    movementDate: '2000-01-01',
+  }).expect(201);
+  await post({ type: 'RECEIVED', quantity: '3.25', unitPrice: '10.00' }).expect(
     201,
   );
   const issue = await post({

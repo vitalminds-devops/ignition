@@ -26,7 +26,8 @@ import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
 import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
-import { manilaToday } from '@/lib/formatters';
+import { EARLIEST_WORK_DAY, manilaToday } from '@/lib/formatters';
+import { useManilaToday } from '@/lib/use-manila-today';
 import { allMovements, allOptions, ledgerKey, partsKey } from './api';
 import type { SparePart } from './api';
 import {
@@ -177,6 +178,7 @@ export function MovementForm({
   onDone: () => void;
 }) {
   const cache = useQueryClient();
+  const today = useManilaToday();
   const id = useId();
   const [key] = useState(() => crypto.randomUUID());
   const [tab, setTab] = useState<MovementType>('RECEIVED');
@@ -391,6 +393,8 @@ export function MovementForm({
         <DatePicker
           label="Movement date"
           value={fields[type].date}
+          min={EARLIEST_WORK_DAY}
+          max={today}
           onChange={(value) => update(type, 'date', value ?? '')}
           error={error('movementDate', type)}
         />

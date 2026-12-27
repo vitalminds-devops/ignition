@@ -185,7 +185,12 @@ it('validates manual wash days in Manila and uses the accepted capture day for r
   const { session } = await driverLogin();
   const vehicle = await createCompanyVehicle(prisma);
   const input = await washBody(session, vehicle, { washDate: '2026-11-29' });
-  for (const washDate of ['2026-11-30', '0000-01-01', '9999-12-31']) {
+  for (const washDate of [
+    '2026-11-30',
+    '0000-01-01',
+    '1999-12-31',
+    '9999-12-31',
+  ]) {
     const response = await record(session, { ...input, washDate }).expect(400);
     expect(errorOf(response.body).details).toMatchObject([
       { field: 'washDate' },
@@ -196,7 +201,12 @@ it('validates manual wash days in Manila and uses the accepted capture day for r
   clockNow = new Date('2026-11-29T16:10:00.000Z');
   const patch = (json: object) =>
     http().patch(`${carWashes}/${id}`).set(session).send(json);
-  for (const washDate of ['2026-12-01', '0000-01-01', '9999-12-31']) {
+  for (const washDate of [
+    '2026-12-01',
+    '0000-01-01',
+    '1999-12-31',
+    '9999-12-31',
+  ]) {
     const invalid = await patch({ washDate }).expect(400);
     expect(errorOf(invalid.body).details).toMatchObject([
       { field: 'washDate' },
@@ -205,9 +215,9 @@ it('validates manual wash days in Manila and uses the accepted capture day for r
   await expect(
     prisma.carWash.findUniqueOrThrow({ where: { id } }),
   ).resolves.toMatchObject({ washDate: new Date('2026-11-29') });
-  const historical = await patch({ washDate: '0001-01-01' }).expect(200);
+  const historical = await patch({ washDate: '2000-01-01' }).expect(200);
   expect(dataOf(historical.body)).toMatchObject({
-    washDate: '0001-01-01',
+    washDate: '2000-01-01',
     photo,
   });
   const corrected = await patch({ washDate: '2026-11-30' }).expect(200);

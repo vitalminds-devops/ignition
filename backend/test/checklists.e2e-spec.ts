@@ -1196,6 +1196,14 @@ it('validates a manual start and lets a driver end a fast-clock offline start wh
   const input = await checklistBody(session, vehicle, { startedAt });
   const future = await file(session, input).expect(400);
   expect(errorOf(future.body).details).toMatchObject([{ field: 'startedAt' }]);
+  // TC-BR-43: midnight on 1 January 2000 in Manila is the earliest start.
+  const tooEarly = await file(session, {
+    ...input,
+    startedAt: '1999-12-31T15:59:59.000Z',
+  }).expect(400);
+  expect(errorOf(tooEarly.body).details).toMatchObject([
+    { field: 'startedAt' },
+  ]);
   const created = await file(session, {
     ...input,
     capturedAt: startedAt,
@@ -1215,7 +1223,7 @@ it('validates a manual start and lets a driver end a fast-clock offline start wh
   });
 });
 
-it('stores both historical Manila occurrences and rejects an unsupported UTC year', async () => {
+it('keeps both historical Manila occurrences but refuses them, and unsupported UTC years, as a new start', async () => {
   const { session, add } = await historicalTrips();
   const trip = await add(9, 1200);
   for (const startedAt of [
@@ -1239,8 +1247,14 @@ it('stores both historical Manila occurrences and rejects an unsupported UTC yea
     '1977-09-21T14:00:00.000Z',
     '1977-09-21T15:00:00.000Z',
   ]) {
-    const saved = await edit(session, trip.id, { startedAt }).expect(200);
-    expect(dataOf(saved.body)).toMatchObject({ startedAt });
+    const refused = await edit(session, trip.id, { startedAt }).expect(400);
+    expect(errorOf(refused.body).details).toMatchObject([
+      { field: 'startedAt' },
+    ]);
+    await prisma.checklist.update({
+      where: { id: trip.id },
+      data: { startedAt },
+    });
     const reopened = await http()
       .get(`${checklists}/${trip.id}`)
       .set(session)

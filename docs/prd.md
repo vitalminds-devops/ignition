@@ -317,6 +317,7 @@ Business rules
 - **BR-21** Completed and Cancelled job orders are read-only, except that receipts can still be added to Completed ones and the number can be changed on both (BR-19). (Changed by CR 2026-12-17.)
 - **BR-22** When a job order is completed, every material line linked to a stock part issues its quantity from stock, recorded in the ledger against the vehicle and job order (F10). Only the quantity not already issued to the job order by hand is issued, net of returns; a return counts against the vehicle's latest issues of that part first. (Decided by the dev on 2026-12-28, #382.) A linked part that was deactivated after it was added is still issued. Completion is refused if any linked part doesn't have enough stock for what's left to issue, and the short parts are listed. Cancelled job orders never touch stock.
 - **BR-23** Each lifecycle change records who did it, when, and any note or reason.
+- **BR-43** No job order, stock movement, trip, or car wash can be dated before 1 January 2000. A job order's date requested and a stock movement's date can't be in the future (Asia/Manila), like the other work dates. The limits apply to new and changed dates only, so older records stay editable. (Decided by the dev on 2026-12-28, #383.)
 
 Edge cases and errors
 - The vehicle on an open job order is Disposed → refused (BR-07 edge case).
@@ -353,6 +354,7 @@ Business rules
 - **BR-24** A driver has at most one current vehicle, and a vehicle has at most one current driver.
 - **BR-25** Drivers aren't deleted, only deactivated. Assignment history is never deleted.
 - **BR-26** A Driver user is linked to one driver record (AC-03.3). Their "own" records are those where they are the driver.
+- **BR-44** A driver is at least 18 years old today (Asia/Manila). A license issue date is after the birthdate and not in the future. The limits apply to new and changed dates only, so older records stay editable. (Decided by the dev on 2026-12-28, #383.)
 - **BR-41** A driver's current license is their non-voided license entry with the latest expiry date. License entries are never deleted, and voiding needs a reason. License number, type, and issue date belong to the driver, not to an entry. (Added by CR 2026-12-22.)
 
 Edge cases and errors
@@ -451,7 +453,7 @@ Business rules
 ### F12. Dashboard
 **US-38** As an office user, I want a dashboard that shows the fleet's state so that I know what needs attention today.
 - **AC-38.1** Given the dashboard, then it shows Company vehicle counts by status (Available, Assigned, Under repair, Under maintenance, Out of service), each count opening the filtered vehicle list.
-- **AC-38.2** Given the dashboard, then it shows compliance counts (Compliant, Expiring soon, Expired, Missing) and the next 10 renewals and license expiries.
+- **AC-38.2** Given the dashboard, then it shows compliance counts (Compliant, Expiring soon, Expired, Missing) and the next 10 renewals and license expiries. Disposed vehicles are left out, as on the compliance page and in the vehicle list each count opens.
 - **AC-38.3** Given the dashboard, then it shows job orders awaiting approval, In progress, and On hold, and checklists flagged with problems or Overdue.
 - **AC-38.4** Given a date range (default: current month), then it shows fuel liters and spend for vehicles and for containers, average price per liter, the top 10 vehicles by spend, and fleet km per liter.
 - **AC-38.5** Given the dashboard, then it shows parts at low stock and the 10 latest audit entries in plain words.
@@ -462,7 +464,7 @@ Business rules
 - **AC-39.1** Given the reports page, when the user picks a report, an optional date range, and an optional vehicle, then an `.xlsx` file downloads with the filters applied and printed at the top.
 - **AC-39.2** The reports are: Vehicles master list (with latest registration, insurance, and current driver); Compliance status; Drivers master list (no license images, license numbers masked except for Admins and Fleet Officers); Driver assignments; Fuel usage (with price per liter and km per liter per vehicle); Job orders list (with approval status, approver, and receipt count); Job orders with materials; Spare parts inventory and stock ledger; Daily checklists; Car washes; and Vehicle summary (all of the above for one vehicle).
 - **AC-39.3** Given a report with more than 10,000 rows, when it's requested, then it still completes, or the user is asked to narrow the date range.
-- **AC-39.4** Given a Maintenance Officer, then they can export Job orders, Spare parts, Daily checklists, and Car washes only.
+- **AC-39.4** Given a Maintenance Officer, then they can export Job orders, Spare parts, Stock ledger, Daily checklists, and Car washes only. (Corrected by the dev on 2026-12-28, #386.)
 - **AC-39.5** Given a user with access to a report, when they preview it with valid filters, then the page shows the applied filters, the workbook's columns, and a labeled sample of matching rows for each worksheet. Users can switch between worksheets when the workbook has more than one. Excel download remains available for the full filtered report.
 - **AC-39.6** Given a user previewing a report, then the same report permissions and field masking apply as for Excel export. When the preview returns no matching rows or fails to load, the page shows the relevant state and keeps the selected filters.
 - **AC-39.7** Given a report with a date filter, when the user chooses This month or Last month, then the corresponding Asia/Manila date range is shown and applied to the preview and export. Users can also enter a custom range or clear the dates.
@@ -531,7 +533,7 @@ Edge cases and errors
 ### Create and edit validation
 
 - Assignment and release notes accept up to 500 characters. Transfer history retains the full note and destination plate.
-- Manual fuel, wash, and job order work dates are limited to today in Asia/Manila. Driver birthdates must be before today. Job order completion requires a start date and can occur on the same day as the start.
+- Manual fuel, wash, stock movement, and job order dates, including the date requested, are limited to today in Asia/Manila. Job order, stock, trip, and wash dates start at 2000 (BR-43), and drivers are at least 18 (BR-44). Job order completion requires a start date and can occur on the same day as the start.
 - A trip start correction must preserve the recorded completion and later trips' odometer comparisons. When an accepted offline start is ahead of server time, the driver can finish online once the server reaches that start.
 - A mobile entry keeps its original capture time and submission key during recovery. Drivers can retry future captures. For expired captures, captures before the trip start, or an upload the server cannot confirm is safe to reuse, they can keep or discard the draft and contact the office for correction.
 | ID | Category | Requirement |

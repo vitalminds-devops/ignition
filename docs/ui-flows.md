@@ -548,12 +548,12 @@ Two tabs: **Person** (names, birthdate, contact, partner) and **License** (numbe
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | First, middle, last name | Input | first and last required, ≤ 100 | |
-| Birthdate | Date | required, in the past | |
+| Birthdate | Date | required, at least 18 years ago | |
 | Contact number | Input (`inputmode="tel"`) | `09XXXXXXXXX` or `+639XXXXXXXXX` | shown back as +63 |
 | Partner | Select | optional | PARTNER |
 | License number | Input | required, 4–30 | CONFLICT → "License number already used by {driver}" |
 | License type | RadioGroup | required | |
-| Issued on | Date | Optional | |
+| Issued on | Date | Optional. After the birthdate, not in the future. | |
 | Expires on | Date | Required. Must follow the issue date when supplied. | |
 | License front, back | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on create | LICENSE_IMAGE |
 
@@ -601,7 +601,7 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Vehicle | Combobox (company, not disposed) | required | prefilled from `?vehicleId` or the checklist |
 | Driver | Combobox (active) | optional | defaults to the current driver |
 | Mechanic | Combobox (active) | optional | |
-| Date requested | Date | required | |
+| Date requested | Date | required, from 2000 to today | |
 | JO number | Input, the `JO-{YYYY}-` prefix from the date requested and up to 4 digits | new only, optional, 1–9999 | blank assigns the next number; 409 CONFLICT shows "This JO number is already in use." on the field (AC-17.4) |
 | Odometer | Input decimal | optional | ODOMETER_BELOW_LATEST confirmation |
 | Complaint | Textarea | required, ≤ 5000 | prefilled from flagged checklist items |
@@ -609,14 +609,14 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Materials | *app* MaterialsEditor: rows of part picker (optional) or description, quantity (> 0), unit, unit price (≥ 0), remarks; add, remove, and reorder by dragging a line's handle (mouse, touch, or keyboard: Space, arrow keys, Space; moves are announced); line totals and subtotal shown live | ≤ 100 lines | picking a part fills the name, unit, and last price |
 | Other cost | Input money | ≥ 0 | shown with the materials cost and total, under Materials and cost |
 | Total | read-only | | materials + other cost, display only; the server's figure is authoritative |
-| Date started, date completed | Date | edit only, optional | normally set by Start and Complete |
+| Date started, date completed | Date | edit only, optional, from 2000 to today | normally set by Start and Complete |
 
 On an approved job order, a scope or cost change returns APPROVAL_WILL_RESET as a confirmation: "Saving sends this job order back for approval."
 
 ### 4.11 Trip checklist (driver steps; office uses the same fields on one page)
 | Step | Fields | Validation |
 |---|---|---|
-| 1. Vehicle and trip | Vehicle (locked to the assigned one, or picked from `availableVehicles`), trip start in Manila time (default now, with a calendar and separate hour and minute dropdowns), origin and destination (SITE_AREA), driver (office only) | all required |
+| 1. Vehicle and trip | Vehicle (locked to the assigned one, or picked from `availableVehicles`), trip start in Manila time (from 2000 to now, default now, with a calendar and separate hour and minute dropdowns), origin and destination (SITE_AREA), driver (office only) | all required |
 | 2. Odometer in | Reading (decimal, ≥ the last odometer out, shown as a hint) and photo (CameraField, JPG, PNG, WEBP ≤ 10 MB) | both required |
 | 3. Inspection | 11 items: brakes, lights, oil, water, battery, air, gas, engine, tires, tools, self, each a ToggleGroup of Good / Bad / For repair (no default, so the driver must choose) | all 11 required |
 | 4. Tools carried | Up to 20 rows: name (≤ 100), quantity (≥ 1), condition, notes (≤ 500) | optional |
@@ -632,7 +632,7 @@ For an offline trip started through the Outbox, the server uses the phone's capt
 |---|---|---|---|
 | Vehicle | Combobox (company, not disposed) | required | default: the assigned vehicle (driver) |
 | Driver | Combobox (active) | required (office only) | drivers are always themselves |
-| Wash date | Date | required, not in the future | default today |
+| Wash date | Date | required, from 2000 to today | default today |
 | Location | Input | required, ≤ 100 | |
 | Notes | Textarea | ≤ 2000 | |
 | Photo | CameraField (JPG, PNG ≤ 5 MB) | required on create | CAR_WASH_PHOTO |
@@ -654,7 +654,7 @@ An edit sends only the fields changed since the Dialog opened, so it never undoe
 ### 4.14 Stock movement (Dialog with type tabs)
 | Type | Fields | Validation |
 |---|---|---|
-| Receive | Quantity (> 0), unit price (≥ 0), vendor, date, reference | quantity, price, date required |
+| Receive | Quantity (> 0), unit price (≥ 0), vendor, date, reference | quantity, price, date required; every type's date is from 2000 to today |
 | Issue | Quantity (> 0, ≤ current stock, shown), company vehicle, job order (optional, filtered to that vehicle's open job orders), date, reference | INSUFFICIENT_STOCK on the quantity |
 | Return | Quantity (> 0), vehicle (only vehicles this part was issued to, with the outstanding quantity), date, reason | RETURN_EXCEEDS_ISSUED |
 | Adjust | Quantity change (+/−, not 0), date, reason (required) | the result can't go below 0 |
@@ -666,7 +666,7 @@ An edit sends only the fields changed since the Dialog opened, so it never undoe
 | Mechanic | First and last name (required), middle name, contact number, address, active |
 | Lookup value | Name (required, ≤ 100, CONFLICT within its type), sort order, active |
 | Settings | Reminder window (integer 1–180), reminder send time (HH:MM, 30-minute steps, 00:00 to 18:00; AC-13.5) |
-| Job order dialogs | Return note (required, ≤ 2000) · Hold / cancel reason (required, ≤ 500) · Start date · Completion date (required) |
+| Job order dialogs | Return note (required, ≤ 2000) · Hold / cancel reason (required, ≤ 500) · Start date and Completion date (required), from 2000 to today |
 
 ## 5. User flows
 ### Flow 1: Sign in, including a forced password change (US-01, US-02, AC-02.3)

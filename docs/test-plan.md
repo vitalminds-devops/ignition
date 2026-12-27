@@ -179,7 +179,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-39.1 | US-39 | an `.xlsx` file downloads with the filters applied and printed at the top | TC-39.1 | API, E2E |
 | AC-39.2 | US-39 | The reports are: Vehicles master list (with latest registration, insurance, and current driver);… | TC-39.2 | API |
 | AC-39.3 | US-39 | it still completes, or the user is asked to narrow the date range | TC-39.3 | API |
-| AC-39.4 | US-39 | they can export Job orders, Spare parts, Daily checklists, and Car washes only | TC-39.4 | Unit, API |
+| AC-39.4 | US-39 | they can export Job orders, Spare parts, Stock ledger, Daily checklists, and Car washes only | TC-39.4 | Unit, API |
 | AC-39.5 | US-39 | Report preview matches the workbook and samples each worksheet | TC-RPT-02, J8 | API, E2E |
 | AC-39.6 | US-39 | Preview applies the same permissions and field masking as Excel | TC-RPT-03 | API |
 | AC-39.7 | US-39 | Date presets and custom dates apply to the preview and export | J8 | E2E |
@@ -373,7 +373,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
 | TC-25.1 | AC-25.1 | API | the driver form | the driver is created as Active |
-| TC-25.2 | AC-25.2 | API | a license number already used by another driver (ignoring case and spaces) | the save is refused |
+| TC-25.2 | AC-25.2 | API | a license number already used by another driver (ignoring case and spaces), or taken by another save at the same moment | the save is refused with the message on the license number |
 | TC-25.3 | AC-25.3 | API | save an expiry on or before a known issue date, create without an issue date, or clear a stored issue date | an invalid order is refused. An unknown issue date is saved and returned as null. |
 | TC-25.4 | AC-25.4 | Unit, API, Component, E2E | license images | Only Admins and Fleet Officers can preview and download each side separately, and both requests enforce the license access rules (unit: AbilityFactory field rules (Driver)) |
 | TC-25.5 | AC-25.5 | API | a driver | their current assignment ends automatically, recorded as ended by the officer with reason "Driver deactivated", and their linked user can't sign in |
@@ -447,7 +447,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
 | TC-38.1 | AC-38.1 | API | the dashboard | it shows Company vehicle counts by status (Available, Assigned, Under repair, Under maintenance, Out of service), each count opening the filtered vehicle list |
-| TC-38.2 | AC-38.2 | API | the dashboard | it shows compliance counts (Compliant, Expiring soon, Expired, Missing) and the next 10 renewals and license expiries |
+| TC-38.2 | AC-38.2 | API | the dashboard, with a Disposed vehicle | it shows compliance counts (Compliant, Expiring soon, Expired, Missing) without the Disposed vehicle, and the next 10 renewals and license expiries; the vehicle list filtered by compliance leaves it out too |
 | TC-38.3 | AC-38.3 | API | the dashboard | it shows job orders awaiting approval, In progress, and On hold, and checklists flagged with problems or Overdue |
 | TC-38.4 | AC-38.4 | API | a date range (default: current month) | it shows fuel liters and spend for vehicles and for containers, average price per liter, the top 10 vehicles by spend, and fleet km per liter |
 | TC-38.5 | AC-38.5 | API | the dashboard | it shows parts at low stock and the 10 latest audit entries in plain words |
@@ -459,7 +459,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-39.1 | AC-39.1 | API, E2E | the reports page | an `.xlsx` file downloads with the filters applied and printed at the top |
 | TC-39.2 | AC-39.2 | API | – | The reports are: Vehicles master list (with latest registration, insurance, and current driver); Compliance status; Drivers master list (no license images, license numbers masked except for Admins and Fleet Officers); Driver assignments; Fuel usage (with price per liter and km per liter per vehicle); Job orders list (with approval status, approver, and receipt count); Job orders with materials; Spare parts inventory and stock ledger; Daily checklists; Car washes; and Vehicle summary (all of the above for one vehicle) |
 | TC-39.3 | AC-39.3 | API | a report with more than 10,000 rows | it still completes, or the user is asked to narrow the date range; during a 50,000-row export the API's longest event loop stall stays under 10% of the export's duration, and every row appears exactly once (#171) |
-| TC-39.4 | AC-39.4 | Unit, API | a Maintenance Officer | they can export Job orders, Spare parts, Daily checklists, and Car washes only (unit: AbilityFactory report types) |
+| TC-39.4 | AC-39.4 | Unit, API | a Maintenance Officer | they can export Job orders, Spare parts, Stock ledger, Daily checklists, and Car washes only (unit: AbilityFactory report types) |
 
 #### F14. Audit trail
 | Test case | Covers | Level | Preconditions | Expected |
@@ -532,6 +532,8 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-BR-34 | BR-34, BR-35 | API | A lookup of the wrong type is refused (422 LOOKUP_TYPE_MISMATCH); deactivated values aren't accepted (422 INACTIVE_REFERENCE) but stay on past records |
 | TC-BR-38 | BR-38 | FE unit | Waiting entries of another user on the same phone are neither sent nor changed while a different user is signed in; they're sent after their own user signs in |
 | TC-BR-41 | BR-41 | Unit, API | The current license is the non-voided entry with the latest expiry, newest `createdAt` on a tie; an early renewal becomes current at once; entries have no delete endpoint; voiding needs a reason (400 without one) |
+| TC-BR-43 | BR-43 | Unit, API | Job order, stock movement, trip, and car wash dates on 1 January 2000, the day before it, today, and tomorrow (Asia/Manila); then an edit that keeps an older stored date | dates from 2000 through today save; the others return 400 on their field; the unchanged stored date saves |
+| TC-BR-44 | BR-44 | Unit, API | A driver turning 18 today and one turning 18 tomorrow; a license issued on the birthdate, tomorrow, and in between; then an edit that keeps older stored dates | the first driver and the date in between save; the others return 400 on their field; the unchanged stored dates save |
 | TC-DB-01 | Data model §5 | DB | Exclusion constraint rejects overlapping ACTIVE periods per vehicle and type; voided periods don't block |
 | TC-DB-02 | Data model §5 | DB | Vehicle ownership CHECKs reject company fields on personal vehicles and vice versa; fuel consumer CHECK rejects both or neither of vehicle and container |
 | TC-DB-03 | BR-41, data model `DriverLicense` | DB, API | The `driver_licenses` migration, applied to a database holding a driver with an expiry and front and back images, leaves that driver with one non-voided entry holding the same expiry and images, `createdBy` null, and `createdAt` equal to the driver's; `GET /drivers/{id}/licenses` returns it as current |
