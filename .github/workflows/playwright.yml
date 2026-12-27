@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.workflow == 'Playwright browsers')) && '["chromium", "firefox", "webkit", "performance"]' || '["standard"]') }}
+        suite: ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.workflow == 'Playwright browsers')) && '["chromium", "firefox", "webkit", "performance"]' || '["desktop-chromium", "pixel-7", "iphone-14"]') }}
     env:
       APP_ORIGIN: https://127.0.0.1:3443
       API_INTERNAL_URL: http://127.0.0.1:3001/api/v1
@@ -164,8 +164,8 @@ jobs:
         timeout-minutes: 18
         run: |
           case "$PLAYWRIGHT_SUITE" in
-            standard) browsers=(chromium webkit) ;;
-            performance) browsers=(chromium) ;;
+            desktop-chromium | pixel-7 | performance) browsers=(chromium) ;;
+            iphone-14) browsers=(webkit) ;;
             *) browsers=("$PLAYWRIGHT_SUITE") ;;
           esac
           # A slow Ubuntu mirror once took 23 minutes for these packages (#310). Healthy
@@ -217,19 +217,12 @@ jobs:
             http://127.0.0.1:3001/api/health/ready > /dev/null
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 \
             --cacert "$RUNNER_TEMP/ignition-test.crt" "$PLAYWRIGHT_BASE_URL/healthz" > /dev/null
-          if [[ "$PLAYWRIGHT_SUITE" == standard ]]; then
-            pnpm --dir frontend exec playwright test --project=desktop-chromium --project=pixel-7 --workers=1
-            # Use a fresh API process for the iPhone tests and reuse the seeded role sessions.
-            kill "$api_pid"
-            wait "$api_pid" || true
-            NODE_ENV=production node backend/test/playwright-api.ts >> "$RUNNER_TEMP/ignition-api.log" 2>&1 &
-            api_pid=$!
-            curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 \
-              http://127.0.0.1:3001/api/health/ready > /dev/null
-            pnpm --dir frontend exec playwright test --project=iphone-14 --workers=1 --no-deps --output=test-results/iphone-14
-          else
-            pnpm --dir frontend exec playwright test --workers=2
-          fi
+          # One worker keeps the PR suites stable (#281); they run in parallel as separate jobs.
+          case "$PLAYWRIGHT_SUITE" in
+            desktop-chromium | pixel-7 | iphone-14) workers=1 ;;
+            *) workers=2 ;;
+          esac
+          pnpm --dir frontend exec playwright test --workers="$workers"
       # Traces for failed tests; Playwright keeps them only on failure.
       - name: Upload Playwright results
         if: ${{ failure() }}

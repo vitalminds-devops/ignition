@@ -40,6 +40,10 @@ const desktopIgnore = testAuth
 
 const projectNames = {
   standard: ['desktop-chromium', 'pixel-7', 'iphone-14'],
+  // CI runs each standard device in its own job.
+  'desktop-chromium': ['desktop-chromium'],
+  'pixel-7': ['pixel-7'],
+  'iphone-14': ['iphone-14'],
   chromium: ['desktop-chromium', 'pixel-7'],
   firefox: ['desktop-firefox', 'phone-firefox'],
   webkit: ['desktop-webkit', 'iphone-14'],
