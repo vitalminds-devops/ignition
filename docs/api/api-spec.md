@@ -58,7 +58,7 @@
 | POST | `/vehicles` | Register a vehicle | `create Vehicle` | US-04 |
 | GET | `/vehicles/{vehicleId}` | Get a vehicle profile header | `read Vehicle` | US-06, AC-06.4 |
 | PATCH | `/vehicles/{vehicleId}` | Edit a vehicle | `update Vehicle` | US-05 |
-| PUT | `/vehicles/{vehicleId}/manual-status` | Set a manual status | `update Vehicle` | AC-07.4, AC-07.5 |
+| PUT | `/vehicles/{vehicleId}/manual-status` | Set a manual status | `update Vehicle` | AC-07.4, AC-07.5, AC-07.6 |
 | DELETE | `/vehicles/{vehicleId}/manual-status` | Clear the manual status | `update Vehicle` | AC-07.4 |
 | GET | `/vehicles/{vehicleId}/summary` | Fuel and maintenance totals for a range | `read Vehicle (office roles)` | AC-06.2, AC-06.3 |
 | GET | `/vehicles/{vehicleId}/history` | Change history | `read History (office roles)` | AC-40.3 |
@@ -1221,7 +1221,7 @@ Vehicles and the vehicle profile (F2).
 
 #### `PUT /vehicles/{vehicleId}/manual-status`: Set a manual status
 - Permission: `update Vehicle`
-- Notes: 422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver or open job order. 422 VEHICLE_NOT_COMPANY for personal vehicles.
+- Notes: 422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver, open job order, or open trip. 422 VEHICLE_NOT_COMPANY for personal vehicles.
 - Request:
 ```json
 {
@@ -1285,7 +1285,7 @@ Vehicles and the vehicle profile (F2).
 }
 ```
 - Errors: 400, 401, 403, 404, 422
-- Stories: AC-07.4, AC-07.5
+- Stories: AC-07.4, AC-07.5, AC-07.6
 
 #### `DELETE /vehicles/{vehicleId}/manual-status`: Clear the manual status
 - Permission: `update Vehicle`
@@ -5406,7 +5406,7 @@ The health routes use the `/api` base URL.
 | `FILE_CATEGORY_MISMATCH` | 422 | The file is unavailable for attachment, has the wrong category, or lacks the matching compliance type |
 | `VEHICLE_NOT_COMPANY` | 422 | The action needs a Company vehicle (BR-07a, BR-11, BR-18) |
 | `VEHICLE_DISPOSED` | 422 | The vehicle is Disposed (AC-07.5) |
-| `VEHICLE_HAS_OPEN_WORK` | 422 | Can't dispose a vehicle with a current driver or open job order |
+| `VEHICLE_HAS_OPEN_WORK` | 422 | Can't dispose a vehicle with a current driver, open job order, or open trip |
 | `PERIOD_OVERLAP` | 422 | The period overlaps another active period (AC-09.3) |
 | `PERIOD_VOIDED` | 422 | The period is voided and can't change |
 | `TOP_LOAD_NOT_APPLICABLE` | 422 | A new top load period for a vehicle without Has top load (BR-40) |
