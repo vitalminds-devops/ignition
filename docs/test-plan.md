@@ -1,6 +1,6 @@
 # Test plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.5 · Updated 2026-12-23 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
+> Status: Approved · Version 0.6 · Updated 2026-12-23 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
 
 ## 1. Strategy
 | Level | Tool | Scope | When it runs |
@@ -742,3 +742,4 @@ Review `Ignition CI` on PRs to `development`, `staging`, and `main` before mergi
 | 0.5 | 2026-12-23 | Add FE unit coverage to TC-46.2 and TC-46.4, E2E to TC-46.4, and a top load period to J5 (#293). |
 | 0.5 | 2026-12-23 | Add TC-47.1 to TC-47.5, TC-BR-41, TC-DB-03, TC-ANON-01, and license endpoint access-control and approver cases (#298). |
 | 0.5 | 2026-12-23 | Add FE unit coverage to TC-47.3 and TC-47.5 and a renewal step to J9 (#299). |
+| 0.6 | 2026-12-23 | Update AC-23.1, TC-23.1, and TC-PDF-01, and add AC-23.2 to AC-23.6 traceability, TC-23.2 to TC-23.6, TC-PDF-02, and TC-PDF-03 for the multi-page printout with receipts (#332). |

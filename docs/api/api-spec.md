@@ -1,6 +1,6 @@
 # API specification: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.4 · Updated 2026-12-23 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
+> Status: Approved · Version 0.5 · Updated 2026-12-23 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
 
 ## 1. Conventions
 - Base URL `/api/v1`. JSON with camelCase fields, UUID ids, ISO 8601 UTC timestamps, date-only values as `YYYY-MM-DD` (Asia/Manila calendar dates), money as `{ "amount": "1250.00", "currency": "PHP" }`. Other decimals (liters, odometer, stock quantities) are decimal strings, e.g. `"38.250"`.
@@ -5478,3 +5478,4 @@ None.
 | 0.3 | 2026-12-18 | Include Company vehicles Under repair and Under maintenance in the checklist picker and eligibility rule for unassigned drivers (AC-27.1a, #270). |
 | 0.4 | 2026-12-23 | Add top load compliance: `TOP_LOAD`, `NOT_APPLICABLE`, `topLoad` on compliance views and reminders, and `TOP_LOAD_NOT_APPLICABLE` (#292). |
 | 0.4 | 2026-12-23 | Add the driver license endpoints and schemas, `LICENSE_NOT_LATER`, `LICENSE_VOIDED`, `LAST_LICENSE`, and `LICENSE_BEFORE_ISSUE`; `updateDriver` drops the license expiry and images (#298). |
+| 0.5 | 2026-12-23 | Describe `GET /job-orders/{jobOrderId}/pdf` as a multi-page printout with the receipts appended; no contract change (#332). |
