@@ -4,7 +4,8 @@ import type { JobOrderServiceType, VehicleActivity } from './vehicle-status.js';
 
 /**
  * Reports one part of a vehicle's activity. Assignments report the current
- * driver and job orders the open job orders, so vehicles never imports them.
+ * driver, job orders the open job orders, and checklists the open trip, so
+ * vehicles never imports them.
  */
 export interface VehicleActivitySource {
   getActivity(
@@ -34,6 +35,7 @@ export class VehicleActivityRegistry {
         ({ hasOpenJobOrders, openJobOrderTypes }) =>
           hasOpenJobOrders === true || (openJobOrderTypes?.length ?? 0) > 0,
       ),
+      hasOpenTrip: parts.some((part) => part.hasOpenTrip === true),
       openJobOrderTypes: parts.flatMap(
         (part): readonly JobOrderServiceType[] => part.openJobOrderTypes ?? [],
       ),
