@@ -51,6 +51,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-07.3 | US-07 | it reads "Available" | TC-07.3 | Unit, API |
 | AC-07.4 | US-07 | that status overrides the derived one until they clear it | TC-07.4 | Unit, API |
 | AC-07.5 | US-07 | it isn't offered | TC-07.5 | API |
+| AC-07.6 | US-07 | it's refused until the trip ends | TC-07.6 | API |
 | AC-08.1 | US-08 | the list updates and stays paginated | TC-08.1 | FE unit, API |
 | AC-08.2 | US-08 | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) | TC-08.2 | FE unit |
 | AC-08.3 | US-08 | up to 10 matching vehicles are listed and choosing one opens its profile | TC-08.3 | FE unit |
@@ -80,6 +81,8 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-14.4 | US-14 | they're asked to confirm the reading before it's saved | TC-14.4 | Unit, API, E2E |
 | AC-14.5 | US-14 | the save is refused | TC-14.5 | API |
 | AC-14.6 | US-14 | its price per liter (actual amount ÷ liters) is shown | TC-14.6 | Unit, API |
+| AC-14.7 | US-14 | they're asked to confirm a price below ₱30.00 or above ₱150.00 per liter | TC-14.7 | Unit, API |
+| AC-14.8 | US-14 | they're asked to confirm an actual amount more than 10% above the PO amount | TC-14.8 | Unit, API |
 | AC-15.1 | US-15 | it's saved, and the entry leaves the "Missing invoice" filter | TC-15.1 | API |
 | AC-15.2 | US-15 | the change is saved and the audit trail records before and after values | TC-15.2 | API |
 | AC-16.1 | US-16 | matching entries show with totals for liters and actual amount | TC-16.1 | API |
@@ -270,6 +273,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-07.3 | AC-07.3 | Unit, API | a vehicle with no open job order and no driver | it reads "Available" (unit: Derived status calculator) |
 | TC-07.4 | AC-07.4 | Unit, API | a Fleet Officer | that status overrides the derived one until they clear it (unit: Effective status (manual beats derived)) |
 | TC-07.5 | AC-07.5 | API | a Disposed vehicle | it isn't offered |
+| TC-07.6 | AC-07.6 | API | a vehicle with an open trip set to For disposal, then Disposed, then Disposed again after the trip ends | For disposal saves; Disposed returns 422 VEHICLE_HAS_OPEN_WORK until the trip ends |
 | TC-08.1 | AC-08.1 | FE unit, API | the vehicle list | the list updates and stays paginated |
 | TC-08.2 | AC-08.2 | FE unit | any Company vehicle in the list | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) |
 | TC-08.3 | AC-08.3 | FE unit | an office user with the header search open | matching vehicles are listed with plate, brand, and model; choosing one opens `/vehicles/{id}`; loading, empty, and error states show |
@@ -315,6 +319,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-14.4 | AC-14.4 | Unit, API, E2E | a vehicle odometer more than 2,000 km above the previous fuel entry | they're asked to confirm the reading before it's saved (unit: Odometer jump threshold) |
 | TC-14.5 | AC-14.5 | API | liters or an amount that is zero or negative | the save is refused |
 | TC-14.6 | AC-14.6 | Unit, API | a saved entry | its price per liter (actual amount ÷ liters) is shown (unit: Price per liter) |
+| TC-14.7 | AC-14.7 | Unit, API | entries at exactly ₱30.00 and ₱150.00 per liter, and a centavo beyond each | the exact limits save; past them returns CONFIRMATION_REQUIRED with FUEL_PRICE_UNUSUAL, together with any other warning, and saves once confirmed |
+| TC-14.8 | AC-14.8 | Unit, API | an actual amount exactly 10% above the PO amount, then a centavo more | the first saves; the second returns CONFIRMATION_REQUIRED with FUEL_ABOVE_PO; an edit that doesn't change the amounts isn't asked |
 | TC-15.1 | AC-15.1 | API | an entry without a sales invoice | it's saved, and the entry leaves the "Missing invoice" filter |
 | TC-15.2 | AC-15.2 | API | any entry | the change is saved and the audit trail records before and after values |
 | TC-16.1 | AC-16.1 | API | the fuel list | matching entries show with totals for liters and actual amount |

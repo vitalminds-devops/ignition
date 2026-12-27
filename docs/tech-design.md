@@ -74,7 +74,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 | `vendors` | Vendors with generated codes | F11 | audit |
 | `mechanics` | Mechanics | F11 | audit |
 | `files` | Store, read, and thumbnail uploads; type and size checks; the private volume | F3, F6, F7, F8, F9 | – |
-| `vehicles` (in `src/vehicles/`) | Company and personal vehicles, plate uniqueness, manual status, derived status (BR-07), vehicle profile summary. Assignments and job orders report a vehicle's current driver and open job orders through `VehicleActivityRegistry`, so vehicles never imports them. | F2 | lookups, audit |
+| `vehicles` (in `src/vehicles/`) | Company and personal vehicles, plate uniqueness, manual status, derived status (BR-07), vehicle profile summary. Assignments, job orders, and checklists report a vehicle's current driver, open job orders, and open trip through `VehicleActivityRegistry`, so vehicles never imports them. | F2 | lookups, audit |
 | `compliance` (in `src/compliance/`) | Registration and insurance periods, overlap and void rules, compliance status (BR-08). Feeds vehicle responses, the vehicle `compliance` filter, and `initialPeriods` through `VehicleComplianceRegistry`, so vehicles never imports it. | F3 | vehicles, files, settings, audit |
 | `drivers` | Driver records, license entries (renewals, edits, voids, BR-41), deactivation | F7 | lookups, files, assignments, audit |
 | `assignments` | Assign, transfer, release, history, one current per driver and per vehicle | F7 | drivers, vehicles, audit |
