@@ -56,9 +56,10 @@ What to do when Ignition is down, slow, losing data, or exposed. The deploy oper
 
 The Uptime Kuma backup monitor alerts when no successful backup ping arrived in 25 hours. Until a backup succeeds, the RPO is at risk.
 
-1. Read the end of `~/ignition-backup.log`. The last line names the step that failed.
-2. Common causes: `BACKUP_REMOTE` storage full or credentials expired (`rclone lsd ignition-offsite:`), the disk full (above), or the stack down when cron ran.
-3. Fix the cause, then run the backup by hand ([backup and restore §1.3](backup-restore.md#13-run-once-by-hand)) and confirm the monitor turns green.
+1. Read the end of `~/ignition-backup.log`. The last lines name the step that failed.
+2. Common causes: `BACKUP_REMOTE` storage full or credentials expired (`rclone lsd ignition-offsite:`), the disk full (above), the stack down when cron ran, or the database server or MinIO unreachable.
+   - **"missing from"** the uploads source: a listed file is in the database but not in MinIO. Run the backup again, since a file deleted during the backup causes this once. If it repeats, check `BACKUP_UPLOADS_SOURCE`, then treat it as data loss (SEV-1) and look for the file in earlier backups.
+3. Fix the cause, then run the backup by hand ([backup and restore §1.5](backup-restore.md#15-run-once-by-hand)) and confirm the monitor turns green.
 
 ### Reminder digest not sent
 
