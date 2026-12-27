@@ -173,6 +173,69 @@ it('approves only the version the approver saw (AC-20.6)', async () => {
     .expect(200);
 });
 
+it('refuses approval by the submitter and by whoever changed the scope or cost while For approval (AC-20.7)', async () => {
+  const [author, editor, approver] = await Promise.all([
+    sessionFor('MAINTENANCE_OFFICER', true),
+    sessionFor('MAINTENANCE_OFFICER', true),
+    sessionFor('VIEWER', true),
+  ]);
+  const { path } = await fixture(author);
+  const post = (action: string, session: typeof author, body: object = {}) =>
+    http()
+      .post(path + '/' + action)
+      .set(session)
+      .send(body);
+  const edit = (body: object) =>
+    http().patch(path).set(editor).send(body).expect(200);
+  const refuses = async (session: typeof author) => {
+    const refused = await post(
+      'approve',
+      session,
+      await shownVersion(path, session),
+    ).expect(403);
+    expect(errorOf(refused.body).message).toBe(
+      'Another approver must approve this job order',
+    );
+  };
+  const waiting = async (session: typeof author) => {
+    const queue = await http()
+      .get(orders + '?awaitingMyApproval=true')
+      .set(session)
+      .expect(200);
+    return (dataOf(queue.body) as unknown[]).length;
+  };
+  await post('submit', author).expect(200);
+  await edit({ remarks: 'Not a scope or cost change.' });
+  expect(await waiting(editor)).toBe(1);
+
+  const edited = await edit({ otherCost: '9500.00' });
+  expect(
+    (dataOf(edited.body) as { allowedActions: string[] }).allowedActions,
+  ).not.toContain('approve');
+  await refuses(editor);
+  await refuses(author);
+  expect(await waiting(editor)).toBe(0);
+  expect(await waiting(author)).toBe(0);
+  expect(await waiting(approver)).toBe(1);
+
+  // Returning and resubmitting keeps the editor's change, so it keeps the rule.
+  await post('return', editor, { note: 'Check the cost.' }).expect(200);
+  await post('submit', author).expect(200);
+  await refuses(editor);
+  await post('approve', approver, await shownVersion(path, approver)).expect(
+    200,
+  );
+
+  // Someone else approved the figures, so the next round starts clean.
+  await http()
+    .patch(path)
+    .set(author)
+    .send({ otherCost: '9600.00', confirmWarnings: ['APPROVAL_WILL_RESET'] })
+    .expect(200);
+  await post('submit', author).expect(200);
+  await post('approve', editor, await shownVersion(path, editor)).expect(200);
+});
+
 it('checks effective Start and Complete dates using Manila today before lifecycle writes', async () => {
   const now = new Date('2026-11-29T16:00:00.000Z');
   pinClock(now);

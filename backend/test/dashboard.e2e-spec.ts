@@ -257,9 +257,14 @@ it('TC-38.2–6 returns next expiries, current work, low stock, and readable act
     data: [
       { status: 'FOR_APPROVAL', submittedById: actorId },
       { status: 'FOR_APPROVAL', submittedById: other.id },
+      {
+        status: 'FOR_APPROVAL',
+        submittedById: other.id,
+        approvalEditorIds: [actorId],
+      },
       { status: 'IN_PROGRESS' },
       { status: 'ON_HOLD' },
-    ].map(({ status, submittedById }, index) => ({
+    ].map(({ status, submittedById, approvalEditorIds }, index) => ({
       number: 'JO-2026-009' + String(index),
       numberYear: 2026,
       numberSeq: 90 + index,
@@ -270,6 +275,7 @@ it('TC-38.2–6 returns next expiries, current work, low stock, and readable act
       createdById: other.id,
       status: status as 'FOR_APPROVAL' | 'IN_PROGRESS' | 'ON_HOLD',
       submittedById,
+      approvalEditorIds,
     })),
   });
   const part = await prisma.sparePart.create({

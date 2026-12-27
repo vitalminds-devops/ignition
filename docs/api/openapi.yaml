@@ -2770,7 +2770,7 @@ paths:
       summary: "Approve"
       tags:
         - "JobOrders"
-      description: "**Permission:** approve JobOrder. **Stories:** AC-20.1, AC-20.3, AC-20.4, AC-20.6.\n\nFOR_APPROVAL → APPROVED. 403 FORBIDDEN \"Another approver must approve this job order\" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since `expectedUpdatedAt` (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
+      description: "**Permission:** approve JobOrder. **Stories:** AC-20.1, AC-20.3, AC-20.4, AC-20.6, AC-20.7.\n\nFOR_APPROVAL → APPROVED. 403 FORBIDDEN \"Another approver must approve this job order\" on own submission, or after changing its scope or cost while For approval (AC-20.7). 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since `expectedUpdatedAt` (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
       x-permission: "approve JobOrder"
       parameters:
         - name: "jobOrderId"

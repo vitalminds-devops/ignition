@@ -152,7 +152,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Ownership rules (conditions, not `if`s):**
   - Driver: `read Checklist { driverId: user.driverId }`, `create Checklist { driverId: user.driverId }`, `update Checklist { driverId: user.driverId, status: 'OPEN' }` (AC-30.3); the same for `CarWash` without the status condition; `read Vehicle { id: currentAssignmentVehicleId }`.
   - `user.driverId` comes from the user row on the server.
-  - Self-approval (BR-20) is `cannot('approve', 'JobOrder', { submittedById: user.id }).because('Another approver must approve this job order')`.
+  - Self-approval (BR-20) is `cannot('approve', 'JobOrder', { submittedById: user.id }).because('Another approver must approve this job order')`. A second rule does the same for `{ approvalEditorIds: { has: user.id } }`: everyone who changed the scope or cost while the job order was For approval (AC-20.7). Approval clears the list.
 - **Field rules:** `licenseNumber`, `birthdate`, `contactNumber`, and the license image ids on `Driver` are readable only by Admin and Fleet Officer. Other roles get them masked (last 4 characters) or omitted, as the API spec marks.
 - **License entries (US-47)** have no CASL subject of their own; the `Driver` rules cover them. Listing needs read on Driver's `licenseFront` and `licenseBack` fields, and adding, editing, or voiding needs update Driver, so only Admin and Fleet Officer get through and other roles get 403.
 - **Tenancy:** single tenant.

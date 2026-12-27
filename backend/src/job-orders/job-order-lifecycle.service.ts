@@ -107,7 +107,11 @@ export class JobOrderLifecycleService {
         });
         break;
       case 'approve':
-        Object.assign(updates, { approvedById: actorId, approvedAt: now });
+        Object.assign(updates, {
+          approvedById: actorId,
+          approvedAt: now,
+          approvalEditorIds: [],
+        });
         break;
       case 'start': {
         const today = manilaDate(now);
