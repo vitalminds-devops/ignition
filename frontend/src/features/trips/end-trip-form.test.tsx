@@ -3,12 +3,14 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DriverUserProvider } from '@/features/outbox/driver-user';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
+import { signedInAsSomeoneElse } from '@/test/signed-in-again';
 import { EndTripForm } from './end-trip-form';
 
 setupRadixDom();
@@ -18,6 +20,7 @@ vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
   getBrowserApi: vi.fn(),
 }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),
 }));
@@ -86,6 +89,7 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 it('shows the distance as the reading is typed', async () => {
@@ -410,4 +414,22 @@ it('refuses an odometer out below the odometer in on the phone', async () => {
     await screen.findByText('Enter at least the odometer in, 48,231.5 km.'),
   ).toBeTruthy();
   expect(queueEntry).not.toHaveBeenCalled();
+});
+
+it('sends nothing for someone else who signed in after "Sign in to save" (TC-CSRF-02)', async () => {
+  const { tokens, client } = signedInAsSomeoneElse();
+  show((path, options) => client.request(path, options as object));
+  await enter('48302');
+  const end = screen.getByRole('button', { name: 'End trip' });
+  await userEvent.click(end);
+  await screen.findByRole('link', { name: 'Sign in' });
+  await userEvent.click(end);
+  await vi.waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('Someone else is signed in now'),
+    ),
+  );
+  expect(tokens).toEqual(['csrf', 'csrf']);
+  expect(push).not.toHaveBeenCalled();
+  expect(screen.getByLabelText(/^Odometer out/)).toHaveValue('48302');
 });

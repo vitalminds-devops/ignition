@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DriverUserProvider } from '@/features/outbox/driver-user';
 import { saveOfflineCopy } from '@/features/outbox/offline-copy';
@@ -11,6 +12,7 @@ import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { chooseSelectOption, setupRadixDom } from '@/test/radix';
+import { signedInAsSomeoneElse } from '@/test/signed-in-again';
 import { inspectionItems } from './api';
 import type { NewTripContext, Trip } from './api';
 import { TripForm } from './trip-form';
@@ -25,6 +27,7 @@ vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
   getBrowserApi: vi.fn(),
 }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
@@ -175,6 +178,7 @@ async function fillTrip({ repair = false } = {}): Promise<void> {
 const FULL_FORM = { timeout: 15_000 };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   vi.resetAllMocks();
   vi.useRealTimers();
@@ -674,3 +678,25 @@ it('saves a corrected odometer reading without a new photo', async () => {
     screen.queryByText('Take a new photo for the changed reading.'),
   ).not.toBeInTheDocument();
 });
+
+it(
+  'sends nothing for someone else who signed in after "Sign in to save" (TC-CSRF-02)',
+  FULL_FORM,
+  async () => {
+    const { tokens, client } = signedInAsSomeoneElse();
+    show((path, options) => client.request(path, options as object));
+    await fillTrip();
+    const save = screen.getByRole('button', { name: 'Save trip' });
+    await userEvent.click(save);
+    await screen.findByRole('link', { name: 'Sign in' });
+    await userEvent.click(save);
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('Someone else is signed in now'),
+      ),
+    );
+    expect(tokens).toEqual(['csrf', 'csrf']);
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByText('Ready to go')).toBeVisible();
+  },
+);

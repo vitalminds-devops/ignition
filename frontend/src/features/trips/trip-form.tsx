@@ -532,16 +532,12 @@ function TripSteps({
     values: TripFormValues,
     confirmWarnings?: string[],
   ): Promise<void> {
-    const token = signInNeeded
-      ? (await getBrowserApi().request<{ csrfToken: string }>('/auth/me'))
-          .csrfToken
-      : csrfToken;
     const saved = await getBrowserApi().request<Trip>(
       trip ? checklistUrl(trip.id) : '/checklists',
       trip
         ? {
             method: 'PATCH',
-            csrfToken: token,
+            csrfToken,
             json: {
               ...changedBody(
                 values,
@@ -553,7 +549,7 @@ function TripSteps({
           }
         : {
             method: 'POST',
-            csrfToken: token,
+            csrfToken,
             json: toBody(values),
             headers: { 'Idempotency-Key': idempotencyKey },
           },
@@ -578,6 +574,9 @@ function TripSteps({
   function handleSaveError(error: unknown): void {
     if (needsSignIn(error)) {
       setSignInNeeded(true);
+      // Signing in again as someone else must say so, or the prompt looks already done.
+      if (error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')
+        toast.error(error.message);
       return;
     }
     if (error instanceof OutboxDraftError) {
