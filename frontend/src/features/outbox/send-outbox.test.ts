@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api-client';
 import type { OutboxStore, QueuedEntry } from './outbox-store';
 import { sameEntryRevision } from './outbox-store';
+import { recoveryAction } from './outbox-recovery';
 import { sendOutbox } from './send-outbox';
 import type { SendDependencies } from './send-outbox';
 
@@ -355,13 +356,72 @@ it.each([
   },
 );
 
-it('stops while the server still saves the same key', async () => {
-  const store = memoryStore([entry()]);
-  respondWith(refusal(409, 'IDEMPOTENCY_IN_PROGRESS'));
+it.each([
+  refusal(409, 'IDEMPOTENCY_IN_PROGRESS'),
+  refusal(500, 'INTERNAL_ERROR'),
+])(
+  'keeps an entry the server cannot finish ($code) and still sends the next (AC-42.7)',
+  async (error) => {
+    const store = memoryStore([entry({ seq: 1 }), entry({ seq: 2 })]);
+    respondWith(error, { id: 'wash-2' });
+
+    await expect(sendOutbox({ store, api })).resolves.toBe('RETRY_LATER');
+
+    expect(recordCalls()).toHaveLength(2);
+    expect(store.entries).toMatchObject([{ seq: 1, status: 'SUBMITTING' }]);
+  },
+);
+
+it('holds later trips, not washes, behind a stuck trip and tries it once per send (AC-42.7)', async () => {
+  const store = memoryStore([
+    entry({ seq: 1, kind: 'START_TRIP' }),
+    entry({ seq: 2, kind: 'END_TRIP', checklistId: 'checklist-1' }),
+    entry({ seq: 3, kind: 'START_TRIP' }),
+    entry({ seq: 4 }),
+  ]);
+  respondWith({ id: 'checklist-0' }, refusal(500, 'INTERNAL_ERROR'), {
+    id: 'wash-4',
+  });
 
   await expect(sendOutbox({ store, api })).resolves.toBe('RETRY_LATER');
 
-  expect(store.entries[0].status).toBe('SUBMITTING');
+  expect(recordCalls().map(([path]) => path)).toEqual([
+    '/checklists',
+    '/checklists/checklist-1/complete',
+    '/car-washes',
+  ]);
+  expect(store.entries.map(({ seq }) => seq)).toEqual([2, 3]);
+});
+
+it('moves an entry to Needs attention after 5 server errors, with the same attempt to retry (AC-42.7)', async () => {
+  const store = memoryStore([entry()]);
+  request.mockImplementation(async (path: string) => {
+    if (path === '/auth/me') return session;
+    throw refusal(500, 'INTERNAL_ERROR');
+  });
+  const results: string[] = [];
+  for (let send = 0; send < 5; send += 1)
+    results.push(await sendOutbox({ store, api }));
+
+  expect(results).toEqual([...Array(4).fill('RETRY_LATER'), 'DONE']);
+  expect(store.entries).toMatchObject([
+    {
+      status: 'NEEDS_ATTENTION',
+      idempotencyKey: 'key-1',
+      error: { code: 'SERVER_ERROR' },
+    },
+  ]);
+  expect(recoveryAction(store.entries[0].error)).toBe('retry');
+});
+
+it('stops and counts nothing while the API is unavailable', async () => {
+  const store = memoryStore([entry({ seq: 1 }), entry({ seq: 2 })]);
+  respondWith(refusal(503, 'SERVICE_UNAVAILABLE'));
+
+  await expect(sendOutbox({ store, api })).resolves.toBe('RETRY_LATER');
+
+  expect(recordCalls()).toHaveLength(1);
+  expect(store.entries[0].failures).toBeUndefined();
 });
 
 it('replays an unreadable save response with the original upload, capture and key', async () => {
