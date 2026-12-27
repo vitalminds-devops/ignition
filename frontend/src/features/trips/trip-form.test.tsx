@@ -20,6 +20,7 @@ import { TripForm } from './trip-form';
 setupRadixDom();
 
 const push = vi.hoisted(() => vi.fn());
+const search = vi.hoisted(() => ({ value: '' }));
 // What the mocked camera reports: an uploaded id, or null when there was no signal.
 const camera = vi.hoisted(() => ({ fileId: 'photo-1' as string | null }));
 const PHOTO = new File(['jpeg'], 'odometer.jpg', { type: 'image/jpeg' });
@@ -30,7 +31,7 @@ vi.mock('@/lib/api-client', async (load) => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search.value),
 }));
 // jsdom can't decode or resize images; the upload itself is the shared kit's concern.
 vi.mock('@/components/forms/file-upload-field', () => ({
@@ -183,6 +184,7 @@ afterEach(() => {
   vi.resetAllMocks();
   vi.useRealTimers();
   camera.fileId = 'photo-1';
+  search.value = '';
 });
 
 it('says the site areas need signal and loads them on Try again', async () => {
@@ -657,6 +659,45 @@ it('blocks a new trip while a start trip waits in the Outbox', async () => {
   expect(
     screen.getByRole('link', { name: 'Open the Outbox' }).getAttribute('href'),
   ).toBe('/m/outbox');
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'New trip' }),
+  ).toBeVisible();
+});
+
+it('keeps the New trip heading while loading, after a failed load, and for a missing entry (TC-UI-11)', async () => {
+  const hasHeading = () =>
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'New trip' }),
+    ).toBeVisible();
+  const request = show(vi.fn());
+  hasHeading();
+  cleanup();
+
+  search.value = 'entry=gone';
+  show(vi.fn());
+  expect(
+    await screen.findByText('This entry is no longer in the Outbox'),
+  ).toBeVisible();
+  hasHeading();
+  cleanup();
+
+  request.mockRejectedValue(new Error('Offline'));
+  vi.mocked(getBrowserApi).mockReturnValue({
+    request,
+    list: vi.fn(),
+    upload: vi.fn(),
+  });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <TripForm csrfToken="csrf" />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText(/The trip form couldn.t load/)).toBeVisible();
+  hasHeading();
 });
 
 it('saves a corrected odometer reading without a new photo', async () => {

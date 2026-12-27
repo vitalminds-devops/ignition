@@ -57,6 +57,13 @@ it('says no work is recorded instead of listing blank fields (TC-UI-05)', async 
   expect(work.queryByText('Diagnosis')).toBeNull();
 });
 
+it('lets the keyboard reach the scrolling materials table (TC-UI-11)', async () => {
+  show(order('DRAFT', []));
+  expect(
+    await screen.findByRole('region', { name: 'Materials table' }),
+  ).toHaveAttribute('tabindex', '0');
+});
+
 it('keeps the line breaks of long text (TC-UI-05)', async () => {
   const text = 'First line\nSecond line';
   show({

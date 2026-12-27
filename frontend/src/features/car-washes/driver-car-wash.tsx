@@ -102,8 +102,8 @@ export function DriverCarWash({
           className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-muted"
         />
         <SheetHeader className="shrink-0 flex-row items-center justify-between gap-2 pt-4 pr-12 pb-3 pl-5">
-          <SheetTitle className="text-2xl">
-            {editing ? 'Edit car wash' : 'New car wash'}
+          <SheetTitle asChild className="text-2xl">
+            <h1>{editing ? 'Edit car wash' : 'New car wash'}</h1>
           </SheetTitle>
           <TutorialReplayLink id="page:wash-new" />
         </SheetHeader>

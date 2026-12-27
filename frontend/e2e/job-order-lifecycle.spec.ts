@@ -119,7 +119,10 @@ test('J3 runs a job order from request to completion with stock, receipt, and PD
 
   await test.step('a second user approves', async () => {
     await approver.goto('/job-orders?awaitingMyApproval=true');
-    await approver.getByRole('link', { name: number }).click();
+    const waiting = approver.getByRole('link', { name: number });
+    await expect(waiting).toBeVisible();
+    await checkAccessibility(approver);
+    await waiting.click();
     await expect(approver).toHaveURL((url) => url.pathname === orderUrl);
     await approver.getByRole('button', { name: 'Approve' }).click();
     await expect(approver.locator('[aria-current="step"]')).toHaveText(
@@ -187,6 +190,9 @@ test('J3 runs a job order from request to completion with stock, receipt, and PD
     const pdf = await page.request.get(`${API}${orderUrl}/pdf`);
     expect(pdf.status()).toBe(200);
     expect(pdf.headers()['content-type']).toContain('application/pdf');
+    await checkAccessibility(page);
+    // On a phone the materials table scrolls, so the keyboard must reach it (TC-UI-11).
+    await page.setViewportSize({ width: 390, height: 844 });
     await checkAccessibility(page);
   });
 });

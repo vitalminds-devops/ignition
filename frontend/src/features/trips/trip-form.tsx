@@ -35,7 +35,7 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { EmptyState } from '@/components/page-states';
+import { EmptyState, TitledState } from '@/components/page-states';
 import { useDriverUserId } from '@/features/outbox/driver-user';
 import {
   OutboxDraftNotice,
@@ -317,25 +317,38 @@ function NewTripForm({ csrfToken }: { csrfToken: string }): JSX.Element {
     'START_TRIP',
   );
   if (context.isPending || outbox.isPending)
-    return <Skeleton className="h-96 w-full rounded-xl" />;
+    return (
+      <TitledState title="New trip">
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </TitledState>
+    );
   if (context.isError)
     return (
-      <Alert variant="destructive">
-        <AlertDescription>
-          The trip form couldn&apos;t load. Check your connection and try again.
-        </AlertDescription>
-      </Alert>
+      <TitledState title="New trip">
+        <Alert variant="destructive">
+          <AlertDescription>
+            The trip form couldn&apos;t load. Check your connection and try
+            again.
+          </AlertDescription>
+        </Alert>
+      </TitledState>
     );
   if (entryId && !editing)
-    return <EmptyState title="This entry is no longer in the Outbox" />;
+    return (
+      <TitledState title="New trip">
+        <EmptyState title="This entry is no longer in the Outbox" />
+      </TitledState>
+    );
   const open = findOpenTrip(context.data.openChecklist, outbox.entries);
   if (open && !editing)
     return (
-      <OpenTripAlert
-        href={open.source === 'outbox' ? '/m/outbox' : tripUrl(open.id)}
-        linkLabel={open.source === 'outbox' ? 'Open the Outbox' : undefined}
-        message={`Your trip on ${open.vehicle.plateNumber} is still open. End it before starting another.`}
-      />
+      <TitledState title="New trip">
+        <OpenTripAlert
+          href={open.source === 'outbox' ? '/m/outbox' : tripUrl(open.id)}
+          linkLabel={open.source === 'outbox' ? 'Open the Outbox' : undefined}
+          message={`Your trip on ${open.vehicle.plateNumber} is still open. End it before starting another.`}
+        />
+      </TitledState>
     );
   return (
     <TripSteps
