@@ -862,7 +862,7 @@
 | T-8.7 | License history on the driver record | frontend | T-8.6, T-2.2, T-7.3 | US-47, AC-25.4 | #299 |
 | T-8.8 | Enhanced job order printout | backend | T-3.7 | AC-23.1 to AC-23.6 | #332 |
 | T-8.9 | Odometer corrections no longer need a new photo | backend, frontend | T-4.3, T-4.4, T-4.5 | US-30, AC-30.1, BR-28 | #338 |
-| T-8.10 | Refuse trips over 10,000 km | backend, frontend | T-4.3, T-4.4, T-4.5, T-6.12, T-8.9 | US-28, US-30, AC-28.3, AC-28.4, AC-30.1, AC-42.1, BR-42 |  |
+| T-8.10 | Refuse trips over 10,000 km | backend, frontend | T-4.3, T-4.4, T-4.5, T-6.12, T-8.9 | US-28, US-30, AC-28.3, AC-28.4, AC-30.1, AC-42.1, BR-42 | #359 |
 
 #### T-8.1: Editable job order numbers
 - **What:**
