@@ -285,7 +285,7 @@ app/
   | Start | Dialog, start date (default today) | `POST …/start` |
   | Hold | Dialog, required reason | `POST …/hold` |
   | Resume | Button | `POST …/resume` |
-  | Complete | Dialog, completion date; lists stock parts that will be issued | `POST …/complete` |
+  | Complete | Dialog, completion date; lists the stock parts, and says that quantities already issued aren't issued again | `POST …/complete` |
   | Cancel | Dialog with a required reason and a destructive button, like voiding a compliance period | `POST …/cancel` |
   | Change JO number | Dialog, the `JO-{YYYY}-` prefix from the date requested and a required 4-digit sequence prefilled with the current one; offered on every status, Completed and Cancelled included (AC-17.5) | `POST …/number` |
   | Print | Opens the PDF in a new tab | `GET …/pdf` |

@@ -699,6 +699,7 @@ it('issues only what was not already issued by hand, net of returns (TC-BR-22)',
 });
 
 it('completes with a part deactivated during the work and issues it (TC-BR-22)', async () => {
+  pinClock(new Date('2026-12-01T01:00:00.000Z'));
   const [author, approver, part] = await Promise.all([
     sessionFor('MAINTENANCE_OFFICER'),
     sessionFor('VIEWER', true),
@@ -735,7 +736,7 @@ it('completes with a part deactivated during the work and issues it (TC-BR-22)',
   await http()
     .post(path + '/complete')
     .set(author)
-    .send({})
+    .send({ dateCompleted: '2026-12-01' })
     .expect(200);
   await expect(
     prisma.sparePart.findUniqueOrThrow({ where: { id: part.id } }),
