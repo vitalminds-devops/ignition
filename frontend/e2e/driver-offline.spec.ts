@@ -58,6 +58,42 @@ async function waitForTripPages(page: Page) {
     .toBe(true);
 }
 
+/** Home saves the form data apart from the pages; offline before that, Origin has no options (#346). */
+async function waitForTripData(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<string[]>((resolve, reject) => {
+            const open = indexedDB.open('ignition-context');
+            // Not created by the app yet: undo, or the app would find it without its store.
+            open.onupgradeneeded = () => open.transaction?.abort();
+            open.onerror = () =>
+              open.error?.name === 'AbortError'
+                ? resolve([])
+                : reject(open.error);
+            open.onsuccess = () => {
+              const keys = open.result
+                .transaction('copies')
+                .objectStore('copies')
+                .getAllKeys();
+              keys.onsuccess = () => {
+                open.result.close();
+                resolve(keys.result.map((key) => String(key).split(':')[1]));
+              };
+            };
+          }),
+      ),
+    )
+    .toEqual(
+      expect.arrayContaining([
+        'new-trip-context',
+        'site-areas',
+        'wash-vehicles',
+      ]),
+    );
+}
+
 async function choose(page: Page, label: RegExp) {
   await page.getByRole('button', { name: label }).click();
   await page.getByRole('option').first().click();
@@ -108,6 +144,7 @@ test('retries a future Start Trip with its original capture, key, and upload', a
   const driver = await seedDriver(baseURL, 'J11');
   await signInAsDriver(page, driver);
   await waitForTripPages(page);
+  await waitForTripData(page);
   await context.setOffline(true);
   await page.getByRole('link', { name: 'Start trip' }).click();
   await choose(page, /^Origin/);
@@ -1032,47 +1069,8 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
 
   await test.step('Online, the app keeps the offline pages and trip context', async () => {
     await expect(page.getByText(driver.plateNumber).first()).toBeVisible();
-    await expect
-      .poll(
-        () =>
-          page.evaluate(async (paths) => {
-            const keys = await caches.keys();
-            const name = keys.find((key) => key.startsWith('ignition-pages-'));
-            if (!name) return false;
-            const cache = await caches.open(name);
-            const hits = await Promise.all(
-              paths.map((path) => cache.match(path)),
-            );
-            return hits.every(Boolean);
-          }, OFFLINE_PAGES),
-        { timeout: OFFLINE_CACHE_TIMEOUT_MS },
-      )
-      .toBe(true);
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            new Promise<string[]>((resolve, reject) => {
-              const open = indexedDB.open('ignition-context');
-              open.onerror = () => reject(open.error);
-              open.onsuccess = () => {
-                const keys = open.result
-                  .transaction('copies')
-                  .objectStore('copies')
-                  .getAllKeys();
-                keys.onsuccess = () =>
-                  resolve(keys.result.map((key) => String(key).split(':')[1]));
-              };
-            }),
-        ),
-      )
-      .toEqual(
-        expect.arrayContaining([
-          'new-trip-context',
-          'site-areas',
-          'wash-vehicles',
-        ]),
-      );
+    await waitForTripPages(page);
+    await waitForTripData(page);
   });
 
   await test.step('Offline, start a trip by tapping through the app', async () => {
@@ -1185,6 +1183,7 @@ for (const committed of [false, true]) {
     await page.goto('/m/outbox');
     await page.goto('/m');
     await waitForTripPages(page);
+    await waitForTripData(page);
     await context.setOffline(true);
     await page.getByRole('link', { name: 'Start trip' }).click();
     await choose(page, /^Origin/);
