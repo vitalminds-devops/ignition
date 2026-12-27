@@ -175,6 +175,7 @@ app/
   - Assign or transfer a driver: Dialog, §4.8.
   - New job order: `/job-orders/new?vehicleId=`.
   - Record fuel: the New fuel entry Dialog (§4.9) with the vehicle prefilled.
+- **Vehicle details card**, between the header and the tabs: company, category, partner, MV number, OR number, and Has top load; owner, department, and Has top load for a Personal vehicle.
 - **Tabs** (`?tab=`); each loads its own data:
 
   | Tab | Data | Notes |
@@ -264,13 +265,13 @@ app/
 - Roles: anyone who can read job orders
 - Data: `GET /job-orders/{id}`, `GET /job-orders/{id}/events`, `GET /job-orders/{id}/receipts`, `GET /job-orders/{id}/history`
 - Layout:
-  - Header: number, status badge, vehicle link, service type, totals.
+  - Header: number, status badge, vehicle link with brand and model, service type, totals.
   - Lifecycle stepper: Draft → For approval → Approved → In progress → Completed.
   - A return-note Alert when present.
-  - Details card, with "From trip checklist" linking to `/checklists/{id}` when the job order came from one.
+  - Details card: Request (complaint first, then the short facts and Approved by once approved) and Work ("No work recorded yet." until it has a value), with "From trip checklist" linking to `/checklists/{id}` when the job order came from one. People (created, submitted, and completed by) shows only when the timeline has no Created event, as on imported job orders, or can't load.
   - Materials table with subtotal, other cost, and total.
   - Receipts grid. **View receipt** opens a PDF or image dialog. **Download** saves the original file.
-  - Timeline from events.
+  - Timeline from events, beside the details on wide screens and below them on small ones.
   - History tab.
 - Actions come only from `allowedActions` (never decided in the browser):
 
@@ -352,7 +353,7 @@ app/
 - Columns: Name (links to `/admin/users/{id}`; sortable by last name), Username (mono; sortable), Role, Department, Job order approval ("Can approve" pill or blank), Status (Active with the done check, Inactive with the neutral minus), and **Actions**. Loading shows skeleton rows at the real row height.
 - **Add user** opens a Dialog with the user form (§4.2). A save also refreshes the driver picker and the linked driver's record, so the driver shows "Has login" at once. After a successful create, the Dialog shows the temporary password once with a copy button, then offers **Done** and **Open user**; the new row appears in the list. A failed save keeps the entered values. `/admin/users/new` redirects to `/admin/users`.
 - Each row's **Actions** menu (DropdownMenu, labeled "Actions for {username}") offers Edit (the user form in a Dialog, sending only changed fields), Reset password, Deactivate or Activate, and View details. When a Dialog opened from the menu closes, focus returns to the menu button.
-- Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button). `/admin/users/{id}` is a read-only summary: a header with initials, the full name, the username (mono), role, and status, with Reset password, **Edit user** (the Edit Dialog), and a ⋯ menu holding Deactivate or Activate; then Person, Sign-in, and Access sections as label and value rows ("—" when empty). Sign-in shows whether the password is still temporary (warning tone); Access shows the role and job order approval with its rule. Loading shows skeleton rows in the same layout.
+- Actions: create and edit (§4.2); deactivate and activate (AlertDialog); reset password (Dialog showing a generated temporary password once, with a copy button). `/admin/users/{id}` is a read-only summary: a header with initials, the full name, the username (mono), role, and status, with Reset password, **Edit user** (the Edit Dialog), and a ⋯ menu holding Deactivate or Activate; then Person (full name, job title, department) and Access sections with each label above its value ("—" when empty). Access shows whether the password is still temporary (warning tone) and job order approval with its rule. Loading shows skeleton fields in the same layout.
 - Errors: LAST_ADMIN, DRIVER_ALREADY_LINKED → Alert in the form
 - Components: DataTable, Form, Select, Switch, Combobox, Dialog, AlertDialog, DropdownMenu
 - Stories: US-03
@@ -939,7 +940,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:mechanics`: New mechanic, and the search and status filters.
   - Administration and account page tutorials (T-7.7). Each step appears only when its control is shown to the user. The admin pages show only to Admins, and `/admin/users/new` redirects, so it uses `page:users`:
     - `page:users`: Add user, and the search, Role, Status, and Approval filters.
-    - `page:user-detail`: Reset password, Edit user, the ⋯ menu with Activate or Deactivate, and the Person, Sign-in, and Access summary.
+    - `page:user-detail`: Reset password, Edit user, the ⋯ menu with Activate or Deactivate, and the Person and Access summary.
     - `page:lookups`: the list tabs, Sort A–Z (only when the list has values), and the add-value form.
     - `page:settings`: the reminder window and email time, Save, and the last reminder run.
     - `page:audit-log`: the filters, and the entries table whose View details expands the changed values.
