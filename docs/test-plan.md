@@ -173,7 +173,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-39.1 | US-39 | an `.xlsx` file downloads with the filters applied and printed at the top | TC-39.1 | API, E2E |
 | AC-39.2 | US-39 | The reports are: Vehicles master list (with latest registration, insurance, and current driver);… | TC-39.2 | API |
 | AC-39.3 | US-39 | it still completes, or the user is asked to narrow the date range | TC-39.3 | API |
-| AC-39.4 | US-39 | they can export Job orders, Spare parts, Daily checklists, and Car washes only | TC-39.4 | Unit, API |
+| AC-39.4 | US-39 | they can export Job orders, Spare parts, Stock ledger, Daily checklists, and Car washes only | TC-39.4 | Unit, API |
 | AC-39.5 | US-39 | Report preview matches the workbook and samples each worksheet | TC-RPT-02, J8 | API, E2E |
 | AC-39.6 | US-39 | Preview applies the same permissions and field masking as Excel | TC-RPT-03 | API |
 | AC-39.7 | US-39 | Date presets and custom dates apply to the preview and export | J8 | E2E |
@@ -447,7 +447,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-39.1 | AC-39.1 | API, E2E | the reports page | an `.xlsx` file downloads with the filters applied and printed at the top |
 | TC-39.2 | AC-39.2 | API | – | The reports are: Vehicles master list (with latest registration, insurance, and current driver); Compliance status; Drivers master list (no license images, license numbers masked except for Admins and Fleet Officers); Driver assignments; Fuel usage (with price per liter and km per liter per vehicle); Job orders list (with approval status, approver, and receipt count); Job orders with materials; Spare parts inventory and stock ledger; Daily checklists; Car washes; and Vehicle summary (all of the above for one vehicle) |
 | TC-39.3 | AC-39.3 | API | a report with more than 10,000 rows | it still completes, or the user is asked to narrow the date range; during a 50,000-row export the API's longest event loop stall stays under 10% of the export's duration, and every row appears exactly once (#171) |
-| TC-39.4 | AC-39.4 | Unit, API | a Maintenance Officer | they can export Job orders, Spare parts, Daily checklists, and Car washes only (unit: AbilityFactory report types) |
+| TC-39.4 | AC-39.4 | Unit, API | a Maintenance Officer | they can export Job orders, Spare parts, Stock ledger, Daily checklists, and Car washes only (unit: AbilityFactory report types) |
 
 #### F14. Audit trail
 | Test case | Covers | Level | Preconditions | Expected |
