@@ -374,7 +374,11 @@ it('refuses a photo of another category or one already used (TC-27.2)', async ()
   ).expect(422);
   expect(errorOf(wrong.body).code).toBe('FILE_CATEGORY_MISMATCH');
   const body = await checklistBody(session, first);
-  await file(session, body).expect(201);
+  const saved = await file(session, body).expect(201);
+  await complete(session, (dataOf(saved.body) as ChecklistBody).id, {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+  }).expect(200);
   const reused = await file(
     session,
     await checklistBody(session, second, {
@@ -400,6 +404,10 @@ it.each(['removed by orphan cleanup', 'attached to a saved trip'] as const)(
     } else {
       const saved = await file(session, original).expect(201);
       savedId = (dataOf(saved.body) as ChecklistBody).id;
+      await complete(session, savedId, {
+        odometerOut: '1250.0',
+        odometerOutPhotoId: await uploadPhoto(session),
+      }).expect(200);
     }
     const key = randomUUID();
     const replay = {
@@ -608,6 +616,59 @@ it('lets only one of two simultaneous creates open a checklist (TC-BR-27)', asyn
   expect(responses.map(({ status }) => status).sort()).toEqual([201, 422]);
   const refused = responses.find(({ status }) => status === 422);
   expect(errorOf(refused?.body).code).toBe('CHECKLIST_OPEN_EXISTS');
+});
+
+it('limits a driver to one open trip, including trips the motorpool files (TC-27.5)', async () => {
+  const [first, second] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma),
+  ]);
+  const { session, driver } = await driverLogin();
+  const officer = await sessionFor('MAINTENANCE_OFFICER');
+  const created = await file(
+    officer,
+    await checklistBody(officer, first, { driverId: driver.id }),
+  ).expect(201);
+  const { id } = dataOf(created.body) as ChecklistBody;
+
+  const byDriver = await file(
+    session,
+    await checklistBody(session, second),
+  ).expect(422);
+  const byOfficer = await file(
+    officer,
+    await checklistBody(officer, second, { driverId: driver.id }),
+  ).expect(422);
+  for (const refused of [byDriver, byOfficer])
+    expect(errorOf(refused.body)).toMatchObject({
+      code: 'CHECKLIST_OPEN_EXISTS',
+      message: `This driver already has an open trip on ${first.plateNumber}. End it first.`,
+      details: [{ field: 'openChecklistId', message: id }],
+    });
+
+  await complete(officer, id, {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: await uploadPhoto(officer),
+  }).expect(200);
+  await file(session, await checklistBody(session, second)).expect(201);
+});
+
+it('lets only one of two simultaneous creates for a driver open a trip (TC-BR-45)', async () => {
+  const [first, second, driver, officer] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma),
+    createDriver(prisma),
+    sessionFor('MAINTENANCE_OFFICER'),
+  ]);
+  const bodies = await Promise.all(
+    [first, second].map((vehicle) =>
+      checklistBody(officer, vehicle, { driverId: driver.id }),
+    ),
+  );
+  const responses = await Promise.all(
+    bodies.map((body) => file(officer, body)),
+  );
+  expect(responses.map(({ status }) => status).sort()).toEqual([201, 422]);
 });
 
 it('replays a repeated Idempotency-Key and saves one checklist (TC-IDEM-01)', async () => {

@@ -363,6 +363,7 @@ One checklist per trip: the driver inspects the vehicle and records the odometer
 - **AC-27.1a** Given a signed-in Driver with no assigned vehicle, when they start a checklist, then they pick from Company vehicles that aren't Disposed or out of service, including vehicles Under repair or Under maintenance. (Changed by CR 2026-12-17.)
 - **AC-27.2** Given the checklist, when the driver saves the origin and destination (site areas), the odometer in with a photo taken with the camera or picked from the gallery (JPG, PNG, or WEBP, at most 10 MB), all 11 inspection items (brakes, lights, oil, water, battery, air, gas, engine, tires, tools, self), each marked Good, Bad, or For repair, the tools carried (up to 20 lines: name, quantity, condition, notes), and remarks (required), plus optional comments, then the checklist is saved as Open.
 - **AC-27.3** Given a vehicle whose latest checklist is still Open, when anyone starts a new checklist for it, then it's refused with a link to complete the open one. A Driver whose vehicle has another driver's open checklist gets no link; the refusal tells them to ask the motorpool to complete it.
+- **AC-27.5** Given a driver with an open trip, when anyone starts another trip for that driver, on any vehicle, then it's refused with the open trip's plate and a link to it. This includes trips the motorpool files. An offline trip refused this way goes to Needs attention (AC-43.1). (Decided by the dev on 2026-12-28, #385.)
 - **AC-27.4** Given an odometer in lower than the vehicle's last odometer out, when the driver saves, then the save is refused, and the last reading is shown.
 
 **US-28** As a Driver, I want to record the odometer when I return so that the trip distance is known.
@@ -379,10 +380,11 @@ One checklist per trip: the driver inspects the vehicle and records the odometer
 - **AC-30.1** Given any checklist, when the officer edits it, then the change is saved and audited. A changed odometer reading keeps its photo unless a new one is added, which replaces it. It follows the same distance rules as ending a trip (AC-28.3, AC-28.4). (Changed by CR 2026-12-27.)
 - **AC-30.2** Given a Driver, when they open the checklist list, then they see only checklists where they are the driver.
 - **AC-30.3** Given a Driver, when they try to edit a Completed checklist, then it's refused. They can edit their own Open checklist.
-- **AC-30.4** Given a vehicle with a later trip, when an odometer reading on an earlier trip is corrected to more than the later trip's odometer in, then the save is refused, and the later trip's start and reading are shown. Lowering a reading that is already too high is always allowed.
+- **AC-30.4** Given a vehicle with a later trip, when an odometer reading on an earlier trip is corrected to more than the later trip's odometer in, then the save is refused, and the later trip's start and reading are shown. Lowering a reading that is already too high isn't refused because of a later trip; the other odometer rules still apply.
 
 Business rules
 - **BR-27** One Open checklist per vehicle at a time.
+- **BR-45** One Open checklist per driver at a time, whoever files it. (Decided by the dev on 2026-12-28, #385.)
 - **BR-28** Each odometer reading has its own photo, required when the reading is first recorded. Correcting a reading doesn't need a new photo. Odometer photos are visible to the checklist's driver and to office roles. (Changed by CR 2026-12-27.)
 - **BR-29** Distance = odometer out − odometer in, with one decimal place.
 - **BR-42** A trip can't be longer than 10,000 km. It's checked when a trip ends and when a Completed checklist's reading is corrected. (Added by CR 2026-12-27.)

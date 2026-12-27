@@ -199,7 +199,8 @@ export class ChecklistsService {
       'create',
       subject('Checklist', { driverId }),
     );
-    // The vehicle lock serializes creates, so the open check below can't race (BR-27).
+    // The driver lock above and this vehicle lock serialize creates, so the open
+    // check below can't race (BR-27, BR-45).
     await this.checkVehicle(tx, input.vehicleId, driverId);
     await assertLookupReferences(tx, [
       { field: 'originSiteId', type: 'SITE_AREA', id: input.originSiteId },
@@ -209,7 +210,7 @@ export class ChecklistsService {
         id: input.destinationSiteId,
       },
     ]);
-    await assertNoOpenChecklist(tx, input.vehicleId, this.ability());
+    await assertNoOpenChecklist(tx, input.vehicleId, driverId, this.ability());
     await assertOdometerIn(
       tx,
       input.vehicleId,
@@ -342,7 +343,7 @@ export class ChecklistsService {
   /**
    * The odometer rules for a correction: odometer in stays at or above
    * earlier trips, out at or above in, and a raised reading at or below later
-   * trips. One that's lowered always saves, so an old mistake can be fixed.
+   * trips. A lowered one skips the later-trip rule, so an old mistake can be fixed.
    * Returns the new distance when a reading of a Completed checklist changed.
    */
   private async checkReadings(
@@ -490,16 +491,22 @@ export class ChecklistsService {
     };
   }
 
-  /** Drivers file for themselves; office roles name the driver. */
+  /**
+   * Drivers file for themselves; office roles name the driver. Locks the driver
+   * before the vehicle, the order assignment changes use.
+   */
   private async resolveDriver(
     tx: Tx,
     requested: string | undefined,
   ): Promise<string> {
     const { user } = this.session();
-    if (user.role === 'DRIVER' && user.driverId) return user.driverId;
-    if (!requested) throw invalid('driverId', 'Choose a driver.');
+    const own = user.role === 'DRIVER' ? user.driverId : null;
+    const driverId = own ?? requested;
+    if (!driverId) throw invalid('driverId', 'Choose a driver.');
+    await tx.$queryRaw`SELECT id FROM drivers WHERE id = ${driverId}::uuid FOR UPDATE`;
+    if (own) return own;
     const driver = await tx.driver.findUnique({
-      where: { id: requested },
+      where: { id: driverId },
       select: { isActive: true },
     });
     if (!driver) throw invalid('driverId', 'Choose a driver from the list.');
@@ -509,7 +516,7 @@ export class ChecklistsService {
         details: [{ field: 'driverId', message: 'Choose an active driver.' }],
       });
     }
-    return requested;
+    return driverId;
   }
 
   /** AC-27.1, AC-27.1a: the assigned vehicle, or an eligible one without an assignment. */
@@ -636,16 +643,28 @@ async function lastReadings(
   );
 }
 
-/** AC-27.3: points to the open checklist only when the caller can read it. */
+/** AC-27.3, AC-27.5: points to the open checklist only when the caller can read it. */
 async function assertNoOpenChecklist(
   tx: Tx,
   vehicleId: string,
+  driverId: string,
   ability: AppAbility,
 ): Promise<void> {
-  const open = await tx.checklist.findFirst({
+  const select = {
+    id: true,
+    driverId: true,
+    vehicle: { select: { plateNumber: true } },
+  } as const;
+  const onVehicle = await tx.checklist.findFirst({
     where: { vehicleId, status: 'OPEN' },
-    select: { id: true, driverId: true },
+    select,
   });
+  const open =
+    onVehicle ??
+    (await tx.checklist.findFirst({
+      where: { driverId, status: 'OPEN' },
+      select,
+    }));
   if (!open) return;
   if (!ability.can('read', subject('Checklist', open)))
     throw new ApiException(422, 'CHECKLIST_OPEN_EXISTS', {
@@ -653,7 +672,9 @@ async function assertNoOpenChecklist(
         "Another driver's trip on this vehicle is still open. Ask the motorpool to complete it.",
     });
   throw new ApiException(422, 'CHECKLIST_OPEN_EXISTS', {
-    message: 'This vehicle already has an open checklist. Complete it first.',
+    message: onVehicle
+      ? 'This vehicle already has an open checklist. Complete it first.'
+      : `This driver already has an open trip on ${open.vehicle.plateNumber}. End it first.`,
     details: [{ field: 'openChecklistId', message: open.id }],
   });
 }
