@@ -96,6 +96,7 @@ app/
 
 **Route protection** (pack: middleware plus server layout checks):
 - No session → `/login?next={path}`. `next` must be a relative in-app path (no open redirect).
+- If the user signs in again in another tab while a form is open, the form still saves (NFR-11). If someone else signed in, nothing is saved, the typed values stay, and the message says to sign them out, sign in with the form owner's account, and save again. The same check covers a form opened by a link in the old tab.
 - `mustChangePassword` → `/change-password` for every route except sign-out.
 - Driver opening an office route → `/m`. Office role opening `/m/*` → `/dashboard`.
 - A route the role can't use → the forbidden state, inside the layout.
@@ -894,7 +895,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
 - **Office pages:**
   - Design for 1280 px and wider, with a Sheet for office navigation on phones. At tablet widths (768 to 1023 px) the page never scrolls sideways: the header shows only the initials on the account menu, the plate search shrinks, and the fleet status chart sits above its cards. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
   - Make the plate the strongest identifier on vehicle records and keep it visible in the profile header across tabs.
-  - A form with unsaved changes asks before they are lost (NFR-11): an AlertDialog "Discard your changes?" with Keep editing and Discard changes. It opens on Escape, Close, Cancel, or an outside click in a Dialog, and on a link, Back, plate search, or sign-out from a page form. Reloading or closing the tab shows the browser's own warning. Nothing asks when nothing was changed, or after a save.
+  - A form with unsaved changes, on office and driver pages, asks before they are lost (NFR-11): an AlertDialog "Discard your changes?" with Keep editing and Discard changes. It opens on Escape, Close, Cancel, or an outside click in a Dialog or Sheet, and on a link, Back, plate search, or sign-out from a page form. Reloading or closing the tab shows the browser's own warning. Nothing asks when nothing was changed, after a save, or after the entry went to the Outbox.
   - The global search in the header jumps to a vehicle by plate (AC-08.3). The header button, or Ctrl/⌘+K, opens a Command dialog that calls `GET /vehicles?q=&pageSize=10` as the user types (plate, brand, or model). Results show the plate chip, brand, and model; choosing one opens `/vehicles/{id}`. With an empty box it lists the last 5 vehicles the user opened from it (kept per user in this browser). Shown only with `read Vehicle`; phones get an icon button.
   - List search fields search as the user types, 300 ms after typing stops, and keep the term in `?q=`. Enter or the search button searches at once.
 - **Driver pages:**
@@ -906,6 +907,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Every input has a visible label, and errors are tied to their field with `aria-describedby` and announced.
   - Focus is visible and dialogs trap focus. The inspection ToggleGroups work by keyboard and screen reader ("Brakes: Good, selected").
   - Contrast meets WCAG 2.1 AA.
+  - New trip and End trip keep their main heading while loading and when there is nothing to fill in. A table that scrolls sideways can be scrolled by keyboard.
   - Playwright with axe runs on sign-in, checklist, car wash, fuel entry, and job order flows.
   - Review the office layouts at 1280 px and narrower widths. Review the driver layouts at 320 px and on the planned Android and iPhone viewports, including upload failure, save retry, and the sticky action bar with the keyboard open.
 - **Formatting (NFR-12):** dates like "24 Nov 2026" (Asia/Manila), money as "₱1,234.50", liters to 3 decimals, odometer as "48,231.5 km".

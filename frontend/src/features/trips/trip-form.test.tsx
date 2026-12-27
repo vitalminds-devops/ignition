@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DriverUserProvider } from '@/features/outbox/driver-user';
 import { saveOfflineCopy } from '@/features/outbox/offline-copy';
@@ -11,6 +12,7 @@ import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { chooseSelectOption, setupRadixDom } from '@/test/radix';
+import { signedInAsSomeoneElse } from '@/test/signed-in-again';
 import { inspectionItems } from './api';
 import type { NewTripContext, Trip } from './api';
 import { TripForm } from './trip-form';
@@ -18,6 +20,7 @@ import { TripForm } from './trip-form';
 setupRadixDom();
 
 const push = vi.hoisted(() => vi.fn());
+const search = vi.hoisted(() => ({ value: '' }));
 // What the mocked camera reports: an uploaded id, or null when there was no signal.
 const camera = vi.hoisted(() => ({ fileId: 'photo-1' as string | null }));
 const PHOTO = new File(['jpeg'], 'odometer.jpg', { type: 'image/jpeg' });
@@ -25,9 +28,10 @@ vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
   getBrowserApi: vi.fn(),
 }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search.value),
 }));
 // jsdom can't decode or resize images; the upload itself is the shared kit's concern.
 vi.mock('@/components/forms/file-upload-field', () => ({
@@ -175,10 +179,12 @@ async function fillTrip({ repair = false } = {}): Promise<void> {
 const FULL_FORM = { timeout: 15_000 };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   vi.resetAllMocks();
   vi.useRealTimers();
   camera.fileId = 'photo-1';
+  search.value = '';
 });
 
 it('says the site areas need signal and loads them on Try again', async () => {
@@ -653,6 +659,45 @@ it('blocks a new trip while a start trip waits in the Outbox', async () => {
   expect(
     screen.getByRole('link', { name: 'Open the Outbox' }).getAttribute('href'),
   ).toBe('/m/outbox');
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'New trip' }),
+  ).toBeVisible();
+});
+
+it('keeps the New trip heading while loading, after a failed load, and for a missing entry (TC-UI-11)', async () => {
+  const hasHeading = () =>
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'New trip' }),
+    ).toBeVisible();
+  const request = show(vi.fn());
+  hasHeading();
+  cleanup();
+
+  search.value = 'entry=gone';
+  show(vi.fn());
+  expect(
+    await screen.findByText('This entry is no longer in the Outbox'),
+  ).toBeVisible();
+  hasHeading();
+  cleanup();
+
+  request.mockRejectedValue(new Error('Offline'));
+  vi.mocked(getBrowserApi).mockReturnValue({
+    request,
+    list: vi.fn(),
+    upload: vi.fn(),
+  });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <TripForm csrfToken="csrf" />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText(/The trip form couldn.t load/)).toBeVisible();
+  hasHeading();
 });
 
 it('saves a corrected odometer reading without a new photo', async () => {
@@ -674,3 +719,25 @@ it('saves a corrected odometer reading without a new photo', async () => {
     screen.queryByText('Take a new photo for the changed reading.'),
   ).not.toBeInTheDocument();
 });
+
+it(
+  'sends nothing for someone else who signed in after "Sign in to save" (TC-CSRF-02)',
+  FULL_FORM,
+  async () => {
+    const { tokens, client } = signedInAsSomeoneElse();
+    show((path, options) => client.request(path, options as object));
+    await fillTrip();
+    const save = screen.getByRole('button', { name: 'Save trip' });
+    await userEvent.click(save);
+    await screen.findByRole('link', { name: 'Sign in' });
+    await userEvent.click(save);
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('Someone else is signed in now'),
+      ),
+    );
+    expect(tokens).toEqual(['csrf', 'csrf']);
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByText('Ready to go')).toBeVisible();
+  },
+);

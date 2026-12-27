@@ -40,6 +40,22 @@ export function EmptyState({
   );
 }
 
+/** Keeps a page's main heading while it shows a loading, empty, or blocked state. */
+export function TitledState({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-6">
+      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+      {children}
+    </div>
+  );
+}
+
 export function ErrorState({
   retry,
   requestId,

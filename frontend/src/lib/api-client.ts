@@ -77,6 +77,23 @@ interface UploadOptions {
   onProgress?: (loaded: number, total: number) => void;
 }
 
+/**
+ * The person this browser page was first loaded for, and the CSRF tokens known to be theirs.
+ * Signing in or out reloads the page, so the person changes only in another tab.
+ * Filled in the browser only, never on the shared server.
+ */
+let pageUserId: string | undefined;
+const tokenOwners = new Map<string, string>();
+
+export function rememberTokenOwner(csrfToken: string, userId: string): void {
+  pageUserId ??= userId;
+  tokenOwners.set(csrfToken, userId);
+}
+
+function isMutation(method = 'GET'): boolean {
+  return mutationMethods.has(method.toUpperCase());
+}
+
 function validatePath(path: string): void {
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
     throw new TypeError('Expected an API path starting with a single slash');
@@ -102,7 +119,7 @@ function createApiTransport(baseUrl: string) {
     if (!headers.has('X-Request-Id'))
       headers.set('X-Request-Id', crypto.randomUUID());
     if (!headers.has('Accept')) headers.set('Accept', 'application/json');
-    if (csrfToken && mutationMethods.has(init.method?.toUpperCase() ?? 'GET')) {
+    if (csrfToken && isMutation(init.method)) {
       headers.set('X-CSRF-Token', csrfToken);
     }
     if (json !== undefined) headers.set('Content-Type', 'application/json');
@@ -121,7 +138,105 @@ function createApiTransport(baseUrl: string) {
 }
 
 export function createApiClient(baseUrl: string): ApiClient {
-  const request = createApiTransport(baseUrl);
+  const transport = createApiTransport(baseUrl);
+
+  /**
+   * Signing in again in another tab gives the browser a new session, so an open form's
+   * token is refused. Sends once more with the new token, only for the same person. The
+   * API refuses the token before it runs anything, so the retry can't save twice.
+   * A form opened by a link after that has the new session's token, which may be someone
+   * else's, so an unknown token is checked before anything is sent.
+   */
+  async function withCurrentToken<T>(
+    csrfToken: string | undefined,
+    send: (token: string | undefined) => Promise<T>,
+  ): Promise<T> {
+    const owner = pageUserId;
+    if (!csrfToken || !owner) return send(csrfToken);
+    if (tokenOwners.get(csrfToken) !== owner)
+      return send(await getTokenOf(owner));
+    try {
+      return await send(csrfToken);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'CSRF_TOKEN_INVALID')
+        throw error;
+      return send(await getTokenOf(owner));
+    }
+  }
+
+  /** The current session's token, or an error when someone else is signed in. */
+  async function getTokenOf(owner: string): Promise<string> {
+    const session = await readItem<{ user: { id: string }; csrfToken: string }>(
+      await transport('/auth/me'),
+    );
+    if (session.user.id !== owner)
+      throw new ApiError(403, {
+        code: 'CSRF_TOKEN_INVALID',
+        message:
+          'Someone else is signed in now, so nothing was saved. In another tab, sign them out and sign in with your own account, then save again.',
+      });
+    tokenOwners.set(session.csrfToken, owner);
+    return session.csrfToken;
+  }
+  const request = (path: string, options: RequestOptions = {}) =>
+    isMutation(options.method)
+      ? withCurrentToken(options.csrfToken, (csrfToken) =>
+          transport(path, { ...options, csrfToken }),
+        )
+      : transport(path, options);
+
+  async function uploadOnce<T>(
+    path: string,
+    { body, csrfToken, signal, onProgress }: UploadOptions,
+  ): Promise<T> {
+    validatePath(path);
+    const response = await new Promise<Response>((resolve, reject) => {
+      signal?.throwIfAborted();
+      const xhr = new XMLHttpRequest();
+      const abort = () => xhr.abort();
+      xhr.addEventListener('loadend', () =>
+        signal?.removeEventListener('abort', abort),
+      );
+      xhr.addEventListener('load', () => {
+        if (!xhr.status) {
+          reject(new TypeError('Unable to upload the file.'));
+          return;
+        }
+        const requestId = xhr.getResponseHeader('X-Request-Id');
+        resolve(
+          new Response(xhr.status === 204 ? null : xhr.responseText, {
+            status: xhr.status,
+            headers: requestId ? { 'X-Request-Id': requestId } : undefined,
+          }),
+        );
+      });
+      xhr.addEventListener('abort', () =>
+        reject(
+          signal?.reason ?? new DOMException('Upload canceled.', 'AbortError'),
+        ),
+      );
+      xhr.addEventListener('error', () =>
+        reject(new TypeError('Unable to upload the file.')),
+      );
+      xhr.addEventListener('timeout', () =>
+        reject(new DOMException('Upload timed out.', 'TimeoutError')),
+      );
+      xhr.upload.addEventListener('progress', (event) => {
+        if (event.lengthComputable) onProgress?.(event.loaded, event.total);
+      });
+      xhr.open('POST', baseUrl + path);
+      xhr.timeout = UPLOAD_TIMEOUT_MS;
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.setRequestHeader('X-Request-Id', crypto.randomUUID());
+      xhr.setRequestHeader('X-CSRF-Token', csrfToken);
+      signal?.addEventListener('abort', abort, { once: true });
+      xhr.send(body);
+    });
+    if (!response.ok) await throwApiError(response);
+    return readItem<T>(response);
+  }
+
   return {
     async request<T>(path: string, options?: RequestOptions): Promise<T> {
       const response = await request(path, options);
@@ -134,57 +249,10 @@ export function createApiClient(baseUrl: string): ApiClient {
       if (!result.success) throw createInvalidResponseError(response);
       return { data: result.data.data as T[], meta: result.data.meta };
     },
-    async upload<T>(
-      path: string,
-      { body, csrfToken, signal, onProgress }: UploadOptions,
-    ): Promise<T> {
-      validatePath(path);
-      const response = await new Promise<Response>((resolve, reject) => {
-        signal?.throwIfAborted();
-        const xhr = new XMLHttpRequest();
-        const abort = () => xhr.abort();
-        xhr.addEventListener('loadend', () =>
-          signal?.removeEventListener('abort', abort),
-        );
-        xhr.addEventListener('load', () => {
-          if (!xhr.status) {
-            reject(new TypeError('Unable to upload the file.'));
-            return;
-          }
-          const requestId = xhr.getResponseHeader('X-Request-Id');
-          resolve(
-            new Response(xhr.status === 204 ? null : xhr.responseText, {
-              status: xhr.status,
-              headers: requestId ? { 'X-Request-Id': requestId } : undefined,
-            }),
-          );
-        });
-        xhr.addEventListener('abort', () =>
-          reject(
-            signal?.reason ??
-              new DOMException('Upload canceled.', 'AbortError'),
-          ),
-        );
-        xhr.addEventListener('error', () =>
-          reject(new TypeError('Unable to upload the file.')),
-        );
-        xhr.addEventListener('timeout', () =>
-          reject(new DOMException('Upload timed out.', 'TimeoutError')),
-        );
-        xhr.upload.addEventListener('progress', (event) => {
-          if (event.lengthComputable) onProgress?.(event.loaded, event.total);
-        });
-        xhr.open('POST', baseUrl + path);
-        xhr.timeout = UPLOAD_TIMEOUT_MS;
-        xhr.withCredentials = true;
-        xhr.setRequestHeader('Accept', 'application/json');
-        xhr.setRequestHeader('X-Request-Id', crypto.randomUUID());
-        xhr.setRequestHeader('X-CSRF-Token', csrfToken);
-        signal?.addEventListener('abort', abort, { once: true });
-        xhr.send(body);
-      });
-      if (!response.ok) await throwApiError(response);
-      return readItem<T>(response);
+    upload<T>(path: string, options: UploadOptions): Promise<T> {
+      return withCurrentToken(options.csrfToken, (csrfToken = '') =>
+        uploadOnce<T>(path, { ...options, csrfToken }),
+      );
     },
   };
 }

@@ -154,13 +154,9 @@ export function EndTripForm({
   }
 
   async function endOnline(id: string, json: EndTripBody): Promise<void> {
-    const token = signInNeeded
-      ? (await getBrowserApi().request<{ csrfToken: string }>('/auth/me'))
-          .csrfToken
-      : csrfToken;
     await getBrowserApi().request(checklistUrl(id) + '/complete', {
       method: 'POST',
-      csrfToken: token,
+      csrfToken,
       json,
       headers: { 'Idempotency-Key': idempotencyKey },
     });
@@ -222,8 +218,12 @@ export function EndTripForm({
   }
 
   function showSaveError(error: unknown): void {
-    if (needsSignIn(error)) setSignInNeeded(true);
-    else if (
+    if (needsSignIn(error)) {
+      setSignInNeeded(true);
+      // Signing in again as someone else must say so, or the prompt looks already done.
+      if (error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')
+        toast.error(error.message);
+    } else if (
       error instanceof OutboxDraftError ||
       (error instanceof ApiError && error.code === 'TRIP_START_IN_FUTURE')
     ) {

@@ -270,15 +270,11 @@ export function CarWashForm({
       onCancel();
       return;
     }
-    const token = signInNeeded
-      ? (await getBrowserApi().request<{ csrfToken: string }>('/auth/me'))
-          .csrfToken
-      : csrfToken;
     const saved = await getBrowserApi().request<CarWash>(
       wash ? carWashUrl(wash.id) : carWashesPath,
       {
         method: wash ? 'PATCH' : 'POST',
-        csrfToken: token,
+        csrfToken,
         headers: wash ? undefined : { 'Idempotency-Key': idempotencyKey },
         json,
       },
@@ -292,6 +288,9 @@ export function CarWashForm({
   function showSaveError(error: unknown): void {
     if (needsSignIn(error)) {
       setSignInNeeded(true);
+      // Signing in again as someone else must say so, or the prompt looks already done.
+      if (error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')
+        toast.error(error.message);
       return;
     }
     if (error instanceof OutboxDraftError) {
