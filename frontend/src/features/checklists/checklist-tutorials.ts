@@ -41,7 +41,7 @@ export const COMPLETE_CHECKLIST_TUTORIAL: TutorialRegistration = {
     {
       target: 'checklist-complete-save',
       title: 'End the trip',
-      body: 'A trip over 1,000 km asks you to confirm first. The vehicle is then free for its next trip.',
+      body: 'A trip over 1,000 km asks you to confirm first; over 10,000 km can’t be saved. The vehicle is then free for its next trip.',
     },
   ],
 };

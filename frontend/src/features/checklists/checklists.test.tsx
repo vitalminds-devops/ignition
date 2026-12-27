@@ -315,6 +315,44 @@ it('confirms a corrected trip over 1,000 km before saving it (TC-30.1)', async (
   );
 });
 
+it('shows a corrected trip over 10,000 km as an error, with nothing to confirm (TC-28.4)', async () => {
+  const message = 'This trip is over 10,000 km. Check both odometer readings.';
+  wrap(
+    <ChecklistDetail id="trip-1" csrfToken="csrf" canCreateJobOrder />,
+    completedTrip,
+  );
+  const request = vi.fn((_url: string, init?: { method?: string }) =>
+    init?.method === 'PATCH'
+      ? Promise.reject(
+          new ApiError(422, {
+            code: 'TRIP_DISTANCE_TOO_HIGH',
+            message,
+            details: [{ field: 'odometerOut', message }],
+          }),
+        )
+      : Promise.resolve(completedTrip),
+  );
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: vi.fn(),
+    request: request as ReturnType<typeof getBrowserApi>['request'],
+    upload: vi.fn(),
+  });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Edit' }));
+  const out = await screen.findByRole('textbox', {
+    name: 'Odometer out (km)',
+  });
+  await user.clear(out);
+  await user.type(out, '270000000');
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  await vi.waitFor(() =>
+    expect(out).toHaveAccessibleDescription(expect.stringContaining(message)),
+  );
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(out).toHaveValue('270000000');
+});
+
 it('offers Edit for a completed checklist in the row menu', async () => {
   wrap(<ChecklistsList csrfToken="csrf" />, completedTrip);
   await userEvent.click(

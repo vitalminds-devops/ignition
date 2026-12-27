@@ -11,7 +11,7 @@
 - **Permissions:** CASL ([ADR-0003](../adr/0003-permissions-in-code.md)). Each endpoint lists its action and subject. `GET /auth/me` returns the packed rules for show/hide; records that need per-record decisions (job orders, checklists) include `allowedActions`. A record the caller can't see returns 404.
 - **Field-level permissions:** on `Driver`, `birthdate`, `contactNumber`, `licenseFront`, and `licenseBack` are present only for Admin and Fleet Officer, and `licenseNumber` is masked (`••••6789`) for other roles. Reports mask the same fields.
 - **Uploads:** two steps. `POST /files` (multipart, with a `category`) returns a file id; the record's JSON request then references that id. Unreferenced uploads are deleted after 24 hours. A record only accepts files of its own category (`FILE_CATEGORY_MISMATCH`).
-- **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order), `JO_NUMBER_JUMP` (an entered JO number more than 100 after the year's last one).
+- **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km, up to 10,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order), `JO_NUMBER_JUMP` (an entered JO number more than 100 after the year's last one).
 - **Idempotency:** `POST /fuel-entries`, `/checklists`, `/checklists/{checklistId}/complete`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 8 days returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a key reused on another endpoint gets 422 `IDEMPOTENCY_KEY_REUSED`; a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
 - **Rate limits:** `POST /auth/login`: 5 attempts per 15 minutes per username and 20 per IP, then 429 `RATE_LIMITED`.
 - **Request ids:** send `X-Request-Id` or one is generated; it's echoed on every response and in error bodies.
@@ -4420,7 +4420,7 @@ Daily trip checklists (F8).
 
 #### `PATCH /checklists/{checklistId}`: Edit a checklist
 - Permission: `update Checklist`
-- Notes: 403 for a Driver on a Completed checklist. A changed reading keeps its photo unless a new odometer photo id is sent, which replaces it. 422 ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list.
+- Notes: 403 for a Driver on a Completed checklist. A changed reading keeps its photo unless a new odometer photo id is sent, which replaces it. 422 ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, TRIP_DISTANCE_TOO_HIGH (a changed reading makes the trip over 10,000 km; can't be confirmed), CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list.
 - Request:
 ```json
 {
@@ -4543,7 +4543,7 @@ Daily trip checklists (F8).
 
 #### `POST /checklists/{checklistId}/complete`: Record odometer out
 - Permission: `update Checklist` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt (capturedAt when sent). 422 CAPTURED_AT_OUT_OF_RANGE for a capturedAt in the future (over 5 minutes), more than 7 days old, or before startedAt (BR-39). Idempotency-Key: a repeat returns the first response (AC-42.5).
+- Notes: 422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, TRIP_DISTANCE_TOO_HIGH (over 10,000 km; can't be confirmed), CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt (capturedAt when sent). 422 CAPTURED_AT_OUT_OF_RANGE for a capturedAt in the future (over 5 minutes), more than 7 days old, or before startedAt (BR-39). Idempotency-Key: a repeat returns the first response (AC-42.5).
 - Request:
 ```json
 {
@@ -5415,6 +5415,7 @@ The health routes use the `/api` base URL.
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | A request with the same Idempotency-Key is still running |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | The Idempotency-Key was already used for another endpoint |
 | `ODOMETER_OUT_BELOW_IN` | 422 | Odometer out is below odometer in (AC-28.2) |
+| `TRIP_DISTANCE_TOO_HIGH` | 422 | The trip is over 10,000 km; it can't be confirmed (AC-28.4, BR-42) |
 | `PHOTO_REQUIRED_FOR_READING` | 422 | Removed (#338): a changed odometer reading no longer needs a new photo |
 | `INVALID_TRANSITION` | 422 | The lifecycle doesn't allow that move (AC-21.4) |
 | `JOB_ORDER_INCOMPLETE` | 422 | Missing fields needed to submit |
