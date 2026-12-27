@@ -56,6 +56,7 @@ export function listView(order: ListOrder) {
     totalCost: toMoney(order.totalCost),
     submittedAt: order.submittedAt?.toISOString() ?? null,
     createdAt: order.createdAt.toISOString(),
+    updatedAt: order.updatedAt.toISOString(),
   };
 }
 
@@ -97,6 +98,5 @@ export function detailView(order: DetailOrder, ability?: AppAbility) {
     completedAt: order.completedAt?.toISOString() ?? null,
     receiptCount: order._count.receipts,
     allowedActions: allowedOrderActions(order, ability),
-    updatedAt: order.updatedAt.toISOString(),
   };
 }

@@ -46,7 +46,7 @@ import { getPublicEnv } from '@/lib/env';
 import { manilaToday, parseCalendarDay } from '@/lib/formatters';
 import { useManilaToday } from '@/lib/use-manila-today';
 import { useQuery } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { jobOrderKeys, jobOrderUrl, getJobOrder } from './api';
 import type { JobOrder, JobOrderListItem } from './api';
 import { ChangeNumberDialog } from './change-number-dialog';
@@ -297,14 +297,20 @@ function useImmediateGuards(
 }
 
 /**
- * Runs a lifecycle action. A 409 means someone else acted first: say what
- * happened and reload the record (AC-20.3). Other errors go to the caller.
+ * Runs a lifecycle action. Approve sends the version first shown, so an order
+ * edited since is refused, even after a background refresh (AC-20.6). A 409
+ * means someone else acted first: say what happened and reload the record
+ * (AC-20.3). Other errors go to the caller.
  */
 export function useTransition(
-  order: Pick<JobOrderListItem, 'id' | 'number'>,
+  order: Pick<JobOrderListItem, 'id' | 'number' | 'updatedAt'>,
   csrfToken: string,
 ) {
   const queryClient = useQueryClient();
+  const seenVersion = useRef<string | null>(order.updatedAt);
+  useEffect(() => {
+    seenVersion.current ??= order.updatedAt;
+  });
   async function refresh(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
     // Stock and vehicle status follow approval, start, and completion.
@@ -313,17 +319,22 @@ export function useTransition(
   }
   return async function run(
     action: Transition,
-    json?: Record<string, string>,
+    json: Record<string, string> = action === 'approve'
+      ? { expectedUpdatedAt: seenVersion.current ?? order.updatedAt }
+      : {},
   ): Promise<'done' | 'changed'> {
     try {
       await getBrowserApi().request<JobOrder>(
         jobOrderUrl(order.id) + '/' + action,
-        { method: 'POST', json: json ?? {}, csrfToken },
+        { method: 'POST', json, csrfToken },
       );
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         toast.error(error.message);
         await refresh();
+        // They've been told, so the reloaded version is the one they review
+        // next. The caller's render after this call keeps it.
+        seenVersion.current = null;
         return 'changed';
       }
       throw error;
