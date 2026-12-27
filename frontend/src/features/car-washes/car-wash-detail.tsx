@@ -60,7 +60,7 @@ export function CarWashDetail({
   if (wash.isError) return <ErrorState retry={() => void wash.refetch()} />;
   const record = wash.data;
   return (
-    <section className="min-w-0 space-y-6">
+    <section className="max-w-4xl min-w-0 space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-2">
           <Link
@@ -76,7 +76,7 @@ export function CarWashDetail({
         {canUpdate && <CarWashDialog csrfToken={csrfToken} wash={record} />}
       </header>
       <DetailCard data-tour="car-wash-details">
-        <DetailSection title="Wash details">
+        <DetailSection title="Wash details" layout="grid" columns={3}>
           <DetailRow label="Vehicle">
             <Link href={vehicleUrl(record.vehicle.id)}>
               <PlateChip>{record.vehicle.plateNumber}</PlateChip>
@@ -84,12 +84,10 @@ export function CarWashDetail({
           </DetailRow>
           <DetailRow label="Driver">{record.driver.name}</DetailRow>
           <DetailRow label="Location">{record.location}</DetailRow>
-          <DetailRow label="Notes">
-            {record.notes && (
-              <span className="whitespace-pre-wrap">{record.notes}</span>
-            )}
-          </DetailRow>
           <DetailRow label="Recorded by">{record.createdBy.name}</DetailRow>
+          <DetailRow label="Notes" isWide>
+            {record.notes}
+          </DetailRow>
           <DetailRow label="Photo">
             <CarWashPhoto
               photo={record.photo}
