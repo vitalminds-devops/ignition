@@ -223,6 +223,10 @@ it('starts New wash inside its open sheet and replays it from the sheet header',
     ).toBeNull(),
   );
 
+  // The page's main heading (TC-UI-11).
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'New car wash' }),
+  ).toBeInTheDocument();
   const location = screen.getByLabelText('Location');
   await user.type(location, 'Motorpool wash bay');
   await user.click(screen.getByRole('button', { name: 'Take a tour' }));
