@@ -2951,7 +2951,7 @@ paths:
       summary: "Complete"
       tags:
         - "JobOrders"
-      description: "**Permission:** update JobOrder. **Stories:** AC-21.3, BR-22.\n\nIN_PROGRESS → COMPLETED. Issues linked stock parts in the same transaction; 422 INSUFFICIENT_STOCK lists the short parts. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
+      description: "**Permission:** update JobOrder. **Stories:** AC-21.3, BR-22.\n\nIN_PROGRESS → COMPLETED. Issues linked stock parts in the same transaction, less what was already issued to the job order by hand, net of returns; 422 INSUFFICIENT_STOCK lists the short parts. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
       x-permission: "update JobOrder"
       parameters:
         - name: "jobOrderId"
