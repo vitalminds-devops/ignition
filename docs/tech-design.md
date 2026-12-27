@@ -100,7 +100,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Stock (BR-31):**
   - Each part keeps a `currentStock` column alongside the ledger. Every movement locks the part row (`SELECT … FOR UPDATE` via `$queryRaw`), checks availability, inserts the ledger entry with `stockAfter`, and updates `currentStock` in one transaction.
   - A `CHECK (current_stock >= 0)` constraint is the last guard (AC-34.6).
-  - Job order completion issues all linked lines in the same transaction as the status change (BR-22).
+  - Job order completion issues all linked lines in the same transaction as the status change (BR-22). It subtracts what was already issued to the job order by hand. A return names only the vehicle, so it's matched to that vehicle's latest issues of the part first.
 - **Job order lifecycle (F6):**
   - One transition table in `job-orders` defines the allowed (from, action) → to pairs, who may do each, and which fields reset approval (AC-21.5).
   - Every transition is a conditional update (`where: { id, status: expectedFrom }`). Zero rows updated means someone else acted first, which returns 409 `JOB_ORDER_STATE_CHANGED` (AC-20.3).
