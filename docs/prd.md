@@ -486,6 +486,7 @@ Business rules
 - **AC-42.4** Given a trip started offline, when the driver also ends it offline, then both are sent in order and become one Completed checklist.
 - **AC-42.5** Given an entry sent again after its response was lost, then it's saved only once.
 - **AC-42.6** Given no signal, when the driver starts a checklist, then the vehicle, site areas, and last odometer out come from the last time the app was online. A driver with no assigned vehicle picks from that saved list (AC-27.1a).
+- **AC-42.7** Given a waiting entry whose save was interrupted on the server or keeps failing there, when the phone sends again, then entries that don't depend on it are still sent. An interrupted save can be retried within minutes and is saved only once. After 5 server errors, the entry moves to Needs attention, where the driver can retry it; later trips wait until it's saved or discarded.
 
 **US-43** As a Driver, I want to see and fix entries the server refused so that nothing I filed is lost.
 - **AC-43.1** Given a waiting entry the server refuses (for example an open checklist already exists, AC-27.3; the odometer is lower than the last reading, AC-27.4; or the vehicle is no longer allowed), then it moves to Needs attention with the reason. The driver can edit and resend it, or discard it. Nothing is dropped without the driver's action.
