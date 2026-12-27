@@ -48,6 +48,8 @@ const FIELDS = ['odometerOut', 'odometerOutPhotoId'] as const;
 
 /** AC-28.3, same as the API's `tripDistanceWarning`. */
 const HIGH_TRIP_KM = 1_000;
+/** BR-42, same as the API's `isTripTooLong`. */
+const MAX_TRIP_KM = 10_000;
 
 /** The > 1,000 km confirmation, raised on the phone for a queued end trip (AC-42.1). */
 function highDistanceWarning(
@@ -199,7 +201,14 @@ export function EndTripForm({
   async function submit(values: EndTripValues): Promise<void> {
     if (editBlock) return;
     setFailure('');
-    if (distanceTenths(trip.odometerIn, values.odometerOut) < 0) {
+    const tenths = distanceTenths(trip.odometerIn, values.odometerOut);
+    if (tenths > MAX_TRIP_KM * 10) {
+      form.setError('odometerOut', {
+        message: 'This trip is over 10,000 km. Check both odometer readings.',
+      });
+      return;
+    }
+    if (tenths < 0) {
       form.setError('odometerOut', {
         message: `Enter at least the odometer in, ${formatOdometer(trip.odometerIn)}.`,
       });

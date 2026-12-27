@@ -375,6 +375,31 @@ it('confirms a trip over 1,000 km on the phone before queueing it', async () => 
   );
 });
 
+it('refuses a trip over 10,000 km on the phone, with nothing to confirm (TC-28.4)', async () => {
+  showOffline({ id: 'trip-1', odometerIn: '48231.5' });
+  await enter('58231.6');
+
+  await userEvent.click(screen.getByRole('button', { name: 'End trip' }));
+
+  expect(
+    await screen.findByText(
+      'This trip is over 10,000 km. Check both odometer readings.',
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.getByLabelText('Odometer out (km)')).toHaveValue('58231.6');
+  expect(queueEntry).not.toHaveBeenCalled();
+});
+
+it('still asks to confirm a trip of exactly 10,000 km', async () => {
+  showOffline({ id: 'trip-1', odometerIn: '48231.5' });
+  await enter('58231.5');
+
+  await userEvent.click(screen.getByRole('button', { name: 'End trip' }));
+
+  expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+});
+
 it('refuses an odometer out below the odometer in on the phone', async () => {
   showOffline({ id: 'trip-1', odometerIn: '48231.5' });
   await enter('48000');
