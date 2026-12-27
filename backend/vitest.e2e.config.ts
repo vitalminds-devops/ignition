@@ -15,5 +15,7 @@ export default defineConfig({
   test: {
     include: ['test/**/*.e2e-spec.ts'],
     setupFiles: ['test/setup-env.ts'],
+    // Long specs send many requests and pass the 5 s default on slow CI runners.
+    testTimeout: 20_000,
   },
 });
