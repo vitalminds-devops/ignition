@@ -143,6 +143,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-30.1 | US-30 | the change is saved and audited. A changed odometer reading keeps its photo unless a new one is added | TC-30.1 | API, FE unit |
 | AC-30.2 | US-30 | they see only checklists where they are the driver | TC-30.2 | Unit, API |
 | AC-30.3 | US-30 | it's refused. They can edit their own Open checklist | TC-30.3 | Unit, API |
+| AC-30.4 | US-30 | the save is refused, and the later trip's start and reading are shown | TC-30.4 | API |
 | AC-31.1 | US-31 | the record is saved with the driver set to them | TC-31.1, TC-31.1a | API, E2E |
 | AC-31.2 | US-31 | they see only their own | TC-31.2 | API |
 | AC-32.1 | US-32 | matching records show, and they can create or edit records for any active driver | TC-32.1, TC-31.1a | API |
@@ -393,6 +394,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-30.1 | AC-30.1 | API, FE unit | any checklist | the change is saved and audited. A changed odometer reading without a new photo saves and keeps the existing photo; a new photo replaces it; the Edit dialog updates the trip distance as either reading is typed; a correction that makes the trip over 1,000 km is confirmed first and one over 10,000 km is refused; a trip already saved over the limit can be corrected, and its other fields edited; the other odometer rules still apply |
 | TC-30.2 | AC-30.2 | Unit, API | a Driver | they see only checklists where they are the driver (unit: AbilityFactory Driver ownership) |
 | TC-30.3 | AC-30.3 | Unit, API | a Driver | it's refused. They can edit their own Open checklist (unit: AbilityFactory Driver open-only update) |
+| TC-30.4 | AC-30.4 | API | two completed trips of one vehicle | raising the first trip's odometer out above the second's odometer in returns 422 ODOMETER_ABOVE_NEXT with the later reading; the same reading, the latest trip, an unrelated edit, and lowering a reading that is already too high all save |
 
 #### F9. Car wash
 | Test case | Covers | Level | Preconditions | Expected |
@@ -541,6 +543,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-UI-05 | US-17, US-21 | FE unit | Job order detail page: an empty Work section shows "No work recorded yet."; long text keeps its line breaks; People shows only when the timeline has no Created event or can't load |
 | TC-UI-06 | US-06 | FE unit | Vehicle profile: the details card shows above the tabs for Company and Personal vehicles |
 | TC-UI-07 | US-14, US-29, US-32, US-35 | FE unit | Fuel, spare part, car wash, and trip checklist detail pages: fields show in the shared cards with "—" for empty values; long text keeps its line breaks; the fuel card doesn't repeat the header |
+| TC-UI-08 | NFR-11 | E2E | On a 320 px phone, the message about a trip that is still open and the message under a refused photo show in full |
 | TC-UI-09 | AC-38.1, NFR-09 | E2E | At 768 and 820 px wide, the dashboard doesn't scroll sideways, the account menu is fully visible, and every fleet status label shows in full |
 | TC-ANON-01 | NFR-08, BR-41 | API | Anonymizing an inactive driver with a current, a voided, and an edited entry deletes every entry's front and back images and the replaced ones; the entries stay with `front` and `back` null, and `GET /files/{id}` returns 404 for each deleted image |
 | TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |

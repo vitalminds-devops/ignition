@@ -53,6 +53,16 @@ async function attachPhoto(page: Page, name: string) {
   await expect(page.getByText('Uploaded')).toBeVisible();
 }
 
+async function expectFullText(message: Locator) {
+  await expect(message).toBeVisible();
+  const isCut = await message.evaluate(
+    (element) =>
+      element.scrollHeight > element.clientHeight ||
+      element.scrollWidth > element.clientWidth,
+  );
+  expect(isCut, 'the message is cut off').toBe(false);
+}
+
 function next(page: Page) {
   return page.getByRole('button', { name: 'Continue' }).click();
 }
@@ -317,6 +327,36 @@ test('J2 Driver starts a trip with a photo and 11 items, then ends it', async ({
     );
     expect(Math.max(...dimensions)).toBeLessThanOrEqual(1600);
   }
+
+  await test.step('error messages show in full on a 320 px phone', async () => {
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/m/trips/new');
+    await expectFullText(
+      page.getByText(
+        `Your trip on ${driver.plateNumber} is still open. End it before starting another.`,
+      ),
+    );
+    await page.goto('/m');
+    await page.getByRole('link', { name: /End trip/ }).click();
+    await page.getByLabel('Photo of the odometer').setInputFiles({
+      name: 'odometer.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('not a photo'),
+    });
+    const refusal = page
+      .getByRole('alert')
+      .filter({ hasText: 'Choose a supported file type.' });
+    await expect(refusal).toBeVisible();
+    // The API's longest refusal; WebKit's service worker hides uploads from page.route.
+    const longest = 'This file exceeds the size limit for its category.';
+    await refusal.evaluate((element, text) => {
+      element.textContent = text;
+    }, longest);
+    await expectFullText(page.getByText(longest));
+    await page.setViewportSize(viewport);
+    await page.goto('/m');
+  });
 
   await test.step('end the trip and see the distance', async () => {
     await page.getByRole('link', { name: /End trip/ }).click();
