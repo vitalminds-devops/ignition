@@ -241,6 +241,7 @@ app/
 - List data: `GET /fuel-entries`: date range (default current month), consumer type, vehicle, container, department, site area, station, driver, "Missing invoice" toggle, and search on PO or invoice. A totals strip shows liters, PO amount, and actual amount from `meta.totals` (AC-16.1).
 - Columns: date, consumer, odometer, liters, actual amount, price/L, PO no., invoice (a "Missing" warning badge when empty), department
 - Actions: New entry opens the New fuel entry Dialog (§4.9); row → `/fuel/{id}`, a detail page whose Edit opens the same Dialog. Each row's ⋯ menu has Edit and View details, plus "Add invoice" on rows that lack one (a small Dialog with the invoice field). `/fuel/new` redirects to `/fuel`.
+- Detail: the header shows the actual amount, liters, consumer, purchase date, and price per liter. The card doesn't repeat them: Purchase (charged to, odometer, driver), Payment (PO number and amount, sales invoice or a "Missing" badge, station), and Charge to (department, site area, note).
 - Empty: "No fuel entries this month."
 - Components: DataTable, DataTableFacetedFilter, Switch, Badge, Dialog, DropdownMenu (row actions), *app* MoneyText
 - Stories: US-14 to US-16
@@ -303,7 +304,7 @@ app/
 ### `/checklists` and `/checklists/{id}`
 - Roles: office roles (Admin and Maintenance Officer edit)
 - List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Sort by Started, with the newest first by default. Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
-- Detail: trip info, inspection grid (11 items, colored by result), tools, odometer in and out with photo thumbnails (Dialog to enlarge), distance, filed by.
+- Detail: trip details and trip notes (tools, remarks, comments) as detail cards, inspection grid (11 items, colored by result), odometer in and out with photo thumbnails (Dialog to enlarge).
 - Detail actions:
   - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading keeps its photo unless a new one is taken, and a Completed checklist's odometer out can be corrected too.
   - Complete for the driver: a Dialog with the End trip fields.
@@ -315,13 +316,14 @@ app/
 - Roles: office roles (Admin and Maintenance Officer create and edit)
 - Data: `GET /car-washes` (vehicle, driver, dates) · `GET /car-washes/{id}` · `GET /car-washes/vehicle-options` for the form
 - Actions: New and Edit open the Car wash Dialog (§4.12, with a driver picker for office roles). `/car-washes/new` redirects to `/car-washes`. Drivers file car washes on the phone page `/m/wash/new`.
+- Detail: the wash date is in the header; the card shows vehicle, driver, location, recorded by, notes, and the photo.
 - Components: DataTable (with thumbnail column), Card, Dialog
 - Stories: US-32
 
 ### `/spare-parts` and `/spare-parts/{id}`
 - Roles: Admin and Maintenance Officer (manage), Viewer (read)
 - List data: `GET /spare-parts` (search, "Low stock" toggle, active, vendor). Columns: code, name, unit, condition, current stock (red when at or below minimum), last unit price.
-- Detail: `GET /spare-parts/{id}` and `GET /stock-movements?sparePartId=`. Part card plus the ledger table: type, quantity change (+/−), stock after, vehicle or vendor, job order, by, date.
+- Detail: `GET /spare-parts/{id}` and `GET /stock-movements?sparePartId=`. A Part details card (stock, unit, condition, source, default vendor, last unit price, remarks) plus the ledger table: type, quantity change (+/−), stock after, vehicle or vendor, job order, by, date.
 - The History tab reads `GET /spare-parts/{id}/history` and shows masked audit entries for the part (AC-40.3).
 - Actions: New spare part on the list and Edit details on the part open Dialogs (§4.13); `/spare-parts/new` redirects to `/spare-parts`. Record movement: a Dialog with type tabs Receive · Issue · Return · Adjust (§4.14).
 - `/spare-parts/{id}/edit` redirects to the part.
