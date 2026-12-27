@@ -1278,7 +1278,7 @@ paths:
       summary: "Set a manual status"
       tags:
         - "Vehicles"
-      description: "**Permission:** update Vehicle. **Stories:** AC-07.4, AC-07.5.\n\n422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver, open job order, or open trip. 422 VEHICLE_NOT_COMPANY for personal vehicles."
+      description: "**Permission:** update Vehicle. **Stories:** AC-07.4, AC-07.5, AC-07.6.\n\n422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver, open job order, or open trip. 422 VEHICLE_NOT_COMPANY for personal vehicles."
       x-permission: "update Vehicle"
       parameters:
         - name: "vehicleId"

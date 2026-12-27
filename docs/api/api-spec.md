@@ -58,7 +58,7 @@
 | POST | `/vehicles` | Register a vehicle | `create Vehicle` | US-04 |
 | GET | `/vehicles/{vehicleId}` | Get a vehicle profile header | `read Vehicle` | US-06, AC-06.4 |
 | PATCH | `/vehicles/{vehicleId}` | Edit a vehicle | `update Vehicle` | US-05 |
-| PUT | `/vehicles/{vehicleId}/manual-status` | Set a manual status | `update Vehicle` | AC-07.4, AC-07.5 |
+| PUT | `/vehicles/{vehicleId}/manual-status` | Set a manual status | `update Vehicle` | AC-07.4, AC-07.5, AC-07.6 |
 | DELETE | `/vehicles/{vehicleId}/manual-status` | Clear the manual status | `update Vehicle` | AC-07.4 |
 | GET | `/vehicles/{vehicleId}/summary` | Fuel and maintenance totals for a range | `read Vehicle (office roles)` | AC-06.2, AC-06.3 |
 | GET | `/vehicles/{vehicleId}/history` | Change history | `read History (office roles)` | AC-40.3 |
@@ -1285,7 +1285,7 @@ Vehicles and the vehicle profile (F2).
 }
 ```
 - Errors: 400, 401, 403, 404, 422
-- Stories: AC-07.4, AC-07.5
+- Stories: AC-07.4, AC-07.5, AC-07.6
 
 #### `DELETE /vehicles/{vehicleId}/manual-status`: Clear the manual status
 - Permission: `update Vehicle`
