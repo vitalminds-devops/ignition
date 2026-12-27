@@ -6,6 +6,10 @@ import { AuditService, formatPersonName } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
 import type { AuthSession } from '#src/auth/sessions.service.js';
 import { ApiException } from '#src/common/api-error.js';
+import { CLOCK } from '#src/common/clock.js';
+import type { Clock } from '#src/common/clock.js';
+import { assertWorkDay } from '#src/common/field-error.js';
+import { manilaDate } from '#src/compliance/compliance-status.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import type {
   MovementCreate,
@@ -84,12 +88,54 @@ function audited(record: Movement): AuditedResult<ReturnType<typeof view>> {
   };
 }
 
+/**
+ * What a job order still holds of a part it was issued by hand. A return names
+ * only the vehicle, so it takes back that vehicle's latest issues first.
+ */
+async function issuedByHand(
+  tx: Prisma.TransactionClient,
+  sparePartId: string,
+  jobOrderId: string,
+): Promise<Prisma.Decimal> {
+  const movements = await tx.stockMovement.findMany({
+    where: {
+      sparePartId,
+      type: { in: ['ISSUED', 'RETURNED'] },
+      vehicle: { stockMovements: { some: { sparePartId, jobOrderId } } },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { quantityChange: true, vehicleId: true, jobOrderId: true },
+  });
+  const issues: {
+    vehicleId: string | null;
+    jobOrderId: string | null;
+    held: Prisma.Decimal;
+  }[] = [];
+  for (const { quantityChange, ...movement } of movements) {
+    if (quantityChange.isNegative()) {
+      issues.push({ ...movement, held: quantityChange.negated() });
+      continue;
+    }
+    let returned = quantityChange;
+    for (const issue of issues.toReversed()) {
+      if (issue.vehicleId !== movement.vehicleId) continue;
+      const taken = Prisma.Decimal.min(issue.held, returned);
+      issue.held = issue.held.minus(taken);
+      returned = returned.minus(taken);
+    }
+  }
+  return issues
+    .filter((issue) => issue.jobOrderId === jobOrderId)
+    .reduce((total, { held }) => total.plus(held), zero);
+}
+
 @Injectable()
 export class StockMovementsService {
   constructor(
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     private readonly audit: AuditService,
     private readonly cls: ClsService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async list({
@@ -141,6 +187,7 @@ export class StockMovementsService {
   }
 
   async create(input: MovementCreate) {
+    assertWorkDay(input.movementDate, manilaDate(this.clock()), 'movementDate');
     const tx = this.audit.getTransaction();
     if (input.type === 'ISSUED' && input.jobOrderId) {
       await tx.$queryRaw`SELECT id FROM job_orders WHERE id = ${input.jobOrderId}::uuid FOR UPDATE`;
@@ -158,6 +205,21 @@ export class StockMovementsService {
         throw new ApiException(422, 'INACTIVE_REFERENCE', {
           message,
           details: [{ field: 'jobOrderId', message }],
+        });
+      }
+    }
+    if (input.type === 'ISSUED') {
+      // Disposing waits for this issue, and this issue waits for a disposal.
+      await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${input.vehicleId}::uuid FOR SHARE`;
+      const vehicle = await tx.vehicle.findUnique({
+        where: { id: input.vehicleId },
+        select: { manualStatus: true },
+      });
+      if (vehicle?.manualStatus === 'DISPOSED') {
+        const message = 'This vehicle is Disposed. Choose another vehicle.';
+        throw new ApiException(422, 'VEHICLE_DISPOSED', {
+          message,
+          details: [{ field: 'vehicleId', message }],
         });
       }
     }
@@ -181,6 +243,10 @@ export class StockMovementsService {
     return audited(movement);
   }
 
+  /**
+   * BR-22: issues what a completed job order still needs of each part, after
+   * what was already issued to it by hand.
+   */
   async issueForJobOrder(
     lines: JobOrderIssueLine[],
     tx: Prisma.TransactionClient,
@@ -202,10 +268,13 @@ export class StockMovementsService {
       );
     }
     const shortages = [];
-    for (const [id, quantity] of totals) {
+    for (const [id, required] of totals) {
       await tx.$queryRaw`SELECT id FROM spare_parts WHERE id = ${id}::uuid FOR UPDATE`;
       const part = await tx.sparePart.findUnique({ where: { id } });
       if (!part) throw new NotFoundException();
+      const issued = await issuedByHand(tx, id, ordered[0].jobOrderId);
+      const quantity = Prisma.Decimal.max(required.minus(issued), zero);
+      totals.set(id, quantity);
       if (quantity.gt(part.currentStock))
         shortages.push({
           field: 'materials',
@@ -226,12 +295,21 @@ export class StockMovementsService {
         details: shortages,
       });
     for (const line of ordered) {
-      const { quantity, ...reference } = line;
-      const record = await this.record(tx, {
-        ...reference,
-        type: 'ISSUED',
-        quantityChange: quantity.negated(),
-      });
+      const remaining = totals.get(line.sparePartId) ?? zero;
+      const quantity = Prisma.Decimal.min(line.quantity, remaining);
+      if (quantity.isZero()) continue;
+      totals.set(line.sparePartId, remaining.minus(quantity));
+      const { quantity: _required, ...reference } = line;
+      // A part deactivated after the work began is still issued: it was used.
+      const record = await this.record(
+        tx,
+        {
+          ...reference,
+          type: 'ISSUED',
+          quantityChange: quantity.negated(),
+        },
+        { allowInactivePart: true },
+      );
       await this.audit.record(tx, {
         ...audited(record).audit,
         action: 'stock_movement.created',
@@ -245,13 +323,14 @@ export class StockMovementsService {
       Prisma.StockMovementUncheckedCreateInput,
       'stockAfter' | 'quantityChange'
     > & { quantityChange: Prisma.Decimal },
+    { allowInactivePart = false } = {},
   ): Promise<Movement> {
     await tx.$queryRaw`SELECT id FROM spare_parts WHERE id = ${input.sparePartId}::uuid FOR UPDATE`;
     const part = await tx.sparePart.findUnique({
       where: { id: input.sparePartId },
     });
     if (!part) throw new NotFoundException();
-    if (!part.isActive)
+    if (!part.isActive && !allowInactivePart)
       throw new ApiException(422, 'PART_INACTIVE', {
         message: 'This spare part is inactive.',
       });

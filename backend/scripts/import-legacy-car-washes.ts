@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import { z } from 'zod';
+import { EARLIEST_WORK_DAY } from '#src/common/field-error.js';
 import {
   normalizeName,
   parseLegacyExport,
@@ -193,6 +194,8 @@ async function resolveTarget(
     target.problems.push('location must be 1–100 characters');
   if (wash.washDate > context.today)
     target.problems.push('wash date is in the future');
+  if (wash.washDate < EARLIEST_WORK_DAY)
+    target.problems.push('wash date is before 2000 (BR-43)');
 
   const vehicle = await resolveVehicle(api, wash.plate);
   if (vehicle)

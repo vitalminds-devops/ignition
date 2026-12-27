@@ -311,6 +311,7 @@ Serves: US-17 to US-24, US-29, AC-06.3, AC-07.1
 | holdReason | varchar(500) | optional | Current hold reason |
 | cancelReason | varchar(500) | optional | |
 | submittedById / submittedAt | UUID / timestamptz | FK users, optional | Self-approval rule (BR-20) |
+| approvalEditorIds | UUID[] | default empty | Users who changed the scope or cost while For approval, plus the submitters of returned rounds; they can't approve (BR-20). Cleared on approval |
 | approvedById / approvedAt | UUID / timestamptz | FK users, optional | |
 | completedById / completedAt | UUID / timestamptz | FK users, optional | |
 | createdById | UUID | FK users, required | Requested by (PDF signature line) |
@@ -397,7 +398,7 @@ One per trip. Serves: US-27 to US-30, AC-38.3
 | comments | text | optional | |
 | createdById | UUID | FK users, required | Who filed it (driver or staff) |
 
-- Partial unique index (raw SQL): `(vehicleId) WHERE status = 'OPEN'` (BR-27).
+- Partial unique index (raw SQL): `(vehicleId) WHERE status = 'OPEN'` (BR-27). One open checklist per driver (BR-45) is checked in the service.
 - CHECK: `status = 'COMPLETED'` exactly when odometerOut, odometerOutPhotoId, and completedAt are set.
 - Relations: all → Restrict.
 - Indexes: `(vehicleId, startedAt)`, `(driverId, startedAt)`, `(startedAt, id)` for the default list order, `(startedAt DESC, id)` for the report export order, `(status, startedAt)` for Overdue, `(hasIssues, startedAt)`, `originSiteId`, `destinationSiteId`, `createdById`.
@@ -517,6 +518,7 @@ Replays of create requests sent with an `Idempotency-Key` header (API convention
 | key | UUID | required | The client's `Idempotency-Key` |
 | method | varchar(10) | required | |
 | path | varchar(200) | required | A key reused on another path is refused |
+| requestHash | char(64) | optional | SHA-256 of the request body; a saved key sent with other data is refused. Null on keys from before #380, which still replay |
 | statusCode | integer | optional | Null while the first request is still running |
 | responseBody | jsonb | optional | The first response, replayed on repeats |
 | expiresAt | timestamptz | required | 24 hours after the first request |
@@ -1155,6 +1157,7 @@ model JobOrder {
   cancelReason      String?        @map("cancel_reason") @db.VarChar(500)
   submittedById     String?        @map("submitted_by_id") @db.Uuid
   submittedAt       DateTime?      @map("submitted_at") @db.Timestamptz(3)
+  approvalEditorIds String[]       @default([]) @map("approval_editor_ids") @db.Uuid
   approvedById      String?        @map("approved_by_id") @db.Uuid
   approvedAt        DateTime?      @map("approved_at") @db.Timestamptz(3)
   completedById     String?        @map("completed_by_id") @db.Uuid
@@ -1475,6 +1478,7 @@ model IdempotencyKey {
   key          String    @db.Uuid
   method       String    @db.VarChar(10)
   path         String    @db.VarChar(200)
+  requestHash  String?   @map("request_hash") @db.Char(64)
   statusCode   Int?      @map("status_code")
   responseBody Json?     @map("response_body")
   expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)

@@ -5,7 +5,15 @@ import { argon2id, hash } from 'argon2';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { AppModule } from '#src/app.module.js';
 import { CLOCK } from '#src/common/clock.js';
 import { configureApp } from '#src/configure-app.js';
@@ -177,7 +185,12 @@ it('validates manual wash days in Manila and uses the accepted capture day for r
   const { session } = await driverLogin();
   const vehicle = await createCompanyVehicle(prisma);
   const input = await washBody(session, vehicle, { washDate: '2026-11-29' });
-  for (const washDate of ['2026-11-30', '0000-01-01', '9999-12-31']) {
+  for (const washDate of [
+    '2026-11-30',
+    '0000-01-01',
+    '1999-12-31',
+    '9999-12-31',
+  ]) {
     const response = await record(session, { ...input, washDate }).expect(400);
     expect(errorOf(response.body).details).toMatchObject([
       { field: 'washDate' },
@@ -188,7 +201,12 @@ it('validates manual wash days in Manila and uses the accepted capture day for r
   clockNow = new Date('2026-11-29T16:10:00.000Z');
   const patch = (json: object) =>
     http().patch(`${carWashes}/${id}`).set(session).send(json);
-  for (const washDate of ['2026-12-01', '0000-01-01', '9999-12-31']) {
+  for (const washDate of [
+    '2026-12-01',
+    '0000-01-01',
+    '1999-12-31',
+    '9999-12-31',
+  ]) {
     const invalid = await patch({ washDate }).expect(400);
     expect(errorOf(invalid.body).details).toMatchObject([
       { field: 'washDate' },
@@ -197,9 +215,9 @@ it('validates manual wash days in Manila and uses the accepted capture day for r
   await expect(
     prisma.carWash.findUniqueOrThrow({ where: { id } }),
   ).resolves.toMatchObject({ washDate: new Date('2026-11-29') });
-  const historical = await patch({ washDate: '0001-01-01' }).expect(200);
+  const historical = await patch({ washDate: '2000-01-01' }).expect(200);
   expect(dataOf(historical.body)).toMatchObject({
-    washDate: '0001-01-01',
+    washDate: '2000-01-01',
     photo,
   });
   const corrected = await patch({ washDate: '2026-11-30' }).expect(200);
@@ -528,6 +546,139 @@ it('replays a repeated Idempotency-Key and saves one car wash (TC-IDEM-01)', asy
   await expect(
     prisma.carWash.count({ where: { vehicleId: vehicle.id } }),
   ).resolves.toBe(1);
+});
+
+it('replays an online wash resent from the Outbox, and refuses other data (TC-IDEM-02)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session } = await driverLogin();
+  const key = randomUUID();
+  const body = await washBody(session, vehicle);
+  const send = (json: Record<string, unknown>) =>
+    record(session, json).set('Idempotency-Key', key);
+  const first = await send(body).expect(201);
+  const resent = await send({
+    ...body,
+    washDate: '2026-11-01',
+    capturedAt: new Date().toISOString(),
+  }).expect(201);
+  expect(resent.body).toEqual(first.body);
+  const refused = await send({ ...body, location: 'Another yard' }).expect(422);
+  expect(errorOf(refused.body).code).toBe('IDEMPOTENCY_KEY_REUSED');
+});
+
+const KEY_TTL_MS = 8 * 24 * 60 * 60 * 1_000;
+const threeMinutesAgo = () => new Date(Date.now() + KEY_TTL_MS - 3 * 60_000);
+
+it('refuses a repeat while its request is fresh, and takes over one abandoned for minutes (TC-42.7)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session, user } = await driverLogin();
+  const key = randomUUID();
+  const body = await washBody(session, vehicle);
+  const claim = await prisma.idempotencyKey.create({
+    data: {
+      userId: user.id,
+      key,
+      method: 'POST',
+      path: carWashes,
+      expiresAt: new Date(Date.now() + KEY_TTL_MS),
+    },
+  });
+  const send = () => record(session, body).set('Idempotency-Key', key);
+  const fresh = await send().expect(409);
+  expect(errorOf(fresh.body).code).toBe('IDEMPOTENCY_IN_PROGRESS');
+
+  await prisma.idempotencyKey.update({
+    where: { id: claim.id },
+    data: { expiresAt: threeMinutesAgo() },
+  });
+  const saved = await send().expect(201);
+  const again = await send().expect(201);
+  expect(again.body).toEqual(saved.body);
+  await expect(
+    prisma.carWash.count({ where: { vehicleId: vehicle.id } }),
+  ).resolves.toBe(1);
+});
+
+it('saves one record when the abandoned request is in fact still running (TC-42.7)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session, user } = await driverLogin();
+  const key = randomUUID();
+  const body = await washBody(session, vehicle);
+  const send = () => record(session, body).set('Idempotency-Key', key).then();
+  const where = { userId_key: { userId: user.id, key } };
+
+  const requests = await prisma.$transaction(async (tx) => {
+    // Holds both saves at the vehicle until the takeover has happened.
+    await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${vehicle.id}::uuid FOR UPDATE`;
+    const first = send();
+    const old = await vi.waitFor(
+      () =>
+        prisma.idempotencyKey.update({
+          where,
+          data: { expiresAt: threeMinutesAgo() },
+        }),
+      { timeout: 5_000 },
+    );
+    const second = send();
+    await vi.waitFor(
+      async () => {
+        const current = await prisma.idempotencyKey.findUnique({ where });
+        expect(current && current.id !== old.id).toBe(true);
+      },
+      { timeout: 5_000 },
+    );
+    return [first, second];
+  });
+  const [first, second] = await Promise.all(requests);
+
+  expect(first.status).toBe(409);
+  expect(second.status).toBe(201);
+  const washes = await prisma.carWash.findMany({
+    where: { vehicleId: vehicle.id },
+  });
+  expect(washes.map(({ id }) => id)).toEqual([
+    (dataOf(second.body) as CarWashBody).id,
+  ]);
+});
+
+it('replays the result of an old request that commits during the takeover (TC-42.7)', async () => {
+  const vehicle = await createCompanyVehicle(prisma);
+  const { session, user } = await driverLogin();
+  const key = randomUUID();
+  const body = await washBody(session, vehicle);
+  const { id } = await prisma.idempotencyKey.create({
+    data: {
+      userId: user.id,
+      key,
+      method: 'POST',
+      path: carWashes,
+      expiresAt: threeMinutesAgo(),
+    },
+  });
+  const retry = await prisma.$transaction(async (tx) => {
+    await tx.idempotencyKey.update({
+      where: { id },
+      data: { statusCode: 201, responseBody: { id: 'first-result' } },
+    });
+    const sent = record(session, body).set('Idempotency-Key', key).then();
+    await vi.waitFor(
+      async () => {
+        const blocked = await prisma.$queryRaw<unknown[]>`
+        SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'
+          AND query LIKE '%idempotency_keys%'`;
+        expect(blocked).not.toEqual([]);
+      },
+      { timeout: 5_000 },
+    );
+    return [sent];
+  });
+  const response = await retry[0];
+  expect(response.status).toBe(201);
+  expect(dataOf(response.body)).toEqual({ id: 'first-result' });
+  await expect(
+    prisma.carWash.count({ where: { vehicleId: vehicle.id } }),
+  ).resolves.toBe(0);
 });
 
 it('sets the wash date from the capture time, in Manila (TC-42.3)', async () => {

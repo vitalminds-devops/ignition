@@ -43,7 +43,7 @@ import {
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { getPublicEnv } from '@/lib/env';
-import { manilaToday, parseCalendarDay } from '@/lib/formatters';
+import { EARLIEST_WORK_DAY, manilaToday, workDayError } from '@/lib/formatters';
 import { useManilaToday } from '@/lib/use-manila-today';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
@@ -94,7 +94,7 @@ function dialogTutorial(
             {
               target: 'transition-parts',
               title: 'Check the parts',
-              body: 'These stock-linked parts are issued from stock when you complete the job order.',
+              body: 'These stock-linked parts are issued from stock when you complete the job order, less any already issued to it by hand.',
             },
           ]
         : []),
@@ -652,7 +652,7 @@ export function JobOrderRowActions({
   );
 }
 
-/** Stock-linked lines are issued from stock when the order completes. */
+/** Stock-linked lines are issued from stock when the order completes (BR-22). */
 function PartsToIssue({ order }: { order: JobOrder }) {
   const lines = order.materials.filter((line) => line.sparePart);
   if (!lines.length) return null;
@@ -667,6 +667,9 @@ function PartsToIssue({ order }: { order: JobOrder }) {
           </li>
         ))}
       </ul>
+      <p className="text-muted-foreground">
+        Quantities already issued to this job order aren&apos;t issued again.
+      </p>
     </div>
   );
 }
@@ -714,9 +717,10 @@ export function TransitionDialog({
           ? 'Choose the date.'
           : `Enter a ${spec.field.label.toLowerCase()}.`,
       );
-    if (isDate && (!parseCalendarDay(trimmed) || trimmed > manilaToday())) {
+    const dateError = isDate && workDayError(trimmed);
+    if (dateError) {
       dateRef.current?.focus();
-      setError('Choose today or an earlier date from year 0001 through 9999.');
+      setError(dateError);
       return;
     }
     setError('');
@@ -763,6 +767,7 @@ export function TransitionDialog({
       <DatePicker
         label={spec.field.label}
         value={value}
+        min={EARLIEST_WORK_DAY}
         max={today}
         ref={dateRef}
         onChange={(next) => setValue(next ?? '')}

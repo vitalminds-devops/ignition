@@ -35,7 +35,7 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { EmptyState } from '@/components/page-states';
+import { EmptyState, TitledState } from '@/components/page-states';
 import { useDriverUserId } from '@/features/outbox/driver-user';
 import {
   OutboxDraftNotice,
@@ -56,6 +56,7 @@ import { isUncertainSave, needsSignIn } from '@/features/outbox/send-outbox';
 import { useOutboxDraft, useOutboxEntries } from '@/features/outbox/use-outbox';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
+  EARLIEST_WORK_DAY,
   formatManilaDateTime,
   formatOdometer,
   manilaDateTimeOccurrences,
@@ -316,25 +317,38 @@ function NewTripForm({ csrfToken }: { csrfToken: string }): JSX.Element {
     'START_TRIP',
   );
   if (context.isPending || outbox.isPending)
-    return <Skeleton className="h-96 w-full rounded-xl" />;
+    return (
+      <TitledState title="New trip">
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </TitledState>
+    );
   if (context.isError)
     return (
-      <Alert variant="destructive">
-        <AlertDescription>
-          The trip form couldn&apos;t load. Check your connection and try again.
-        </AlertDescription>
-      </Alert>
+      <TitledState title="New trip">
+        <Alert variant="destructive">
+          <AlertDescription>
+            The trip form couldn&apos;t load. Check your connection and try
+            again.
+          </AlertDescription>
+        </Alert>
+      </TitledState>
     );
   if (entryId && !editing)
-    return <EmptyState title="This entry is no longer in the Outbox" />;
+    return (
+      <TitledState title="New trip">
+        <EmptyState title="This entry is no longer in the Outbox" />
+      </TitledState>
+    );
   const open = findOpenTrip(context.data.openChecklist, outbox.entries);
   if (open && !editing)
     return (
-      <OpenTripAlert
-        href={open.source === 'outbox' ? '/m/outbox' : tripUrl(open.id)}
-        linkLabel={open.source === 'outbox' ? 'Open the Outbox' : undefined}
-        message={`Your trip on ${open.vehicle.plateNumber} is still open. End it before starting another.`}
-      />
+      <TitledState title="New trip">
+        <OpenTripAlert
+          href={open.source === 'outbox' ? '/m/outbox' : tripUrl(open.id)}
+          linkLabel={open.source === 'outbox' ? 'Open the Outbox' : undefined}
+          message={`Your trip on ${open.vehicle.plateNumber} is still open. End it before starting another.`}
+        />
+      </TitledState>
     );
   return (
     <TripSteps
@@ -398,6 +412,8 @@ function manualTripStartSchema(trip?: Trip) {
       );
     } else if (Date.parse(start) > Date.now()) {
       issue('Choose a trip start at or before the current time.');
+    } else if (values.startedAt < EARLIEST_WORK_DAY) {
+      issue('Choose a date on or after 1 January 2000.');
     } else if (
       trip?.completedAt &&
       Date.parse(start) > Date.parse(trip.completedAt)
@@ -433,7 +449,10 @@ function TripSteps({
   const heading = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
   const [failure, setFailure] = useState<'network' | string | null>(null);
-  const [openTripId, setOpenTripId] = useState<string | null>(null);
+  const [openTrip, setOpenTrip] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
   const [signInNeeded, setSignInNeeded] = useState(false);
   const [photo, setPhoto] = useState<PickedPhoto | undefined>(
     editing?.photos[0] && {
@@ -505,7 +524,7 @@ function TripSteps({
     ...values
   }: TripFormValues & { confirmWarnings?: string[] }): Promise<void> {
     setFailure(null);
-    setOpenTripId(null);
+    setOpenTrip(null);
     const canQueue = !trip && !!userId && !!photo;
     if (blocked) return;
     if (canQueue && (editing || (await shouldQueue(userId, [photo])))) {
@@ -587,7 +606,7 @@ function TripSteps({
       ({ field }) => field === 'openChecklistId',
     )?.message;
     if (error.code === 'CHECKLIST_OPEN_EXISTS' && openId) {
-      setOpenTripId(openId);
+      setOpenTrip({ id: openId, message: error.message });
       return;
     }
     if (
@@ -629,11 +648,8 @@ function TripSteps({
 
   const alerts = (
     <>
-      {openTripId && (
-        <OpenTripAlert
-          href={tripUrl(openTripId)}
-          message="This vehicle already has an open trip. End it first."
-        />
+      {openTrip && (
+        <OpenTripAlert href={tripUrl(openTrip.id)} message={openTrip.message} />
       )}
       {failure && (
         <Alert variant="destructive">

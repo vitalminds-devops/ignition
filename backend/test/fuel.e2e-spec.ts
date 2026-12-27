@@ -140,6 +140,7 @@ it('accepts a purchase on Manila today and reports tomorrow or year zero on the 
       purchaseDate: '2026-11-30',
       actualAmount: '9999999999999999.99',
       liters: '0.008',
+      confirmWarnings: ['FUEL_PRICE_UNUSUAL', 'FUEL_ABOVE_PO'],
     }),
   ).expect(201);
   const entry = dataOf(created.body) as FuelBody;
@@ -371,6 +372,48 @@ it('asks to confirm a jump of more than 2,000 km and accepts only that code (TC-
   );
 });
 
+it('asks once about every unusual amount, on create and on edits that change it (TC-14.7, TC-14.8)', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  await record(session, vehicleBody(vehicle)).expect(201);
+  const body = vehicleBody(vehicle, {
+    odometer: '3500',
+    liters: '3.825',
+    actualAmount: '2300.00',
+  });
+  const warned = await record(session, body).expect(422);
+  expect(errorOf(warned.body)).toMatchObject({
+    code: 'CONFIRMATION_REQUIRED',
+    details: [
+      { field: 'odometer', code: 'ODOMETER_JUMP' },
+      { field: 'liters', code: 'FUEL_PRICE_UNUSUAL' },
+      { field: 'actualAmount', code: 'FUEL_ABOVE_PO' },
+    ],
+  });
+  const saved = await record(session, {
+    ...body,
+    confirmWarnings: ['ODOMETER_JUMP', 'FUEL_PRICE_UNUSUAL', 'FUEL_ABOVE_PO'],
+  }).expect(201);
+
+  const { id } = dataOf(saved.body) as FuelBody;
+  const edit = (json: object) =>
+    http().patch(`${fuel}/${id}`).set(session).send(json);
+  await edit({ note: 'Same amounts', actualAmount: '2300.00' }).expect(200);
+  const lower = await edit({ poAmount: '1000.00' }).expect(422);
+  expect(errorOf(lower.body).details).toMatchObject([
+    { code: 'FUEL_ABOVE_PO' },
+  ]);
+  await edit({ liters: '38.250', poAmount: '2300.00' }).expect(200);
+  const mistyped = await edit({ liters: '382.500' }).expect(422);
+  expect(errorOf(mistyped.body).details).toMatchObject([
+    { code: 'FUEL_PRICE_UNUSUAL' },
+  ]);
+  await edit({
+    liters: '382.500',
+    confirmWarnings: ['FUEL_PRICE_UNUSUAL'],
+  }).expect(200);
+});
+
 it('refuses a Disposed vehicle and an inactive container (TC-BR-17)', async () => {
   const session = await sessionFor('FLEET_OFFICER');
   const disposed = await createCompanyVehicle(prisma, {
@@ -528,6 +571,76 @@ it('filters entries and totals every match, defaulting to the current month (TC-
     .set(session)
     .query({ from: '2026-12-01', to: '2026-11-01' })
     .expect(400);
+});
+
+it('refuses an inactive driver as a new choice, and keeps one already on the entry (TC-BR-17)', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const [vehicle, driver] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createDriver(prisma),
+  ]);
+  const body = vehicleBody(vehicle, { driverId: driver.id });
+  const saved = await record(session, body).expect(201);
+  await prisma.driver.update({
+    where: { id: driver.id },
+    data: { isActive: false },
+  });
+  const refused = await record(session, body).expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'INACTIVE_REFERENCE',
+    details: [{ field: 'driverId' }],
+  });
+  const { id } = dataOf(saved.body) as FuelBody;
+  await http()
+    .patch(`${fuel}/${id}`)
+    .set(session)
+    .send({ driverId: driver.id, note: 'Same driver' })
+    .expect(200);
+});
+
+it('stores an invoice of only spaces as missing (TC-15.1)', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  const saved = await record(
+    session,
+    vehicleBody(vehicle, { salesInvoice: '   ' }),
+  ).expect(201);
+  expect(dataOf(saved.body)).toMatchObject({ salesInvoice: null });
+  const { id } = dataOf(saved.body) as FuelBody;
+  const edited = await http()
+    .patch(`${fuel}/${id}`)
+    .set(session)
+    .send({ salesInvoice: ' ' })
+    .expect(200);
+  expect(dataOf(edited.body)).toMatchObject({ salesInvoice: null });
+});
+
+it('refuses a used Idempotency-Key with different data, but replays answered warnings and older keys (TC-IDEM-02)', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  const key = randomUUID();
+  const body = vehicleBody(vehicle);
+  const send = (json: Record<string, unknown>) =>
+    record(session, json).set('Idempotency-Key', key);
+  const first = await send(body).expect(201);
+  const changed = { ...body, liters: '39.000' };
+  const refused = await send(changed).expect(422);
+  expect(errorOf(refused.body).code).toBe('IDEMPOTENCY_KEY_REUSED');
+  const reordered = Object.fromEntries(Object.entries(body).reverse());
+  const again = await send({
+    ...reordered,
+    confirmWarnings: ['ODOMETER_JUMP'],
+  }).expect(201);
+  expect(again.body).toEqual(first.body);
+
+  await prisma.idempotencyKey.updateMany({
+    where: { key },
+    data: { requestHash: null },
+  });
+  await send(changed).expect(201);
+  await expect(
+    prisma.fuelEntry.count({ where: { vehicleId: vehicle.id } }),
+  ).resolves.toBe(1);
 });
 
 it('repeats with the same Idempotency-Key return the first response and save one row (TC-IDEM-01)', async () => {

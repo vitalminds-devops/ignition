@@ -285,7 +285,7 @@ app/
   | Start | Dialog, start date (default today) | `POST …/start` |
   | Hold | Dialog, required reason | `POST …/hold` |
   | Resume | Button | `POST …/resume` |
-  | Complete | Dialog, completion date; lists stock parts that will be issued | `POST …/complete` |
+  | Complete | Dialog, completion date; lists the stock parts, and says that quantities already issued aren't issued again | `POST …/complete` |
   | Cancel | Dialog with a required reason and a destructive button, like voiding a compliance period | `POST …/cancel` |
   | Change JO number | Dialog, the `JO-{YYYY}-` prefix from the date requested and a required 4-digit sequence prefilled with the current one; offered on every status, Completed and Cancelled included (AC-17.5) | `POST …/number` |
   | Print | Opens the PDF in a new tab | `GET …/pdf` |
@@ -306,7 +306,7 @@ app/
 - List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Sort by Started, with the newest first by default. Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
 - Detail: trip details and trip notes (tools, remarks, comments) as detail cards, inspection grid (11 items, colored by result), odometer in and out with photo thumbnails (Dialog to enlarge).
 - Detail actions:
-  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading keeps its photo unless a new one is taken, and a Completed checklist's odometer out can be corrected too, with the trip distance updating as either reading is typed. A correction that makes the trip over 1,000 km asks for confirmation first (AC-28.3); over 10,000 km it's refused on the odometer out (AC-28.4).
+  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading keeps its photo unless a new one is taken, and a Completed checklist's odometer out can be corrected too, with the trip distance updating as either reading is typed. A correction that makes the trip over 1,000 km asks for confirmation first (AC-28.3); over 10,000 km it's refused on the odometer out (AC-28.4). A reading raised above a later trip's odometer in is refused (AC-30.4).
   - Complete for the driver: a Dialog with the End trip fields.
   - "Create job order" on flagged checklists → `/job-orders/new?fromChecklist={id}` (AC-29.2).
 - Components: DataTable, Badge, Card, Dialog, *app* InspectionGrid
@@ -334,7 +334,7 @@ app/
 ### `/vendors` and `/mechanics`
 - Roles: Admin and Maintenance Officer (manage), Viewer (read)
 - Data: `GET /vendors`, `GET /mechanics` (search, active)
-- Actions: create and edit in a Dialog (§4.15); deactivate and reactivate with a Switch in the edit dialog
+- Actions: create and edit in a Dialog (§4.15); deactivate and reactivate with a Switch in the edit dialog. An edit sends only the changed fields, so it never undoes someone else's change to another field.
 - Legacy `/new` and `/{id}/edit` URLs redirect to their corresponding list.
 - Components: DataTable, Dialog, Form, Switch
 - Stories: US-36
@@ -407,7 +407,8 @@ app/
 - Data: the outbox on the phone (IndexedDB), only the signed-in driver's entries (BR-38). No API reads; Send now runs the outbox send.
 - Layout: two groups, **Waiting to send** and **Needs attention**, oldest first. Each entry shows its kind (Start trip, End trip, Car wash), plate, and capture time; a Needs attention entry also shows the reason (the server's message and field details).
 - Actions:
-  - **Send now** (top): sends waiting entries. If the session has expired, shows "Sign in to send. Your entries stay on this phone." with a link to `/login` (AC-43.3).
+  - **Send now** (top): sends waiting entries. If the session has expired, shows "Sign in to send. Your entries stay on this phone." with a link to `/login` (AC-43.3). If some entries couldn't be sent yet, shows "Some entries couldn't be sent yet. They stay on this phone."
+  - **Retry** (Needs attention, after a capture time ahead of the server or repeated server errors): sends the same entry again, without editing it (AC-42.7).
   - **Edit** (Needs attention): opens the same form prefilled (`/m/trips/new?entry={localId}`, `/m/trips/end?entry={localId}`, or `/m/wash/new?entry={localId}`). Saving puts the entry back in Waiting to send, in its original place, with a new Idempotency-Key, and uploads its photos again.
   - **Discard** (any entry): AlertDialog "Discard this entry? It will not be sent." Discarding a start trip that has a waiting end trip says so and discards both.
 - Empty: "Nothing waiting. Everything you filed has been sent."
@@ -427,7 +428,7 @@ app/
 - New trip: a step-by-step form (§4.11): vehicle → odometer and photo → inspection → tools → remarks → review.
 - Trips list: cards (date, plate, Open, Overdue, or Completed, distance), newest first, with "Load more".
 - Trip detail: read-only summary. An open trip offers "Edit" (`/m/trips/{id}/edit`) and **End trip** (`/m/trips/end?id={id}`, odometer out with photo; the old `/m/trips/{id}/end` redirects there). Form pages (`new`, `edit`, `end`) hide the bottom tabs so the sticky action bar owns the bottom of the screen; toasts on phones sit above the tab bar. Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in keeps its photo unless a new one is taken.
-- Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. When the open trip is another driver's, the API sends no id, so the message asks the driver to have the motorpool complete it, with no link. In the Outbox, a refused start shows the same reason, with **Open that trip** for the driver's own open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
+- Errors: CHECKLIST_OPEN_EXISTS (the vehicle or the driver has an open trip) → message with a link to the open trip. When the open trip is another driver's, the API sends no id, so the message asks the driver to have the motorpool complete it, with no link. In the Outbox, a refused start shows the same reason, with **Open that trip** for the driver's own open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
 - Components: Card, Form, ToggleGroup (Good / Bad / For repair, large tap targets), *app* CameraField, Progress (steps), Button
 - Stories: US-27, US-28, AC-30.3
 
@@ -448,7 +449,7 @@ Validation messages appear next to their fields, and the form keeps the draft. D
 
 Lookup drag reorder and Sort A–Z save the entire type in one request. A stale or oversized request reloads the current order and shows a message. Compliance history offers **Load older periods**. Renewal waits for the latest active period of the selected type, then keeps the dates in the open draft through later refreshes. If the default coverage dates exceed the supported years, the dialog accepts typed ISO dates.
 
-On the Outbox, **Retry** resends a future capture with its original timestamp, submission key, and uploads. **Discard** is available while photos are uploading and disabled while the record is being submitted. An entry that changed in another tab leaves its open editor visible with Save disabled. If the capture expired, preceded the trip start, or has an ambiguous upload, the screen offers guidance to contact the office.
+On the Outbox, **Retry** resends a future capture with its original timestamp, submission key, and uploads. **Discard** is available while photos are uploading and disabled while the record is being submitted. An entry that changed in another tab leaves its open editor visible with Save disabled. If the capture expired, preceded the trip start, has an ambiguous upload, or was already saved with different details, the screen offers guidance to contact the office.
 Rules for every form:
 - React Hook Form with a Zod schema in `src/features/{feature}/schemas.ts` that mirrors the API schema.
 - Errors show under the field on blur and on submit.
@@ -508,7 +509,7 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 | Category | Select | required (Company) | VEHICLE_CATEGORY |
 | Partner | Select | optional | PARTNER |
 | MV number, OR number | Input | ≤ 30 | Company |
-| Has top load | Switch | | |
+| Has top load | Switch | Company only (BR-40) | A Personal vehicle that already has it on can turn it off |
 | Owner first, middle, last name | Input | first and last required (Personal), ≤ 100 | |
 | Owner department | Combobox | required (Personal) | DEPARTMENT |
 | First registration / first insurance / first top load | Registration, Insurance, and (with **Has top load** on) Top load tabs with the §4.6 fields | optional, create only, Company | saved together (AC-04.4, US-46); turning Has top load off drops the top load draft from the request |
@@ -547,12 +548,12 @@ Two tabs: **Person** (names, birthdate, contact, partner) and **License** (numbe
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | First, middle, last name | Input | first and last required, ≤ 100 | |
-| Birthdate | Date | required, in the past | |
+| Birthdate | Date | required, at least 18 years ago | |
 | Contact number | Input (`inputmode="tel"`) | `09XXXXXXXXX` or `+639XXXXXXXXX` | shown back as +63 |
 | Partner | Select | optional | PARTNER |
 | License number | Input | required, 4–30 | CONFLICT → "License number already used by {driver}" |
 | License type | RadioGroup | required | |
-| Issued on | Date | Optional | |
+| Issued on | Date | Optional. After the birthdate, not in the future. | |
 | Expires on | Date | Required. Must follow the issue date when supplied. | |
 | License front, back | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on create | LICENSE_IMAGE |
 
@@ -584,8 +585,8 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Container | Select | required for Container | CONTAINER lookup |
 | Odometer | Input decimal | required for Vehicle, ≥ 0 | ODOMETER_BELOW_PREVIOUS; ODOMETER_JUMP confirmation |
 | PO number | Input | required, ≤ 50 | |
-| PO amount, actual amount | Input money | required, > 0 | |
-| Liters | Input decimal (3 places) | required, > 0 | price per liter shown live as actual ÷ liters, display only |
+| PO amount, actual amount | Input money | required, > 0 | FUEL_ABOVE_PO confirmation on the actual amount |
+| Liters | Input decimal (3 places) | required, > 0 | price per liter shown live as actual ÷ liters, display only; FUEL_PRICE_UNUSUAL confirmation |
 | Sales invoice | Input | ≤ 50 | can be added later |
 | Fuel station | Select | required | FUEL_STATION |
 | Department | Combobox | required | DEPARTMENT |
@@ -600,7 +601,7 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Vehicle | Combobox (company, not disposed) | required | prefilled from `?vehicleId` or the checklist |
 | Driver | Combobox (active) | optional | defaults to the current driver |
 | Mechanic | Combobox (active) | optional | |
-| Date requested | Date | required | |
+| Date requested | Date | required, from 2000 to today | |
 | JO number | Input, the `JO-{YYYY}-` prefix from the date requested and up to 4 digits | new only, optional, 1–9999 | blank assigns the next number; 409 CONFLICT shows "This JO number is already in use." on the field (AC-17.4) |
 | Odometer | Input decimal | optional | ODOMETER_BELOW_LATEST confirmation |
 | Complaint | Textarea | required, ≤ 5000 | prefilled from flagged checklist items |
@@ -608,14 +609,14 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Materials | *app* MaterialsEditor: rows of part picker (optional) or description, quantity (> 0), unit, unit price (≥ 0), remarks; add, remove, and reorder by dragging a line's handle (mouse, touch, or keyboard: Space, arrow keys, Space; moves are announced); line totals and subtotal shown live | ≤ 100 lines | picking a part fills the name, unit, and last price |
 | Other cost | Input money | ≥ 0 | shown with the materials cost and total, under Materials and cost |
 | Total | read-only | | materials + other cost, display only; the server's figure is authoritative |
-| Date started, date completed | Date | edit only, optional | normally set by Start and Complete |
+| Date started, date completed | Date | edit only, optional, from 2000 to today | normally set by Start and Complete |
 
 On an approved job order, a scope or cost change returns APPROVAL_WILL_RESET as a confirmation: "Saving sends this job order back for approval."
 
 ### 4.11 Trip checklist (driver steps; office uses the same fields on one page)
 | Step | Fields | Validation |
 |---|---|---|
-| 1. Vehicle and trip | Vehicle (locked to the assigned one, or picked from `availableVehicles`), trip start in Manila time (default now, with a calendar and separate hour and minute dropdowns), origin and destination (SITE_AREA), driver (office only) | all required |
+| 1. Vehicle and trip | Vehicle (locked to the assigned one, or picked from `availableVehicles`), trip start in Manila time (from 2000 to now, default now, with a calendar and separate hour and minute dropdowns), origin and destination (SITE_AREA), driver (office only) | all required |
 | 2. Odometer in | Reading (decimal, ≥ the last odometer out, shown as a hint) and photo (CameraField, JPG, PNG, WEBP ≤ 10 MB) | both required |
 | 3. Inspection | 11 items: brakes, lights, oil, water, battery, air, gas, engine, tires, tools, self, each a ToggleGroup of Good / Bad / For repair (no default, so the driver must choose) | all 11 required |
 | 4. Tools carried | Up to 20 rows: name (≤ 100), quantity (≥ 1), condition, notes (≤ 500) | optional |
@@ -631,7 +632,7 @@ For an offline trip started through the Outbox, the server uses the phone's capt
 |---|---|---|---|
 | Vehicle | Combobox (company, not disposed) | required | default: the assigned vehicle (driver) |
 | Driver | Combobox (active) | required (office only) | drivers are always themselves |
-| Wash date | Date | required, not in the future | default today |
+| Wash date | Date | required, from 2000 to today | default today |
 | Location | Input | required, ≤ 100 | |
 | Notes | Textarea | ≤ 2000 | |
 | Photo | CameraField (JPG, PNG ≤ 5 MB) | required on create | CAR_WASH_PHOTO |
@@ -640,7 +641,7 @@ For an offline trip started through the Outbox, the server uses the phone's capt
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Name | Input | required, ≤ 150 | code is generated |
-| Unit | Select (Pieces, Set, Liter) | required | |
+| Unit | Select (Pieces, Set, Liter) | required; can't change once the part has stock movements (AC-33.3) | |
 | Source | Select (In house, Purchased) | required | |
 | Condition | Select | required | |
 | Minimum stock | Input decimal | ≥ 0 | low-stock threshold |
@@ -648,10 +649,12 @@ For an offline trip started through the Outbox, the server uses the phone's capt
 | Remarks | Textarea | ≤ 2000 | |
 | Active | Switch | edit only | |
 
+An edit sends only the fields changed since the Dialog opened, so it never undoes someone else's change to another field.
+
 ### 4.14 Stock movement (Dialog with type tabs)
 | Type | Fields | Validation |
 |---|---|---|
-| Receive | Quantity (> 0), unit price (≥ 0), vendor, date, reference | quantity, price, date required |
+| Receive | Quantity (> 0), unit price (≥ 0), vendor, date, reference | quantity, price, date required; every type's date is from 2000 to today |
 | Issue | Quantity (> 0, ≤ current stock, shown), company vehicle, job order (optional, filtered to that vehicle's open job orders), date, reference | INSUFFICIENT_STOCK on the quantity |
 | Return | Quantity (> 0), vehicle (only vehicles this part was issued to, with the outstanding quantity), date, reason | RETURN_EXCEEDS_ISSUED |
 | Adjust | Quantity change (+/−, not 0), date, reason (required) | the result can't go below 0 |
@@ -663,7 +666,7 @@ For an offline trip started through the Outbox, the server uses the phone's capt
 | Mechanic | First and last name (required), middle name, contact number, address, active |
 | Lookup value | Name (required, ≤ 100, CONFLICT within its type), sort order, active |
 | Settings | Reminder window (integer 1–180), reminder send time (HH:MM, 30-minute steps, 00:00 to 18:00; AC-13.5) |
-| Job order dialogs | Return note (required, ≤ 2000) · Hold / cancel reason (required, ≤ 500) · Start date · Completion date (required) |
+| Job order dialogs | Return note (required, ≤ 2000) · Hold / cancel reason (required, ≤ 500) · Start date and Completion date (required), from 2000 to today |
 
 ## 5. User flows
 ### Flow 1: Sign in, including a forced password change (US-01, US-02, AC-02.3)
@@ -718,7 +721,7 @@ flowchart TD
   b --> c[Enter odometer, amounts, liters, lookups]
   c --> s[POST /fuel-entries with Idempotency-Key]
   s -- 422 ODOMETER_BELOW_PREVIOUS --> e[Error on odometer with previous reading and date] --> c
-  s -- 422 CONFIRMATION_REQUIRED ODOMETER_JUMP --> w{User confirms?}
+  s -- 422 CONFIRMATION_REQUIRED, every warning at once --> w{User confirms?}
   w -- Go back --> c
   w -- Confirm --> s2[Resend with confirmWarnings] --> ok
   s -- 201 --> ok([Entry saved, price per liter shown])
@@ -734,7 +737,7 @@ flowchart TD
   dr --> sub[Submit] --> fa[For approval: appears in approvers' list and badge]
   fa --> who{Approver action}
   who -- Return with note --> dr
-  who -- Approve --> chk{Submitted by the same user?}
+  who -- Approve --> chk{Submitted or changed by the same user?}
   chk -- Yes --> forb[403: Another approver must approve] --> fa
   chk -- No --> ap[Approved: vehicle shows Under repair or maintenance]
   who -- Someone else acted first --> conf[409: toast and refresh] --> fa
@@ -756,7 +759,7 @@ flowchart TD
   h([/m Home]) --> open{Open trip?}
   open -- Yes --> end1[End trip button]
   open -- No --> st[Start trip] --> ctx[GET /checklists/new-context]
-  ctx --> blk{Vehicle has an open checklist?}
+  ctx --> blk{Vehicle or driver has an open trip?}
   blk -- Yes --> lnk[Message with link to that trip] --> h
   blk -- No --> s1[Step 1: vehicle, time, origin, destination]
   s1 --> s2[Step 2: odometer in and photo] --> up[POST /files ODOMETER_PHOTO]
@@ -902,7 +905,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Every input has a visible label, and errors are tied to their field with `aria-describedby` and announced.
   - Focus is visible and dialogs trap focus. The inspection ToggleGroups work by keyboard and screen reader ("Brakes: Good, selected").
   - Contrast meets WCAG 2.1 AA.
-  - End trip keeps its main heading while loading and when there is nothing to end. A table that scrolls sideways can be scrolled by keyboard.
+  - New trip and End trip keep their main heading while loading and when there is nothing to fill in. A table that scrolls sideways can be scrolled by keyboard.
   - Playwright with axe runs on sign-in, checklist, car wash, fuel entry, and job order flows.
   - Review the office layouts at 1280 px and narrower widths. Review the driver layouts at 320 px and on the planned Android and iPhone viewports, including upload failure, save retry, and the sticky action bar with the keyboard open.
 - **Formatting (NFR-12):** dates like "24 Nov 2026" (Asia/Manila), money as "₱1,234.50", liters to 3 decimals, odometer as "48,231.5 km".

@@ -18,6 +18,7 @@ import { TripForm } from './trip-form';
 setupRadixDom();
 
 const push = vi.hoisted(() => vi.fn());
+const search = vi.hoisted(() => ({ value: '' }));
 // What the mocked camera reports: an uploaded id, or null when there was no signal.
 const camera = vi.hoisted(() => ({ fileId: 'photo-1' as string | null }));
 const PHOTO = new File(['jpeg'], 'odometer.jpg', { type: 'image/jpeg' });
@@ -27,7 +28,7 @@ vi.mock('@/lib/api-client', async (load) => ({
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search.value),
 }));
 // jsdom can't decode or resize images; the upload itself is the shared kit's concern.
 vi.mock('@/components/forms/file-upload-field', () => ({
@@ -179,6 +180,7 @@ afterEach(() => {
   vi.resetAllMocks();
   vi.useRealTimers();
   camera.fileId = 'photo-1';
+  search.value = '';
 });
 
 it('says the site areas need signal and loads them on Try again', async () => {
@@ -259,7 +261,7 @@ it('corrects the trip date and time to the selected Manila minute', async () => 
 
 it.each([
   ['2026-11-24T01:30:00.000Z', '2026-11-24T01:00:00.000Z'],
-  ['1944-01-01T00:30:00.000Z', '1944-01-01T00:00:00.000Z'],
+  ['2000-01-01T01:30:00.000Z', '2000-01-01T01:00:00.000Z'],
 ] as const)(
   'round-trips the chosen Manila minute from %s',
   async (original, expected) => {
@@ -291,20 +293,14 @@ it.each([
   },
 );
 
-it('changes only the offset of a repeated Manila time and reopens the saved occurrence', async () => {
+it('shows the offset of an old repeated Manila time and refuses to move it before 2000 (TC-BR-43)', async () => {
   const firstInstant = '1977-09-21T14:00:00.000Z';
-  const secondInstant = '1977-09-21T15:00:00.000Z';
   const trip = existingTrip({
     startedAt: firstInstant,
     status: 'COMPLETED',
     completedAt: '1977-09-22T00:00:00.000Z',
   });
-  let stored = trip;
-  const save = vi.fn(async (_path: string, options: unknown) => {
-    const { json } = options as { json: { startedAt: string } };
-    stored = { ...trip, startedAt: json.startedAt };
-    return stored;
-  });
+  const save = vi.fn();
   show(save, { trip });
   expect(
     screen.getByRole('combobox', { name: 'UTC offset' }),
@@ -314,24 +310,10 @@ it('changes only the offset of a repeated Manila time and reopens the saved occu
   );
   await chooseSelectOption('UTC offset', 'UTC+08:00');
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await vi.waitFor(() =>
-    expect(save).toHaveBeenCalledExactlyOnceWith('/checklists/trip-1', {
-      method: 'PATCH',
-      csrfToken: 'csrf',
-      json: { startedAt: secondInstant },
-    }),
-  );
-  cleanup();
-  show(save, { trip: stored });
   expect(
-    screen.getByRole('combobox', { name: 'UTC offset' }),
-  ).toHaveTextContent('UTC+08:00');
-  expect(screen.getByRole('combobox', { name: 'Hour' })).toHaveTextContent(
-    '11 PM',
-  );
-  expect(screen.getByRole('combobox', { name: 'Minute' })).toHaveTextContent(
-    '00',
-  );
+    await screen.findByText('Choose a date on or after 1 January 2000.'),
+  ).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
 });
 
 it('leaves the original timestamp precision intact on an unrelated trip edit', async () => {
@@ -510,26 +492,27 @@ it(
   },
 );
 
-it(
-  'links to the open trip when the vehicle already has one',
-  FULL_FORM,
-  async () => {
-    show(() =>
-      Promise.reject(
-        new ApiError(422, {
-          code: 'CHECKLIST_OPEN_EXISTS',
-          message:
-            'This vehicle already has an open checklist. Complete it first.',
-          details: [{ field: 'openChecklistId', message: 'open-1' }],
-        }),
-      ),
-    );
-    await fillTrip();
-    await userEvent.click(screen.getByRole('button', { name: 'Save trip' }));
-    const link = await screen.findByRole('link', { name: 'Open that trip' });
-    expect(link.getAttribute('href')).toBe('/m/trips/open-1');
-  },
-);
+it('links to the open trip and says which one it is', FULL_FORM, async () => {
+  show(() =>
+    Promise.reject(
+      new ApiError(422, {
+        code: 'CHECKLIST_OPEN_EXISTS',
+        message:
+          'This driver already has an open trip on NBC 1234. End it first.',
+        details: [{ field: 'openChecklistId', message: 'open-1' }],
+      }),
+    ),
+  );
+  await fillTrip();
+  await userEvent.click(screen.getByRole('button', { name: 'Save trip' }));
+  const link = await screen.findByRole('link', { name: 'Open that trip' });
+  expect(link.getAttribute('href')).toBe('/m/trips/open-1');
+  expect(
+    screen.getByText(
+      'This driver already has an open trip on NBC 1234. End it first.',
+    ),
+  ).toBeTruthy();
+});
 
 it('shows another driver’s open trip without a link', FULL_FORM, async () => {
   const message =
@@ -672,6 +655,45 @@ it('blocks a new trip while a start trip waits in the Outbox', async () => {
   expect(
     screen.getByRole('link', { name: 'Open the Outbox' }).getAttribute('href'),
   ).toBe('/m/outbox');
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'New trip' }),
+  ).toBeVisible();
+});
+
+it('keeps the New trip heading while loading, after a failed load, and for a missing entry (TC-UI-11)', async () => {
+  const hasHeading = () =>
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'New trip' }),
+    ).toBeVisible();
+  const request = show(vi.fn());
+  hasHeading();
+  cleanup();
+
+  search.value = 'entry=gone';
+  show(vi.fn());
+  expect(
+    await screen.findByText('This entry is no longer in the Outbox'),
+  ).toBeVisible();
+  hasHeading();
+  cleanup();
+
+  request.mockRejectedValue(new Error('Offline'));
+  vi.mocked(getBrowserApi).mockReturnValue({
+    request,
+    list: vi.fn(),
+    upload: vi.fn(),
+  });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <TripForm csrfToken="csrf" />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText(/The trip form couldn.t load/)).toBeVisible();
+  hasHeading();
 });
 
 it('saves a corrected odometer reading without a new photo', async () => {
