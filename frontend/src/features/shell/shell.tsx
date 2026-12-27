@@ -172,6 +172,8 @@ function AccountMenu({ session }: { session: Session }) {
   });
 
   async function signOut(): Promise<void> {
+    // This can still be canceled or fail, which keeps the form open.
+    allowLeaving(false);
     const count =
       user.role === 'DRIVER' ? await countUnsentEntries(user.id) : 0;
     if (count) setUnsentCount(count);

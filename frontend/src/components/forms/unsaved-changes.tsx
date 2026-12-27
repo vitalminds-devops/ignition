@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { ComponentProps, JSX } from 'react';
 import {
   AlertDialog,
@@ -22,11 +22,15 @@ import { addGuard, askBeforeLeaving, LeaveScope } from '@/lib/unsaved-changes';
 export function UnsavedChanges({ when }: { when: boolean }): JSX.Element {
   const scope = useContext(LeaveScope);
   const [leave, setLeave] = useState<(() => void) | null>(null);
+  const opener = useRef<Element | null>(null);
   useEffect(() => {
     if (!when) return;
     const removeGuard = addGuard({
       scope,
-      ask: (next) => setLeave(() => next),
+      ask: (next) => {
+        opener.current = document.activeElement;
+        setLeave(() => next);
+      },
     });
     return () => {
       removeGuard();
@@ -41,7 +45,16 @@ export function UnsavedChanges({ when }: { when: boolean }): JSX.Element {
         if (!open) setLeave(null);
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent
+        onCloseAutoFocus={() => {
+          // The question has no trigger of its own, so focus goes back by hand.
+          if (!opener.current?.isConnected && !scope)
+            // It was in a menu or the plate search, which closed.
+            opener.current = document.getElementById('main-content');
+          if (opener.current instanceof HTMLElement)
+            opener.current.focus({ preventScroll: true });
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
           <AlertDialogDescription>

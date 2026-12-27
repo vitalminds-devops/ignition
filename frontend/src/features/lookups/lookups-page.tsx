@@ -72,7 +72,12 @@ import {
   toLookupType,
 } from './api';
 import type { LookupType, LookupValue } from './api';
-import { AddLookupForm, RenameLookupForm, useSaveLookup } from './lookup-forms';
+import {
+  AddLookupForm,
+  RENAME_SCOPE,
+  RenameLookupForm,
+  useSaveLookup,
+} from './lookup-forms';
 
 const SCREEN_READER_INSTRUCTIONS = {
   draggable:
@@ -335,7 +340,9 @@ function LookupList({
             size="icon-sm"
             aria-label={'Rename ' + value.name}
             disabled={editingId === value.id}
-            onClick={() => setEditingId(value.id)}
+            onClick={() =>
+              askBeforeLeaving(() => setEditingId(value.id), RENAME_SCOPE)
+            }
           >
             <Pencil aria-hidden />
           </Button>

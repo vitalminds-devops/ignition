@@ -33,9 +33,9 @@ export function askBeforeLeaving(leave: () => void, scope?: string): void {
   });
 }
 
-/** For a redirect that must go through, such as after sign-out. */
-export function allowLeaving(): void {
-  isLeaving = true;
+/** For a redirect that must go through, such as after sign-out; `false` when it may not happen. */
+export function allowLeaving(isAllowed = true): void {
+  isLeaving = isAllowed;
 }
 
 /** For a form that keeps its text in the page: true when a named field differs from how it opened. */

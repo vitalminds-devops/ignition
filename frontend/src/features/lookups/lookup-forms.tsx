@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useCallback } from 'react';
+import { useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import {
@@ -144,6 +144,9 @@ const RENAME_TUTORIAL: TutorialRegistration = {
   ],
 };
 
+/** Its own scope: leaving a rename must not ask about the Add form on the page. One is open at a time. */
+export const RENAME_SCOPE = 'lookup-rename';
+
 /** Inline rename inside a table row, with Save and Cancel. */
 export function RenameLookupForm({
   value,
@@ -159,8 +162,6 @@ export function RenameLookupForm({
     defaultValues: { name: value.name },
   });
   useTutorial(RENAME_TUTORIAL);
-  // Its own scope: canceling a rename must not ask about the Add form on the page.
-  const scope = useId();
 
   async function submit({ name }: LookupNameValues): Promise<void> {
     if (name === value.name) return onDone();
@@ -174,12 +175,12 @@ export function RenameLookupForm({
   }
 
   return (
-    <LeaveScope value={scope}>
+    <LeaveScope value={RENAME_SCOPE}>
       <form
         noValidate
         onSubmit={(event) => void form.handleSubmit(submit)(event)}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') askBeforeLeaving(onDone, scope);
+          if (event.key === 'Escape') askBeforeLeaving(onDone, RENAME_SCOPE);
         }}
         className="flex items-start gap-2 py-1"
         data-tour="lookup-rename"

@@ -5,14 +5,36 @@ import { createMongoAbility } from '@casl/ability';
 import type { MongoAbility, RawRuleOf } from '@casl/ability';
 import { packRules } from '@casl/ability/extra';
 import { AbilityProvider } from '@casl/react';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SidebarProvider } from '@/components/ui/sidebar';
+import { UnsavedChanges } from '@/components/forms/unsaved-changes';
 import { QueryProvider } from '@/components/query-provider';
 import type { Session } from '@/features/auth/session';
+import { getBrowserApi } from '@/lib/api-client';
+import { canReload } from '@/test/can-reload';
+import { countUnsentEntries } from '@/features/outbox/unsent-entries-dialog';
+import { markTutorialSeen } from '@/features/tutorials/tutorial-memory';
 import { AuthenticatedShell, OfficeNavigation } from './shell';
 import { createAbility } from './navigation';
 
+vi.mock('@/features/outbox/unsent-entries-dialog', async (load) => ({
+  ...(await load<typeof import('@/features/outbox/unsent-entries-dialog')>()),
+  countUnsentEntries: vi.fn(),
+}));
+vi.mock('@/lib/api-client', async (load) => ({
+  ...(await load<typeof import('@/lib/api-client')>()),
+  getBrowserApi: vi.fn(),
+}));
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/m' }));
 vi.stubGlobal(
   'matchMedia',
@@ -21,6 +43,12 @@ vi.stubGlobal(
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   })),
+);
+vi.stubGlobal(
+  'ResizeObserver',
+  vi.fn(function mockResizeObserver() {
+    return { observe: vi.fn(), unobserve: vi.fn(), disconnect: vi.fn() };
+  }),
 );
 afterEach(cleanup);
 
@@ -101,28 +129,31 @@ it('uses the approval grant to show the approval count', () => {
   ).toBeVisible();
 });
 
+const driverSession: Session = {
+  user: {
+    id: 'driver',
+    username: 'driver.test',
+    role: 'DRIVER',
+    firstName: 'Test',
+    lastName: 'Driver',
+    middleName: null,
+    jobTitle: null,
+    department: null,
+    mustChangePassword: false,
+    driverId: null,
+    assignedVehicleId: null,
+  },
+  rules: [],
+  counts,
+  csrfToken: 'test',
+};
+
 it('shows Driver tabs and keeps the office sidebar out of the phone shell', () => {
-  const session: Session = {
-    user: {
-      id: 'driver',
-      username: 'driver.test',
-      role: 'DRIVER',
-      firstName: 'Test',
-      lastName: 'Driver',
-      middleName: null,
-      jobTitle: null,
-      department: null,
-      mustChangePassword: false,
-      driverId: null,
-      assignedVehicleId: null,
-    },
-    rules: [],
-    counts,
-    csrfToken: 'test',
-  };
   render(
     <QueryProvider>
-      <AuthenticatedShell session={session}>Home content</AuthenticatedShell>
+      <AuthenticatedShell session={driverSession}>
+        Home content
+      </AuthenticatedShell>
     </QueryProvider>,
   );
   const nav = within(
@@ -137,4 +168,40 @@ it('shows Driver tabs and keeps the office sidebar out of the phone shell', () =
   expect(
     screen.queryByRole('navigation', { name: 'Office navigation' }),
   ).toBeNull();
+});
+
+it('still warns before a reload when sign-out does not go through (TC-UI-12)', async () => {
+  markTutorialSeen('driver', 'action:account.sign-out');
+  vi.mocked(countUnsentEntries).mockResolvedValue(1);
+  const request = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: vi.fn(),
+    request,
+    upload: vi.fn(),
+  });
+  render(
+    <QueryProvider>
+      <AuthenticatedShell session={driverSession}>
+        <UnsavedChanges when />
+      </AuthenticatedShell>
+    </QueryProvider>,
+  );
+  const press = async (name: string | RegExp) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  const signOut = async () => {
+    await press(/Account menu/);
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Sign out' }),
+    );
+    await press('Discard changes');
+  };
+  await signOut();
+  await press('Stay signed in');
+  expect(canReload()).toBe(false);
+
+  await signOut();
+  await press('Sign out');
+  await waitFor(() => expect(request).toHaveBeenCalledOnce());
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(canReload()).toBe(false);
 });

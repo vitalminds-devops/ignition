@@ -48,14 +48,18 @@ test('asks before leaving an office form with unsaved changes (TC-UI-12)', async
     await expect(question).toBeVisible();
     await checkAccessibility(page);
     await keepEditing();
+    await expect(nav.getByRole('link', { name: 'Vehicles' })).toBeFocused();
 
+    await days.focus();
     await goBack();
     await keepEditing();
+    await expect(days).toBeFocused();
 
     await page.keyboard.press('Control+k');
     await page.getByRole('combobox').last().fill('TEST STOCK');
     await page.getByRole('option', { name: /TEST STOCK/ }).click();
     await keepEditing();
+    await expect(page.locator('#main-content')).toBeFocused();
 
     expect(browserWarnings).toEqual([]);
     await page.evaluate(() => window.location.reload());
@@ -135,6 +139,7 @@ test('asks before a new job order or a new vehicle is lost (TC-UI-12)', async ({
   await checkAccessibility(page);
   await answer('Keep editing');
   await expect(dialog.getByLabel('Model')).toHaveValue('Hilux');
+  await expect(dialog.getByLabel('Model')).toBeFocused();
   await page.keyboard.press('Escape');
   await answer('Discard changes');
   await expect(dialog).toBeHidden();
