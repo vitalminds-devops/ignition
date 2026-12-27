@@ -51,6 +51,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-07.3 | US-07 | it reads "Available" | TC-07.3 | Unit, API |
 | AC-07.4 | US-07 | that status overrides the derived one until they clear it | TC-07.4 | Unit, API |
 | AC-07.5 | US-07 | it isn't offered | TC-07.5 | API |
+| AC-07.6 | US-07 | it's refused until the trip ends | TC-07.6 | API |
 | AC-08.1 | US-08 | the list updates and stays paginated | TC-08.1 | FE unit, API |
 | AC-08.2 | US-08 | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) | TC-08.2 | FE unit |
 | AC-08.3 | US-08 | up to 10 matching vehicles are listed and choosing one opens its profile | TC-08.3 | FE unit |
@@ -80,6 +81,8 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-14.4 | US-14 | they're asked to confirm the reading before it's saved | TC-14.4 | Unit, API, E2E |
 | AC-14.5 | US-14 | the save is refused | TC-14.5 | API |
 | AC-14.6 | US-14 | its price per liter (actual amount ÷ liters) is shown | TC-14.6 | Unit, API |
+| AC-14.7 | US-14 | they're asked to confirm a price below ₱30.00 or above ₱150.00 per liter | TC-14.7 | Unit, API |
+| AC-14.8 | US-14 | they're asked to confirm an actual amount more than 10% above the PO amount | TC-14.8 | Unit, API |
 | AC-15.1 | US-15 | it's saved, and the entry leaves the "Missing invoice" filter | TC-15.1 | API |
 | AC-15.2 | US-15 | the change is saved and the audit trail records before and after values | TC-15.2 | API |
 | AC-16.1 | US-16 | matching entries show with totals for liters and actual amount | TC-16.1 | API |
@@ -101,6 +104,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-20.4 | US-20 | approval is refused with "Another approver must approve this job order" (BR-20) | TC-20.4 | Unit, API |
 | AC-20.5 | US-20 | approve and return aren't available and are refused on the server | TC-20.5 | Unit, API |
 | AC-20.6 | US-20 | approval is refused, it stays For approval, and they are asked to review the latest version | TC-20.6 | API, Component |
+| AC-20.7 | US-20 | whoever changed the scope or cost while For approval, and the submitter, can't approve; someone else can | TC-20.7 | Unit, API |
 | AC-21.1 | US-21 | it becomes In progress and the start date is recorded (default today) | TC-21.1 | API, E2E |
 | AC-21.2 | US-21 | it becomes On hold. When they resume, it returns to In progress | TC-21.2 | API |
 | AC-21.3 | US-21 | it becomes Completed, the completing user is recorded, and it's locked against edits | TC-21.3 | API, E2E |
@@ -135,6 +139,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-27.2 | US-27 | the checklist is saved as Open | TC-27.2 | API, E2E |
 | AC-27.3 | US-27 | it's refused with a link to complete the open one; another driver's open checklist gives a Driver no link | TC-27.3 | API, FE unit |
 | AC-27.4 | US-27 | the save is refused, and the last reading is shown | TC-27.4 | API |
+| AC-27.5 | US-27 | it's refused with the open trip's plate and a link to it, also for trips the motorpool files | TC-27.5 | API, FE unit |
 | AC-28.1 | US-28 | the checklist becomes Completed and the distance (out minus in) is shown | TC-28.1 | API, E2E |
 | AC-28.2 | US-28 | the save is refused | TC-28.2 | API |
 | AC-28.3 | US-28 | I'm asked to confirm the reading | TC-28.3 | Unit, API |
@@ -192,6 +197,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-42.4 | US-42 | both are sent in order and become one Completed checklist | TC-42.4 | FE unit |
 | AC-42.5 | US-42 | it's saved only once | TC-42.5, TC-42.5b | API, FE unit |
 | AC-42.6 | US-42 | the vehicle, site areas, and last odometer out come from the last online visit; no assigned vehicle → the saved list | TC-42.6, J11 | FE unit, E2E |
+| AC-42.7 | US-42 | entries that don't depend on a stuck one are still sent; an interrupted save is retried within minutes and saved once; 5 server errors → Needs attention with Retry | TC-42.7, TC-42.7b | API, FE unit |
 | AC-43.1 | US-43 | it moves to Needs attention with the reason; nothing is dropped without the driver's action | TC-43.1, TC-43.1b, J11 | FE unit, E2E |
 | AC-43.2 | US-43 | they're warned with the count; the entries stay and are sent only after the same user signs in | TC-43.2 | FE unit |
 | AC-43.3 | US-43 | sending pauses, the driver is asked to sign in, and the entries are kept | TC-43.3 | FE unit |
@@ -269,6 +275,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-07.3 | AC-07.3 | Unit, API | a vehicle with no open job order and no driver | it reads "Available" (unit: Derived status calculator) |
 | TC-07.4 | AC-07.4 | Unit, API | a Fleet Officer | that status overrides the derived one until they clear it (unit: Effective status (manual beats derived)) |
 | TC-07.5 | AC-07.5 | API | a Disposed vehicle | it isn't offered |
+| TC-07.6 | AC-07.6 | API | a vehicle with an open trip set to For disposal, then Disposed, then Disposed again after the trip ends | For disposal saves; Disposed returns 422 VEHICLE_HAS_OPEN_WORK until the trip ends |
 | TC-08.1 | AC-08.1 | FE unit, API | the vehicle list | the list updates and stays paginated |
 | TC-08.2 | AC-08.2 | FE unit | any Company vehicle in the list | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) |
 | TC-08.3 | AC-08.3 | FE unit | an office user with the header search open | matching vehicles are listed with plate, brand, and model; choosing one opens `/vehicles/{id}`; loading, empty, and error states show |
@@ -314,6 +321,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-14.4 | AC-14.4 | Unit, API, E2E | a vehicle odometer more than 2,000 km above the previous fuel entry | they're asked to confirm the reading before it's saved (unit: Odometer jump threshold) |
 | TC-14.5 | AC-14.5 | API | liters or an amount that is zero or negative | the save is refused |
 | TC-14.6 | AC-14.6 | Unit, API | a saved entry | its price per liter (actual amount ÷ liters) is shown (unit: Price per liter) |
+| TC-14.7 | AC-14.7 | Unit, API | entries at exactly ₱30.00 and ₱150.00 per liter, and a centavo beyond each | the exact limits save; past them returns CONFIRMATION_REQUIRED with FUEL_PRICE_UNUSUAL, together with any other warning, and saves once confirmed |
+| TC-14.8 | AC-14.8 | Unit, API | an actual amount exactly 10% above the PO amount, then a centavo more | the first saves; the second returns CONFIRMATION_REQUIRED with FUEL_ABOVE_PO; an edit that doesn't change the amounts isn't asked |
 | TC-15.1 | AC-15.1 | API | an entry without a sales invoice | it's saved, and the entry leaves the "Missing invoice" filter |
 | TC-15.2 | AC-15.2 | API | any entry | the change is saved and the audit trail records before and after values |
 | TC-16.1 | AC-16.1 | API | the fuel list | matching entries show with totals for liters and actual amount |
@@ -340,6 +349,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-20.4 | AC-20.4 | Unit, API | a job order the approver submitted themselves | approval is refused with "Another approver must approve this job order" (BR-20) (unit: AbilityFactory self-approval rule) |
 | TC-20.5 | AC-20.5 | Unit, API | a user without the approval permission | approve and return aren't available and are refused on the server (unit: AbilityFactory: no approval flag) |
 | TC-20.6 | AC-20.6 | API, Component | a job order that was edited after the approver opened it | approving the version they saw returns 409 JOB_ORDER_STATE_CHANGED and it stays For approval; approving the latest version works; the detail page and the list send the version first shown, and the latest one only after the approver was told |
+| TC-20.7 | AC-20.7 | Unit, API | an approver who changes the other cost of a job order For approval | they and the submitter get 403 on approve, also after a return and a resubmission by someone else, and it leaves their approval queue and count; changing only remarks doesn't block them; another approver can approve, which clears the block |
 | TC-21.1 | AC-21.1 | API, E2E | an Approved job order | it becomes In progress and the start date is recorded (default today) |
 | TC-21.2 | AC-21.2 | API | a job order In progress | it becomes On hold. When they resume, it returns to In progress |
 | TC-21.3 | AC-21.3 | API, E2E | a job order In progress | it becomes Completed, the completing user is recorded, and it's locked against edits |
@@ -387,6 +397,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-27.2 | AC-27.2 | API, E2E | the checklist | the checklist is saved as Open |
 | TC-27.3 | AC-27.3 | API, FE unit | a vehicle whose latest checklist is still Open; then the vehicle reassigned to a second driver while the first driver's trip is Open | it's refused with a link to complete the open one. The second driver is refused with no details and a message to ask the motorpool. FE unit: the trip form shows that message with no link, and an Outbox entry refused for the driver's own open trip shows Open that trip instead of the id |
 | TC-27.4 | AC-27.4 | API | an odometer in lower than the vehicle's last odometer out | the save is refused, and the last reading is shown |
+| TC-27.5 | AC-27.5 | API, FE unit | a driver whose trip was filed by the motorpool; then the driver and the motorpool each start one on another vehicle; then the first trip ends | both are refused with 422 CHECKLIST_OPEN_EXISTS, the plate, and the open trip's id; after it ends, the next trip saves. FE unit: the trip form shows the message with **Open that trip** |
 | TC-28.1 | AC-28.1 | API, E2E | my Open checklist | the checklist becomes Completed and the distance (out minus in) is shown |
 | TC-28.2 | AC-28.2 | API | an odometer out lower than the odometer in | the save is refused |
 | TC-28.3 | AC-28.3 | Unit, API | a trip distance over 1,000 km, up to 10,000 km | I'm asked to confirm the reading (unit: Trip distance warning threshold) |
@@ -471,6 +482,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-42.4 | AC-42.4 | FE unit | an offline start trip and its end trip waiting | the end trip is sent after the start, to `/checklists/{server id}/complete` with the start's server id; while the start is waiting or Needs attention, the end trip isn't sent and later entries still are |
 | TC-42.5 | AC-42.5 | API | a checklist create, end trip, or car wash create saved with an Idempotency-Key | the same request sent 25 hours later returns the stored response and creates no second record; the nightly cleanup at that time keeps the key |
 | TC-42.5b | AC-42.5 | FE unit | a waiting entry whose record request fails with a network error after its photo uploaded | the retry sends the same `Idempotency-Key` and the same photo id, with one photo upload in total |
+| TC-42.7 | AC-42.7 | API | an `Idempotency-Key` claimed by a request that never finished | a repeat gets 409 while the claim is under 2 minutes old, then saves one record; if the old request is still running, it's refused and only the repeat's record exists; if the old request commits during the takeover, the repeat replays its result |
+| TC-42.7b | AC-42.7 | FE unit | one waiting entry that gets 409 `IDEMPOTENCY_IN_PROGRESS` or a 500, with other entries behind it | the others are sent in the same run, except later trips behind a stuck trip; after 5 server errors the entry needs attention, Retry keeps its key, and later trips still wait; a 503 stops the send and counts nothing |
 | TC-43.1 | AC-43.1 | FE unit | a waiting entry the server refuses with 422 (or 400, 403, 404) | the entry moves to Needs attention with the error code and details, stays in the outbox, isn't retried automatically, and the next entry is still sent |
 | TC-43.1b | AC-43.1 | FE unit, E2E | a Needs attention entry on `/m/outbox` | it shows the reason and opens the saved draft. A corrected End Trip or wash keeps the original capture, key and available photo upload. A corrected Start Trip gets a new key and uploads its photos again. Discard asks first and removes the entry and any dependent End Trip. |
 | TC-43.2 | AC-43.2 | FE unit | a Driver with 2 waiting and 1 Needs attention entry (and another user's entry) | the unsent count is 3 (this driver only); the warning says "3 entries on this phone haven't been sent" and that they stay; Sign out confirms, Stay signed in cancels; sign-out never deletes outbox entries (it clears only cached pages and the saved context) |
@@ -508,10 +521,11 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-BR-17 | BR-17 | API | Fuel for a Disposed vehicle or an inactive container returns 422 |
 | TC-BR-19 | BR-19 | API | Numbers restart at 0001 per year of dateRequested; `number` isn't accepted in create or update bodies, `numberSeq` is accepted on create and by `POST /job-orders/{id}/number` but not in update bodies; changing dateRequested doesn't change the number |
 | TC-BR-21 | BR-21 | API | Completed and Cancelled job orders reject PATCH and material changes (422 JOB_ORDER_LOCKED); receipts can still be attached to Completed, and the number can still be changed on both |
-| TC-BR-22 | BR-22 | API | Completing issues every linked line in one transaction; one short part rolls back the status change and every issue; a part issued by hand, partly returned, is issued only for what's left |
+| TC-BR-22 | BR-22 | API | Completing issues every linked line in one transaction; one short part rolls back the status change and every issue; a part issued by hand, partly returned, is issued only for what's left; a part deactivated during the work is still issued |
 | TC-BR-23 | BR-23 | API | Each transition writes one event with actor, from, to, and note |
 | TC-BR-24 | BR-24 | API, DB | Partial unique indexes reject a second current assignment per driver and per vehicle even when two requests race |
 | TC-BR-27 | BR-27 | API, DB | Two simultaneous checklist creates for one vehicle: one 201, one 422 CHECKLIST_OPEN_EXISTS |
+| TC-BR-45 | BR-45 | API | Two simultaneous checklist creates for one driver on two vehicles: one 201, one 422 |
 | TC-BR-31 | BR-31, AC-34.6 | API, DB | `currentStock` always equals the ledger sum; 10 parallel issues never take stock below zero (CHECK and row lock) |
 | TC-BR-34 | BR-34, BR-35 | API | A lookup of the wrong type is refused (422 LOOKUP_TYPE_MISMATCH); deactivated values aren't accepted (422 INACTIVE_REFERENCE) but stay on past records |
 | TC-BR-38 | BR-38 | FE unit | Waiting entries of another user on the same phone are neither sent nor changed while a different user is signed in; they're sent after their own user signs in |
@@ -574,7 +588,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 | Create, update fuel entry | 201/200 | 201/200 | 403 | 403 | 403 | 401 |
 | `GET /job-orders*` (list, detail, events, receipts, PDF) | 200 | 403, or 200 with the approval permission | 200 | 200 | 403 | 401 |
 | Create, update job order; submit, start, hold, resume, complete, cancel; attach or remove receipts | 200/201 | 403 | 200/201 | 403 | 403 | 401 |
-| Approve, return job order | 200 with the flag, else 403; 403 on own submission | same | same | same (only change a Viewer can make) | 403 | 401 |
+| Approve, return job order | 200 with the flag, else 403; 403 on own submission or change | same | same | same (only change a Viewer can make) | 403 | 401 |
 | `GET /spare-parts*`, `GET /stock-movements` | 200 | 403 | 200 | 200 | 403 | 401 |
 | Create, update part; create stock movement | 201/200 | 403 | 201/200 | 403 | 403 | 401 |
 | `GET /vendors*`, `GET /mechanics*` | 200 | 403 | 200 | 200 | 403 | 401 |
@@ -595,7 +609,7 @@ Expected status per role for a valid request. "own" means filtered to the user's
 **Ownership and field cases** (API, plus `AbilityFactory` units):
 - Driver A can't read, update, or complete driver B's checklist or car wash (404), and can't download B's odometer photo (404).
 - A Driver can't change the vehicle of a checklist when assigned (422 VEHICLE_NOT_ALLOWED_FOR_DRIVER), and without an assignment can only pick eligible vehicles.
-- An approver can't approve their own submission (403 with the reason); a Fleet Officer approver can read the job order they approve.
+- An approver can't approve their own submission or change (403 with the reason); a Fleet Officer approver can read the job order they approve.
 - The approval permission adds nothing on license entries: a Maintenance Officer or Viewer approver gets 403 on all four license endpoints.
 - Field writes: a Maintenance Officer sending driver fields gets 403; nobody can set `currentStock`, `number`, `derivedStatus`, or `status` directly (400 VALIDATION_FAILED for unknown fields).
 - Role or flag changes apply on the next request (AC-01.4); deactivated users get 401 on their next request.

@@ -44,7 +44,11 @@ export function isLocked(status: JobOrderStatus) {
 }
 
 export function allowedApprovalActions(
-  order: { status: JobOrderStatus; submittedById: string | null },
+  order: {
+    status: JobOrderStatus;
+    submittedById: string | null;
+    approvalEditorIds: string[];
+  },
   ability?: AppAbility,
 ) {
   if (order.status !== 'FOR_APPROVAL' || !ability) return [];
@@ -59,6 +63,7 @@ export function allowedOrderActions(
   order: {
     status: JobOrderStatus;
     submittedById: string | null;
+    approvalEditorIds: string[];
     _count: { receipts: number };
   },
   ability?: AppAbility,

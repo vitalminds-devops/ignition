@@ -9,7 +9,7 @@ The PRD defines five fixed roles (Admin, Fleet Officer, Maintenance Officer, Vie
 ## Decision
 - Source: **code**. `src/authz/role-permissions.ts` has one function per role that adds CASL `can` rules, with ownership conditions such as `{ driverId: user.driverId }` for Drivers.
 - The approval permission is a boolean on the user (`canApproveJobOrders`). The `AbilityFactory` adds `approve` and `return` on `JobOrder` when it's true and the role isn't Driver.
-- Self-approval is blocked with `cannot('approve', 'JobOrder', { submittedById: user.id }).because(...)` (PRD BR-20).
+- Self-approval is blocked with `cannot('approve', 'JobOrder', { submittedById: user.id }).because(...)` (PRD BR-20), and the same for whoever changed the scope or cost while For approval.
 - Field rules restrict driver personal fields to Admin and Fleet Officer.
 - Changing a role's permissions means a code change and a PR. Granting the approval flag is a user setting, and it's audited.
 

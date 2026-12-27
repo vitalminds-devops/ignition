@@ -1278,7 +1278,7 @@ paths:
       summary: "Set a manual status"
       tags:
         - "Vehicles"
-      description: "**Permission:** update Vehicle. **Stories:** AC-07.4, AC-07.5.\n\n422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver or open job order. 422 VEHICLE_NOT_COMPANY for personal vehicles."
+      description: "**Permission:** update Vehicle. **Stories:** AC-07.4, AC-07.5, AC-07.6.\n\n422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver, open job order, or open trip. 422 VEHICLE_NOT_COMPANY for personal vehicles."
       x-permission: "update Vehicle"
       parameters:
         - name: "vehicleId"
@@ -2399,7 +2399,7 @@ paths:
       summary: "Record a fuel purchase"
       tags:
         - "Fuel"
-      description: "**Permission:** create FuelEntry. **Stories:** US-14.\n\n422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), ODOMETER_ABOVE_NEXT (a back-dated reading above the next entry's; shows that reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH. 409 IDEMPOTENCY_IN_PROGRESS while a request with the same key is still running; 422 IDEMPOTENCY_KEY_REUSED for a key used on another endpoint."
+      description: "**Permission:** create FuelEntry. **Stories:** US-14.\n\n422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), ODOMETER_ABOVE_NEXT (a back-dated reading above the next entry's; shows that reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km; FUEL_PRICE_UNUSUAL, FUEL_ABOVE_PO), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH. 409 IDEMPOTENCY_IN_PROGRESS while a request with the same key is still running; 422 IDEMPOTENCY_KEY_REUSED for a key used on another endpoint."
       x-permission: "create FuelEntry"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2467,7 +2467,7 @@ paths:
       summary: "Edit a fuel entry or add its invoice"
       tags:
         - "Fuel"
-      description: "**Permission:** update FuelEntry. **Stories:** US-15.\n\nSame odometer rules as create, against both neighbors. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered."
+      description: "**Permission:** update FuelEntry. **Stories:** US-15.\n\nSame odometer rules as create, against both neighbors. The amount confirmations of create (FUEL_PRICE_UNUSUAL, FUEL_ABOVE_PO) apply only when the edit changes those amounts. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered."
       x-permission: "update FuelEntry"
       parameters:
         - name: "fuelEntryId"
@@ -2771,7 +2771,7 @@ paths:
       summary: "Approve"
       tags:
         - "JobOrders"
-      description: "**Permission:** approve JobOrder. **Stories:** AC-20.1, AC-20.3, AC-20.4, AC-20.6.\n\nFOR_APPROVAL → APPROVED. 403 FORBIDDEN \"Another approver must approve this job order\" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since `expectedUpdatedAt` (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
+      description: "**Permission:** approve JobOrder. **Stories:** AC-20.1, AC-20.3, AC-20.4, AC-20.6, AC-20.7.\n\nFOR_APPROVAL → APPROVED. 403 FORBIDDEN \"Another approver must approve this job order\" on own submission, or after changing its scope or cost while For approval (AC-20.7). 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since `expectedUpdatedAt` (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
       x-permission: "approve JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -3379,7 +3379,7 @@ paths:
       summary: "File a pre-trip checklist"
       tags:
         - "Checklists"
-      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
+      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (the vehicle or the driver already has an open checklist; details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
       x-permission: "create Checklist"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -4689,6 +4689,8 @@ components:
         - "TRIP_DISTANCE_HIGH"
         - "APPROVAL_WILL_RESET"
         - "JO_NUMBER_JUMP"
+        - "FUEL_PRICE_UNUSUAL"
+        - "FUEL_ABOVE_PO"
     ReportType:
       type: "string"
       enum:
