@@ -79,6 +79,7 @@ import type {
 import { InspectionStep } from './inspection-field';
 import { useSiteAreas, useTripContext } from './offline-context';
 import { MAX_TOOLS, tripFormSchema, tripSteps } from './schemas';
+import { TripDistance } from './trip-distance';
 import type { TripFormValues } from './schemas';
 import { TripStartedAtField } from './trip-started-at-field';
 
@@ -782,6 +783,10 @@ function OdometerOutFields({
   form: Form;
   csrfToken: string;
 }) {
+  const [odometerIn, odometerOut] = useWatch({
+    control: form.control,
+    name: ['odometerIn', 'odometerOut'],
+  });
   return (
     <div className="space-y-5">
       <Controller
@@ -798,6 +803,7 @@ function OdometerOutFields({
           />
         )}
       />
+      <TripDistance odometerIn={odometerIn} odometerOut={odometerOut} />
       <Controller
         name="odometerOutPhotoId"
         control={form.control}

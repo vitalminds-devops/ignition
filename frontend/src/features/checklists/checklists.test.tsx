@@ -214,6 +214,32 @@ it('opens the correction form for a completed checklist', async () => {
   ).toHaveValue('48251.5');
 });
 
+it('updates the trip distance as either reading is corrected (TC-30.1)', async () => {
+  wrap(
+    <ChecklistDetail id="trip-1" csrfToken="csrf" canCreateJobOrder />,
+    completedTrip,
+  );
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Edit' }));
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Edit checklist' }),
+  );
+  const distance = dialog.getByText('Trip distance').parentElement;
+  expect(distance).toHaveTextContent('Trip distance20 km');
+
+  const out = dialog.getByRole('textbox', { name: 'Odometer out (km)' });
+  await user.clear(out);
+  expect(distance).toHaveTextContent('Trip distance—');
+  await user.type(out, '48261.7');
+  expect(distance).toHaveTextContent('Trip distance30.2 km');
+
+  const start = dialog.getByRole('textbox', { name: 'Odometer in (km)' });
+  await user.clear(start);
+  expect(distance).toHaveTextContent('Trip distance—');
+  await user.type(start, '48251.7');
+  expect(distance).toHaveTextContent('Trip distance10 km');
+});
+
 it('confirms a corrected trip over 1,000 km before saving it (TC-30.1)', async () => {
   const warning =
     'This trip is 1768.5 km, over 1,000 km. Check the odometer out.';
