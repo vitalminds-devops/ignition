@@ -195,6 +195,7 @@ Edge cases and errors
 - **AC-13.2** Given at least one item Expiring soon or Expired, when the daily reminder runs at 07:00 Asia/Manila, then every active Admin and Fleet Officer with an email address receives one email digest grouped by type, with days left and links to the records.
 - **AC-13.3** Given nothing Expiring soon or Expired, when the daily reminder runs, then no email is sent.
 - **AC-13.4** Given the email service is down, when the daily reminder runs, then the failure is logged and retried, and the in-app reminders still work.
+- **AC-13.5** Given an Admin sets the daily reminder time, when they save it, then only half-hour times from 00:00 to 18:00 Asia/Manila are accepted, because the reminder stops sending after 18:00. A later time saved earlier counts as 18:00.
 
 Business rules
 - **BR-12** Reminders cover registration, insurance, and (where BR-40 applies) top load of active Company vehicles, and licenses of active drivers. They use the window from BR-09. (Changed by CR 2026-12-22.)
