@@ -403,7 +403,10 @@ export function JobOrdersList({
             <TabsTrigger value="all">All job orders</TabsTrigger>
             <TabsTrigger value="awaiting">Awaiting my approval</TabsTrigger>
           </TabsList>
-          <TabsContent value={tab} className="space-y-6">
+          <TabsContent
+            value={tab}
+            className="space-y-6 rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
+          >
             {list}
           </TabsContent>
         </Tabs>
