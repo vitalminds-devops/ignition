@@ -114,16 +114,21 @@ export function DirectoryFormDialog({
     resolver: zodResolver(formSchema(directory)),
     defaultValues: formValues(record ?? undefined),
   });
-  const { errors, isSubmitting } = form.formState;
+  const { errors, isSubmitting, dirtyFields } = form.formState;
 
   async function save(values: FormValues) {
+    const json = saveBody(directory, values, record ? dirtyFields : undefined);
+    if (record && !Object.keys(json).length) {
+      onClose();
+      return;
+    }
     try {
       const path =
         '/' + directory + (record ? '/' + encodeURIComponent(record.id) : '');
       await getBrowserApi().request(path, {
         method: record ? 'PATCH' : 'POST',
         csrfToken,
-        json: saveBody(directory, values, !!record),
+        json,
       });
       toast.success(
         record

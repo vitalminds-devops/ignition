@@ -170,12 +170,12 @@ export function PlateSearch({ userId }: { userId: string }): JSX.Element {
         variant="secondary"
         onClick={() => setIsOpen(true)}
         aria-keyshortcuts="Control+K Meta+K"
-        className="size-11 rounded-lg font-normal text-subtle-foreground sm:h-9 sm:w-64 sm:justify-start"
+        className="size-11 rounded-lg font-normal text-subtle-foreground sm:h-9 sm:w-64 sm:shrink sm:justify-start"
       >
         <Search aria-hidden />
         {/* The visible text names the button (axe label-content-name-mismatch); phones keep it for screen readers. */}
         <span className="sr-only sm:not-sr-only">Search by plate</span>
-        <kbd aria-hidden className="ml-auto hidden font-mono text-xs sm:inline">
+        <kbd aria-hidden className="ml-auto hidden font-mono text-xs lg:inline">
           Ctrl K
         </kbd>
       </Button>

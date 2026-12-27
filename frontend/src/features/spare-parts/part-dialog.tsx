@@ -88,6 +88,26 @@ const EDIT_TUTORIAL: TutorialRegistration = {
   ],
 };
 
+/** Browsers may turn a textarea's line breaks into CRLF, or saved ones into LF. */
+function cleanText(value: unknown): string {
+  return String(value ?? '')
+    .replace(/\r\n?/g, '\n')
+    .trim();
+}
+
+function savedValues(part: SparePart): Record<string, unknown> {
+  return {
+    name: cleanText(part.name),
+    unit: part.unit,
+    source: part.source,
+    condition: part.condition,
+    minimumStock: part.minimumStock,
+    defaultVendorId: part.defaultVendor?.id ?? null,
+    remarks: cleanText(part.remarks) || null,
+    isActive: part.isActive,
+  };
+}
+
 export function PartDialog({
   part,
   csrfToken,
@@ -107,6 +127,8 @@ export function PartDialog({
   const [vendor, setVendor] = useState(part?.defaultVendor?.id ?? '');
   const tutorial = part ? EDIT_TUTORIAL : CREATE_TUTORIAL;
   const [active, setActive] = useState(part?.isActive ?? true);
+  // The part as opened: a refetch behind the dialog must not make untouched fields look edited.
+  const [opened] = useState(() => part && savedValues(part));
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState('');
@@ -137,10 +159,10 @@ export function PartDialog({
     event.preventDefault();
     if (pending) return;
     const form = new FormData(event.currentTarget);
-    const name = String(form.get('name') ?? '').trim();
+    const name = cleanText(form.get('name'));
     const minimumStock =
       String(form.get('minimumStock') ?? '').trim() || '0.00';
-    const remarks = String(form.get('remarks') ?? '').trim();
+    const remarks = cleanText(form.get('remarks'));
     const issues: Record<string, string> = {};
     if (!name) issues.name = 'Enter the part name.';
     if (!unit) issues.unit = 'Choose a unit.';
@@ -152,21 +174,32 @@ export function PartDialog({
     setErrors(issues);
     setFailure('');
     if (Object.keys(issues).length) return;
+    const values = {
+      name,
+      unit,
+      source,
+      condition,
+      minimumStock,
+      defaultVendorId: vendor || null,
+      remarks: remarks || null,
+    };
+    const json = opened
+      ? Object.fromEntries(
+          Object.entries({ ...values, isActive: active }).filter(
+            ([key, value]) => value !== opened[key],
+          ),
+        )
+      : values;
+    if (opened && !Object.keys(json).length) {
+      close();
+      return;
+    }
     setPending(true);
     try {
       await getBrowserApi().request(part ? partPath(part.id) : partsPath, {
         method: part ? 'PATCH' : 'POST',
         csrfToken,
-        json: {
-          name,
-          unit,
-          source,
-          condition,
-          minimumStock,
-          defaultVendorId: vendor || null,
-          remarks: remarks || null,
-          ...(part ? { isActive: active } : {}),
-        },
+        json,
       });
       void cache.invalidateQueries({ queryKey: partsKey });
       toast.success(part ? 'Changes saved' : 'Spare part added');
