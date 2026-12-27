@@ -627,7 +627,7 @@ The Issue step also verifies that a stock movement can link to an open job order
 
 The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin and Driver. The Admin starts with a temporary password so J1 can exercise the forced-change flow before the Admin user-management API is built. The browser reaches both built apps at one HTTPS origin.
 
-J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation. Its Admin steps run as four serial tests (password change, navigation, edit an account, add an account) that share the session from the password change, so each stays well inside the 30 s test timeout and the suite stays within the 20 sign-ins per IP (AC-01.5).
+J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation. Its Admin steps run as five serial tests (password change, navigation, tablet layout, edit an account, add an account) that share the session from the password change, so each stays well inside the 30 s test timeout and the suite stays within the 20 sign-ins per IP (AC-01.5).
 
 Every Playwright stack uses the API's limits of 20 sign-ins per IP and 5 per username in 15 minutes (AC-01.5). The role setup project signs in the seeded Admin, Fleet Officer, and Maintenance Officer once. The standard CI suite runs desktop Chromium, Pixel 7, and iPhone 14 as separate parallel jobs with one worker each. Each job has its own database, API, and role sessions. J10 and J11 offline cases require the production build and Chromium. The legacy date fixtures use `DATABASE_URL` for the dedicated loopback Playwright database.
 
