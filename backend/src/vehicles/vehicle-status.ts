@@ -7,10 +7,11 @@ import type {
 export type JobOrderServiceType = 'REPAIR' | 'MAINTENANCE';
 export type VehicleStatus = DerivedVehicleStatus | ManualVehicleStatus;
 
-/** What other modules report about a vehicle: its current driver and open job orders. */
+/** What other modules report about a vehicle: its current driver, open job orders, and open trip. */
 export interface VehicleActivity {
   hasCurrentDriver: boolean;
   hasOpenJobOrders?: boolean;
+  hasOpenTrip?: boolean;
   openJobOrderTypes: readonly JobOrderServiceType[];
 }
 

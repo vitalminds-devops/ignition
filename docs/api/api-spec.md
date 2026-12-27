@@ -11,7 +11,7 @@
 - **Permissions:** CASL ([ADR-0003](../adr/0003-permissions-in-code.md)). Each endpoint lists its action and subject. `GET /auth/me` returns the packed rules for show/hide; records that need per-record decisions (job orders, checklists) include `allowedActions`. A record the caller can't see returns 404.
 - **Field-level permissions:** on `Driver`, `birthdate`, `contactNumber`, `licenseFront`, and `licenseBack` are present only for Admin and Fleet Officer, and `licenseNumber` is masked (`••••6789`) for other roles. Reports mask the same fields.
 - **Uploads:** two steps. `POST /files` (multipart, with a `category`) returns a file id; the record's JSON request then references that id. Unreferenced uploads are deleted after 24 hours. A record only accepts files of its own category (`FILE_CATEGORY_MISMATCH`).
-- **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km, up to 10,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order), `JO_NUMBER_JUMP` (an entered JO number more than 100 after the year's last one).
+- **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `FUEL_PRICE_UNUSUAL` (fuel price per liter below ₱30.00 or above ₱150.00), `FUEL_ABOVE_PO` (fuel actual amount more than 10% above the PO amount), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km, up to 10,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order), `JO_NUMBER_JUMP` (an entered JO number more than 100 after the year's last one).
 - **Idempotency:** `POST /fuel-entries`, `/job-orders`, `/checklists`, `/checklists/{checklistId}/complete`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 8 days returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; after 2 minutes, a first request that never finished is taken over and the repeat is saved instead; a key reused on another endpoint gets 422 `IDEMPOTENCY_KEY_REUSED`; a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
 - **Rate limits:** `POST /auth/login`: 5 attempts per 15 minutes per username and 20 per IP, then 429 `RATE_LIMITED`.
 - **Request ids:** send `X-Request-Id` or one is generated; it's echoed on every response and in error bodies.
@@ -58,7 +58,7 @@
 | POST | `/vehicles` | Register a vehicle | `create Vehicle` | US-04 |
 | GET | `/vehicles/{vehicleId}` | Get a vehicle profile header | `read Vehicle` | US-06, AC-06.4 |
 | PATCH | `/vehicles/{vehicleId}` | Edit a vehicle | `update Vehicle` | US-05 |
-| PUT | `/vehicles/{vehicleId}/manual-status` | Set a manual status | `update Vehicle` | AC-07.4, AC-07.5 |
+| PUT | `/vehicles/{vehicleId}/manual-status` | Set a manual status | `update Vehicle` | AC-07.4, AC-07.5, AC-07.6 |
 | DELETE | `/vehicles/{vehicleId}/manual-status` | Clear the manual status | `update Vehicle` | AC-07.4 |
 | GET | `/vehicles/{vehicleId}/summary` | Fuel and maintenance totals for a range | `read Vehicle (office roles)` | AC-06.2, AC-06.3 |
 | GET | `/vehicles/{vehicleId}/history` | Change history | `read History (office roles)` | AC-40.3 |
@@ -1221,7 +1221,7 @@ Vehicles and the vehicle profile (F2).
 
 #### `PUT /vehicles/{vehicleId}/manual-status`: Set a manual status
 - Permission: `update Vehicle`
-- Notes: 422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver or open job order. 422 VEHICLE_NOT_COMPANY for personal vehicles.
+- Notes: 422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver, open job order, or open trip. 422 VEHICLE_NOT_COMPANY for personal vehicles.
 - Request:
 ```json
 {
@@ -1285,7 +1285,7 @@ Vehicles and the vehicle profile (F2).
 }
 ```
 - Errors: 400, 401, 403, 404, 422
-- Stories: AC-07.4, AC-07.5
+- Stories: AC-07.4, AC-07.5, AC-07.6
 
 #### `DELETE /vehicles/{vehicleId}/manual-status`: Clear the manual status
 - Permission: `update Vehicle`
@@ -2598,7 +2598,7 @@ Fuel usage (F5).
 
 #### `POST /fuel-entries`: Record a fuel purchase
 - Permission: `create FuelEntry` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), ODOMETER_ABOVE_NEXT (a back-dated reading above the next entry's; shows that reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH.
+- Notes: 422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), ODOMETER_ABOVE_NEXT (a back-dated reading above the next entry's; shows that reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km; FUEL_PRICE_UNUSUAL, FUEL_ABOVE_PO), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH.
 - Request:
 ```json
 {
@@ -2736,7 +2736,7 @@ Fuel usage (F5).
 
 #### `PATCH /fuel-entries/{fuelEntryId}`: Edit a fuel entry or add its invoice
 - Permission: `update FuelEntry`
-- Notes: Same odometer rules as create, against both neighbors. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered.
+- Notes: Same odometer rules as create, against both neighbors. The amount confirmations of create (FUEL_PRICE_UNUSUAL, FUEL_ABOVE_PO) apply only when the edit changes those amounts. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered.
 - Request:
 ```json
 {
@@ -5405,7 +5405,7 @@ The health routes use the `/api` base URL.
 | `FILE_CATEGORY_MISMATCH` | 422 | The file is unavailable for attachment, has the wrong category, or lacks the matching compliance type |
 | `VEHICLE_NOT_COMPANY` | 422 | The action needs a Company vehicle (BR-07a, BR-11, BR-18) |
 | `VEHICLE_DISPOSED` | 422 | The vehicle is Disposed (AC-07.5) |
-| `VEHICLE_HAS_OPEN_WORK` | 422 | Can't dispose a vehicle with a current driver or open job order |
+| `VEHICLE_HAS_OPEN_WORK` | 422 | Can't dispose a vehicle with a current driver, open job order, or open trip |
 | `PERIOD_OVERLAP` | 422 | The period overlaps another active period (AC-09.3) |
 | `PERIOD_VOIDED` | 422 | The period is voided and can't change |
 | `TOP_LOAD_NOT_APPLICABLE` | 422 | A new top load period for a vehicle without Has top load (BR-40) |

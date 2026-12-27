@@ -285,7 +285,7 @@ app/
   | Start | Dialog, start date (default today) | `POST …/start` |
   | Hold | Dialog, required reason | `POST …/hold` |
   | Resume | Button | `POST …/resume` |
-  | Complete | Dialog, completion date; lists stock parts that will be issued | `POST …/complete` |
+  | Complete | Dialog, completion date; lists the stock parts, and says that quantities already issued aren't issued again | `POST …/complete` |
   | Cancel | Dialog with a required reason and a destructive button, like voiding a compliance period | `POST …/cancel` |
   | Change JO number | Dialog, the `JO-{YYYY}-` prefix from the date requested and a required 4-digit sequence prefilled with the current one; offered on every status, Completed and Cancelled included (AC-17.5) | `POST …/number` |
   | Print | Opens the PDF in a new tab | `GET …/pdf` |
@@ -585,8 +585,8 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Container | Select | required for Container | CONTAINER lookup |
 | Odometer | Input decimal | required for Vehicle, ≥ 0 | ODOMETER_BELOW_PREVIOUS; ODOMETER_JUMP confirmation |
 | PO number | Input | required, ≤ 50 | |
-| PO amount, actual amount | Input money | required, > 0 | |
-| Liters | Input decimal (3 places) | required, > 0 | price per liter shown live as actual ÷ liters, display only |
+| PO amount, actual amount | Input money | required, > 0 | FUEL_ABOVE_PO confirmation on the actual amount |
+| Liters | Input decimal (3 places) | required, > 0 | price per liter shown live as actual ÷ liters, display only; FUEL_PRICE_UNUSUAL confirmation |
 | Sales invoice | Input | ≤ 50 | can be added later |
 | Fuel station | Select | required | FUEL_STATION |
 | Department | Combobox | required | DEPARTMENT |
@@ -721,7 +721,7 @@ flowchart TD
   b --> c[Enter odometer, amounts, liters, lookups]
   c --> s[POST /fuel-entries with Idempotency-Key]
   s -- 422 ODOMETER_BELOW_PREVIOUS --> e[Error on odometer with previous reading and date] --> c
-  s -- 422 CONFIRMATION_REQUIRED ODOMETER_JUMP --> w{User confirms?}
+  s -- 422 CONFIRMATION_REQUIRED, every warning at once --> w{User confirms?}
   w -- Go back --> c
   w -- Confirm --> s2[Resend with confirmWarnings] --> ok
   s -- 201 --> ok([Entry saved, price per liter shown])
