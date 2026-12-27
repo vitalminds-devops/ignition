@@ -1131,6 +1131,7 @@ paths:
           in: "query"
           schema:
             "$ref": "#/components/schemas/OverallCompliance"
+          description: "Leaves out Disposed vehicles unless isDisposed or status is sent (AC-38.2)"
         - name: "isDisposed"
           in: "query"
           schema:
