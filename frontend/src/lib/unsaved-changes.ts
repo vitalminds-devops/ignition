@@ -34,6 +34,15 @@ export function allowLeaving(): void {
   isLeaving = true;
 }
 
+/** For a form that keeps its text in the page: true when a named field differs from how it opened. */
+export function hasTypedChanges(form: HTMLFormElement): boolean {
+  // A saved text can have CRLF line breaks, which the browser turns into LF.
+  const clean = (text: string) => text.replace(/\r\n?/g, '\n').trim();
+  return [
+    ...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[name]'),
+  ].some(({ value, defaultValue }) => clean(value) !== clean(defaultValue));
+}
+
 export function addGuard(guard: Guard): () => void {
   if (!guards.length) startWatching();
   guards.push(guard);
@@ -82,12 +91,13 @@ function holdLink(event: MouseEvent): void {
   askBeforeLeaving(() => follow(link));
 }
 
-/** Downloads, new tabs, and links to a place on this page keep the form open. */
+/** Downloads, new tabs, and links to a place on this page keep the form open. `data-keeps-changes` marks a link that saves the draft itself. */
 function leavesPage(link: HTMLAnchorElement): boolean {
   const url = new URL(link.href);
   return (
     (!link.target || link.target === '_self') &&
     !link.hasAttribute('download') &&
+    !link.hasAttribute('data-keeps-changes') &&
     // Another site is a page load, which `beforeunload` covers.
     url.origin === window.location.origin &&
     !url.pathname.startsWith('/api/') &&

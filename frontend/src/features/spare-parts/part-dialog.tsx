@@ -44,6 +44,7 @@ import {
   sources,
   units,
 } from './api';
+import { hasTypedChanges } from '@/lib/unsaved-changes';
 import type { SparePart } from './api';
 
 const SAVE_STEP = {
@@ -293,18 +294,7 @@ export function PartDialog({
           noValidate
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => void save(event)}
-          onChange={(event) =>
-            setIsTyped(
-              [
-                ...event.currentTarget.querySelectorAll<
-                  HTMLInputElement | HTMLTextAreaElement
-                >('[name]'),
-              ].some(
-                ({ value, defaultValue }) =>
-                  cleanText(value) !== cleanText(defaultValue),
-              ),
-            )
-          }
+          onChange={(event) => setIsTyped(hasTypedChanges(event.currentTarget))}
         >
           <DialogBody>
             {failure && (

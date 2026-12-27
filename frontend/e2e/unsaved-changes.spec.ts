@@ -103,3 +103,39 @@ test('asks before leaving an office form with unsaved changes (TC-UI-12)', async
     expect(browserWarnings).toEqual(['beforeunload']);
   });
 });
+
+test('asks before a new job order or a new vehicle is lost (TC-UI-12)', async ({
+  page,
+}) => {
+  const question = page.getByRole('alertdialog', {
+    name: 'Discard your changes?',
+  });
+  const answer = (name: string) =>
+    question.getByRole('button', { name }).click();
+
+  await page.goto('/job-orders/new');
+  const complaint = page.getByLabel(/^Complaint/);
+  await complaint.click();
+  await complaint.fill('Test brakes squeal');
+  await page
+    .getByRole('navigation', { name: 'Office navigation' })
+    .getByRole('link', { name: 'Vehicles' })
+    .click();
+  await answer('Keep editing');
+  await expect(complaint).toHaveValue('Test brakes squeal');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await answer('Discard changes');
+  await expect(page).toHaveURL('/job-orders');
+
+  await page.goto('/vehicles');
+  await page.getByRole('button', { name: 'New vehicle' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New vehicle' });
+  await dialog.getByLabel('Model').fill('Hilux');
+  await page.keyboard.press('Escape');
+  await checkAccessibility(page);
+  await answer('Keep editing');
+  await expect(dialog.getByLabel('Model')).toHaveValue('Hilux');
+  await page.keyboard.press('Escape');
+  await answer('Discard changes');
+  await expect(dialog).toBeHidden();
+});

@@ -13,6 +13,10 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { DatePicker } from '@/components/forms/date-picker';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -698,6 +702,7 @@ export function TransitionDialog({
         : null;
     return draft || manilaToday();
   });
+  const [opened] = useState(value);
   const today = useManilaToday();
   const dateRef = useRef<HTMLButtonElement>(null);
   const [restoreStart, setRestoreStart] = useState(false);
@@ -812,6 +817,7 @@ export function TransitionDialog({
                     <Link
                       className="font-medium underline"
                       href={jobOrderUrl(order.id) + '/edit'}
+                      data-keeps-changes
                       onClick={() =>
                         sessionStorage.setItem(completionDraftKey, value)
                       }
@@ -845,9 +851,9 @@ export function TransitionDialog({
           <div data-tour="transition-field">{input}</div>
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" disabled={isPending} onClick={onClose}>
+          <CancelButton disabled={isPending} onClick={onClose}>
             Go back
-          </Button>
+          </CancelButton>
           <Button
             data-tour="transition-confirm"
             variant={spec.isDestructive ? 'destructive' : 'default'}
@@ -857,6 +863,7 @@ export function TransitionDialog({
             {spec.confirmLabel}
           </Button>
         </DialogFooter>
+        <UnsavedChanges when={value !== opened && !isPending} />
       </DialogContent>
     </Dialog>
   );

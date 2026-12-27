@@ -671,3 +671,29 @@ it('hides the JO number field when editing', () => {
   show({ order });
   expect(screen.queryByLabelText(/^JO number/)).not.toBeInTheDocument();
 });
+
+it('asks before a changed job order is left, even after a failed save, not after a save (TC-UI-12)', async () => {
+  const canReload = () =>
+    fireEvent(window, new Event('beforeunload', { cancelable: true }));
+  request
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce({ ...order, id: 'jo-2' });
+  show({ prefill: { vehicleId: 'vehicle-1', complaint: 'Brakes squeal' } });
+  const cancel = screen.getByRole('button', { name: 'Cancel' });
+  await userEvent.click(cancel);
+  expect(push).toHaveBeenCalledWith('/job-orders');
+  push.mockClear();
+
+  await userEvent.type(screen.getByLabelText(/^Complaint/), ' on stops');
+  const save = screen.getByRole('button', { name: 'Create job order' });
+  await userEvent.click(save);
+  await vi.waitFor(() => expect(save).toBeEnabled());
+  expect(canReload()).toBe(false);
+  await userEvent.click(cancel);
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(push).not.toHaveBeenCalled();
+
+  await userEvent.click(save);
+  await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/job-orders/jo-2'));
+  expect(canReload()).toBe(true);
+});

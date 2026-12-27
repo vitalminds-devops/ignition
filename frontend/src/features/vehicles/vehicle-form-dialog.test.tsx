@@ -101,3 +101,17 @@ it('closes Edit vehicle after a save', async () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
   );
 });
+
+it('asks before a typed vehicle is discarded (TC-UI-12)', async () => {
+  renderWithApi(<AddVehicleDialog csrfToken="csrf" />);
+  await userEvent.click(screen.getByRole('button', { name: 'New vehicle' }));
+  await userEvent.type(await screen.findByLabelText('Model'), 'Hilux');
+  await userEvent.keyboard('{Escape}');
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(screen.getByLabelText('Model')).toHaveValue('Hilux');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
