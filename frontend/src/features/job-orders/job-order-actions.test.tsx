@@ -109,7 +109,7 @@ it('tells the user someone else acted first and reloads the job order (409)', as
   );
   expect(request).toHaveBeenCalledWith('/job-orders/jo-1/approve', {
     method: 'POST',
-    json: {},
+    json: { expectedUpdatedAt: '2026-11-20T01:00:00.000Z' },
     csrfToken: 'csrf',
   });
   expect(client.invalidateQueries).toHaveBeenCalledWith({

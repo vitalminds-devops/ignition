@@ -104,6 +104,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Job order lifecycle (F6):**
   - One transition table in `job-orders` defines the allowed (from, action) → to pairs, who may do each, and which fields reset approval (AC-21.5).
   - Every transition is a conditional update (`where: { id, status: expectedFrom }`). Zero rows updated means someone else acted first, which returns 409 `JOB_ORDER_STATE_CHANGED` (AC-20.3).
+  - Approve sends the `updatedAt` the approver saw as `expectedUpdatedAt`, checked in the same conditional update, so an edited job order is never approved unseen (AC-20.6).
 - **Assignments (BR-24):**
   - Partial unique indexes on `(driver_id) WHERE ended_at IS NULL` and `(vehicle_id) WHERE ended_at IS NULL` guarantee one current assignment per driver and per vehicle.
   - The form sends the version it saw. A mismatch returns 409 `ASSIGNMENT_CHANGED` (AC-26.4).
@@ -181,7 +182,7 @@ sequenceDiagram
   A->>W: Approve
   W->>API: POST /job-orders/{id}/approve
   API->>API: CASL: approve JobOrder (not own submission)
-  API->>D: BEGIN; UPDATE status=APPROVED WHERE id AND status=FOR_APPROVAL
+  API->>D: BEGIN; UPDATE status=APPROVED WHERE id AND status=FOR_APPROVAL AND updatedAt=expected
   alt 0 rows updated
     API-->>W: 409 JOB_ORDER_STATE_CHANGED
   else updated

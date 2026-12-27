@@ -297,11 +297,12 @@ function useImmediateGuards(
 }
 
 /**
- * Runs a lifecycle action. A 409 means someone else acted first: say what
+ * Runs a lifecycle action. Approve sends the version on screen, so an order
+ * edited since is refused (AC-20.6). A 409 means someone else acted first: say what
  * happened and reload the record (AC-20.3). Other errors go to the caller.
  */
 export function useTransition(
-  order: Pick<JobOrderListItem, 'id' | 'number'>,
+  order: Pick<JobOrderListItem, 'id' | 'number' | 'updatedAt'>,
   csrfToken: string,
 ) {
   const queryClient = useQueryClient();
@@ -313,12 +314,14 @@ export function useTransition(
   }
   return async function run(
     action: Transition,
-    json?: Record<string, string>,
+    json: Record<string, string> = action === 'approve'
+      ? { expectedUpdatedAt: order.updatedAt }
+      : {},
   ): Promise<'done' | 'changed'> {
     try {
       await getBrowserApi().request<JobOrder>(
         jobOrderUrl(order.id) + '/' + action,
-        { method: 'POST', json: json ?? {}, csrfToken },
+        { method: 'POST', json, csrfToken },
       );
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {

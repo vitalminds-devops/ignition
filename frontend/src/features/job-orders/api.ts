@@ -45,6 +45,7 @@ export interface JobOrderListItem {
   totalCost: Money;
   submittedAt: string | null;
   createdAt: string;
+  updatedAt: string;
   approvalActions?: ('approve' | 'return')[];
 }
 
@@ -83,7 +84,6 @@ export interface JobOrder extends JobOrderListItem {
   completedAt: string | null;
   receiptCount: number;
   allowedActions: string[];
-  updatedAt: string;
 }
 
 // Under the same root as the stock movement dialog's job order picker.
