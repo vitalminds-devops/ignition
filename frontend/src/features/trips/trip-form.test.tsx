@@ -181,6 +181,22 @@ afterEach(() => {
   camera.fileId = 'photo-1';
 });
 
+it('says the site areas need signal and loads them on Try again', async () => {
+  show(vi.fn(), { asDriver: true });
+  vi.mocked(getBrowserApi().list).mockRejectedValueOnce(
+    new TypeError('Failed to fetch'),
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    "Origin and Destination couldn't load. Check your signal and try again.",
+  );
+  expect(screen.getByRole('button', { name: /^Origin/ })).toBeDisabled();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+  await choose(/^Origin/, 'Motorpool');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 it('stays on a step until its answers are in', async () => {
   show(vi.fn());
   await screen.findByText('NBC 1234');
