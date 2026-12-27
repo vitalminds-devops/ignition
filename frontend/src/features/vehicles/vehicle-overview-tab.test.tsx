@@ -97,6 +97,23 @@ it('says Not enough data with fewer than two readings (TC-BR-15)', async () => {
   );
 });
 
+it('keeps the hidden fuel chart out of the tab order (TC-UI-11)', async () => {
+  // With an observer the chart measures 0 px in jsdom and draws nothing.
+  vi.stubGlobal('ResizeObserver', undefined);
+  request.mockResolvedValueOnce(summary());
+  list.mockResolvedValueOnce({
+    data: [{ purchaseDate: '2026-11-03', liters: '50.000' }],
+    meta: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+  });
+  withApi(
+    <VehicleOverviewTab vehicleId="v1" range="from=2026-11-01" canReadFuel />,
+  );
+  const figure = await screen.findByRole('figure');
+  const chart = figure.querySelector('[aria-hidden="true"]');
+  expect(chart?.querySelector('svg')).toBeInTheDocument();
+  expect(chart?.querySelector('[tabindex="0"]')).toBeNull();
+});
+
 it('groups liters by month without float drift', () => {
   expect(
     litersByMonth(

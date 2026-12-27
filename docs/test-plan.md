@@ -547,6 +547,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-UI-07 | US-14, US-29, US-32, US-35 | FE unit | Fuel, spare part, car wash, and trip checklist detail pages: fields show in the shared cards with "—" for empty values; long text keeps its line breaks; the fuel card doesn't repeat the header |
 | TC-UI-08 | NFR-11 | E2E | On a 320 px phone, the message about a trip that is still open and the message under a refused photo show in full |
 | TC-UI-09 | AC-38.1, NFR-09 | E2E | At 768 and 820 px wide, the dashboard doesn't scroll sideways, the account menu is fully visible, and every fleet status label shows in full |
+| TC-UI-11 | NFR-10 | FE unit, E2E | The hidden fuel chart takes no keyboard focus; the job order tabs control the panel with the list; the scrolling materials table takes keyboard focus and has a name; End trip keeps its main heading while loading and when there is nothing to end |
 | TC-ANON-01 | NFR-08, BR-41 | API | Anonymizing an inactive driver with a current, a voided, and an edited entry deletes every entry's front and back images and the replaced ones; the entries stay with `front` and `back` null, and `GET /files/{id}` returns 404 for each deleted image |
 | TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |
 
@@ -645,7 +646,7 @@ The validation journeys also cover the 500-character Assign and Release note cap
 | NFR-07 Audit | TC-AUD-01 plus spot checks of the audit log after the UAT script | Every audited action present, append-only | CI; UAT |
 | NFR-08 Retention | API test of anonymize (personal fields replaced, license files of every license entry deleted (TC-ANON-01), audit entry written) | Pass | CI |
 | NFR-09 Compatibility | Weekly full Playwright run on Chromium, Firefox, WebKit; manual UAT on drivers' real Android and iPhone devices | All journeys pass | Weekly; UAT |
-| NFR-10 Accessibility | axe in J1, J2, J4, J6 and on the job order detail; keyboard-only walk-through of the five key flows in UAT | No serious or critical axe violations; all key flows usable by keyboard | CI; UAT |
+| NFR-10 Accessibility | axe in J1, J2, J4, J6 and on the job orders list, the job order detail, and the vehicle page; keyboard-only walk-through of the five key flows in UAT | No serious or critical axe violations; all key flows usable by keyboard | CI; UAT |
 | NFR-11 Usability | UAT: a driver who hasn't seen the app files a checklist unaided, timed; failed-save cases keep form values (frontend unit tests) | Under 3 minutes; no data lost on failed saves | UAT; CI |
 | NFR-12 Localization | Unit tests for date, money, and odometer formatting and for Asia/Manila "today" around midnight UTC+8 | "24 Nov 2026", "₱1,234.50"; compliance flips at Manila midnight | CI |
 | NFR-13 Scale | Covered by the NFR-01 load test at 300 vehicles and 100 users | Same targets | Before go-live |

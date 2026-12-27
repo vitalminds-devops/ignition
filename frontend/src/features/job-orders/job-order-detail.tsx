@@ -196,7 +196,15 @@ function MaterialsTable({ order }: { order: JobOrder }) {
         Materials
       </h2>
       <div className="overflow-x-auto rounded-xl border bg-card shadow-surface [scrollbar-width:none]">
-        <Table>
+        <Table
+          containerProps={{
+            tabIndex: 0,
+            role: 'region',
+            'aria-label': 'Materials table',
+            className:
+              'focus-visible:outline-2 focus-visible:-outline-offset-2',
+          }}
+        >
           <TableHeader>
             <TableRow>
               <TableHead>Material</TableHead>

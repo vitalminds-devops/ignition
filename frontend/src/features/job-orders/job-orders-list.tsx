@@ -21,7 +21,7 @@ import {
 import { PlateChip } from '@/components/plate-chip';
 import { ListSearch } from '@/components/list-search';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { recordName } from '@/features/maintenance-directory/directory';
 import type { DirectoryRecord } from '@/features/maintenance-directory/directory';
 import { allOptions } from '@/features/spare-parts/api';
@@ -272,34 +272,9 @@ export function JobOrdersList({
       ? 'Nothing is waiting for your approval.'
       : 'No job orders yet.';
 
-  return (
-    <section className="min-w-0 space-y-6">
-      <RecordListHeading
-        title="Job orders"
-        total={orders.data?.meta.totalItems}
-        description="Repair and maintenance requests and their approval."
-      >
-        {canCreate && (
-          <Button asChild data-tour="job-order-create">
-            <Link href={jobOrdersPath + '/new'}>
-              <Plus aria-hidden /> New job order
-            </Link>
-          </Button>
-        )}
-      </RecordListHeading>
-      {canApprove && (
-        <Tabs
-          value={isAwaiting ? 'awaiting' : 'all'}
-          onValueChange={(tab) =>
-            change('awaitingMyApproval', tab === 'awaiting' ? 'true' : '')
-          }
-        >
-          <TabsList data-tour="job-orders-approval">
-            <TabsTrigger value="all">All job orders</TabsTrigger>
-            <TabsTrigger value="awaiting">Awaiting my approval</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      )}
+  const tab = isAwaiting ? 'awaiting' : 'all';
+  const list = (
+    <>
       {!isAwaiting && (
         <div
           role="group"
@@ -397,6 +372,43 @@ export function JobOrdersList({
           onPageChange={(target) => change('page', String(target))}
           onPageSizeChange={(size) => change('pageSize', String(size))}
         />
+      )}
+    </>
+  );
+
+  return (
+    <section className="min-w-0 space-y-6">
+      <RecordListHeading
+        title="Job orders"
+        total={orders.data?.meta.totalItems}
+        description="Repair and maintenance requests and their approval."
+      >
+        {canCreate && (
+          <Button asChild data-tour="job-order-create">
+            <Link href={jobOrdersPath + '/new'}>
+              <Plus aria-hidden /> New job order
+            </Link>
+          </Button>
+        )}
+      </RecordListHeading>
+      {canApprove ? (
+        <Tabs
+          value={tab}
+          onValueChange={(value) =>
+            change('awaitingMyApproval', value === 'awaiting' ? 'true' : '')
+          }
+          className="gap-6"
+        >
+          <TabsList data-tour="job-orders-approval">
+            <TabsTrigger value="all">All job orders</TabsTrigger>
+            <TabsTrigger value="awaiting">Awaiting my approval</TabsTrigger>
+          </TabsList>
+          <TabsContent value={tab} className="space-y-6">
+            {list}
+          </TabsContent>
+        </Tabs>
+      ) : (
+        list
       )}
     </section>
   );
