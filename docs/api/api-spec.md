@@ -927,7 +927,7 @@ Vehicles and the vehicle profile (F2).
 #### `GET /vehicles`: List vehicles
 - Permission: `read Vehicle`
 - Query: `ownership`, `status`, `categoryId`, `companyId`, `partnerId`, `compliance`, `isDisposed`, `page`, `pageSize`, `sort`, `q`
-- Notes: Sort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle. `ownership` defaults to COMPANY. `status` matches the effective status (manual first). `isDisposed=false` leaves out Disposed vehicles; pickers send it (AC-07.5). `q` matches brand, model, and the plate ignoring case, spaces, and dashes.
+- Notes: Sort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle. `ownership` defaults to COMPANY. `status` matches the effective status (manual first). `isDisposed=false` leaves out Disposed vehicles; pickers send it (AC-07.5). `compliance` also leaves them out, unless `isDisposed` or `status` is sent (AC-38.2). `q` matches brand, model, and the plate ignoring case, spaces, and dashes.
 - Response 200:
 ```json
 {
