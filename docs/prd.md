@@ -263,6 +263,7 @@ stateDiagram-v2
 - **AC-17.4** Given the job order form, when the officer enters a sequence such as 0137 (for example, from a paper job order), then the job order is numbered `JO-{YYYY}-0137` for the year requested. When the field is left blank, the next number is assigned. A sequence already used that year is refused with "This JO number is already in use." (Added by CR 2026-12-17.)
 - **AC-17.5** Given a job order in any status, including Completed and Cancelled, when a user who can edit job orders changes its sequence, then the number becomes `JO-{YYYY}-{NNNN}` for the year of its date requested. The status and approval don't change, and the audit trail records the old and new number. A sequence already used that year is refused. (Added by CR 2026-12-17.)
 - **AC-17.6** Given a job order numbered by hand above the last assigned number for its year, when the next job order gets an automatic number, then it continues after the highest number used that year (after 0137 comes 0138). (Added by CR 2026-12-17.)
+- **AC-17.7** Given a new job order whose reply was lost, when the officer saves it again, then the first one is kept and opened, and no second job order is created.
 
 **US-18** As a Maintenance Officer, I want to list materials and costs so that the job order shows what the work costs.
 - **AC-18.1** Given a job order in Draft, when the officer adds material lines (description, quantity > 0, unit, unit price ≥ 0, remarks), then each line's total and the materials subtotal are computed. The total cost is materials plus other cost.
