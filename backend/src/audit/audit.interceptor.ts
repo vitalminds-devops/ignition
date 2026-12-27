@@ -35,6 +35,7 @@ export class AuditInterceptor implements NestInterceptor {
       this.audit.runInTransaction(async (tx) => {
         const result = await lastValueFrom(next.handle());
         await this.audit.record(tx, { ...result.audit, action });
+        await this.audit.runBeforeCommit(tx, result.value);
         return result.value;
       }),
     );
