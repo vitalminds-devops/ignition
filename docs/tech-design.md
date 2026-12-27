@@ -315,7 +315,7 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | NFR-03 Privacy | The API serves private uploads through `GET /files/{id}` after a CASL check on the owning record. Field rules hide license numbers, birthdates, and contact numbers from roles that don't need them. Pino redacts cookies, headers, and personal fields. Audit diffs and exports mask sensitive values. |
 | NFR-04 Security | Global auth guard plus `PoliciesGuard` (routes without a declared permission fail closed); CSRF token; sign-in rate limit; `helmet`; body size limit of 1 MB for JSON and 12 MB for multipart; HTTPS with HSTS at Caddy. |
 | NFR-05 Availability | Docker `restart: unless-stopped` with health checks; Uptime Kuma checks `/api/health/ready` and the web URL every minute with alerts to the team channel; deploys outside business hours. |
-| NFR-06 Backup and recovery | Host cron runs `deploy/backup.sh` nightly at 02:00 Manila: a `pg_dump` and a tar of the uploads volume, verified and checksummed, kept 7 days on the server and copied with rclone to an off-site remote (S3-compatible bucket or another host, behind an encrypting `crypt` remote) where they're kept 30 days (ADR-0009). Each successful run pings an Uptime Kuma push monitor, so a missed backup alerts the team. Restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
+| NFR-06 Backup and recovery | Host cron runs `deploy/backup.sh` nightly at 02:00 Manila: a `pg_dump` and a tar of the uploads (MinIO or the Docker volume), checked against each other for MinIO, checksummed, kept 7 days on the server and copied with rclone to a private Cloudflare R2 bucket behind an encrypting `crypt` remote, where they're kept 30 days (ADR-0009, ADR-0016). Each successful run pings an Uptime Kuma push monitor, so a missed backup alerts the team. Restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
 | NFR-07 Audit | `audit_logs` table, append-only (no update or delete grants for the app's database role on it); written in the same transaction as the change by `AuditService.record(tx, …)` with a field-level before/after diff; masking of personal fields at write time. |
 | NFR-08 Retention | Records kept indefinitely within the 5-year minimum. An Admin report lists drivers inactive for more than 5 years; anonymizing a driver replaces personal fields and deletes the images of every license entry, voided and replaced ones included, audited. |
 | NFR-09 Compatibility | Next.js supported browsers; Playwright runs on Chromium, Firefox, and WebKit, with a mobile viewport (Pixel 7, iPhone 14) for driver flows. The driver pages install from Chrome on Android and from Safari on iOS (Add to Home Screen); offline flows are tested with Playwright `context.setOffline` (F15). |
@@ -369,6 +369,8 @@ Env vars (names only):
 | `BACKUP_REMOTE` | backup cron | rclone destination for off-site copies, e.g. `ignition-offsite:production` |
 | `BACKUP_DIR` | backup cron | Local backup folder (default `$HOME/ignition-backups`) |
 | `BACKUP_PGSERVICE` | backup cron | External database backup connection from the libpq service file |
+| `BACKUP_UPLOADS_SOURCE` | backup cron | rclone path of the MinIO bucket or prefix. Leave unset for the Docker uploads volume |
+| `BACKUP_UPLOADS_CA_CERT` | backup cron | Optional CA certificate for that MinIO connection |
 | `BACKUP_PING_URL` | backup cron | Optional Uptime Kuma push URL called after a successful backup |
 
 The PostgreSQL schema owner applies migrations. The API and seed use the environment's restricted runtime login, which can insert and read audit rows. External runtime grants are scoped to the environment's database. Local and CI API tests connect to an isolated PostgreSQL instance using `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`.
@@ -401,7 +403,7 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 
 ## 13. Risks and open questions
 - [x] Domain: subdomains of the company domain (`ignition.`, `staging.ignition.`, `dev.ignition.`); exact domain to fill in at deployment setup. (Answered 2026-11-24)
-- [ ] Off-site backup target: decided at deployment setup (an S3-compatible bucket or another company server). The mechanism is fixed: an rclone remote named by `BACKUP_REMOTE` (ADR-0009), so either target works without code changes. Requirement fixed now: a copy of the database and uploads leaves the server every night (NFR-06). (Dev)
+- [x] Off-site backup target: a private Cloudflare R2 bucket, encrypted by rclone before upload (ADR-0016). (Answered 2026-12-27)
 - [x] SMTP: Brevo free tier for staging and production, with SPF/DKIM on the company domain. (Answered 2026-11-24)
 - [x] `file-type` approved. `sharp`'s install script is approved when it's installed. (Answered 2026-11-24)
 - Risk: a single VPS is a single point of failure. Mitigated by nightly off-site backups, a 4-hour restore target, and an Uptime Kuma alert. Acceptable for an internal tool at this scale.
