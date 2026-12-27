@@ -414,7 +414,7 @@ it('holds later trips while a trip needs attention after server errors, until it
   store.entries[0] = {
     ...store.entries[0],
     status: 'WAITING',
-    error: undefined,
+    error: null,
   };
   respondWith({ id: 'trip-1' }, { id: 'trip-2' });
   await expect(sendOutbox({ store, api })).resolves.toBe('DONE');
