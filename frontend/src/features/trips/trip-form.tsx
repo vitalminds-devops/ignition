@@ -946,6 +946,8 @@ function useSiteOptions() {
   const sites = useSiteAreas();
   return {
     isPending: sites.isPending,
+    isMissing: sites.isLoadingError,
+    reload: () => void sites.refetch(),
     options: (sites.data ?? []).map(({ id, name }) => ({
       value: id,
       label: name,
@@ -1016,6 +1018,20 @@ function VehicleStep({
           )}
         />
       )}
+      {sites.isMissing && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          Origin and Destination couldn&apos;t load. Check your signal and try
+          again.
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            onClick={sites.reload}
+          >
+            Try again
+          </Button>
+        </div>
+      )}
       {(['originSiteId', 'destinationSiteId'] as const).map((name) => (
         <Controller
           key={name}
@@ -1028,7 +1044,7 @@ function VehicleStep({
               options={sites.options}
               value={field.value}
               onChange={field.onChange}
-              disabled={sites.isPending}
+              disabled={sites.isPending || sites.isMissing}
               error={fieldState.error?.message}
             />
           )}
