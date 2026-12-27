@@ -201,3 +201,28 @@ it('shows a transaction-time upper limit error and retains the receipt', async (
   expect(quantity).toHaveValue('1.25');
   expect(quantity).toHaveAccessibleDescription(message);
 });
+
+it('asks before a typed movement is discarded, not when nothing was typed (TC-UI-12)', async () => {
+  show();
+  const open = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Record movement' }));
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Adjust' }));
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  await open();
+  await userEvent.click(screen.getByRole('tab', { name: 'Adjust' }));
+  const reason = screen.getByLabelText('Reason');
+  await userEvent.type(reason, 'Count');
+  await userEvent.keyboard('{Escape}');
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(reason).toHaveValue('Count');
+  await userEvent.clear(reason);
+  await userEvent.type(screen.getByLabelText('Quantity change'), '2');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

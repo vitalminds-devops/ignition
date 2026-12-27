@@ -7,6 +7,10 @@ import type { ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { FieldErrors, FieldPath, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import { showFormError } from '@/components/forms/form-errors';
 import {
@@ -277,7 +281,7 @@ export function VehicleForm({
   const ownership = useWatch({ control: form.control, name: 'ownership' });
   const hasTopLoad = useWatch({ control: form.control, name: 'hasTopLoad' });
   const periodTypes = firstPeriodTypes(hasTopLoad);
-  const { isSubmitting, dirtyFields } = form.formState;
+  const { isSubmitting, isDirty, dirtyFields } = form.formState;
   const { setFocus } = form;
   useEffect(() => {
     if (focusField) setFocus(focusField.field);
@@ -381,13 +385,12 @@ export function VehicleForm({
         </DialogBody>
       )}
       <DialogFooter>
-        <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
-          Cancel
-        </Button>
+        <CancelButton disabled={isSubmitting} onClick={onCancel} />
         <Button type="submit" isPending={isSubmitting} data-tour="vehicle-save">
           {vehicle ? 'Save changes' : 'Register vehicle'}
         </Button>
       </DialogFooter>
+      <UnsavedChanges when={isDirty} />
     </form>
   );
 }

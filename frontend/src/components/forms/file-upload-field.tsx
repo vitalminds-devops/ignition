@@ -26,6 +26,7 @@ import type { ComplianceType } from '@/features/compliance/api';
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { describedBy, FormField } from './form-field';
+import { UnsavedChanges } from './unsaved-changes';
 import {
   allowedUploadTypes,
   describeUploadRule,
@@ -299,6 +300,8 @@ function UploadField({
           </AttachmentTrigger>
         </Attachment>
       )}
+      {/* The form doesn't have the file yet. */}
+      <UnsavedChanges when={isUploading || !!failure} />
     </FormField>
   );
 }

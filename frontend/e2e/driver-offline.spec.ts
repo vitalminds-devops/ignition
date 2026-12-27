@@ -1066,6 +1066,11 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
   test.slow();
   const driver = await seedDriver(baseURL, 'J11');
   await signInAsDriver(page, driver);
+  const browserWarnings: string[] = [];
+  page.on('dialog', (dialog) => {
+    browserWarnings.push(dialog.type());
+    void dialog.accept();
+  });
 
   await test.step('Online, the app keeps the offline pages and trip context', async () => {
     await expect(page.getByText(driver.plateNumber).first()).toBeVisible();
@@ -1078,6 +1083,13 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
     await page.getByRole('link', { name: 'Start trip' }).click();
     await expect(page).toHaveURL(/\/m\/trips\/new$/);
     await expect(page.getByText(driver.plateNumber)).toBeVisible();
+    await choose(page, /^Origin/);
+    // Leaving asks once, then goes Home without the browser's own warning (TC-UI-12).
+    await page.getByRole('link', { name: 'Cancel trip' }).click();
+    await page.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(page).toHaveURL(/\/m$/);
+    await page.getByRole('link', { name: 'Start trip' }).click();
+    await expect(page).toHaveURL(/\/m\/trips\/new$/);
     await choose(page, /^Origin/);
     await choose(page, /^Destination/);
     await next(page);
@@ -1102,6 +1114,8 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
     await expect(
       page.getByRole('link', { name: '2 waiting to send' }),
     ).toBeVisible();
+    // Queued entries leave the form without a warning (TC-UI-12).
+    expect(browserWarnings).toEqual([]);
   });
 
   await test.step('Back online, both are sent as one Completed trip', async () => {

@@ -90,3 +90,20 @@ it('keeps only valid filters in the query', () => {
     ).toString(),
   ).toBe('q=cruz&licenseStatus=EXPIRED&page=2');
 });
+
+it('asks before a typed driver is discarded, not when nothing was typed (TC-UI-12)', async () => {
+  show(true);
+  const open = async () =>
+    userEvent.click(await screen.findByRole('button', { name: 'New driver' }));
+  await open();
+  await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  await open();
+  await userEvent.type(await screen.findByLabelText('First name'), 'Test');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

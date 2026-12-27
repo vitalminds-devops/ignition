@@ -265,3 +265,16 @@ it.each([
     expect((await entry('10 Jan 2029')).queryByText(label)).toBeNull();
   },
 );
+
+it('asks before a filled renewal is discarded (TC-UI-12)', async () => {
+  show([currentLicense]);
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Add renewed license' }),
+  );
+  await pickExpiry();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

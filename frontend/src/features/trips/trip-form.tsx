@@ -10,6 +10,10 @@ import type { JSX } from 'react';
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import type { FieldPath, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import { DecimalInput } from '@/components/forms/decimal-input';
 import {
@@ -454,6 +458,7 @@ function TripSteps({
     message: string;
   } | null>(null);
   const [signInNeeded, setSignInNeeded] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   const [photo, setPhoto] = useState<PickedPhoto | undefined>(
     editing?.photos[0] && {
       file: editing.photos[0].file,
@@ -515,6 +520,7 @@ function TripSteps({
       editing,
       capturedAt,
     );
+    setIsSaved(true);
     toast.success(QUEUED_MESSAGE);
     router.push(editing ? '/m/outbox' : '/m');
   }
@@ -568,6 +574,7 @@ function TripSteps({
           },
     );
     void queryClient.invalidateQueries({ queryKey: tripKeys.all });
+    setIsSaved(true);
     toast.success(trip ? 'Trip saved' : 'Trip started');
     if (onDone) onDone(saved);
     else router.push(trip ? tripUrl(saved.id) : '/m');
@@ -673,6 +680,7 @@ function TripSteps({
           handleSaveError(error);
         }}
       />
+      <UnsavedChanges when={form.formState.isDirty && !isSaved} />
     </>
   );
 
@@ -717,14 +725,10 @@ function TripSteps({
           ))}
         </DialogBody>
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
+          <CancelButton
             disabled={form.formState.isSubmitting}
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
+            onClick={() => onCancel?.()}
+          />
           <Button
             type="submit"
             isPending={form.formState.isSubmitting}

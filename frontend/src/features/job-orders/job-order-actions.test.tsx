@@ -228,6 +228,7 @@ it('keeps the completion date after taking the link to restore the start date', 
     once: true,
   });
   await userEvent.click(edit);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 
   cleanup();
   show({ ...missing, dateStarted: '2026-12-18' });
@@ -470,4 +471,20 @@ it('asks to confirm a far-off JO number and resends with the warning', async () 
     }),
   );
   expect(toast.success).toHaveBeenCalledWith('JO-2026-0999 saved.');
+});
+
+it('asks before a typed reason is discarded (TC-UI-12)', async () => {
+  show(order('DRAFT', ['cancel']));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Cancel job order' }),
+  );
+  await userEvent.type(await screen.findByRole('textbox'), 'Duplicate');
+  await userEvent.click(screen.getByRole('button', { name: 'Go back' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(screen.getByRole('textbox')).toHaveValue('Duplicate');
+  await userEvent.keyboard('{Escape}');
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
 });

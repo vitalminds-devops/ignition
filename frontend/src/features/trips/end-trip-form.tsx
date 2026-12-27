@@ -11,6 +11,10 @@ import {
   ConfirmWarningsDialog,
   useWarningConfirmation,
 } from '@/components/forms/confirm-warnings-dialog';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { DecimalInput } from '@/components/forms/decimal-input';
 import { CameraField } from '@/components/forms/file-upload-field';
 import { showFormError } from '@/components/forms/form-errors';
@@ -108,6 +112,7 @@ export function EndTripForm({
   const editBlock = blocked ?? (editing && outboxEditorBlock(editing));
   const [failure, setFailure] = useState('');
   const [signInNeeded, setSignInNeeded] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   const [photo, setPhoto] = useState<PickedPhoto | undefined>(
     editing?.photos[0] && {
       file: editing.photos[0].file,
@@ -149,6 +154,7 @@ export function EndTripForm({
       editing,
       capturedAt,
     );
+    setIsSaved(true);
     toast.success(QUEUED_MESSAGE);
     router.push(editing ? '/m/outbox' : '/m');
   }
@@ -161,6 +167,7 @@ export function EndTripForm({
       headers: { 'Idempotency-Key': idempotencyKey },
     });
     void queryClient.invalidateQueries({ queryKey: tripKeys.all });
+    setIsSaved(true);
     toast.success('Trip ended');
     if (onDone) onDone();
     else router.push(tripUrl(id));
@@ -231,6 +238,7 @@ export function EndTripForm({
     } else showFormError(error, FIELDS, form.setError);
   }
 
+  const { isSubmitting, isDirty } = form.formState;
   const odometerInLine = (
     <p className="text-muted-foreground">
       Odometer in:{' '}
@@ -295,9 +303,9 @@ export function EndTripForm({
           showSaveError(error);
         }}
       />
+      <UnsavedChanges when={isDirty && !isSaved} />
     </>
   );
-  const isSubmitting = form.formState.isSubmitting;
 
   if (onDone)
     return (
@@ -311,14 +319,7 @@ export function EndTripForm({
           {fields}
         </DialogBody>
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isSubmitting}
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
+          <CancelButton disabled={isSubmitting} onClick={() => onCancel?.()} />
           <Button
             type="submit"
             isPending={isSubmitting}

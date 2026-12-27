@@ -5,6 +5,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { showFormError } from '@/components/forms/form-errors';
 import { describedBy, FieldError } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
@@ -13,6 +17,7 @@ import { Spinner } from '@/components/ui/spinner';
 import type { TutorialRegistration } from '@/features/tutorials/tutorial-model';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getBrowserApi } from '@/lib/api-client';
+import { askBeforeLeaving, LeaveScope } from '@/lib/unsaved-changes';
 import { lookupKeys, lookupUrl } from './api';
 import type { LookupType, LookupValue } from './api';
 import { lookupNameSchema } from './schemas';
@@ -117,6 +122,7 @@ export function AddLookupForm({
         {form.formState.isSubmitting && <Spinner />}
         Add
       </Button>
+      <UnsavedChanges when={form.formState.isDirty} />
     </form>
   );
 }
@@ -137,6 +143,9 @@ const RENAME_TUTORIAL: TutorialRegistration = {
     },
   ],
 };
+
+/** Its own scope: leaving a rename must not ask about the Add form on the page. One is open at a time. */
+export const RENAME_SCOPE = 'lookup-rename';
 
 /** Inline rename inside a table row, with Save and Cancel. */
 export function RenameLookupForm({
@@ -166,32 +175,34 @@ export function RenameLookupForm({
   }
 
   return (
-    <form
-      noValidate
-      onSubmit={(event) => void form.handleSubmit(submit)(event)}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onDone();
-      }}
-      className="flex items-start gap-2 py-1"
-      data-tour="lookup-rename"
-    >
-      <NameInput
-        id={'rename-' + value.id}
-        label={'Name for ' + value.name}
-        form={form}
-      />
-      <Button
-        type="submit"
-        size="sm"
-        disabled={form.formState.isSubmitting}
-        data-tour="lookup-rename-save"
+    <LeaveScope value={RENAME_SCOPE}>
+      <form
+        noValidate
+        onSubmit={(event) => void form.handleSubmit(submit)(event)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') askBeforeLeaving(onDone, RENAME_SCOPE);
+        }}
+        className="flex items-start gap-2 py-1"
+        data-tour="lookup-rename"
       >
-        {form.formState.isSubmitting && <Spinner />}
-        Save
-      </Button>
-      <Button type="button" size="sm" variant="outline" onClick={onDone}>
-        Cancel
-      </Button>
-    </form>
+        <NameInput
+          id={'rename-' + value.id}
+          label={'Name for ' + value.name}
+          form={form}
+        />
+        <Button
+          type="submit"
+          size="sm"
+          disabled={form.formState.isSubmitting}
+          data-tour="lookup-rename-save"
+        >
+          {form.formState.isSubmitting && <Spinner />}
+          Save
+        </Button>
+        <CancelButton size="sm" onClick={onDone} />
+      </form>
+      {/* Outside the form, so Escape in the question doesn't reach onKeyDown. */}
+      <UnsavedChanges when={form.formState.isDirty} />
+    </LeaveScope>
   );
 }

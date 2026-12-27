@@ -7,6 +7,10 @@ import type { ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import type { FieldErrors, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { DatePicker } from '@/components/forms/date-picker';
 import { showFormError } from '@/components/forms/form-errors';
 import { FileUploadField } from '@/components/forms/file-upload-field';
@@ -164,7 +168,7 @@ export function DriverForm({
     resolver: zodResolver(schema),
     defaultValues: defaults(driver),
   });
-  const { isSubmitting, dirtyFields } = form.formState;
+  const { isSubmitting, isDirty, dirtyFields } = form.formState;
   const { setFocus } = form;
   useEffect(() => {
     if (focusField) setFocus(focusField.field);
@@ -241,9 +245,7 @@ export function DriverForm({
         </DialogBody>
       </Tabs>
       <DialogFooter>
-        <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
-          Cancel
-        </Button>
+        <CancelButton disabled={isSubmitting} onClick={onCancel} />
         <Button
           type="submit"
           data-tour="driver-save"
@@ -253,6 +255,7 @@ export function DriverForm({
           {driver ? 'Save changes' : 'Add driver'}
         </Button>
       </DialogFooter>
+      <UnsavedChanges when={isDirty} />
     </form>
   );
 }

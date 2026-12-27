@@ -4,10 +4,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import type { FieldPath, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import {
   ConfirmWarningsDialog,
@@ -21,16 +25,6 @@ import {
   FormField,
   FormSection,
 } from '@/components/forms/form-field';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { useIdempotencyKey } from '@/components/forms/use-idempotency-key';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -245,8 +239,7 @@ export function JobOrderForm({
   const confirmation = useWarningConfirmation<Body>(save);
   const { isSubmitting, isDirty, dirtyFields } = form.formState;
   const backHref = order ? jobOrderUrl(order.id) : jobOrdersPath;
-  const [isLeaving, setIsLeaving] = useState(false);
-  useLeaveGuard(isDirty && !form.formState.isSubmitSuccessful);
+  const [isSaved, setIsSaved] = useState(false);
 
   async function save(json: Body & { confirmWarnings?: string[] }) {
     const saved = await getBrowserApi().request<JobOrder>(
@@ -268,6 +261,7 @@ export function JobOrderForm({
     // Status and maintenance totals on the vehicle follow its job orders.
     void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
     toast.success(order ? 'Job order saved' : 'Job order created');
+    setIsSaved(true);
     router.push(jobOrderUrl(saved.id));
   }
 
@@ -391,14 +385,10 @@ export function JobOrderForm({
         </CardContent>
       </Card>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
+        <CancelButton
           disabled={isSubmitting}
-          onClick={() => (isDirty ? setIsLeaving(true) : router.push(backHref))}
-        >
-          Cancel
-        </Button>
+          onClick={() => router.push(backHref)}
+        />
         <Button
           type="submit"
           isPending={isSubmitting}
@@ -407,22 +397,7 @@ export function JobOrderForm({
           {order ? 'Save changes' : 'Create job order'}
         </Button>
       </div>
-      <AlertDialog open={isLeaving} onOpenChange={setIsLeaving}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The changes to this job order haven&apos;t been saved.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction onClick={() => router.push(backHref)}>
-              Discard changes
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <UnsavedChanges when={isDirty && !isSaved} />
       <ConfirmWarningsDialog
         warnings={confirmation.confirmation?.warnings ?? null}
         onConfirm={confirmation.confirm}
@@ -434,16 +409,6 @@ export function JobOrderForm({
       />
     </form>
   );
-}
-
-/** Asks before closing or reloading the tab with unsaved changes. */
-function useLeaveGuard(isActive: boolean): void {
-  useEffect(() => {
-    if (!isActive) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [isActive]);
 }
 
 function usePeople() {

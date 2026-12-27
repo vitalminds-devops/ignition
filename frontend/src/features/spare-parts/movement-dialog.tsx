@@ -4,6 +4,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import { DatePicker } from '@/components/forms/date-picker';
 import { describedBy, FormField } from '@/components/forms/form-field';
@@ -28,6 +32,7 @@ import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { EARLIEST_WORK_DAY, manilaToday } from '@/lib/formatters';
 import { useManilaToday } from '@/lib/use-manila-today';
+import { hasTypedChanges } from '@/lib/unsaved-changes';
 import { allMovements, allOptions, ledgerKey, partsKey } from './api';
 import type { SparePart } from './api';
 import {
@@ -183,19 +188,25 @@ export function MovementForm({
   const [key] = useState(() => crypto.randomUUID());
   const [tab, setTab] = useState<MovementType>('RECEIVED');
   useTutorial(MOVEMENT_TUTORIALS[tab]);
-  const [fields, setFields] = useState<TabsState>(() => {
-    const date = manilaToday();
-    return {
-      RECEIVED: { date },
-      ISSUED: { date },
-      RETURNED: { date },
-      ADJUSTED: { date },
-    };
+  const [openedOn] = useState(manilaToday);
+  const [fields, setFields] = useState<TabsState>({
+    RECEIVED: { date: openedOn },
+    ISSUED: { date: openedOn },
+    RETURNED: { date: openedOn },
+    ADJUSTED: { date: openedOn },
   });
+  const [isTyped, setIsTyped] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [draftQuantities, setDraftQuantities] = useState<
     Partial<Record<MovementType, string>>
   >({});
+  const isChanged =
+    isTyped ||
+    Object.values(draftQuantities).some(Boolean) ||
+    Object.values(fields).some(
+      ({ date, ...choices }) =>
+        date !== openedOn || Object.values(choices).some(Boolean),
+    );
   const [failure, setFailure] = useState('');
   const vendors = useQuery({
     queryKey: [partsKey[0], 'vendor-options'],
@@ -411,6 +422,7 @@ export function MovementForm({
       noValidate
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => void save(event)}
+      onChange={(event) => setIsTyped(hasTypedChanges(event.currentTarget))}
     >
       <Tabs
         value={tab}
@@ -583,13 +595,12 @@ export function MovementForm({
         </DialogBody>
       </Tabs>
       <DialogFooter>
-        <Button variant="outline" disabled={pending} onClick={onDone}>
-          Cancel
-        </Button>
+        <CancelButton disabled={pending} onClick={onDone} />
         <Button type="submit" isPending={pending} data-tour="movement-save">
           Save movement
         </Button>
       </DialogFooter>
+      <UnsavedChanges when={isChanged && !pending} />
     </form>
   );
 }

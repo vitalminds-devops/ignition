@@ -7,6 +7,10 @@ import { useId, useState } from 'react';
 import type { JSX } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import { DatePicker } from '@/components/forms/date-picker';
 import { CameraField } from '@/components/forms/file-upload-field';
@@ -130,6 +134,7 @@ export function CarWashForm({
   const today = useManilaToday();
   const [isUploading, setIsUploading] = useState(false);
   const [signInNeeded, setSignInNeeded] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   const editBlock = blocked ?? (editing && outboxEditorBlock(editing));
   const office = mode === 'office';
   const initialVehicle =
@@ -165,7 +170,7 @@ export function CarWashForm({
       photoFileId: editing ? crypto.randomUUID() : (wash?.photo.id ?? ''),
     },
   });
-  const { isSubmitting, errors, dirtyFields } = form.formState;
+  const { isSubmitting, isDirty, errors, dirtyFields } = form.formState;
   const vehicles = useWashVehicles();
   const canQueue = !office && !!userId && !!photo;
   const drivers = useQuery({
@@ -226,6 +231,7 @@ export function CarWashForm({
       editing,
       capturedAt,
     );
+    setIsSaved(true);
     toast.success(QUEUED_MESSAGE);
     router.push(editing ? '/m/outbox' : '/m');
   }
@@ -281,6 +287,7 @@ export function CarWashForm({
     );
     queryClient.setQueryData(carWashKeys.detail(saved.id), saved);
     void queryClient.invalidateQueries({ queryKey: carWashKeys.lists });
+    setIsSaved(true);
     toast.success(wash ? 'Car wash saved' : 'Car wash recorded');
     onSaved(saved);
   }
@@ -468,15 +475,11 @@ export function CarWashForm({
   );
   const actions = (
     <>
-      <Button
-        type="button"
-        variant="outline"
+      <CancelButton
         className={office ? undefined : 'h-12'}
         onClick={onCancel}
         disabled={isSubmitting}
-      >
-        Cancel
-      </Button>
+      />
       <Button
         type="submit"
         className={office ? undefined : 'h-12 flex-1'}
@@ -517,6 +520,7 @@ export function CarWashForm({
           </div>
         </>
       )}
+      <UnsavedChanges when={isDirty && !isSaved} />
     </form>
   );
 }

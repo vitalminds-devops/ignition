@@ -21,6 +21,7 @@ const seededTests = [
   '**/admin-driver-login.spec.ts',
   '**/reports.spec.ts',
   '**/office-tutorials.spec.ts',
+  '**/unsaved-changes.spec.ts',
 ];
 // Driver journeys run on the phone profiles only, and also need the seed credentials.
 const phoneJourneys = [

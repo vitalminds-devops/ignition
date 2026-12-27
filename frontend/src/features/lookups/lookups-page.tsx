@@ -63,6 +63,7 @@ import { Tutorial, useTutorial } from '@/features/tutorials/tutorial-provider';
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import { askBeforeLeaving } from '@/lib/unsaved-changes';
 import {
   listAllLookups,
   lookupKeys,
@@ -71,7 +72,12 @@ import {
   toLookupType,
 } from './api';
 import type { LookupType, LookupValue } from './api';
-import { AddLookupForm, RenameLookupForm, useSaveLookup } from './lookup-forms';
+import {
+  AddLookupForm,
+  RENAME_SCOPE,
+  RenameLookupForm,
+  useSaveLookup,
+} from './lookup-forms';
 
 const SCREEN_READER_INSTRUCTIONS = {
   draggable:
@@ -158,7 +164,9 @@ export function LookupsPage({ csrfToken }: { csrfToken: string }) {
       <Tabs
         value={type}
         onValueChange={(value) =>
-          router.replace(lookupsPath + '?type=' + value, { scroll: false })
+          askBeforeLeaving(() =>
+            router.replace(lookupsPath + '?type=' + value, { scroll: false }),
+          )
         }
       >
         <div className="flex items-center gap-4 shadow-[inset_0_-1px_0_var(--color-border)]">
@@ -332,7 +340,9 @@ function LookupList({
             size="icon-sm"
             aria-label={'Rename ' + value.name}
             disabled={editingId === value.id}
-            onClick={() => setEditingId(value.id)}
+            onClick={() =>
+              askBeforeLeaving(() => setEditingId(value.id), RENAME_SCOPE)
+            }
           >
             <Pencil aria-hidden />
           </Button>

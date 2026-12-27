@@ -11,6 +11,7 @@ import { outboxStore } from '@/features/outbox/outbox-store';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { canReload } from '@/test/can-reload';
 import { chooseSelectOption, setupRadixDom } from '@/test/radix';
 import { signedInAsSomeoneElse } from '@/test/signed-in-again';
 import { inspectionItems } from './api';
@@ -563,11 +564,16 @@ it(
     vi.mocked(shouldQueue).mockResolvedValue(true);
     const post = vi.fn();
     show(post, { asDriver: true });
+    await screen.findByText('NBC 1234');
+    expect(canReload()).toBe(true);
     await fillTrip();
+    expect(canReload()).toBe(false);
 
     await userEvent.click(screen.getByRole('button', { name: 'Save trip' }));
 
     await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/m'));
+    // Queued, so leaving loses nothing (TC-UI-12).
+    expect(canReload()).toBe(true);
     expect(post).not.toHaveBeenCalled();
     expect(queueEntry).toHaveBeenCalledWith(
       DRIVER_ID,

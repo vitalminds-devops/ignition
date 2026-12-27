@@ -19,6 +19,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { listVehicles, vehicleKeys, vehicleUrl } from '@/features/vehicles/api';
 import { ApiError } from '@/lib/api-client';
+import { askBeforeLeaving } from '@/lib/unsaved-changes';
 
 const SEARCH_DELAY_MS = 250;
 const RESULT_LIMIT = '10';
@@ -135,7 +136,7 @@ export function PlateSearch({ userId }: { userId: string }): JSX.Element {
     setRecent(next);
     saveRecent(userId, next);
     changeOpen(false);
-    router.push(vehicleUrl(id));
+    askBeforeLeaving(() => router.push(vehicleUrl(id)));
   }
 
   function renderStatus(): JSX.Element | null {

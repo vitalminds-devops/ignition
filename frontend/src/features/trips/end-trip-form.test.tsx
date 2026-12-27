@@ -9,6 +9,7 @@ import { DriverUserProvider } from '@/features/outbox/driver-user';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { canReload } from '@/test/can-reload';
 import { setupRadixDom } from '@/test/radix';
 import { signedInAsSomeoneElse } from '@/test/signed-in-again';
 import { EndTripForm } from './end-trip-form';
@@ -216,17 +217,21 @@ it('keeps a new early offline end draft and queues it when the local clock reach
   const startedAt = '2026-12-20T01:04:00.000Z';
   vi.setSystemTime(new Date('2026-12-20T01:00:00.000Z'));
   const request = showOffline({ id: null, odometerIn: '48231.5', startedAt });
+  expect(canReload()).toBe(true);
   await enter('48302');
   const save = screen.getByRole('button', { name: 'End trip' });
   await userEvent.click(save);
   expect(
     await screen.findByText(/when the recorded trip starts/),
   ).toBeVisible();
+  expect(canReload()).toBe(false);
   expect(screen.getByLabelText(/^Odometer out/)).toHaveValue('48302');
   expect(queueEntry).not.toHaveBeenCalled();
 
   vi.setSystemTime(new Date(startedAt));
   await userEvent.click(save);
+  // Queued, so leaving loses nothing (TC-UI-12).
+  await vi.waitFor(() => expect(canReload()).toBe(true));
   expect(queueEntry).toHaveBeenCalledWith(
     'user-driver',
     expect.objectContaining({

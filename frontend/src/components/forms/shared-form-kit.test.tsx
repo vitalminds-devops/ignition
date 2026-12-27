@@ -24,6 +24,7 @@ import { DecimalInput, MoneyInput } from './decimal-input';
 import { CameraField, FileUploadField } from './file-upload-field';
 import { uploadFile } from './file-upload';
 import { showFormError } from './form-errors';
+import { canReload } from '@/test/can-reload';
 import { useIdempotencyKey } from './use-idempotency-key';
 import { toast } from 'sonner';
 
@@ -88,14 +89,18 @@ it('retries an upload and keeps another form value intact', async () => {
   expect(
     screen.getByRole('progressbar', { name: 'Document upload progress' }),
   ).toHaveAttribute('aria-valuenow', '25');
+  // A file that isn't in the form yet still counts as a change (TC-UI-12).
+  expect(canReload()).toBe(false);
   await act(async () => fail(new Error('Network unavailable')));
   expect(screen.getByRole('alert')).toHaveTextContent('The upload failed');
+  expect(canReload()).toBe(false);
   await user.click(screen.getByRole('button', { name: 'Retry upload' }));
   await waitFor(() =>
     expect(screen.getByLabelText('Submitted file ID')).toHaveTextContent(
       'uploaded-file-id',
     ),
   );
+  expect(canReload()).toBe(true);
   expect(mockedUpload.mock.calls[1][0]).toBe(file);
   expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue(
     'Keep the draft',

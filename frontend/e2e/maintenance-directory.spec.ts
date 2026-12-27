@@ -60,7 +60,15 @@ for (const kind of ['vendor', 'mechanic'] as const) {
         'A vendor with this name already exists.',
       );
       await expect(invalidName).toHaveValue(unique.toUpperCase());
+      const question = page.getByRole('alertdialog', {
+        name: 'Discard your changes?',
+      });
+      await page.keyboard.press('Escape');
+      await question.getByRole('button', { name: 'Keep editing' }).click();
+      await expect(invalidName).toHaveValue(unique.toUpperCase());
       await create.getByRole('button', { name: 'Cancel' }).click();
+      await question.getByRole('button', { name: 'Discard changes' }).click();
+      await expect(create).toBeHidden();
     }
 
     const edit = await openEdit(page, name);
