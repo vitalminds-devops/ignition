@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import type { ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DriverUserProvider } from '@/features/outbox/driver-user';
@@ -11,6 +12,7 @@ import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
+import { signedInAsSomeoneElse } from '@/test/signed-in-again';
 import type { CarWash } from './api';
 import { CarWashForm } from './car-wash-form';
 import { carWashFormSchema } from './schemas';
@@ -65,6 +67,7 @@ vi.mock('@/components/forms/file-upload-field', () => ({
 }));
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -402,4 +405,33 @@ it('keeps the car wash and its photo on the phone without signal', async () => {
     undefined,
     expect.any(String),
   );
+});
+
+it('sends nothing for someone else who signed in after "Sign in to save" (TC-CSRF-02)', async () => {
+  const { tokens, client } = signedInAsSomeoneElse();
+  vi.mocked(getBrowserApi).mockReturnValue({ ...client, list: vi.fn() });
+  const onSaved = vi.fn();
+  renderForm({
+    csrfToken: 'csrf',
+    mode: 'driver',
+    assignedVehicle: vehicle,
+    onSaved,
+    onCancel: vi.fn(),
+  });
+  await userEvent.type(screen.getByLabelText('Location'), 'Motorpool');
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Upload CAR_WASH_PHOTO' }),
+  );
+  const save = screen.getByRole('button', { name: 'Record car wash' });
+  await userEvent.click(save);
+  await screen.findByRole('link', { name: 'Sign in' });
+  await userEvent.click(save);
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('Someone else is signed in now'),
+    ),
+  );
+  expect(tokens).toEqual(['csrf', 'csrf']);
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Location')).toHaveValue('Motorpool');
 });

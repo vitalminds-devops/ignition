@@ -124,6 +124,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **CSRF:**
   - Each session has a random CSRF token, returned by `GET /auth/me`.
   - The frontend sends it as `X-CSRF-Token` on POST, PATCH, PUT, and DELETE, and the API compares it in constant time.
+  - After a new sign-in in another tab, an open page still holds the old token. When the API answers `CSRF_TOKEN_INVALID`, the shared API client gets the new token from `GET /auth/me` and sends the request once more, only if the signed-in user is the person the page was loaded for. A form opened by a link in the old tab already has the new session's token, so the client checks who it belongs to before the first request. The token is checked before the request runs, so the retry can't create a second record.
   - SameSite=Lax is a second layer.
   - Sign-in also checks the `Origin` header against `APP_ORIGIN`.
 - **Passwords (BR-02, BR-03):**
