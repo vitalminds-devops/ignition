@@ -42,22 +42,12 @@ import { checklistUrl, tripKeys, tripUrl } from './api';
 import type { VehicleRef } from './api';
 import { endTripSchema } from './schemas';
 import type { EndTripValues } from './schemas';
+import { distanceTenths, TripDistance } from './trip-distance';
 
 const FIELDS = ['odometerOut', 'odometerOutPhotoId'] as const;
 
 /** AC-28.3, same as the API's `tripDistanceWarning`. */
 const HIGH_TRIP_KM = 1_000;
-
-function distanceTenths(odometerIn: string, odometerOut: string): number {
-  return Math.round(Number(odometerOut) * 10 - Number(odometerIn) * 10);
-}
-
-/** BR-29, shown as the driver types; the API saves the exact decimal. */
-function liveDistance(odometerIn: string, odometerOut: string): string | null {
-  if (!/^\d+(\.\d)?$/.test(odometerOut)) return null;
-  const tenths = distanceTenths(odometerIn, odometerOut);
-  return tenths >= 0 ? formatOdometer(tenths / 10) : null;
-}
 
 /** The > 1,000 km confirmation, raised on the phone for a queued end trip (AC-42.1). */
 function highDistanceWarning(
@@ -130,7 +120,6 @@ export function EndTripForm({
     },
   });
   const odometerOut = useWatch({ control: form.control, name: 'odometerOut' });
-  const distance = liveDistance(trip.odometerIn, odometerOut);
   const canQueue = !!queue && !!userId && !!photo;
 
   async function queueEnd(
@@ -266,10 +255,7 @@ export function EndTripForm({
           />
         )}
       />
-      <div className="rounded-xl border p-4" aria-live="polite">
-        <p className="text-sm text-muted-foreground">Trip distance</p>
-        <p className="font-mono text-2xl font-semibold">{distance ?? '—'}</p>
-      </div>
+      <TripDistance odometerIn={trip.odometerIn} odometerOut={odometerOut} />
       <Controller
         name="odometerOutPhotoId"
         control={form.control}
