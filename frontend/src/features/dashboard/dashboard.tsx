@@ -695,7 +695,7 @@ function Fleet({ data }: { data: NonNullable<DashboardSections['fleet']> }) {
     entries.map(({ status, label, color }) => [status, { label, color }]),
   );
   return (
-    <div className="grid items-center gap-5 md:grid-cols-[minmax(180px,0.8fr)_2fr]">
+    <div className="grid items-center gap-5 lg:grid-cols-[minmax(180px,0.8fr)_2fr]">
       <div className="relative mx-auto w-full max-w-56">
         <ChartContainer config={chartConfig} className="aspect-square w-full">
           <PieChart accessibilityLayer>
@@ -725,7 +725,7 @@ function Fleet({ data }: { data: NonNullable<DashboardSections['fleet']> }) {
           <span className="text-xs text-muted-foreground">Total vehicles</span>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         {entries.map(({ status, label, value, color }) => (
           <Link
             key={status}
@@ -737,7 +737,7 @@ function Fleet({ data }: { data: NonNullable<DashboardSections['fleet']> }) {
               style={{ backgroundColor: color }}
             />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs text-muted-foreground">
+              <span className="block text-xs text-muted-foreground">
                 {label}
               </span>
               <span className="text-lg font-semibold tabular-nums">
