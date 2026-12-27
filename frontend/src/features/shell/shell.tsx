@@ -5,7 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { ChevronsUpDown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { AppLogoMark } from '@/components/app-logo';
@@ -51,7 +51,7 @@ import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { TutorialProvider } from '@/features/tutorials/tutorial-provider';
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import type { Session } from '@/features/auth/session';
-import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { ApiError, getBrowserApi, rememberTokenOwner } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import {
   canOpen,
@@ -436,6 +436,11 @@ export function AuthenticatedShell({
 }) {
   const ability = useMemo(() => createAbility(session.rules), [session.rules]);
   const pathname = usePathname();
+  // Lets an open form save after the same person signs in again in another tab.
+  useEffect(
+    () => rememberTokenOwner(session.csrfToken, session.user.id),
+    [session.csrfToken, session.user.id],
+  );
   return (
     <AbilityProvider value={ability}>
       <SkipLink />

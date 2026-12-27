@@ -10,7 +10,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import { ApiError, getBrowserApi } from './api-client';
+import { ApiError, getBrowserApi, rememberTokenOwner } from './api-client';
 
 const apiBase = 'https://ignition.test/api/v1';
 const server = setupServer();
@@ -99,6 +99,146 @@ describe('API client', () => {
       contentType: 'application/json',
       requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       body: { plate: 'TEST-001' },
+    });
+  });
+
+  describe('after a new sign-in in another tab', () => {
+    /** The API as it answers once the browser's cookie belongs to a new session. */
+    function signInAgain(userId: string, isTokenStillWrong = false) {
+      const saves: {
+        token: string | null;
+        key: string | null;
+        body: unknown;
+      }[] = [];
+      server.use(
+        http.get(`${apiBase}/auth/me`, () =>
+          HttpResponse.json({
+            data: { user: { id: userId }, csrfToken: 'new-token' },
+          }),
+        ),
+        http.post(`${apiBase}/job-orders`, async ({ request }) => {
+          const token = request.headers.get('X-CSRF-Token');
+          saves.push({
+            token,
+            key: request.headers.get('Idempotency-Key'),
+            body: await request.json(),
+          });
+          return token === 'new-token' && !isTokenStillWrong
+            ? HttpResponse.json({ data: { id: 'one' } }, { status: 201 })
+            : HttpResponse.json(
+                {
+                  error: {
+                    code: 'CSRF_TOKEN_INVALID',
+                    message: 'The CSRF token is invalid.',
+                    details: [],
+                    requestId: 'answer-id',
+                  },
+                },
+                { status: 403 },
+              );
+        }),
+      );
+      return saves;
+    }
+    const save = (csrfToken: string) =>
+      getBrowserApi().request('/job-orders', {
+        method: 'POST',
+        csrfToken,
+        headers: { 'Idempotency-Key': 'one-save' },
+        json: { complaint: 'Brake noise' },
+      });
+
+    it('saves once more with the new token for the same person (TC-CSRF-02)', async () => {
+      rememberTokenOwner('old-token', 'user-1');
+      const saves = signInAgain('user-1');
+      await expect(save('old-token')).resolves.toEqual({ id: 'one' });
+      const sent = { key: 'one-save', body: { complaint: 'Brake noise' } };
+      expect(saves).toEqual([
+        { token: 'old-token', ...sent },
+        { token: 'new-token', ...sent },
+      ]);
+    });
+
+    it('sends nothing more when someone else signed in (TC-CSRF-02)', async () => {
+      rememberTokenOwner('old-token', 'user-1');
+      const saves = signInAgain('user-2');
+      await expect(save('old-token')).rejects.toMatchObject({
+        status: 403,
+        code: 'CSRF_TOKEN_INVALID',
+        message: expect.stringContaining('Someone else is signed in'),
+      });
+      expect(saves).toHaveLength(1);
+    });
+
+    it('sends nothing more when the page’s owner is unknown (TC-CSRF-02)', async () => {
+      vi.resetModules();
+      const fresh = await import('./api-client');
+      const saves = signInAgain('user-1');
+      await expect(
+        fresh.getBrowserApi().request('/job-orders', {
+          method: 'POST',
+          csrfToken: 'unknown-token',
+          json: {},
+        }),
+      ).rejects.toMatchObject({ code: 'CSRF_TOKEN_INVALID' });
+      expect(saves).toHaveLength(1);
+    });
+
+    it('sends nothing from a form opened by a link after someone else signed in (TC-CSRF-02)', async () => {
+      rememberTokenOwner('old-token', 'user-1');
+      const saves = signInAgain('user-2');
+      await expect(save('their-token')).rejects.toMatchObject({
+        message: expect.stringContaining('Someone else is signed in'),
+      });
+      expect(saves).toHaveLength(0);
+    });
+
+    it('still sends nothing when the layout reloads for someone else (TC-CSRF-02)', async () => {
+      rememberTokenOwner('old-token', 'user-1');
+      rememberTokenOwner('new-token', 'user-2');
+      const saves = signInAgain('user-2');
+      await expect(save('old-token')).rejects.toMatchObject({
+        message: expect.stringContaining('Someone else is signed in'),
+      });
+      expect(saves).toHaveLength(1);
+    });
+
+    it('saves a form opened by a link after the session was replaced twice (TC-CSRF-02)', async () => {
+      rememberTokenOwner('old-token', 'user-1');
+      const saves = signInAgain('user-1');
+      await expect(save('second-token')).resolves.toEqual({ id: 'one' });
+      expect(saves).toHaveLength(1);
+    });
+
+    it('retries only once (TC-CSRF-02)', async () => {
+      rememberTokenOwner('old-token', 'user-1');
+      const saves = signInAgain('user-1', true);
+      await expect(save('old-token')).rejects.toMatchObject({
+        code: 'CSRF_TOKEN_INVALID',
+      });
+      expect(saves).toHaveLength(2);
+    });
+
+    it('does not repeat a save refused for another reason (TC-CSRF-02)', async () => {
+      rememberTokenOwner('old-token', 'user-1');
+      const saved = vi.fn(() =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'FORBIDDEN',
+              message: 'Not allowed.',
+              details: [],
+              requestId: 'answer-id',
+            },
+          },
+          { status: 403 },
+        ),
+      );
+      server.use(http.post(`${apiBase}/job-orders`, saved));
+      await expect(save('old-token')).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+      expect(saved).toHaveBeenCalledOnce();
     });
   });
 
