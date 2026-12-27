@@ -4,7 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '#src/app.module.js';
 import { Public } from '#src/common/route-metadata.js';
 import { configureApp } from '#src/configure-app.js';
@@ -124,5 +124,67 @@ it('retries a failed attempt and records the outcome on the same row', async () 
     status: 'NOTHING_TO_SEND',
     attempts: 2,
     lastError: null,
+  });
+});
+
+describe('an interrupted run (TC-JOB-03)', () => {
+  const startedAt = new Date(now.getTime() - 15 * 60_000);
+  const rowOf = (jobName: string) => ({
+    where: { jobName_runDate: { jobName, runDate } },
+  });
+
+  it('is taken over once after 15 minutes, by one of two parallel triggers', async () => {
+    const jobs = app.get(JobRunsService);
+    const jobName = 'interrupted-test';
+    await prisma.jobRun.create({
+      data: { jobName, runDate, startedAt, status: 'RUNNING', attempts: 1 },
+    });
+    const work = vi.fn(() => Promise.resolve('SENT' as const));
+    const results = await Promise.all([
+      jobs.runOnce(jobName, work, now),
+      jobs.runOnce(jobName, work, now),
+    ]);
+    expect(results.sort()).toEqual(['SENT', 'SKIPPED']);
+    expect(work).toHaveBeenCalledTimes(1);
+    await expect(
+      prisma.jobRun.findUnique(rowOf(jobName)),
+    ).resolves.toMatchObject({ status: 'SENT', attempts: 2, startedAt: now });
+  });
+
+  it('is left alone while it can still be running', async () => {
+    const jobs = app.get(JobRunsService);
+    const jobName = 'still-running-test';
+    await prisma.jobRun.create({
+      data: {
+        jobName,
+        runDate,
+        startedAt: new Date(startedAt.getTime() + 1),
+        status: 'RUNNING',
+        attempts: 1,
+      },
+    });
+    const work = vi.fn(() => Promise.resolve('SENT' as const));
+    await expect(jobs.runOnce(jobName, work, now)).resolves.toBe('SKIPPED');
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it("doesn't overwrite the attempt that took over when it finishes late", async () => {
+    const jobs = app.get(JobRunsService);
+    const jobName = 'late-finish-test';
+    await jobs.runOnce(
+      jobName,
+      async () => {
+        await jobs.runOnce(
+          jobName,
+          () => Promise.resolve('SENT' as const),
+          new Date(now.getTime() + 15 * 60_000),
+        );
+        throw new Error('The first attempt fails late.');
+      },
+      now,
+    );
+    await expect(
+      prisma.jobRun.findUnique(rowOf(jobName)),
+    ).resolves.toMatchObject({ status: 'SENT', attempts: 2, lastError: null });
   });
 });
