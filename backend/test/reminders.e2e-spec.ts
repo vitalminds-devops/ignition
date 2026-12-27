@@ -433,6 +433,35 @@ describe('daily digest', () => {
     expect(mail.sent).toHaveLength(1);
   });
 
+  it('takes over a run that a restart interrupted (TC-13.6)', async () => {
+    const mail = capturingSender();
+    // The 12:30 tick in Manila, after the 12:00 run was cut off.
+    const day = new Date('2026-11-25T04:30:00.000Z');
+    await start({ now: day, mail });
+    await dueVehicle();
+    await createUser(prisma, {
+      role: 'ADMIN',
+      email: `restart-${randomUUID().slice(0, 8)}@example.test`,
+    });
+    const key = {
+      jobName: 'reminder-digest',
+      runDate: new Date('2026-11-25T00:00:00Z'),
+    };
+    await prisma.jobRun.create({
+      data: {
+        ...key,
+        startedAt: new Date('2026-11-25T04:00:00.000Z'),
+        status: 'RUNNING',
+        attempts: 1,
+      },
+    });
+    await app.get(ReminderDigestJob).tick();
+    expect(mail.sent).toHaveLength(1);
+    await expect(
+      prisma.jobRun.findUnique({ where: { jobName_runDate: key } }),
+    ).resolves.toMatchObject({ status: 'SENT', attempts: 2 });
+  });
+
   it('sends one digest even when triggered twice at once (TC-JOB-01)', async () => {
     const mail = capturingSender();
     const day = new Date('2026-11-28T04:00:00.000Z');
