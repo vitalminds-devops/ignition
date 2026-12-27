@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { expect, it } from 'vitest';
 import { REHEARSAL_TABLE_LOCK } from '../scripts/migration/rehearsal.js';
@@ -359,7 +359,7 @@ it('lets a job-order create finish after the rehearsal lock and preserves the co
     createCompanyVehicle(prisma),
     sessionFor(),
   ]);
-  const year = randomInt(2100, 2600);
+  const year = 2017;
   await prisma.documentCounter.create({
     data: { type: 'JOB_ORDER', year, lastValue: 10 },
   });

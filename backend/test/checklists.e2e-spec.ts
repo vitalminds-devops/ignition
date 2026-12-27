@@ -1137,7 +1137,7 @@ it('validates a manual start and lets a driver end a fast-clock offline start wh
   });
 });
 
-it('stores both historical Manila occurrences and rejects an unsupported UTC year', async () => {
+it('keeps both historical Manila occurrences but refuses them, and unsupported UTC years, as a new start', async () => {
   const { session, add } = await historicalTrips();
   const trip = await add(9, 1200);
   for (const startedAt of [
@@ -1161,8 +1161,14 @@ it('stores both historical Manila occurrences and rejects an unsupported UTC yea
     '1977-09-21T14:00:00.000Z',
     '1977-09-21T15:00:00.000Z',
   ]) {
-    const saved = await edit(session, trip.id, { startedAt }).expect(200);
-    expect(dataOf(saved.body)).toMatchObject({ startedAt });
+    const refused = await edit(session, trip.id, { startedAt }).expect(400);
+    expect(errorOf(refused.body).details).toMatchObject([
+      { field: 'startedAt' },
+    ]);
+    await prisma.checklist.update({
+      where: { id: trip.id },
+      data: { startedAt },
+    });
     const reopened = await http()
       .get(`${checklists}/${trip.id}`)
       .set(session)
