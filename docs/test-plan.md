@@ -510,7 +510,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-BR-17 | BR-17 | API | Fuel for a Disposed vehicle or an inactive container returns 422 |
 | TC-BR-19 | BR-19 | API | Numbers restart at 0001 per year of dateRequested; `number` isn't accepted in create or update bodies, `numberSeq` is accepted on create and by `POST /job-orders/{id}/number` but not in update bodies; changing dateRequested doesn't change the number |
 | TC-BR-21 | BR-21 | API | Completed and Cancelled job orders reject PATCH and material changes (422 JOB_ORDER_LOCKED); receipts can still be attached to Completed, and the number can still be changed on both |
-| TC-BR-22 | BR-22 | API | Completing issues every linked line in one transaction; one short part rolls back the status change and every issue |
+| TC-BR-22 | BR-22 | API | Completing issues every linked line in one transaction; one short part rolls back the status change and every issue; a part issued by hand, partly returned, is issued only for what's left |
 | TC-BR-23 | BR-23 | API | Each transition writes one event with actor, from, to, and note |
 | TC-BR-24 | BR-24 | API, DB | Partial unique indexes reject a second current assignment per driver and per vehicle even when two requests race |
 | TC-BR-27 | BR-27 | API, DB | Two simultaneous checklist creates for one vehicle: one 201, one 422 CHECKLIST_OPEN_EXISTS |
@@ -550,6 +550,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-UI-07 | US-14, US-29, US-32, US-35 | FE unit | Fuel, spare part, car wash, and trip checklist detail pages: fields show in the shared cards with "—" for empty values; long text keeps its line breaks; the fuel card doesn't repeat the header |
 | TC-UI-08 | NFR-11 | E2E | On a 320 px phone, the message about a trip that is still open and the message under a refused photo show in full |
 | TC-UI-09 | AC-38.1, NFR-09 | E2E | At 768 and 820 px wide, the dashboard doesn't scroll sideways, the account menu is fully visible, and every fleet status label shows in full |
+| TC-UI-10 | US-33, US-36 | FE unit | Edit Dialogs for spare parts, vendors, and mechanics send only the changed fields, with an emptied field as null, even when the part was updated while its Dialog was open; saving with no changes closes the Dialog without a request |
 | TC-ANON-01 | NFR-08, BR-41 | API | Anonymizing an inactive driver with a current, a voided, and an edited entry deletes every entry's front and back images and the replaced ones; the entries stay with `front` and `back` null, and `GET /files/{id}` returns 404 for each deleted image |
 | TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |
 
