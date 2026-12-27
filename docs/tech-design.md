@@ -110,7 +110,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
   - The form sends the version it saw. A mismatch returns 409 `ASSIGNMENT_CHANGED` (AC-26.4).
 - **Idempotency keys:** routes marked `@Idempotent()` (fuel, job order, checklist, car wash, and stock movement creates, plus end trip) go through one interceptor. It claims `(user, key)` in `idempotency_keys` before the handler runs, stores the status and body in the same transaction as the record, and replays them for 8 days, longer than the 7-day offline capture window (BR-39), so a late retry of an offline entry never creates a duplicate (changed by CR 2026-12-08). A repeat while the first is running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a failure releases the key. A claim still unfinished after 2 minutes was cut off, so a repeat takes it over with a new claim. If the first request is somehow still running, it can no longer commit, so there's never a duplicate (AC-42.7). The nightly cleanup job purges expired keys.
 - **Fuel odometer order (AC-14.3):** a vehicle's entries are ordered by purchase date, then by when they were entered. A reading must be at least the previous entry's and, when back-dated, at most the next entry's. More than 2,000 km over the previous one asks for confirmation (ODOMETER_JUMP).
-- **Open checklist (BR-27):** a partial unique index on `(vehicle_id) WHERE status = 'OPEN'`.
+- **Open checklist (BR-27):** a partial unique index on `(vehicle_id) WHERE status = 'OPEN'`. One per driver (BR-45) is checked under a lock on the driver row, with no index, so older records with two open trips stay valid.
 - **Period overlap (AC-09.3):** a PostgreSQL exclusion constraint on `(vehicle_id, type, daterange(start, end, '[)'))` for non-voided periods (a renewal may start on the previous end date), plus a service check that returns a friendly message.
 
 ## 5. Authentication and authorization
@@ -152,7 +152,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Ownership rules (conditions, not `if`s):**
   - Driver: `read Checklist { driverId: user.driverId }`, `create Checklist { driverId: user.driverId }`, `update Checklist { driverId: user.driverId, status: 'OPEN' }` (AC-30.3); the same for `CarWash` without the status condition; `read Vehicle { id: currentAssignmentVehicleId }`.
   - `user.driverId` comes from the user row on the server.
-  - Self-approval (BR-20) is `cannot('approve', 'JobOrder', { submittedById: user.id }).because('Another approver must approve this job order')`.
+  - Self-approval (BR-20) is `cannot('approve', 'JobOrder', { submittedById: user.id }).because('Another approver must approve this job order')`. A second rule does the same for `{ approvalEditorIds: { has: user.id } }`: everyone who changed the scope or cost while the job order was For approval (AC-20.7). A return adds the submitter to the list, so a resubmission by someone else doesn't unblock them. Approval clears the list.
 - **Field rules:** `licenseNumber`, `birthdate`, `contactNumber`, and the license image ids on `Driver` are readable only by Admin and Fleet Officer. Other roles get them masked (last 4 characters) or omitted, as the API spec marks.
 - **License entries (US-47)** have no CASL subject of their own; the `Driver` rules cover them. Listing needs read on Driver's `licenseFront` and `licenseBack` fields, and adding, editing, or voiding needs update Driver, so only Admin and Fleet Officer get through and other roles get 403.
 - **Tenancy:** single tenant.
@@ -181,7 +181,7 @@ sequenceDiagram
   API-->>W: 200 (For approval)
   A->>W: Approve
   W->>API: POST /job-orders/{id}/approve
-  API->>API: CASL: approve JobOrder (not own submission)
+  API->>API: CASL: approve JobOrder (not own submission or change)
   API->>D: BEGIN; UPDATE status=APPROVED WHERE id AND status=FOR_APPROVAL AND updatedAt=expected
   alt 0 rows updated
     API-->>W: 409 JOB_ORDER_STATE_CHANGED

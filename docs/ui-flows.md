@@ -285,7 +285,7 @@ app/
   | Start | Dialog, start date (default today) | `POST …/start` |
   | Hold | Dialog, required reason | `POST …/hold` |
   | Resume | Button | `POST …/resume` |
-  | Complete | Dialog, completion date; lists stock parts that will be issued | `POST …/complete` |
+  | Complete | Dialog, completion date; lists the stock parts, and says that quantities already issued aren't issued again | `POST …/complete` |
   | Cancel | Dialog with a required reason and a destructive button, like voiding a compliance period | `POST …/cancel` |
   | Change JO number | Dialog, the `JO-{YYYY}-` prefix from the date requested and a required 4-digit sequence prefilled with the current one; offered on every status, Completed and Cancelled included (AC-17.5) | `POST …/number` |
   | Print | Opens the PDF in a new tab | `GET …/pdf` |
@@ -306,7 +306,7 @@ app/
 - List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Sort by Started, with the newest first by default. Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
 - Detail: trip details and trip notes (tools, remarks, comments) as detail cards, inspection grid (11 items, colored by result), odometer in and out with photo thumbnails (Dialog to enlarge).
 - Detail actions:
-  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading keeps its photo unless a new one is taken, and a Completed checklist's odometer out can be corrected too, with the trip distance updating as either reading is typed. A correction that makes the trip over 1,000 km asks for confirmation first (AC-28.3); over 10,000 km it's refused on the odometer out (AC-28.4).
+  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading keeps its photo unless a new one is taken, and a Completed checklist's odometer out can be corrected too, with the trip distance updating as either reading is typed. A correction that makes the trip over 1,000 km asks for confirmation first (AC-28.3); over 10,000 km it's refused on the odometer out (AC-28.4). A reading raised above a later trip's odometer in is refused (AC-30.4).
   - Complete for the driver: a Dialog with the End trip fields.
   - "Create job order" on flagged checklists → `/job-orders/new?fromChecklist={id}` (AC-29.2).
 - Components: DataTable, Badge, Card, Dialog, *app* InspectionGrid
@@ -428,7 +428,7 @@ app/
 - New trip: a step-by-step form (§4.11): vehicle → odometer and photo → inspection → tools → remarks → review.
 - Trips list: cards (date, plate, Open, Overdue, or Completed, distance), newest first, with "Load more".
 - Trip detail: read-only summary. An open trip offers "Edit" (`/m/trips/{id}/edit`) and **End trip** (`/m/trips/end?id={id}`, odometer out with photo; the old `/m/trips/{id}/end` redirects there). Form pages (`new`, `edit`, `end`) hide the bottom tabs so the sticky action bar owns the bottom of the screen; toasts on phones sit above the tab bar. Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in keeps its photo unless a new one is taken.
-- Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. When the open trip is another driver's, the API sends no id, so the message asks the driver to have the motorpool complete it, with no link. In the Outbox, a refused start shows the same reason, with **Open that trip** for the driver's own open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
+- Errors: CHECKLIST_OPEN_EXISTS (the vehicle or the driver has an open trip) → message with a link to the open trip. When the open trip is another driver's, the API sends no id, so the message asks the driver to have the motorpool complete it, with no link. In the Outbox, a refused start shows the same reason, with **Open that trip** for the driver's own open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
 - Components: Card, Form, ToggleGroup (Good / Bad / For repair, large tap targets), *app* CameraField, Progress (steps), Button
 - Stories: US-27, US-28, AC-30.3
 
@@ -585,8 +585,8 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Container | Select | required for Container | CONTAINER lookup |
 | Odometer | Input decimal | required for Vehicle, ≥ 0 | ODOMETER_BELOW_PREVIOUS; ODOMETER_JUMP confirmation |
 | PO number | Input | required, ≤ 50 | |
-| PO amount, actual amount | Input money | required, > 0 | |
-| Liters | Input decimal (3 places) | required, > 0 | price per liter shown live as actual ÷ liters, display only |
+| PO amount, actual amount | Input money | required, > 0 | FUEL_ABOVE_PO confirmation on the actual amount |
+| Liters | Input decimal (3 places) | required, > 0 | price per liter shown live as actual ÷ liters, display only; FUEL_PRICE_UNUSUAL confirmation |
 | Sales invoice | Input | ≤ 50 | can be added later |
 | Fuel station | Select | required | FUEL_STATION |
 | Department | Combobox | required | DEPARTMENT |
@@ -721,7 +721,7 @@ flowchart TD
   b --> c[Enter odometer, amounts, liters, lookups]
   c --> s[POST /fuel-entries with Idempotency-Key]
   s -- 422 ODOMETER_BELOW_PREVIOUS --> e[Error on odometer with previous reading and date] --> c
-  s -- 422 CONFIRMATION_REQUIRED ODOMETER_JUMP --> w{User confirms?}
+  s -- 422 CONFIRMATION_REQUIRED, every warning at once --> w{User confirms?}
   w -- Go back --> c
   w -- Confirm --> s2[Resend with confirmWarnings] --> ok
   s -- 201 --> ok([Entry saved, price per liter shown])
@@ -737,7 +737,7 @@ flowchart TD
   dr --> sub[Submit] --> fa[For approval: appears in approvers' list and badge]
   fa --> who{Approver action}
   who -- Return with note --> dr
-  who -- Approve --> chk{Submitted by the same user?}
+  who -- Approve --> chk{Submitted or changed by the same user?}
   chk -- Yes --> forb[403: Another approver must approve] --> fa
   chk -- No --> ap[Approved: vehicle shows Under repair or maintenance]
   who -- Someone else acted first --> conf[409: toast and refresh] --> fa
@@ -759,7 +759,7 @@ flowchart TD
   h([/m Home]) --> open{Open trip?}
   open -- Yes --> end1[End trip button]
   open -- No --> st[Start trip] --> ctx[GET /checklists/new-context]
-  ctx --> blk{Vehicle has an open checklist?}
+  ctx --> blk{Vehicle or driver has an open trip?}
   blk -- Yes --> lnk[Message with link to that trip] --> h
   blk -- No --> s1[Step 1: vehicle, time, origin, destination]
   s1 --> s2[Step 2: odometer in and photo] --> up[POST /files ODOMETER_PHOTO]

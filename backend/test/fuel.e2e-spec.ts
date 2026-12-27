@@ -140,6 +140,7 @@ it('accepts a purchase on Manila today and reports tomorrow or year zero on the 
       purchaseDate: '2026-11-30',
       actualAmount: '9999999999999999.99',
       liters: '0.008',
+      confirmWarnings: ['FUEL_PRICE_UNUSUAL', 'FUEL_ABOVE_PO'],
     }),
   ).expect(201);
   const entry = dataOf(created.body) as FuelBody;
@@ -369,6 +370,48 @@ it('asks to confirm a jump of more than 2,000 km and accepts only that code (TC-
   await record(session, { ...body, confirmWarnings: ['ODOMETER_JUMP'] }).expect(
     201,
   );
+});
+
+it('asks once about every unusual amount, on create and on edits that change it (TC-14.7, TC-14.8)', async () => {
+  const session = await sessionFor('FLEET_OFFICER');
+  const vehicle = await createCompanyVehicle(prisma);
+  await record(session, vehicleBody(vehicle)).expect(201);
+  const body = vehicleBody(vehicle, {
+    odometer: '3500',
+    liters: '3.825',
+    actualAmount: '2300.00',
+  });
+  const warned = await record(session, body).expect(422);
+  expect(errorOf(warned.body)).toMatchObject({
+    code: 'CONFIRMATION_REQUIRED',
+    details: [
+      { field: 'odometer', code: 'ODOMETER_JUMP' },
+      { field: 'liters', code: 'FUEL_PRICE_UNUSUAL' },
+      { field: 'actualAmount', code: 'FUEL_ABOVE_PO' },
+    ],
+  });
+  const saved = await record(session, {
+    ...body,
+    confirmWarnings: ['ODOMETER_JUMP', 'FUEL_PRICE_UNUSUAL', 'FUEL_ABOVE_PO'],
+  }).expect(201);
+
+  const { id } = dataOf(saved.body) as FuelBody;
+  const edit = (json: object) =>
+    http().patch(`${fuel}/${id}`).set(session).send(json);
+  await edit({ note: 'Same amounts', actualAmount: '2300.00' }).expect(200);
+  const lower = await edit({ poAmount: '1000.00' }).expect(422);
+  expect(errorOf(lower.body).details).toMatchObject([
+    { code: 'FUEL_ABOVE_PO' },
+  ]);
+  await edit({ liters: '38.250', poAmount: '2300.00' }).expect(200);
+  const mistyped = await edit({ liters: '382.500' }).expect(422);
+  expect(errorOf(mistyped.body).details).toMatchObject([
+    { code: 'FUEL_PRICE_UNUSUAL' },
+  ]);
+  await edit({
+    liters: '382.500',
+    confirmWarnings: ['FUEL_PRICE_UNUSUAL'],
+  }).expect(200);
 });
 
 it('refuses a Disposed vehicle and an inactive container (TC-BR-17)', async () => {

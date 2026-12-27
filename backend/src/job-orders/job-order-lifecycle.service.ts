@@ -105,9 +105,19 @@ export class JobOrderLifecycleService {
           approvedById: null,
           approvedAt: null,
         });
+        // AC-20.7: someone else may resubmit, and the submitter stays blocked.
+        if (
+          before.submittedById &&
+          !before.approvalEditorIds.includes(before.submittedById)
+        )
+          updates.approvalEditorIds = { push: before.submittedById };
         break;
       case 'approve':
-        Object.assign(updates, { approvedById: actorId, approvedAt: now });
+        Object.assign(updates, {
+          approvedById: actorId,
+          approvedAt: now,
+          approvalEditorIds: [],
+        });
         break;
       case 'start': {
         const today = manilaDate(now);

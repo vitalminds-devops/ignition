@@ -436,7 +436,10 @@ function TripSteps({
   const heading = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
   const [failure, setFailure] = useState<'network' | string | null>(null);
-  const [openTripId, setOpenTripId] = useState<string | null>(null);
+  const [openTrip, setOpenTrip] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
   const [signInNeeded, setSignInNeeded] = useState(false);
   const [photo, setPhoto] = useState<PickedPhoto | undefined>(
     editing?.photos[0] && {
@@ -508,7 +511,7 @@ function TripSteps({
     ...values
   }: TripFormValues & { confirmWarnings?: string[] }): Promise<void> {
     setFailure(null);
-    setOpenTripId(null);
+    setOpenTrip(null);
     const canQueue = !trip && !!userId && !!photo;
     if (blocked) return;
     if (canQueue && (editing || (await shouldQueue(userId, [photo])))) {
@@ -590,7 +593,7 @@ function TripSteps({
       ({ field }) => field === 'openChecklistId',
     )?.message;
     if (error.code === 'CHECKLIST_OPEN_EXISTS' && openId) {
-      setOpenTripId(openId);
+      setOpenTrip({ id: openId, message: error.message });
       return;
     }
     if (
@@ -632,11 +635,8 @@ function TripSteps({
 
   const alerts = (
     <>
-      {openTripId && (
-        <OpenTripAlert
-          href={tripUrl(openTripId)}
-          message="This vehicle already has an open trip. End it first."
-        />
+      {openTrip && (
+        <OpenTripAlert href={tripUrl(openTrip.id)} message={openTrip.message} />
       )}
       {failure && (
         <Alert variant="destructive">
