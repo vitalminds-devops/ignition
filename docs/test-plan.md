@@ -139,6 +139,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-27.2 | US-27 | the checklist is saved as Open | TC-27.2 | API, E2E |
 | AC-27.3 | US-27 | it's refused with a link to complete the open one; another driver's open checklist gives a Driver no link | TC-27.3 | API, FE unit |
 | AC-27.4 | US-27 | the save is refused, and the last reading is shown | TC-27.4 | API |
+| AC-27.5 | US-27 | it's refused with the open trip's plate and a link to it, also for trips the motorpool files | TC-27.5 | API, FE unit |
 | AC-28.1 | US-28 | the checklist becomes Completed and the distance (out minus in) is shown | TC-28.1 | API, E2E |
 | AC-28.2 | US-28 | the save is refused | TC-28.2 | API |
 | AC-28.3 | US-28 | I'm asked to confirm the reading | TC-28.3 | Unit, API |
@@ -396,6 +397,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-27.2 | AC-27.2 | API, E2E | the checklist | the checklist is saved as Open |
 | TC-27.3 | AC-27.3 | API, FE unit | a vehicle whose latest checklist is still Open; then the vehicle reassigned to a second driver while the first driver's trip is Open | it's refused with a link to complete the open one. The second driver is refused with no details and a message to ask the motorpool. FE unit: the trip form shows that message with no link, and an Outbox entry refused for the driver's own open trip shows Open that trip instead of the id |
 | TC-27.4 | AC-27.4 | API | an odometer in lower than the vehicle's last odometer out | the save is refused, and the last reading is shown |
+| TC-27.5 | AC-27.5 | API, FE unit | a driver whose trip was filed by the motorpool; then the driver and the motorpool each start one on another vehicle; then the first trip ends | both are refused with 422 CHECKLIST_OPEN_EXISTS, the plate, and the open trip's id; after it ends, the next trip saves. FE unit: the trip form shows the message with **Open that trip** |
 | TC-28.1 | AC-28.1 | API, E2E | my Open checklist | the checklist becomes Completed and the distance (out minus in) is shown |
 | TC-28.2 | AC-28.2 | API | an odometer out lower than the odometer in | the save is refused |
 | TC-28.3 | AC-28.3 | Unit, API | a trip distance over 1,000 km, up to 10,000 km | I'm asked to confirm the reading (unit: Trip distance warning threshold) |
@@ -523,6 +525,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-BR-23 | BR-23 | API | Each transition writes one event with actor, from, to, and note |
 | TC-BR-24 | BR-24 | API, DB | Partial unique indexes reject a second current assignment per driver and per vehicle even when two requests race |
 | TC-BR-27 | BR-27 | API, DB | Two simultaneous checklist creates for one vehicle: one 201, one 422 CHECKLIST_OPEN_EXISTS |
+| TC-BR-45 | BR-45 | API | Two simultaneous checklist creates for one driver on two vehicles: one 201, one 422 |
 | TC-BR-31 | BR-31, AC-34.6 | API, DB | `currentStock` always equals the ledger sum; 10 parallel issues never take stock below zero (CHECK and row lock) |
 | TC-BR-34 | BR-34, BR-35 | API | A lookup of the wrong type is refused (422 LOOKUP_TYPE_MISMATCH); deactivated values aren't accepted (422 INACTIVE_REFERENCE) but stay on past records |
 | TC-BR-38 | BR-38 | FE unit | Waiting entries of another user on the same phone are neither sent nor changed while a different user is signed in; they're sent after their own user signs in |

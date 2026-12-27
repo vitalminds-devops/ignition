@@ -398,7 +398,7 @@ One per trip. Serves: US-27 to US-30, AC-38.3
 | comments | text | optional | |
 | createdById | UUID | FK users, required | Who filed it (driver or staff) |
 
-- Partial unique index (raw SQL): `(vehicleId) WHERE status = 'OPEN'` (BR-27).
+- Partial unique index (raw SQL): `(vehicleId) WHERE status = 'OPEN'` (BR-27). One open checklist per driver (BR-45) is checked in the service.
 - CHECK: `status = 'COMPLETED'` exactly when odometerOut, odometerOutPhotoId, and completedAt are set.
 - Relations: all → Restrict.
 - Indexes: `(vehicleId, startedAt)`, `(driverId, startedAt)`, `(startedAt, id)` for the default list order, `(startedAt DESC, id)` for the report export order, `(status, startedAt)` for Overdue, `(hasIssues, startedAt)`, `originSiteId`, `destinationSiteId`, `createdById`.
