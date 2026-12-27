@@ -23,15 +23,23 @@ export function DetailCard({
   );
 }
 
-/** A titled group of label and value rows inside a DetailCard. */
+/**
+ * A titled group of label and value rows inside a DetailCard. `columns={3}` is
+ * the wide grid of the vehicle, job order, and user pages; `empty` replaces the
+ * fields with one sentence when none of them has a value yet.
+ */
 export function DetailSection({
   title,
   layout = 'rows',
+  columns = 2,
+  empty,
   className,
   children,
 }: {
   title: string;
   layout?: 'rows' | 'grid';
+  columns?: 2 | 3;
+  empty?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -51,15 +59,28 @@ export function DetailSection({
       >
         {title}
       </h2>
-      <dl
-        className={
-          grid
-            ? 'grid gap-x-6 gap-y-4 @2xs:grid-cols-2 [&>div]:block [&>div]:p-0 [&_dd]:mt-1'
-            : undefined
-        }
-      >
-        {children}
-      </dl>
+      {empty ? (
+        <p
+          className={cn(
+            'text-muted-foreground',
+            !grid && 'px-5 py-2.5 sm:px-6',
+          )}
+        >
+          {empty}
+        </p>
+      ) : (
+        <dl
+          className={cn(
+            grid &&
+              'grid gap-x-6 gap-y-4 @2xs:grid-cols-2 [&_dd]:mt-1 [&>div]:block [&>div]:p-0',
+            grid &&
+              columns === 3 &&
+              '@xl:grid-cols-3 [&>div:not([data-wide])>dd]:font-medium',
+          )}
+        >
+          {children}
+        </dl>
+      )}
     </section>
   );
 }
@@ -67,22 +88,29 @@ export function DetailSection({
 /**
  * One read-only field: the label on the left (above on phones), the value on
  * the right. Empty values show an em dash so a blank never looks like a bug.
+ * `isWide` is for long text: the full row of a grid, line breaks kept.
  */
 export function DetailRow({
   label,
+  isWide = false,
   children,
 }: {
   label: string;
+  isWide?: boolean;
   children?: ReactNode;
 }) {
   const isEmpty =
     children === null || children === undefined || children === '';
   return (
-    <div className="grid gap-1 px-5 py-2.5 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-6 sm:px-6">
+    <div
+      data-wide={isWide || undefined}
+      className="grid gap-1 px-5 py-2.5 data-wide:col-span-full sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-6 sm:px-6"
+    >
       <dt className="text-[13px] text-muted-foreground sm:pt-px">{label}</dt>
       <dd
         className={cn(
           'min-w-0 break-words',
+          isWide && 'max-w-[68ch] whitespace-pre-wrap',
           isEmpty && 'text-subtle-foreground',
         )}
       >

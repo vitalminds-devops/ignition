@@ -85,7 +85,9 @@ export function CarWashDetail({
           <DetailRow label="Driver">{record.driver.name}</DetailRow>
           <DetailRow label="Location">{record.location}</DetailRow>
           <DetailRow label="Notes">
-            <span className="whitespace-pre-wrap">{record.notes}</span>
+            {record.notes && (
+              <span className="whitespace-pre-wrap">{record.notes}</span>
+            )}
           </DetailRow>
           <DetailRow label="Recorded by">{record.createdBy.name}</DetailRow>
           <DetailRow label="Photo">
