@@ -31,6 +31,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { useIdempotencyKey } from '@/components/forms/use-idempotency-key';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -236,6 +237,7 @@ export function JobOrderForm({
   const router = useRouter();
   const queryClient = useQueryClient();
   const parts = useMaterialParts();
+  const idempotencyKey = useIdempotencyKey();
   const form = useForm<JobOrderFormValues>({
     resolver: zodResolver(jobOrderFormSchema),
     defaultValues: formDefaults(order, prefill),
@@ -257,6 +259,8 @@ export function JobOrderForm({
             ? { ...json, sourceChecklistId: prefill.sourceChecklistId }
             : json,
         csrfToken,
+        // A retry after a lost reply never creates a second job order.
+        headers: order ? undefined : { 'Idempotency-Key': idempotencyKey },
       },
     );
     queryClient.setQueryData(jobOrderKeys.detail(saved.id), saved);

@@ -347,7 +347,8 @@ export class ChecklistsService {
 
   /**
    * The odometer rules for a correction: odometer in stays at or above
-   * earlier trips, out at or above in.
+   * earlier trips, out at or above in, and a raised reading at or below later
+   * trips. One that's lowered always saves, so an old mistake can be fixed.
    * Returns the new distance when a reading of a Completed checklist changed.
    */
   private async checkReadings(
@@ -411,8 +412,17 @@ export class ChecklistsService {
         );
       }
     }
-    if (!odometerOut || (!isInChanged && !isOutChanged)) return undefined;
-    assertOutNotBelowIn(odometerIn, odometerOut);
+    if (!isInChanged && !isOutChanged) return undefined;
+    if (odometerOut) assertOutNotBelowIn(odometerIn, odometerOut);
+    const highest = odometerOut ?? odometerIn;
+    if (highest.gt(before.odometerOut ?? before.odometerIn)) {
+      await assertNotAboveLater(tx, before.vehicle.id, highest, {
+        startedAfter: input.startedAt ?? before.startedAt,
+        exceptId: before.id,
+        field: odometerOut ? 'odometerOut' : 'odometerIn',
+      });
+    }
+    if (!odometerOut) return undefined;
     return tripDistance(odometerIn, odometerOut);
   }
 
@@ -673,6 +683,41 @@ async function assertOdometerIn(
           field === 'startedAt'
             ? 'Choose a start that keeps this reading at or above the earlier readings.'
             : 'Enter at least the last odometer out.',
+      },
+    ],
+  });
+}
+
+/** AC-30.4: a corrected reading can't pass the start of a later trip, or the vehicle's next trip is refused. */
+async function assertNotAboveLater(
+  tx: Tx,
+  vehicleId: string,
+  reading: Prisma.Decimal,
+  later: {
+    startedAfter: Date;
+    exceptId: string;
+    field: 'odometerIn' | 'odometerOut';
+  },
+): Promise<void> {
+  const next = await tx.checklist.findFirst({
+    where: {
+      vehicleId,
+      id: { not: later.exceptId },
+      startedAt: { gt: later.startedAfter },
+      odometerIn: { lt: reading },
+    },
+    orderBy: { odometerIn: 'asc' },
+    select: { odometerIn: true, startedAt: true },
+  });
+  if (!next) return;
+  const km = kmFormat.format(next.odometerIn.toNumber());
+  const start = tripStartFormat.format(next.startedAt);
+  throw new ApiException(422, 'ODOMETER_ABOVE_NEXT', {
+    message: `A later trip, started ${start}, has an odometer in of ${km} km.`,
+    details: [
+      {
+        field: later.field,
+        message: `Enter at most ${km} km, or first correct the trip started ${start}.`,
       },
     ],
   });

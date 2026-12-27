@@ -978,6 +978,29 @@ it('rejects a moved trip that invalidates a later reading while allowing exact s
   });
 });
 
+it('refuses a correction above a later trip’s reading, and lets a wrong one be lowered (TC-30.4)', async () => {
+  const { session, add } = await historicalTrips();
+  const [earlier, later] = await Promise.all([add(10, 1000), add(15, 1200)]);
+  const refused = await edit(session, earlier.id, {
+    odometerOut: '1200.1',
+  }).expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'ODOMETER_ABOVE_NEXT',
+    message: expect.stringContaining('1,200.0 km') as string,
+    details: [{ field: 'odometerOut' }],
+  });
+  await edit(session, earlier.id, { odometerOut: '1200' }).expect(200);
+  // The latest trip has nothing after it.
+  await edit(session, later.id, { odometerOut: '1300' }).expect(200);
+
+  await prisma.checklist.update({
+    where: { id: earlier.id },
+    data: { odometerOut: 1901, distance: 901 },
+  });
+  await edit(session, earlier.id, { remarks: 'Unrelated edit.' }).expect(200);
+  await edit(session, earlier.id, { odometerOut: '1300' }).expect(200);
+});
+
 it('serializes start-only edits whose combined order would reverse the readings', async () => {
   const { session, add } = await historicalTrips();
   const [earlier, later] = await Promise.all([add(10, 1000), add(15, 1200)]);
