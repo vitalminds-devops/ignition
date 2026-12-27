@@ -262,7 +262,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
 | TC-04.1 | AC-04.1 | API | the new-vehicle form | the vehicle is created with status Available |
-| TC-04.2 | AC-04.2 | API | a Personal vehicle | it's created and appears only under Personal vehicles |
+| TC-04.2 | AC-04.2 | API | a Personal vehicle | it's created and appears only under Personal vehicles; Has top load is refused (BR-40) |
 | TC-04.3 | AC-04.3 | API | a plate number already in use (ignoring case, spaces, and dashes) | the save is refused with "Plate number already registered to {vehicle}" |
 | TC-04.4 | AC-04.4 | API, E2E | a Company vehicle being created | they're saved together with the vehicle, or nothing is saved |
 | TC-05.1 | AC-05.1 | API | an existing vehicle | the change is saved and recorded in the audit trail with before and after values |

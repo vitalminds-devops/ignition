@@ -449,7 +449,7 @@ Validation messages appear next to their fields, and the form keeps the draft. D
 
 Lookup drag reorder and Sort A–Z save the entire type in one request. A stale or oversized request reloads the current order and shows a message. Compliance history offers **Load older periods**. Renewal waits for the latest active period of the selected type, then keeps the dates in the open draft through later refreshes. If the default coverage dates exceed the supported years, the dialog accepts typed ISO dates.
 
-On the Outbox, **Retry** resends a future capture with its original timestamp, submission key, and uploads. **Discard** is available while photos are uploading and disabled while the record is being submitted. An entry that changed in another tab leaves its open editor visible with Save disabled. If the capture expired, preceded the trip start, or has an ambiguous upload, the screen offers guidance to contact the office.
+On the Outbox, **Retry** resends a future capture with its original timestamp, submission key, and uploads. **Discard** is available while photos are uploading and disabled while the record is being submitted. An entry that changed in another tab leaves its open editor visible with Save disabled. If the capture expired, preceded the trip start, has an ambiguous upload, or was already saved with different details, the screen offers guidance to contact the office.
 Rules for every form:
 - React Hook Form with a Zod schema in `src/features/{feature}/schemas.ts` that mirrors the API schema.
 - Errors show under the field on blur and on submit.

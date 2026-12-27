@@ -14,6 +14,8 @@ export function recoveryAction(
   error: OutboxError | null,
 ): 'edit' | 'retry' | 'office' {
   if (error?.code === 'FILE_CATEGORY_MISMATCH') return 'office';
+  // Already saved with other details, so sending an edited copy would add a second record.
+  if (error?.code === 'IDEMPOTENCY_KEY_REUSED') return 'office';
   // The record may have been saved, so only the same attempt is safe.
   if (error?.code === SERVER_ERROR) return 'retry';
   if (error?.code !== 'CAPTURED_AT_OUT_OF_RANGE') return 'edit';

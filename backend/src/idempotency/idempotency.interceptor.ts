@@ -180,7 +180,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
     if (existing.requestHash && existing.requestHash !== target.requestHash) {
       throw new ApiException(422, 'IDEMPOTENCY_KEY_REUSED', {
         message:
-          'This was already saved with different details. Close this form, then check the saved record.',
+          'This was already saved with different details. Check the saved record before you enter it again.',
       });
     }
     return {

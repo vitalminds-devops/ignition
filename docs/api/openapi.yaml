@@ -3839,7 +3839,7 @@ paths:
       summary: "Edit a part"
       tags:
         - "SpareParts"
-      description: "**Permission:** update SparePart. **Stories:** US-33."
+      description: "**Permission:** update SparePart. **Stories:** US-33.\n\n422 PART_UNIT_LOCKED when the part has stock movements and unit changes (AC-33.3)."
       x-permission: "update SparePart"
       parameters:
         - name: "sparePartId"
@@ -4281,7 +4281,7 @@ components:
       name: "Idempotency-Key"
       in: "header"
       required: false
-      description: "Client-generated UUID. Repeating a request with the same key within 8 days returns the first result."
+      description: "Client-generated UUID. Repeating a request with the same key within 8 days returns the first result; with different data, 422 IDEMPOTENCY_KEY_REUSED."
       schema:
         "$ref": "#/components/schemas/Uuid"
     CsrfToken:

@@ -5433,7 +5433,7 @@ The health routes use the `/api` base URL.
 | `RETURN_EXCEEDS_ISSUED` | 422 | Returning more than was issued to that vehicle (AC-34.4) |
 | `PART_INACTIVE` | 422 | The part is inactive |
 | `PART_UNIT_LOCKED` | 422 | The part has stock movements, so its unit can't change (AC-33.3) |
-| `CHECKLIST_OPEN_EXISTS` | 422 | The vehicle already has an open checklist (BR-27) |
+| `CHECKLIST_OPEN_EXISTS` | 422 | The vehicle (BR-27) or the driver (BR-45) already has an open checklist |
 | `CHECKLIST_COMPLETED` | 422 | The checklist is already completed |
 | `CAPTURED_AT_OUT_OF_RANGE` | 422 | capturedAt is in the future (over 5 minutes), more than 7 days old, or before the trip start (BR-39) |
 | `VEHICLE_NOT_ALLOWED_FOR_DRIVER` | 422 | The driver may not file for that vehicle (AC-27.1, AC-27.1a) |

@@ -179,7 +179,7 @@ it('registers a Company vehicle as Available and audits it (TC-04.1)', async () 
   expect(event.entityType).toBe('Vehicle');
 });
 
-it('refuses Has top load on a Personal vehicle (TC-BR-40)', async () => {
+it('refuses Has top load on a Personal vehicle (BR-40, TC-04.2)', async () => {
   const session = await sessionFor('ADMIN');
   const created = await http()
     .post(vehicles)
