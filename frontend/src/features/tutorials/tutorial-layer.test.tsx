@@ -237,6 +237,26 @@ describe('tutorial layer', () => {
     await waitFor(() => expect(topPanel).toHaveStyle({ height: '294px' }));
   });
 
+  it('follows a control that moves without a scroll or resize', async () => {
+    // A sheet still sliding up: the form starts low, then settles with no event (#344).
+    setAnchorRect('one', { x: 16, y: 501, width: 992, height: 528 });
+    renderWithTutorials(<DemoPage />);
+    await waitFor(() =>
+      expect(tip('Open the list')).toHaveAttribute('data-side', 'top'),
+    );
+    // Let the re-render from opening pass, so only the move itself can update the layer.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+    setAnchorRect('one', { x: 16, y: 120, width: 992, height: 528 });
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId('tutorial-blur')[0]).toHaveStyle({
+        height: '114px',
+      }),
+    );
+    expect(tip('Open the list')).toHaveAttribute('data-align', 'center');
+  });
+
   it('places the tip beside a control too tall to fit it above or below', async () => {
     // A long sidebar on a laptop-height window (768 px in jsdom).
     setAnchorRect('one', { x: 8, y: 72, width: 240, height: 562 });

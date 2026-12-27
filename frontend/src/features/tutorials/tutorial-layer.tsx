@@ -85,7 +85,7 @@ function outlineRadius(target: HTMLElement): number {
   return (Number.isNaN(radius) ? 0 : radius) + CUTOUT_PADDING;
 }
 
-/** Measures the target on every render; scroll and resize trigger a re-render. */
+/** Measures the target on every render; a move or a resize triggers a re-render. */
 function useTargetBox(target: HTMLElement | null): Box | null {
   const [, setFrame] = useState(0);
   useLayoutEffect(() => {
@@ -103,8 +103,18 @@ function useTargetBox(target: HTMLElement | null): Box | null {
       block: fitsWithTip ? 'center' : 'start',
       inline: 'nearest',
     });
-    update();
-    window.addEventListener('scroll', update, true);
+    // A sheet sliding in moves the target without any event, so compare its box every frame (#344).
+    let lastBox = '';
+    let followFrame = 0;
+    const follow = () => {
+      const nextBox = JSON.stringify(measure(target));
+      if (nextBox !== lastBox) {
+        lastBox = nextBox;
+        setFrame((count) => count + 1);
+      }
+      followFrame = requestAnimationFrame(follow);
+    };
+    follow();
     window.addEventListener('resize', update);
     const viewport = window.visualViewport;
     viewport?.addEventListener('resize', update);
@@ -114,7 +124,7 @@ function useTargetBox(target: HTMLElement | null): Box | null {
     replaced.observe(document.body, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', update, true);
+      cancelAnimationFrame(followFrame);
       window.removeEventListener('resize', update);
       viewport?.removeEventListener('resize', update);
       viewport?.removeEventListener('scroll', update);
