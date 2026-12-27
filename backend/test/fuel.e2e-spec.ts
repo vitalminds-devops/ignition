@@ -404,6 +404,14 @@ it('asks once about every unusual amount, on create and on edits that change it 
     { code: 'FUEL_ABOVE_PO' },
   ]);
   await edit({ liters: '38.250', poAmount: '2300.00' }).expect(200);
+  const mistyped = await edit({ liters: '382.500' }).expect(422);
+  expect(errorOf(mistyped.body).details).toMatchObject([
+    { code: 'FUEL_PRICE_UNUSUAL' },
+  ]);
+  await edit({
+    liters: '382.500',
+    confirmWarnings: ['FUEL_PRICE_UNUSUAL'],
+  }).expect(200);
 });
 
 it('refuses a Disposed vehicle and an inactive container (TC-BR-17)', async () => {

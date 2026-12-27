@@ -2736,7 +2736,7 @@ Fuel usage (F5).
 
 #### `PATCH /fuel-entries/{fuelEntryId}`: Edit a fuel entry or add its invoice
 - Permission: `update FuelEntry`
-- Notes: Same odometer rules as create, against both neighbors. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered.
+- Notes: Same odometer rules as create, against both neighbors. The amount confirmations of create (FUEL_PRICE_UNUSUAL, FUEL_ABOVE_PO) apply only when the edit changes those amounts. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered.
 - Request:
 ```json
 {

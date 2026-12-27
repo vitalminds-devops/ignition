@@ -2467,7 +2467,7 @@ paths:
       summary: "Edit a fuel entry or add its invoice"
       tags:
         - "Fuel"
-      description: "**Permission:** update FuelEntry. **Stories:** US-15.\n\nSame odometer rules as create, against both neighbors. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered."
+      description: "**Permission:** update FuelEntry. **Stories:** US-15.\n\nSame odometer rules as create, against both neighbors. The amount confirmations of create (FUEL_PRICE_UNUSUAL, FUEL_ABOVE_PO) apply only when the edit changes those amounts. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered."
       x-permission: "update FuelEntry"
       parameters:
         - name: "fuelEntryId"
