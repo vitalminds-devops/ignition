@@ -828,10 +828,39 @@ it('refuses an odometer in correction below an earlier trip (TC-30.1)', async ()
     odometerInPhotoId: await uploadPhoto(session),
   }).expect(422);
   expect(errorOf(refused.body).code).toBe('ODOMETER_BELOW_PREVIOUS');
-  await edit(session, checklist.id, {
+  const refusedWithoutPhoto = await edit(session, checklist.id, {
+    odometerIn: '1099.0',
+  }).expect(422);
+  expect(errorOf(refusedWithoutPhoto.body).code).toBe(
+    'ODOMETER_BELOW_PREVIOUS',
+  );
+  const { odometerInPhoto } = checklist as ChecklistBody & {
+    odometerInPhoto: { id: string };
+  };
+  const kept = await edit(session, checklist.id, {
     odometerIn: '1150.0',
-    odometerInPhotoId: await uploadPhoto(session),
   }).expect(200);
+  expect(dataOf(kept.body)).toMatchObject({
+    odometerIn: '1150.0',
+    odometerInPhoto: { id: odometerInPhoto.id },
+  });
+  await expect(
+    prisma.auditLog.findFirst({
+      where: { entityId: checklist.id, action: 'checklist.updated' },
+      select: { changes: true },
+    }),
+  ).resolves.toMatchObject({
+    changes: { odometerIn: { from: '1200.5', to: '1150.0' } },
+  });
+  const newPhoto = await uploadPhoto(session);
+  const replaced = await edit(session, checklist.id, {
+    odometerIn: '1160.0',
+    odometerInPhotoId: newPhoto,
+  }).expect(200);
+  expect(dataOf(replaced.body)).toMatchObject({
+    odometerIn: '1160.0',
+    odometerInPhoto: { id: newPhoto },
+  });
 });
 
 async function historicalTrips() {

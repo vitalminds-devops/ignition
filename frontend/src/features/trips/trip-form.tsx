@@ -750,7 +750,6 @@ function TripSteps({
   );
 }
 
-/** BR-28: the photo field still showing the old photo for a changed reading, if any. */
 function OdometerOutFields({
   form,
   csrfToken,

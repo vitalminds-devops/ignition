@@ -7581,7 +7581,7 @@ components:
           maxLength: 2000
     UpdateChecklistRequest:
       type: "object"
-      description: "A changed odometer reading needs a new photo id (AC-30.1). Drivers may edit only their own OPEN checklist and can't set odometerOut here."
+      description: "A changed odometer reading keeps its photo unless a new photo id is sent (AC-30.1). Drivers may edit only their own OPEN checklist and can't set odometerOut here."
       additionalProperties: false
       properties:
         startedAt:

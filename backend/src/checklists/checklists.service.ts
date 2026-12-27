@@ -336,8 +336,8 @@ export class ChecklistsService {
   }
 
   /**
-   * The odometer rules for a correction: a changed reading comes with a new
-   * photo, odometer in stays at or above earlier trips, out at or above in.
+   * The odometer rules for a correction: odometer in stays at or above
+   * earlier trips, out at or above in.
    * Returns the new distance when a reading of a Completed checklist changed.
    */
   private async checkReadings(
