@@ -4420,7 +4420,7 @@ Daily trip checklists (F8).
 
 #### `PATCH /checklists/{checklistId}`: Edit a checklist
 - Permission: `update Checklist`
-- Notes: 403 for a Driver on a Completed checklist. 422 PHOTO_REQUIRED_FOR_READING (a changed reading needs a new photo id), ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list.
+- Notes: 403 for a Driver on a Completed checklist. A changed reading keeps its photo unless a new odometer photo id is sent, which replaces it. 422 ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list.
 - Request:
 ```json
 {
@@ -5415,7 +5415,7 @@ The health routes use the `/api` base URL.
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | A request with the same Idempotency-Key is still running |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | The Idempotency-Key was already used for another endpoint |
 | `ODOMETER_OUT_BELOW_IN` | 422 | Odometer out is below odometer in (AC-28.2) |
-| `PHOTO_REQUIRED_FOR_READING` | 422 | A changed odometer reading needs a new photo (BR-28) |
+| `PHOTO_REQUIRED_FOR_READING` | 422 | Removed (#338): a changed odometer reading no longer needs a new photo |
 | `INVALID_TRANSITION` | 422 | The lifecycle doesn't allow that move (AC-21.4) |
 | `JOB_ORDER_INCOMPLETE` | 422 | Missing fields needed to submit |
 | `JOB_ORDER_LOCKED` | 422 | Completed or Cancelled job orders can't change (BR-21) |
