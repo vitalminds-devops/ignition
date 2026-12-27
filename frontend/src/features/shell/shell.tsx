@@ -212,7 +212,7 @@ function AccountMenu({ session }: { session: Session }) {
               size="sm"
               className="size-7 text-xs"
             />
-            <span className="hidden max-w-40 truncate sm:inline">
+            <span className="hidden max-w-40 truncate lg:inline">
               {fullName}
             </span>
             <span className="sr-only">Account menu</span>

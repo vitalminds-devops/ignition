@@ -91,6 +91,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-17.4 | US-17 | an entered sequence numbers the job order for the year requested; blank assigns the next; a used sequence is refused | TC-17.4 | API, FE unit |
 | AC-17.5 | US-17 | the sequence changes on any status for the year of the date requested, status and approval unchanged, audited; a used sequence is refused | TC-17.5 | API, FE unit |
 | AC-17.6 | US-17 | automatic numbers continue after the highest number used that year | TC-17.6 | API |
+| AC-17.7 | US-17 | one job order exists, and the user lands on it | TC-17.7b, TC-IDEM-01 | API, FE unit |
 | AC-18.1 | US-18 | each line's total and the materials subtotal are computed. The total cost is materials plus other cost | TC-18.1 | Unit, FE unit, API |
 | AC-18.2 | US-18 | the line takes the part's name, unit, and current unit price, and the line is linked to that part | TC-18.2 | FE unit, API |
 | AC-18.3 | US-18 | all changes are saved together, or none are | TC-18.3 | API |
@@ -145,6 +146,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-30.1 | US-30 | the change is saved and audited. A changed odometer reading keeps its photo unless a new one is added | TC-30.1 | API, FE unit |
 | AC-30.2 | US-30 | they see only checklists where they are the driver | TC-30.2 | Unit, API |
 | AC-30.3 | US-30 | it's refused. They can edit their own Open checklist | TC-30.3 | Unit, API |
+| AC-30.4 | US-30 | the save is refused, and the later trip's start and reading are shown | TC-30.4 | API |
 | AC-31.1 | US-31 | the record is saved with the driver set to them | TC-31.1, TC-31.1a | API, E2E |
 | AC-31.2 | US-31 | they see only their own | TC-31.2 | API |
 | AC-32.1 | US-32 | matching records show, and they can create or edit records for any active driver | TC-32.1, TC-31.1a | API |
@@ -329,6 +331,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-17.4 | AC-17.4 | API, FE unit | a create with `numberSeq` 137, then with a sequence already used that year, then with 0, 10000, "12", or 1.5 | the first is `JO-{YYYY}-0137`; the duplicate returns 409 CONFLICT with a `numberSeq` detail "This JO number is already in use." and consumes no number; invalid values return 400. The form sends a filled JO number as `numberSeq`, omits a blank one, hides the field on edit, and shows the duplicate message on the field |
 | TC-17.5 | AC-17.5 | API, FE unit | Change JO number on Draft, Completed, and Cancelled job orders, after the date requested moved to another year, with a used sequence, and as Fleet Officer or Viewer | the number changes for the year of the current date requested; status, approval, and events don't change; the audit log has `job_order.number_changed` with the old and new number; a used sequence returns 409 and leaves the number unchanged; other roles get 403. `allowedActions` includes `changeNumber` on every status only for users who can edit. The Dialog sends `numberSeq`, shows the duplicate message under the field, and stays open |
 | TC-17.6 | AC-17.6 | API | a job order numbered 0137 by hand (on create or by change) above the counter, then one below it | the next automatic number is 0138, and stays after the highest after the lower one |
+| TC-17.7b | AC-17.7 | FE unit | the job order form, whose first save lost its reply | saving again sends the same `Idempotency-Key` and opens the saved job order |
 | TC-17.7 | BR-19 | API, FE unit | a JO number more than 100 after the year's last one, on create and on change; then the counter at 9999 and a create with a blank JO number | the first request returns 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) and succeeds when resent with it; the Change JO number Dialog shows the warning and resends on Confirm. The blank create returns 422 JO_NUMBER_LIMIT on `numberSeq` and leaves the counter at 9999 |
 | TC-18.1 | AC-18.1 | Unit, FE unit, API | a job order in Draft | each line's total and the materials subtotal are computed. The total cost is materials plus other cost (unit: Material and total cost math (Decimal); FE unit: MaterialsEditor live totals rounded like the server) |
 | TC-18.2 | AC-18.2 | FE unit, API | a material line | the line takes the part's name, unit, and current unit price, and the line is linked to that part |
@@ -397,6 +400,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-30.1 | AC-30.1 | API, FE unit | any checklist | the change is saved and audited. A changed odometer reading without a new photo saves and keeps the existing photo; a new photo replaces it; the Edit dialog updates the trip distance as either reading is typed; a correction that makes the trip over 1,000 km is confirmed first and one over 10,000 km is refused; a trip already saved over the limit can be corrected, and its other fields edited; the other odometer rules still apply |
 | TC-30.2 | AC-30.2 | Unit, API | a Driver | they see only checklists where they are the driver (unit: AbilityFactory Driver ownership) |
 | TC-30.3 | AC-30.3 | Unit, API | a Driver | it's refused. They can edit their own Open checklist (unit: AbilityFactory Driver open-only update) |
+| TC-30.4 | AC-30.4 | API | two completed trips of one vehicle | raising the first trip's odometer out above the second's odometer in returns 422 ODOMETER_ABOVE_NEXT with the later reading; the same reading, the latest trip, an unrelated edit, and lowering a reading that is already too high all save |
 
 #### F9. Car wash
 | Test case | Covers | Level | Preconditions | Expected |
@@ -520,7 +524,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-DB-02 | Data model §5 | DB | Vehicle ownership CHECKs reject company fields on personal vehicles and vice versa; fuel consumer CHECK rejects both or neither of vehicle and container |
 | TC-DB-03 | BR-41, data model `DriverLicense` | DB, API | The `driver_licenses` migration, applied to a database holding a driver with an expiry and front and back images, leaves that driver with one non-voided entry holding the same expiry and images, `createdBy` null, and `createdAt` equal to the driver's; `GET /drivers/{id}/licenses` returns it as current |
 | TC-NUM-01 | AC-17.2 | API | 20 parallel job order creates get 20 distinct consecutive numbers, with no retries |
-| TC-IDEM-01 | API conventions | API | Repeating POST /fuel-entries, /checklists, /checklists/{id}/complete, /car-washes, /stock-movements with the same Idempotency-Key within 8 days returns the first response and creates one row |
+| TC-IDEM-01 | API conventions | API | Repeating POST /fuel-entries, /job-orders, /checklists, /checklists/{id}/complete, /car-washes, /stock-movements with the same Idempotency-Key within 8 days returns the first response and creates one row |
 | TC-CONF-01 | API conventions | API | Each warning code returns 422 CONFIRMATION_REQUIRED first and succeeds when resent with that code in `confirmWarnings`; an unrelated code doesn't satisfy it |
 | TC-FILE-01 | ADR-0004 | API | Uploads: over-size and wrong real type (renamed .exe as .pdf, SVG, HTML) rejected; a file of another category or already used is refused by the record (422 FILE_CATEGORY_MISMATCH); unreferenced uploads are removed by the cleanup job after 24 h |
 | TC-FILE-02 | NFR-03 | API | `GET /files/{id}` returns 404 when the caller can't read the owning record (another driver's odometer photo, license images for a Viewer) and sets Content-Disposition and nosniff |
@@ -546,6 +550,8 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-UI-06 | US-06 | FE unit | Vehicle profile: the details card shows above the tabs for Company and Personal vehicles |
 | TC-UI-07 | US-14, US-29, US-32, US-35 | FE unit | Fuel, spare part, car wash, and trip checklist detail pages: fields show in the shared cards with "—" for empty values; long text keeps its line breaks; the fuel card doesn't repeat the header |
 | TC-UI-08 | NFR-11 | E2E | On a 320 px phone, the message about a trip that is still open and the message under a refused photo show in full |
+| TC-UI-09 | AC-38.1, NFR-09 | E2E | At 768 and 820 px wide, the dashboard doesn't scroll sideways, the account menu is fully visible, and every fleet status label shows in full |
+| TC-UI-10 | US-33, US-36 | FE unit | Edit Dialogs for spare parts, vendors, and mechanics send only the changed fields, with an emptied field as null, even when the part was updated while its Dialog was open; saving with no changes closes the Dialog without a request |
 | TC-ANON-01 | NFR-08, BR-41 | API | Anonymizing an inactive driver with a current, a voided, and an edited entry deletes every entry's front and back images and the replaced ones; the entries stay with `front` and `back` null, and `GET /files/{id}` returns 404 for each deleted image |
 | TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |
 
@@ -626,7 +632,7 @@ The Issue step also verifies that a stock movement can link to an open job order
 
 The Milestone 0 J1 runner uses isolated PostgreSQL accounts for the seeded Admin and Driver. The Admin starts with a temporary password so J1 can exercise the forced-change flow before the Admin user-management API is built. The browser reaches both built apps at one HTTPS origin.
 
-J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation. Its Admin steps run as four serial tests (password change, navigation, edit an account, add an account) that share the session from the password change, so each stays well inside the 30 s test timeout and the suite stays within the 20 sign-ins per IP (AC-01.5).
+J1 also checks that the office sidebar keeps its links accessible in icon mode, and that the phone drawer opens and closes during navigation. Its Admin steps run as five serial tests (password change, navigation, tablet layout, edit an account, add an account) that share the session from the password change, so each stays well inside the 30 s test timeout and the suite stays within the 20 sign-ins per IP (AC-01.5).
 
 Every Playwright stack uses the API's limits of 20 sign-ins per IP and 5 per username in 15 minutes (AC-01.5). The role setup project signs in the seeded Admin, Fleet Officer, and Maintenance Officer once. The standard CI suite runs desktop Chromium, Pixel 7, and iPhone 14 as separate parallel jobs with one worker each. Each job has its own database, API, and role sessions. J10 and J11 offline cases require the production build and Chromium. The legacy date fixtures use `DATABASE_URL` for the dedicated loopback Playwright database.
 

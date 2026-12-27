@@ -334,7 +334,7 @@ app/
 ### `/vendors` and `/mechanics`
 - Roles: Admin and Maintenance Officer (manage), Viewer (read)
 - Data: `GET /vendors`, `GET /mechanics` (search, active)
-- Actions: create and edit in a Dialog (§4.15); deactivate and reactivate with a Switch in the edit dialog
+- Actions: create and edit in a Dialog (§4.15); deactivate and reactivate with a Switch in the edit dialog. An edit sends only the changed fields, so it never undoes someone else's change to another field.
 - Legacy `/new` and `/{id}/edit` URLs redirect to their corresponding list.
 - Components: DataTable, Dialog, Form, Switch
 - Stories: US-36
@@ -468,7 +468,7 @@ Rules for every form:
 - **Placeholders:** text inputs show a sample value in the expected shape (plate "ABC 1234", contact "09171234567", amounts "0.00"); free-text fields show a short example. Passwords, dates, and selects have none.
   - Client checks match the server: type and size per category (5 MB, or 10 MB for odometer photos).
   - FILE_TOO_LARGE and FILE_TYPE_NOT_ALLOWED show on the field. A failed upload can be retried without losing the rest of the form.
-- **Idempotency:** fuel, checklist, car wash, and stock movement forms make one UUID when the form opens and send it as `Idempotency-Key` on every retry of that submit.
+- **Idempotency:** fuel, job order, checklist, car wash, and stock movement forms make one UUID when the form opens and send it as `Idempotency-Key` on every retry of that submit.
 - **Money and decimal inputs:** text inputs with `inputmode="decimal"`, sent as decimal strings and never parsed to JS numbers for money. Display uses `Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })`.
 - **Dates:** Popover + Calendar. Values are sent as `YYYY-MM-DD` (Asia/Manila) and timestamps as UTC ISO strings.
 - **Pickers:** Combobox (Command in a Popover) with search for vehicles, drivers, mechanics, parts, and lookups, and only active entries offered (INACTIVE_REFERENCE as a fallback error).
@@ -647,6 +647,8 @@ For an offline trip started through the Outbox, the server uses the phone's capt
 | Default vendor | Combobox | optional | |
 | Remarks | Textarea | ≤ 2000 | |
 | Active | Switch | edit only | |
+
+An edit sends only the fields changed since the Dialog opened, so it never undoes someone else's change to another field.
 
 ### 4.14 Stock movement (Dialog with type tabs)
 | Type | Fields | Validation |
@@ -889,7 +891,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Reduced motion keeps color and opacity changes and drops movement, scale, blur, and pulsing.
 - **Copy.** Use the office's terms (LTO registration, OR/CR, job order, assignment, site area). Buttons name the action and its object ("Add registration period"). No greetings, slogans, exclamation marks, or emoji on working screens.
 - **Office pages:**
-  - Design for 1280 px and wider, with a Sheet for office navigation on phones. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
+  - Design for 1280 px and wider, with a Sheet for office navigation on phones. At tablet widths (768 to 1023 px) the page never scrolls sideways: the header shows only the initials on the account menu, the plate search shrinks, and the fleet status chart sits above its cards. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
   - Make the plate the strongest identifier on vehicle records and keep it visible in the profile header across tabs.
   - The global search in the header jumps to a vehicle by plate (AC-08.3). The header button, or Ctrl/⌘+K, opens a Command dialog that calls `GET /vehicles?q=&pageSize=10` as the user types (plate, brand, or model). Results show the plate chip, brand, and model; choosing one opens `/vehicles/{id}`. With an empty box it lists the last 5 vehicles the user opened from it (kept per user in this browser). Shown only with `read Vehicle`; phones get an icon button.
   - List search fields search as the user types, 300 ms after typing stops, and keep the term in `?q=`. Enter or the search button searches at once.

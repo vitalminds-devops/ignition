@@ -12,7 +12,7 @@
 - **Field-level permissions:** on `Driver`, `birthdate`, `contactNumber`, `licenseFront`, and `licenseBack` are present only for Admin and Fleet Officer, and `licenseNumber` is masked (`••••6789`) for other roles. Reports mask the same fields.
 - **Uploads:** two steps. `POST /files` (multipart, with a `category`) returns a file id; the record's JSON request then references that id. Unreferenced uploads are deleted after 24 hours. A record only accepts files of its own category (`FILE_CATEGORY_MISMATCH`).
 - **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `FUEL_PRICE_UNUSUAL` (fuel price per liter below ₱30.00 or above ₱150.00), `FUEL_ABOVE_PO` (fuel actual amount more than 10% above the PO amount), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km, up to 10,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order), `JO_NUMBER_JUMP` (an entered JO number more than 100 after the year's last one).
-- **Idempotency:** `POST /fuel-entries`, `/checklists`, `/checklists/{checklistId}/complete`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 8 days returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a key reused on another endpoint gets 422 `IDEMPOTENCY_KEY_REUSED`; a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
+- **Idempotency:** `POST /fuel-entries`, `/job-orders`, `/checklists`, `/checklists/{checklistId}/complete`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 8 days returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a key reused on another endpoint gets 422 `IDEMPOTENCY_KEY_REUSED`; a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
 - **Rate limits:** `POST /auth/login`: 5 attempts per 15 minutes per username and 20 per IP, then 429 `RATE_LIMITED`.
 - **Request ids:** send `X-Request-Id` or one is generated; it's echoed on every response and in error bodies.
 - **Manual dates:** Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance period dates must use calendar years 0001–9999. Fuel purchases, car washes, and job order work dates may be dated through today in Asia/Manila. Driver birthdates must precede today. An omitted PATCH field keeps its stored value. When a changed date depends on another field, validation compares it with that field's effective value. Date validation errors identify the field in `details`.
@@ -89,7 +89,7 @@
 | GET | `/fuel-entries/{fuelEntryId}` | Get a fuel entry | `read FuelEntry` | US-15 |
 | PATCH | `/fuel-entries/{fuelEntryId}` | Edit a fuel entry or add its invoice | `update FuelEntry` | US-15 |
 | GET | `/job-orders` | List job orders | `read JobOrder` | US-24, AC-19.2, AC-06.3 |
-| POST | `/job-orders` | Create a job order (Draft) | `create JobOrder` | US-17, US-18, AC-29.2, AC-17.4, AC-17.6 |
+| POST | `/job-orders` | Create a job order (Draft) | `create JobOrder` | US-17, US-18, AC-29.2, AC-17.4, AC-17.6, AC-17.7 |
 | GET | `/job-orders/{jobOrderId}` | Get a job order | `read JobOrder` | US-18, US-24 |
 | PATCH | `/job-orders/{jobOrderId}` | Edit a job order | `update JobOrder` | US-18, AC-21.5, AC-21.6 |
 | POST | `/job-orders/{jobOrderId}/submit` | Submit for approval | `update JobOrder` | US-19 |
@@ -111,7 +111,7 @@
 | GET | `/checklists` | List checklists | `read Checklist` | AC-29.1, AC-30.2 |
 | POST | `/checklists` | File a pre-trip checklist | `create Checklist` | US-27 |
 | GET | `/checklists/{checklistId}` | Get a checklist | `read Checklist` | US-27, US-30 |
-| PATCH | `/checklists/{checklistId}` | Edit a checklist | `update Checklist` | AC-30.1, AC-30.3 |
+| PATCH | `/checklists/{checklistId}` | Edit a checklist | `update Checklist` | AC-30.1, AC-30.3, AC-30.4 |
 | POST | `/checklists/{checklistId}/complete` | Record odometer out | `update Checklist` | US-28 |
 | GET | `/car-washes` | List car washes | `read CarWash` | AC-31.2, AC-32.1 |
 | GET | `/car-washes/vehicle-options` | List vehicle choices for a wash | `create CarWash` | AC-31.1, AC-32.1 |
@@ -2864,7 +2864,7 @@ Job orders (F6).
 - Stories: US-24, AC-19.2, AC-06.3
 
 #### `POST /job-orders`: Create a job order (Draft)
-- Permission: `create JobOrder`
+- Permission: `create JobOrder` · Headers: `Idempotency-Key` (optional)
 - Notes: Number assigned from the per-year counter (AC-17.2) unless `numberSeq` (1–9999) is given; the year is always the year of `dateRequested` (AC-17.1, AC-17.4). An entered `numberSeq` raises the counter so automatic numbers continue after it (AC-17.6). 409 CONFLICT with a `numberSeq` field detail, "This JO number is already in use.", when the number is already used that year. 422 JO_NUMBER_LIMIT (field `numberSeq`) when the next automatic number would pass 9999; enter a number instead. 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST, JO_NUMBER_JUMP). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create.
 - Request:
 ```json
@@ -2985,7 +2985,7 @@ Job orders (F6).
 }
 ```
 - Errors: 400, 401, 403, 409, 422
-- Stories: US-17, US-18, AC-29.2, AC-17.4, AC-17.6
+- Stories: US-17, US-18, AC-29.2, AC-17.4, AC-17.6, AC-17.7
 
 #### `GET /job-orders/{jobOrderId}`: Get a job order
 - Permission: `read JobOrder`
@@ -4427,7 +4427,7 @@ Daily trip checklists (F8).
 
 #### `PATCH /checklists/{checklistId}`: Edit a checklist
 - Permission: `update Checklist`
-- Notes: 403 for a Driver on a Completed checklist. A changed reading keeps its photo unless a new odometer photo id is sent, which replaces it. 422 ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, TRIP_DISTANCE_TOO_HIGH (a changed reading makes the trip over 10,000 km; can't be confirmed), CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list.
+- Notes: 403 for a Driver on a Completed checklist. A changed reading keeps its photo unless a new odometer photo id is sent, which replaces it. 422 ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_ABOVE_NEXT (a raised reading above the odometer in of a trip started later; shows that reading and trip), ODOMETER_OUT_BELOW_IN, TRIP_DISTANCE_TOO_HIGH (a changed reading makes the trip over 10,000 km; can't be confirmed), CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list.
 - Request:
 ```json
 {
@@ -4546,7 +4546,7 @@ Daily trip checklists (F8).
 }
 ```
 - Errors: 400, 401, 403, 404, 422
-- Stories: AC-30.1, AC-30.3
+- Stories: AC-30.1, AC-30.3, AC-30.4
 
 #### `POST /checklists/{checklistId}/complete`: Record odometer out
 - Permission: `update Checklist` · Headers: `Idempotency-Key` (optional)
@@ -5418,7 +5418,7 @@ The health routes use the `/api` base URL.
 | `LICENSE_BEFORE_ISSUE` | 422 | The license that would be current doesn't expire after the driver's issue date (AC-25.3) |
 | `VEHICLE_ALREADY_ASSIGNED` | 422 | The vehicle has another current driver |
 | `ODOMETER_BELOW_PREVIOUS` | 422 | Reading is below the previous reading for that vehicle (AC-14.3, AC-27.4) |
-| `ODOMETER_ABOVE_NEXT` | 422 | A back-dated fuel reading is above the next entry's reading for that vehicle |
+| `ODOMETER_ABOVE_NEXT` | 422 | A back-dated fuel reading is above the next entry's reading for that vehicle, or a corrected trip reading is above a later trip's odometer in (AC-30.4) |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | A request with the same Idempotency-Key is still running |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | The Idempotency-Key was already used for another endpoint |
 | `ODOMETER_OUT_BELOW_IN` | 422 | Odometer out is below odometer in (AC-28.2) |
