@@ -10,7 +10,7 @@ it('runs only the trigger that claims the Manila calendar date', async () => {
       .fn()
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 0 }),
-    update: vi.fn().mockResolvedValue({ id: 'run' }),
+    updateMany: vi.fn().mockResolvedValue({ count: 1 }),
   };
   const service = new JobRunsService(
     { jobRun } as unknown as PrismaClient,

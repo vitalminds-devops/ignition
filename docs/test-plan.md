@@ -73,6 +73,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-13.3 | US-13 | no email is sent | TC-13.3 | Unit, API (job run against Mailpit) |
 | AC-13.4 | US-13 | the failure is logged and retried, and the in-app reminders still work | TC-13.4 | Unit, API (job run against Mailpit) |
 | AC-13.5 | US-13 | only half-hour times from 00:00 to 18:00 are accepted | TC-13.5 | Unit, API, FE unit |
+| AC-13.6 | US-13 | the next half-hour attempt takes over the interrupted run and sends the digest | TC-13.6 | API |
 | AC-14.1 | US-14 | the entry is saved | TC-14.1 | API, E2E |
 | AC-14.2 | US-14 | the odometer reading at fill-up is required | TC-14.2 | API |
 | AC-14.3 | US-14 | the save is refused, and the previous reading and date are shown | TC-14.3 | API |
@@ -301,6 +302,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-13.3 | AC-13.3 | Unit, API (job run against Mailpit) | nothing Expiring soon or Expired | no email is sent (unit: Digest skips when nothing is due) |
 | TC-13.4 | AC-13.4 | Unit, API (job run against Mailpit) | the email service is down | the failure is logged and retried, and the in-app reminders still work (unit: Digest retry and run log) |
 | TC-13.5 | AC-13.5 | Unit, API, FE unit | an Admin sets the send time, or a time after 18:00 is already saved | 18:00 is accepted, and 18:30 and 23:30 are refused; every accepted time falls in the send window; a saved 20:00 reads as 18:00 and the digest sends at 18:00; the form offers only the accepted times |
+| TC-13.6 | AC-13.6 | API | today's reminder run was interrupted by a restart 30 minutes ago | the next tick sends one digest and records it as SENT on attempt 2 |
 
 #### F5. Fuel usage
 | Test case | Covers | Level | Preconditions | Expected |
@@ -527,6 +529,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-AUD-01 | AC-40.1, AC-40.5 | API, DB | Each audited action writes one entry in the same transaction (rolled-back actions write none); the app's database role can't UPDATE or DELETE audit rows |
 | TC-JOB-01 | ADR-0006 | Unit, API | Reminder digest runs once per day even when triggered twice in parallel; FAILED runs retry on the next tick; the run log shows status and attempts |
 | TC-JOB-02 | Tech design §8 | API, DB | The 02:00 Manila job repairs a drifted `derivedStatus`, logs `vehicle.status_drift`, and records before and after values in the audit trail |
+| TC-JOB-03 | ADR-0006, AC-13.6 | API | A run left RUNNING for 15 minutes is taken over once, even when triggered twice in parallel; a newer one is skipped; an attempt that finishes late doesn't overwrite the one that took over |
 | TC-RPT-01 | AC-39.2 | API | Every report type returns a valid .xlsx (opened with exceljs in the test) with the expected sheets and headers; personal fields masked for Viewer and Maintenance Officer |
 | TC-RPT-02 | AC-39.5 | API | Check preview and workbook worksheet order, headers, ordered matching rows, applied filters, the 20-row cap, and empty results. |
 | TC-RPT-03 | AC-39.6 | API | Verify report permissions, personal-field masking, required vehicle and invalid filters, no caching, and unchanged export audit counts. |
@@ -540,6 +543,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-UI-05 | US-17, US-21 | FE unit | Job order detail page: an empty Work section shows "No work recorded yet."; long text keeps its line breaks; People shows only when the timeline has no Created event or can't load |
 | TC-UI-06 | US-06 | FE unit | Vehicle profile: the details card shows above the tabs for Company and Personal vehicles |
 | TC-UI-07 | US-14, US-29, US-32, US-35 | FE unit | Fuel, spare part, car wash, and trip checklist detail pages: fields show in the shared cards with "—" for empty values; long text keeps its line breaks; the fuel card doesn't repeat the header |
+| TC-UI-08 | NFR-11 | E2E | On a 320 px phone, the message about a trip that is still open and the message under a refused photo show in full |
 | TC-ANON-01 | NFR-08, BR-41 | API | Anonymizing an inactive driver with a current, a voided, and an edited entry deletes every entry's front and back images and the replaced ones; the entries stay with `front` and `back` null, and `GET /files/{id}` returns 404 for each deleted image |
 | TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |
 

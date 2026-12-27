@@ -213,7 +213,7 @@ function UploadField({
           </AttachmentMedia>
           <AttachmentContent>
             <AttachmentTitle>{failure.file.name}</AttachmentTitle>
-            <AttachmentDescription role="alert">
+            <AttachmentDescription role="alert" className="whitespace-normal">
               {failure.message}
             </AttachmentDescription>
           </AttachmentContent>
