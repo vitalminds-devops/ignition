@@ -42,6 +42,8 @@ export interface TransitionInput {
   reason?: string;
   dateStarted?: string;
   dateCompleted?: string;
+  /** The version the approver was looking at (AC-20.6). */
+  expectedUpdatedAt?: string;
 }
 
 @Injectable()
@@ -156,10 +158,15 @@ export class JobOrderLifecycleService {
     }
 
     const written = await tx.jobOrder.updateMany({
-      where: { id, status: before.status, updatedAt: before.updatedAt },
+      where: {
+        id,
+        status: before.status,
+        updatedAt: input.expectedUpdatedAt ?? before.updatedAt,
+      },
       data: updates,
     });
-    if (written.count !== 1) throw changed();
+    if (written.count !== 1)
+      throw action === 'approve' ? editedSinceOpened() : changed();
 
     if (action === 'complete' && input.dateCompleted) {
       const movementDate = new Date(input.dateCompleted);
@@ -274,6 +281,13 @@ export class JobOrderLifecycleService {
       message: 'This action is not allowed in the current job order state.',
     });
   }
+}
+
+function editedSinceOpened() {
+  return new ApiException(409, 'JOB_ORDER_STATE_CHANGED', {
+    message:
+      'This job order changed after you opened it. Review the latest version, then approve.',
+  });
 }
 
 function changed(last?: JobOrderAction) {

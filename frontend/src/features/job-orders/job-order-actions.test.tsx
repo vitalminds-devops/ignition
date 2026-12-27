@@ -109,11 +109,58 @@ it('tells the user someone else acted first and reloads the job order (409)', as
   );
   expect(request).toHaveBeenCalledWith('/job-orders/jo-1/approve', {
     method: 'POST',
-    json: {},
+    json: { expectedUpdatedAt: '2026-11-20T01:00:00.000Z' },
     csrfToken: 'csrf',
   });
   expect(client.invalidateQueries).toHaveBeenCalledWith({
     queryKey: ['job-orders'],
+  });
+});
+
+it('sends the version first shown after a background refresh, then the latest once told (AC-20.6)', async () => {
+  const opened = order('FOR_APPROVAL', ['approve']);
+  const edited = { ...opened, updatedAt: '2026-11-20T02:00:00.000Z' };
+  const page = (record: JobOrder) => (
+    <QueryClientProvider client={client}>
+      <JobOrderActions order={record} csrfToken="csrf" />
+    </QueryClientProvider>
+  );
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: vi.fn(),
+    request,
+    upload: vi.fn(),
+  });
+  client = new QueryClient();
+  request
+    .mockRejectedValueOnce(
+      new ApiError(409, {
+        code: 'JOB_ORDER_STATE_CHANGED',
+        message: 'This job order changed after you opened it.',
+      }),
+    )
+    .mockResolvedValueOnce(edited);
+  const { rerender } = render(page(opened));
+  rerender(page(edited));
+
+  await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+  await vi.waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(
+      'This job order changed after you opened it.',
+    ),
+  );
+  expect(request.mock.calls[0]?.[1]).toMatchObject({
+    json: { expectedUpdatedAt: opened.updatedAt },
+  });
+  await vi.waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled(),
+  );
+  // Edited again while they review the version they were told about.
+  rerender(page({ ...edited, updatedAt: '2026-11-20T03:00:00.000Z' }));
+
+  await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(request.mock.calls[1]?.[1]).toMatchObject({
+    json: { expectedUpdatedAt: edited.updatedAt },
   });
 });
 

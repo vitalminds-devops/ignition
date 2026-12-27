@@ -2770,7 +2770,7 @@ paths:
       summary: "Approve"
       tags:
         - "JobOrders"
-      description: "**Permission:** approve JobOrder. **Stories:** AC-20.1, AC-20.3, AC-20.4.\n\nFOR_APPROVAL → APPROVED. 403 FORBIDDEN \"Another approver must approve this job order\" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
+      description: "**Permission:** approve JobOrder. **Stories:** AC-20.1, AC-20.3, AC-20.4, AC-20.6.\n\nFOR_APPROVAL → APPROVED. 403 FORBIDDEN \"Another approver must approve this job order\" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since `expectedUpdatedAt` (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
       x-permission: "approve JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -2779,6 +2779,18 @@ paths:
           schema:
             "$ref": "#/components/schemas/Uuid"
         - "$ref": "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required:
+                - "expectedUpdatedAt"
+              properties:
+                expectedUpdatedAt:
+                  "$ref": "#/components/schemas/Timestamp"
       responses:
         "200":
           description: "OK"
@@ -6737,6 +6749,7 @@ components:
         - "totalCost"
         - "submittedAt"
         - "createdAt"
+        - "updatedAt"
       properties:
         id:
           "$ref": "#/components/schemas/Uuid"
@@ -6765,6 +6778,8 @@ components:
             - "$ref": "#/components/schemas/Timestamp"
             - type: "null"
         createdAt:
+          "$ref": "#/components/schemas/Timestamp"
+        updatedAt:
           "$ref": "#/components/schemas/Timestamp"
     JobOrder:
       type: "object"
