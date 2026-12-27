@@ -173,7 +173,7 @@ describe('an interrupted run (TC-JOB-03)', () => {
     const jobName = 'late-finish-test';
     let finishSecond = (): void => undefined;
     const second = new Promise<'SENT'>((resolve) => {
-      finishSecond = () => resolve('SENT');
+      finishSecond = () => { resolve('SENT'); };
     });
     let secondRun: Promise<unknown> = Promise.resolve();
     await jobs.runOnce(
