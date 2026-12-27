@@ -306,7 +306,7 @@ app/
 - List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Sort by Started, with the newest first by default. Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
 - Detail: trip details and trip notes (tools, remarks, comments) as detail cards, inspection grid (11 items, colored by result), odometer in and out with photo thumbnails (Dialog to enlarge).
 - Detail actions:
-  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading keeps its photo unless a new one is taken, and a Completed checklist's odometer out can be corrected too, with the trip distance updating as either reading is typed. A correction that makes the trip over 1,000 km asks for confirmation first (AC-28.3).
+  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading keeps its photo unless a new one is taken, and a Completed checklist's odometer out can be corrected too, with the trip distance updating as either reading is typed. A correction that makes the trip over 1,000 km asks for confirmation first (AC-28.3); over 10,000 km it's refused on the odometer out (AC-28.4).
   - Complete for the driver: a Dialog with the End trip fields.
   - "Create job order" on flagged checklists → `/job-orders/new?fromChecklist={id}` (AC-29.2).
 - Components: DataTable, Badge, Card, Dialog, *app* InspectionGrid
@@ -624,7 +624,7 @@ On an approved job order, a scope or cost change returns APPROVAL_WILL_RESET as 
 
 For an offline trip started through the Outbox, the server uses the phone's capture timestamp as the start time when the entry syncs.
 
-**End trip** (`POST /checklists/{id}/complete`): odometer out (≥ odometer in) and photo, with the distance shown live. TRIP_DISTANCE_HIGH arrives as a confirmation.
+**End trip** (`POST /checklists/{id}/complete`): odometer out (≥ odometer in) and photo, with the distance shown live. TRIP_DISTANCE_HIGH arrives as a confirmation. A trip over 10,000 km is refused on the phone, before it's sent or queued (AC-28.4).
 
 ### 4.12 Car wash (office Dialog; driver phone page `/m/wash/new`)
 | Field | Input | Validation | Notes |
@@ -767,7 +767,7 @@ flowchart TD
   post -- network error --> keep[Keep values, Retry with the same key] --> post
   post -- 201 --> h2([Home shows End trip])
   end1 --> eo[Odometer out and photo] --> cmp[POST /checklists/id/complete]
-  cmp -- 422 ODOMETER_OUT_BELOW_IN --> eo
+  cmp -- 422 ODOMETER_OUT_BELOW_IN or TRIP_DISTANCE_TOO_HIGH --> eo
   cmp -- 422 CONFIRMATION_REQUIRED TRIP_DISTANCE_HIGH --> cf{Confirm?}
   cf -- Yes --> cmp
   cf -- No --> eo

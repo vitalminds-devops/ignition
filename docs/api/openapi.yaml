@@ -3434,7 +3434,7 @@ paths:
       summary: "Edit a checklist"
       tags:
         - "Checklists"
-      description: "**Permission:** update Checklist. **Stories:** AC-30.1, AC-30.3.\n\n403 for a Driver on a Completed checklist. A changed reading keeps its photo unless a new odometer photo id is sent, which replaces it. 422 ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list."
+      description: "**Permission:** update Checklist. **Stories:** AC-30.1, AC-30.3.\n\n403 for a Driver on a Completed checklist. A changed reading keeps its photo unless a new odometer photo id is sent, which replaces it. 422 ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, TRIP_DISTANCE_TOO_HIGH (a changed reading makes the trip over 10,000 km; can't be confirmed), CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list."
       x-permission: "update Checklist"
       parameters:
         - name: "checklistId"
@@ -3477,7 +3477,7 @@ paths:
       summary: "Record odometer out"
       tags:
         - "Checklists"
-      description: "**Permission:** update Checklist. **Stories:** US-28.\n\n422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt (capturedAt when sent). 422 CAPTURED_AT_OUT_OF_RANGE for a capturedAt in the future (over 5 minutes), more than 7 days old, or before startedAt (BR-39). Idempotency-Key: a repeat returns the first response (AC-42.5)."
+      description: "**Permission:** update Checklist. **Stories:** US-28.\n\n422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, TRIP_DISTANCE_TOO_HIGH (over 10,000 km; can't be confirmed), CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt (capturedAt when sent). 422 CAPTURED_AT_OUT_OF_RANGE for a capturedAt in the future (over 5 minutes), more than 7 days old, or before startedAt (BR-39). Idempotency-Key: a repeat returns the first response (AC-42.5)."
       x-permission: "update Checklist"
       parameters:
         - name: "checklistId"
