@@ -196,6 +196,7 @@ Edge cases and errors
 - **AC-13.3** Given nothing Expiring soon or Expired, when the daily reminder runs, then no email is sent.
 - **AC-13.4** Given the email service is down, when the daily reminder runs, then the failure is logged and retried, and the in-app reminders still work.
 - **AC-13.5** Given an Admin sets the daily reminder time, when they save it, then only half-hour times from 00:00 to 18:00 Asia/Manila are accepted, because the reminder stops sending after 18:00. A later time saved earlier counts as 18:00.
+- **AC-13.6** Given the server restarts while the daily reminder is running, when the next half-hour attempt comes, then it takes over the interrupted run and sends the digest.
 
 Business rules
 - **BR-12** Reminders cover registration, insurance, and (where BR-40 applies) top load of active Company vehicles, and licenses of active drivers. They use the window from BR-09. (Changed by CR 2026-12-22.)
@@ -277,6 +278,7 @@ stateDiagram-v2
 - **AC-20.3** Given two approvers acting on the same job order at once, when both act, then only the first action takes effect, and the second approver sees "This job order was already {approved/returned/cancelled}".
 - **AC-20.4** Given a job order the approver submitted themselves, when they try to approve it, then approval is refused with "Another approver must approve this job order" (BR-20).
 - **AC-20.5** Given a user without the approval permission, then approve and return aren't available and are refused on the server.
+- **AC-20.6** Given a job order that was edited after the approver opened it (receipts don't count), when they approve it, then approval is refused, it stays For approval, and they are asked to review the latest version.
 
 **US-21** As a Maintenance Officer, I want to move a job order through the work so that its status is always current.
 - **AC-21.1** Given an Approved job order, when the officer starts work, then it becomes In progress and the start date is recorded (default today).

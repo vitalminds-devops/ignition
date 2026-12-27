@@ -73,6 +73,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-13.3 | US-13 | no email is sent | TC-13.3 | Unit, API (job run against Mailpit) |
 | AC-13.4 | US-13 | the failure is logged and retried, and the in-app reminders still work | TC-13.4 | Unit, API (job run against Mailpit) |
 | AC-13.5 | US-13 | only half-hour times from 00:00 to 18:00 are accepted | TC-13.5 | Unit, API, FE unit |
+| AC-13.6 | US-13 | the next half-hour attempt takes over the interrupted run and sends the digest | TC-13.6 | API |
 | AC-14.1 | US-14 | the entry is saved | TC-14.1 | API, E2E |
 | AC-14.2 | US-14 | the odometer reading at fill-up is required | TC-14.2 | API |
 | AC-14.3 | US-14 | the save is refused, and the previous reading and date are shown | TC-14.3 | API |
@@ -98,6 +99,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-20.3 | US-20 | only the first action takes effect, and the second approver sees "This job order was already… | TC-20.3 | API |
 | AC-20.4 | US-20 | approval is refused with "Another approver must approve this job order" (BR-20) | TC-20.4 | Unit, API |
 | AC-20.5 | US-20 | approve and return aren't available and are refused on the server | TC-20.5 | Unit, API |
+| AC-20.6 | US-20 | approval is refused, it stays For approval, and they are asked to review the latest version | TC-20.6 | API, Component |
 | AC-21.1 | US-21 | it becomes In progress and the start date is recorded (default today) | TC-21.1 | API, E2E |
 | AC-21.2 | US-21 | it becomes On hold. When they resume, it returns to In progress | TC-21.2 | API |
 | AC-21.3 | US-21 | it becomes Completed, the completing user is recorded, and it's locked against edits | TC-21.3 | API, E2E |
@@ -299,6 +301,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-13.3 | AC-13.3 | Unit, API (job run against Mailpit) | nothing Expiring soon or Expired | no email is sent (unit: Digest skips when nothing is due) |
 | TC-13.4 | AC-13.4 | Unit, API (job run against Mailpit) | the email service is down | the failure is logged and retried, and the in-app reminders still work (unit: Digest retry and run log) |
 | TC-13.5 | AC-13.5 | Unit, API, FE unit | an Admin sets the send time, or a time after 18:00 is already saved | 18:00 is accepted, and 18:30 and 23:30 are refused; every accepted time falls in the send window; a saved 20:00 reads as 18:00 and the digest sends at 18:00; the form offers only the accepted times |
+| TC-13.6 | AC-13.6 | API | today's reminder run was interrupted by a restart 30 minutes ago | the next tick sends one digest and records it as SENT on attempt 2 |
 
 #### F5. Fuel usage
 | Test case | Covers | Level | Preconditions | Expected |
@@ -333,6 +336,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-20.3 | AC-20.3 | API | two approvers acting on the same job order at once | only the first action takes effect, and the second approver sees "This job order was already {approved/returned/cancelled}" |
 | TC-20.4 | AC-20.4 | Unit, API | a job order the approver submitted themselves | approval is refused with "Another approver must approve this job order" (BR-20) (unit: AbilityFactory self-approval rule) |
 | TC-20.5 | AC-20.5 | Unit, API | a user without the approval permission | approve and return aren't available and are refused on the server (unit: AbilityFactory: no approval flag) |
+| TC-20.6 | AC-20.6 | API, Component | a job order that was edited after the approver opened it | approving the version they saw returns 409 JOB_ORDER_STATE_CHANGED and it stays For approval; approving the latest version works; the detail page and the list send the version first shown, and the latest one only after the approver was told |
 | TC-21.1 | AC-21.1 | API, E2E | an Approved job order | it becomes In progress and the start date is recorded (default today) |
 | TC-21.2 | AC-21.2 | API | a job order In progress | it becomes On hold. When they resume, it returns to In progress |
 | TC-21.3 | AC-21.3 | API, E2E | a job order In progress | it becomes Completed, the completing user is recorded, and it's locked against edits |
@@ -523,6 +527,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-AUD-01 | AC-40.1, AC-40.5 | API, DB | Each audited action writes one entry in the same transaction (rolled-back actions write none); the app's database role can't UPDATE or DELETE audit rows |
 | TC-JOB-01 | ADR-0006 | Unit, API | Reminder digest runs once per day even when triggered twice in parallel; FAILED runs retry on the next tick; the run log shows status and attempts |
 | TC-JOB-02 | Tech design §8 | API, DB | The 02:00 Manila job repairs a drifted `derivedStatus`, logs `vehicle.status_drift`, and records before and after values in the audit trail |
+| TC-JOB-03 | ADR-0006, AC-13.6 | API | A run left RUNNING for 15 minutes is taken over once, even when triggered twice in parallel; a newer one is skipped; an attempt that finishes late doesn't overwrite the one that took over |
 | TC-RPT-01 | AC-39.2 | API | Every report type returns a valid .xlsx (opened with exceljs in the test) with the expected sheets and headers; personal fields masked for Viewer and Maintenance Officer |
 | TC-RPT-02 | AC-39.5 | API | Check preview and workbook worksheet order, headers, ordered matching rows, applied filters, the 20-row cap, and empty results. |
 | TC-RPT-03 | AC-39.6 | API | Verify report permissions, personal-field masking, required vehicle and invalid filters, no caching, and unchanged export audit counts. |

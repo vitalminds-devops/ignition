@@ -104,6 +104,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Job order lifecycle (F6):**
   - One transition table in `job-orders` defines the allowed (from, action) → to pairs, who may do each, and which fields reset approval (AC-21.5).
   - Every transition is a conditional update (`where: { id, status: expectedFrom }`). Zero rows updated means someone else acted first, which returns 409 `JOB_ORDER_STATE_CHANGED` (AC-20.3).
+  - Approve sends the `updatedAt` the approver saw as `expectedUpdatedAt`, checked in the same conditional update, so an edited job order is never approved unseen (AC-20.6).
 - **Assignments (BR-24):**
   - Partial unique indexes on `(driver_id) WHERE ended_at IS NULL` and `(vehicle_id) WHERE ended_at IS NULL` guarantee one current assignment per driver and per vehicle.
   - The form sends the version it saw. A mismatch returns 409 `ASSIGNMENT_CHANGED` (AC-26.4).
@@ -181,7 +182,7 @@ sequenceDiagram
   A->>W: Approve
   W->>API: POST /job-orders/{id}/approve
   API->>API: CASL: approve JobOrder (not own submission)
-  API->>D: BEGIN; UPDATE status=APPROVED WHERE id AND status=FOR_APPROVAL
+  API->>D: BEGIN; UPDATE status=APPROVED WHERE id AND status=FOR_APPROVAL AND updatedAt=expected
   alt 0 rows updated
     API-->>W: 409 JOB_ORDER_STATE_CHANGED
   else updated
@@ -276,7 +277,7 @@ sequenceDiagram
   participant M as MailSender (SMTP)
   C->>R: runDailyDigest(today)
   R->>D: INSERT job_runs (reminder-digest, date) ON CONFLICT DO NOTHING
-  R->>D: Skip if today's run is SENT or NOTHING_TO_SEND
+  R->>D: Skip if today's run is SENT, NOTHING_TO_SEND, or RUNNING for under 15 min
   R->>D: Expiring and expired periods and licenses (each driver's current license, BR-41; window from settings)
   alt nothing due
     R->>D: Mark run NOTHING_TO_SEND
@@ -298,11 +299,11 @@ sequenceDiagram
 - Reuse the workflow's form or confirmation surface when available. For an immediate action, show first-use guidance before invoking the original handler. Continue calls the same handler through explicit user input and preserves the workflow's permission checks, confirmation prompts, and audit behavior. Closing or replaying guidance by itself leaves the workflow untouched.
 
 ## 8. Background jobs
-All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr/0006-in-process-jobs.md)), log start, end, and outcome, and record runs in `job_runs`.
+All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr/0006-in-process-jobs.md)), log start, end, and outcome, and record runs in `job_runs`. A run still marked `RUNNING` 15 minutes after it started was cut off by a restart, so the next trigger that day takes it over as a new attempt (AC-13.6). If the restart came after the email went out but before the run was recorded, a second digest is sent: a repeated reminder is better than a missed one. A digest run cut off at the last trigger of the day (18:00) isn't retried. A nightly job runs again the next night.
 
 | Job | Trigger or schedule | What it does | Idempotency |
 |---|---|---|---|
-| Reminder digest | The reminder send time from settings (default 07:00 Asia/Manila), then every 30 min until 18:00 if not yet sent | Builds and emails the expiry digest (F4) | One `job_runs` row per (job, date); skips once SENT or NOTHING_TO_SEND |
+| Reminder digest | The reminder send time from settings (default 07:00 Asia/Manila), then every 30 min until 18:00 if not yet sent | Builds and emails the expiry digest (F4) | One `job_runs` row per (job, date); skips once SENT or NOTHING_TO_SEND, or while a run under 15 minutes old is RUNNING |
 | Vehicle status check | 02:00 daily | Recalculates every vehicle's derived status. Changes add a system audit entry and log `vehicle.status_drift` | Pure recalculation |
 | Session cleanup | 03:00 daily | Deletes sessions expired more than 7 days ago | Delete by date |
 | Orphan upload cleanup | 03:30 daily | Deletes files on the volume older than 24 h that no record references (left by failed saves) | Delete by reference check |

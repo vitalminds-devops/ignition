@@ -389,7 +389,7 @@ it('shows permitted approval buttons in the list and keeps the other actions in 
   await waitFor(() =>
     expect(request).toHaveBeenCalledWith('/job-orders/jo-1/approve', {
       method: 'POST',
-      json: {},
+      json: { expectedUpdatedAt: '2026-11-20T01:00:00.000Z' },
       csrfToken: 'csrf',
     }),
   );
