@@ -408,7 +408,8 @@ app/
 - Data: the outbox on the phone (IndexedDB), only the signed-in driver's entries (BR-38). No API reads; Send now runs the outbox send.
 - Layout: two groups, **Waiting to send** and **Needs attention**, oldest first. Each entry shows its kind (Start trip, End trip, Car wash), plate, and capture time; a Needs attention entry also shows the reason (the server's message and field details).
 - Actions:
-  - **Send now** (top): sends waiting entries. If the session has expired, shows "Sign in to send. Your entries stay on this phone." with a link to `/login` (AC-43.3).
+  - **Send now** (top): sends waiting entries. If the session has expired, shows "Sign in to send. Your entries stay on this phone." with a link to `/login` (AC-43.3). If some entries couldn't be sent yet, shows "Some entries couldn't be sent yet. They stay on this phone."
+  - **Retry** (Needs attention, after a capture time ahead of the server or repeated server errors): sends the same entry again, without editing it (AC-42.7).
   - **Edit** (Needs attention): opens the same form prefilled (`/m/trips/new?entry={localId}`, `/m/trips/end?entry={localId}`, or `/m/wash/new?entry={localId}`). Saving puts the entry back in Waiting to send, in its original place, with a new Idempotency-Key, and uploads its photos again.
   - **Discard** (any entry): AlertDialog "Discard this entry? It will not be sent." Discarding a start trip that has a waiting end trip says so and discards both.
 - Empty: "Nothing waiting. Everything you filed has been sent."
