@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { expect, it } from 'vitest';
 import { REHEARSAL_TABLE_LOCK } from '../scripts/migration/rehearsal.js';
@@ -59,7 +59,7 @@ it('uses stored dates for partial PATCH and accepts clearing an editable date', 
   const before = () => prisma.jobOrder.findUniqueOrThrow({ where: { id } });
   const saved = await before();
   for (const field of ['dateStarted', 'dateCompleted'] as const) {
-    for (const date of ['0000-01-01', '9999-12-31']) {
+    for (const date of ['0000-01-01', '1999-12-31', '9999-12-31']) {
       const refused = await patch({ [field]: date }).expect(400);
       expect(errorOf(refused.body).details).toContainEqual(
         expect.objectContaining({ field }),
@@ -67,12 +67,47 @@ it('uses stored dates for partial PATCH and accepts clearing an editable date', 
       await expect(before()).resolves.toEqual(saved);
     }
   }
-  await patch({ dateStarted: '0001-01-01' }).expect(200);
-  const earliest = await patch({ dateCompleted: '0001-01-01' }).expect(200);
+  await patch({ dateStarted: '2000-01-01' }).expect(200);
+  const earliest = await patch({ dateCompleted: '2000-01-01' }).expect(200);
   expect(dataOf(earliest.body)).toMatchObject({
-    dateStarted: '0001-01-01',
-    dateCompleted: '0001-01-01',
+    dateStarted: '2000-01-01',
+    dateCompleted: '2000-01-01',
   });
+});
+
+it('limits a new or changed date requested to 2000 through Manila today (TC-BR-43)', async () => {
+  pinClock(new Date('2026-11-29T16:00:00.000Z'));
+  const [vehicle, session] = await Promise.all([
+    createCompanyVehicle(prisma),
+    sessionFor(),
+  ]);
+  const create = (dateRequested: string) =>
+    http().post(orders).set(session).send({
+      serviceType: 'REPAIR',
+      vehicleId: vehicle.id,
+      dateRequested,
+      complaint: 'Dates',
+    });
+  const { id } = dataOf((await create('2026-11-30').expect(201)).body) as {
+    id: string;
+  };
+  const patch = (json: object) =>
+    http().patch(`${orders}/${id}`).set(session).send(json);
+  for (const dateRequested of ['1999-12-31', '2026-12-01']) {
+    for (const request of [create(dateRequested), patch({ dateRequested })]) {
+      const response = await request.expect(400);
+      expect(errorOf(response.body).details).toMatchObject([
+        { field: 'dateRequested' },
+      ]);
+    }
+  }
+  await prisma.jobOrder.update({
+    where: { id },
+    data: { dateRequested: new Date('2099-01-01') },
+  });
+  await patch({ dateRequested: '2099-01-01', remarks: 'Old record' }).expect(
+    200,
+  );
 });
 
 it('refuses personal and disposed vehicles and unavailable references', async () => {
@@ -101,7 +136,7 @@ it('refuses personal and disposed vehicles and unavailable references', async ()
   const input = {
     serviceType: 'REPAIR',
     complaint: 'Ineligible vehicle',
-    dateRequested: '2059-01-01',
+    dateRequested: '2009-01-01',
   };
   const create = (vehicleId: string, refs = {}) =>
     http()
@@ -121,7 +156,7 @@ it('refuses personal and disposed vehicles and unavailable references', async ()
   expect(
     errorOf((await create(company.id, { mechanicId: randomUUID() })).body).code,
   ).toBe('INACTIVE_REFERENCE');
-  expect(await prisma.documentCounter.count({ where: { year: 2059 } })).toBe(0);
+  expect(await prisma.documentCounter.count({ where: { year: 2009 } })).toBe(0);
 });
 
 it('creates twenty concurrent consecutive draft orders and restarts numbering each year', async () => {
@@ -132,7 +167,7 @@ it('creates twenty concurrent consecutive draft orders and restarts numbering ea
   const body = {
     serviceType: 'REPAIR',
     vehicleId: vehicle.id,
-    dateRequested: '2050-01-01',
+    dateRequested: '2000-01-01',
     complaint: 'Test complaint',
   };
   const create = (dateRequested: string) =>
@@ -163,11 +198,11 @@ it('creates twenty concurrent consecutive draft orders and restarts numbering ea
   expect(numbers).toEqual(
     Array.from(
       { length: 20 },
-      (_, index) => 'JO-2050-' + String(index + 1).padStart(4, '0'),
+      (_, index) => 'JO-2000-' + String(index + 1).padStart(4, '0'),
     ),
   );
-  const nextYear = await create('2051-01-01');
-  expect(dataOf(nextYear.body)).toMatchObject({ number: 'JO-2051-0001' });
+  const nextYear = await create('2001-01-01');
+  expect(dataOf(nextYear.body)).toMatchObject({ number: 'JO-2001-0001' });
 });
 
 // Sign-in is rate limited per IP (20 per 15 minutes), so the numbering tests share one session.
@@ -227,23 +262,23 @@ const numberOf = (response: { body: unknown }) =>
 
 it('numbers a job order from an entered sequence and continues automatic numbers after it (AC-17.4, AC-17.6)', async () => {
   const create = await numberedCreate();
-  expect(numberOf(await create(2061, 137))).toBe('JO-2061-0137');
-  expect(numberOf(await create(2061))).toBe('JO-2061-0138');
-  expect(numberOf(await create(2061, 3))).toBe('JO-2061-0003');
-  expect(numberOf(await create(2061))).toBe('JO-2061-0139');
+  expect(numberOf(await create(2011, 137))).toBe('JO-2011-0137');
+  expect(numberOf(await create(2011))).toBe('JO-2011-0138');
+  expect(numberOf(await create(2011, 3))).toBe('JO-2011-0003');
+  expect(numberOf(await create(2011))).toBe('JO-2011-0139');
 });
 
 it('refuses a sequence already used that year without consuming a number', async () => {
   const create = await numberedCreate();
-  await create(2062, 50);
-  const duplicate = await create(2062, 50, 409);
+  await create(2012, 50);
+  const duplicate = await create(2012, 50, 409);
   expect(errorOf(duplicate.body)).toMatchObject({
     code: 'CONFLICT',
     details: [
       { field: 'numberSeq', message: 'This JO number is already in use.' },
     ],
   });
-  expect(numberOf(await create(2062))).toBe('JO-2062-0051');
+  expect(numberOf(await create(2012))).toBe('JO-2012-0051');
 });
 
 it('refuses a duplicate number on change and keeps the old one', async () => {
@@ -251,8 +286,8 @@ it('refuses a duplicate number on change and keeps the old one', async () => {
     numberedCreate(),
     numberingOfficer(),
   ]);
-  await create(2063, 10);
-  const { id } = dataOf((await create(2063, 11)).body) as { id: string };
+  await create(2013, 10);
+  const { id } = dataOf((await create(2013, 11)).body) as { id: string };
   const duplicate = await http()
     .post(`${orders}/${id}/number`)
     .set(session)
@@ -265,7 +300,7 @@ it('refuses a duplicate number on change and keeps the old one', async () => {
     ],
   });
   const kept = await http().get(`${orders}/${id}`).set(session).expect(200);
-  expect(numberOf(kept)).toBe('JO-2063-0011');
+  expect(numberOf(kept)).toBe('JO-2013-0011');
 });
 
 it('changes the number for the year of the current date requested (AC-17.5, AC-17.6)', async () => {
@@ -273,19 +308,19 @@ it('changes the number for the year of the current date requested (AC-17.5, AC-1
     numberedCreate(),
     numberingOfficer(),
   ]);
-  const { id } = dataOf((await create(2061)).body) as { id: string };
+  const { id } = dataOf((await create(2011)).body) as { id: string };
   await http()
     .patch(`${orders}/${id}`)
     .set(session)
-    .send({ dateRequested: '2064-01-01' })
+    .send({ dateRequested: '2014-01-01' })
     .expect(200);
   const changed = await http()
     .post(`${orders}/${id}/number`)
     .set(session)
     .send({ numberSeq: 7 })
     .expect(200);
-  expect(numberOf(changed)).toBe('JO-2064-0007');
-  expect(numberOf(await create(2064))).toBe('JO-2064-0008');
+  expect(numberOf(changed)).toBe('JO-2014-0007');
+  expect(numberOf(await create(2014))).toBe('JO-2014-0008');
 });
 
 it('asks to confirm a JO number far after the last one, on create and change', async () => {
@@ -296,7 +331,7 @@ it('asks to confirm a JO number far after the last one, on create and change', a
   const body = {
     serviceType: 'REPAIR',
     vehicleId: vehicle.id,
-    dateRequested: '2065-03-01',
+    dateRequested: '2015-03-01',
     complaint: 'Paper job order',
   };
   const warned = await http()
@@ -325,24 +360,24 @@ it('asks to confirm a JO number far after the last one, on create and change', a
     .set(session)
     .send({ numberSeq: 202, confirmWarnings: ['JO_NUMBER_JUMP'] })
     .expect(200);
-  expect(numberOf(changed)).toBe('JO-2065-0202');
+  expect(numberOf(changed)).toBe('JO-2015-0202');
 });
 
 it('refuses an automatic number past JO-YYYY-9999', async () => {
   const create = await numberedCreate();
-  await create(2066, 9999);
-  const refused = await create(2066, undefined, 422);
+  await create(2016, 9999);
+  const refused = await create(2016, undefined, 422);
   expect(errorOf(refused.body)).toMatchObject({
     code: 'JO_NUMBER_LIMIT',
     details: [{ field: 'numberSeq' }],
   });
-  expect(numberOf(await create(2066, 1))).toBe('JO-2066-0001');
+  expect(numberOf(await create(2016, 1))).toBe('JO-2016-0001');
 });
 
 it('rejects an invalid sequence', async () => {
   const create = await numberedCreate();
   for (const numberSeq of [0, 10000, '12', 1.5])
-    await create(2062, numberSeq, 400);
+    await create(2012, numberSeq, 400);
 });
 
 it('lets a job-order create finish after the rehearsal lock and preserves the counter floor', async () => {
@@ -350,7 +385,7 @@ it('lets a job-order create finish after the rehearsal lock and preserves the co
     createCompanyVehicle(prisma),
     sessionFor(),
   ]);
-  const year = randomInt(2100, 2600);
+  const year = 2017;
   await prisma.documentCounter.create({
     data: { type: 'JOB_ORDER', year, lastValue: 10 },
   });
@@ -460,14 +495,14 @@ it('requires odometer confirmation without consuming a number and preserves the 
     vehicleId: vehicle.id,
     serviceType: 'REPAIR',
     complaint: 'Test odometer',
-    dateRequested: '2054-01-02',
+    dateRequested: '2004-01-02',
   };
   const baseline = await http()
     .post(orders)
     .set(session)
     .send({ ...input, odometer: '15000.0' })
     .expect(201);
-  expect(dataOf(baseline.body)).toMatchObject({ number: 'JO-2054-0001' });
+  expect(dataOf(baseline.body)).toMatchObject({ number: 'JO-2004-0001' });
   const refused = await http()
     .post(orders)
     .set(session)
@@ -487,20 +522,20 @@ it('requires odometer confirmation without consuming a number and preserves the 
     })
     .expect(201);
   const { id } = dataOf(confirmed.body) as { id: string };
-  expect(dataOf(confirmed.body)).toMatchObject({ number: 'JO-2054-0002' });
+  expect(dataOf(confirmed.body)).toMatchObject({ number: 'JO-2004-0002' });
   const edit = await http()
     .patch(orders + '/' + id)
     .set(session)
-    .send({ dateRequested: '2055-01-01' })
+    .send({ dateRequested: '2005-01-01' })
     .expect(200);
   expect(dataOf(edit.body)).toMatchObject({
-    number: 'JO-2054-0002',
-    dateRequested: '2055-01-01',
+    number: 'JO-2004-0002',
+    dateRequested: '2005-01-01',
   });
   await http()
     .patch(orders + '/' + id)
     .set(session)
-    .send({ number: 'JO-2055-9999' })
+    .send({ number: 'JO-2005-9999' })
     .expect(400);
   await http()
     .post(orders)
@@ -547,7 +582,7 @@ it('uses the stock part snapshot on creation and preserves it when the part late
     vehicleId: vehicle.id,
     serviceType: 'REPAIR',
     complaint: 'Test snapshots',
-    dateRequested: '2056-01-01',
+    dateRequested: '2006-01-01',
   };
   const material = {
     sparePartId: part.id,
@@ -658,7 +693,7 @@ it('prices a new linked line using the current part price when a draft is stale'
     vehicleId: vehicle.id,
     serviceType: 'REPAIR',
     complaint: 'Stale material price',
-    dateRequested: '2056-01-01',
+    dateRequested: '2006-01-01',
   };
   const line = {
     sparePartId: part.id,
@@ -710,7 +745,7 @@ it('filters the approval queue by eligibility and excludes the current approverâ
     vehicleId: vehicle.id,
     serviceType: 'REPAIR',
     complaint: 'Approval fixture',
-    dateRequested: '2057-01-01',
+    dateRequested: '2007-01-01',
     otherCost: '150.00',
   };
   const create = () => http().post(orders).set(session).send(input).expect(201);
@@ -785,7 +820,7 @@ it('links stock only to open job orders on the same vehicle', async () => {
       },
     }),
   ]);
-  const date = '2058-01-01';
+  const date = '2008-01-01';
   const order = await http()
     .post(orders)
     .set(session)
@@ -863,7 +898,7 @@ it('computes material totals and keeps existing lines if replacement validation 
     .send({
       serviceType: 'MAINTENANCE',
       vehicleId: vehicle.id,
-      dateRequested: '2050-02-01',
+      dateRequested: '2000-02-01',
       complaint: 'Test service',
       materials: [material],
       otherCost: '2.00',
@@ -907,7 +942,7 @@ it('creates a Draft job order linked to a flagged checklist (TC-29.2)', async ()
     vehicleId: vehicle.id,
     driverId: driver.id,
     odometer: '1000.0',
-    dateRequested: '2058-01-01',
+    dateRequested: '2008-01-01',
     complaint: 'From trip checklist: Brakes: Bad',
     sourceChecklistId: checklist.id,
   };

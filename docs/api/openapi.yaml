@@ -7,7 +7,7 @@ info:
     name: "Proprietary"
   description: "REST API for Ignition (Vehicle Management System). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md."
   x-write-validation:
-    manualDates: "Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance dates use years 0001 through 9999. Fuel purchases, car washes, and job order work dates may be dated through today in Asia/Manila. Driver birthdates must precede today. Date errors include the affected field."
+    manualDates: "Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance dates use years 0001 through 9999. Fuel purchases, car washes, stock movements, and job order dates, including the date requested, may be dated through today in Asia/Manila. Job order, stock movement, trip, and car wash dates start at 2000-01-01 (BR-43). Drivers must be at least 18, and a license issue date must follow the birthdate and not be in the future (BR-44). Unchanged stored dates are not checked again. Date errors include the affected field."
     jobOrderDates: "Start defaults to Manila today. Complete requires a stored start on or before the completion date. PATCH compares changed dates with effective stored values and supports explicit null where the request schema permits it."
     tripDates: "A manual trip start cannot be after server time or recorded completion. An online end attempted before a recorded start returns TRIP_START_IN_FUTURE. Offline replay retains capturedAt and may return CAPTURED_AT_OUT_OF_RANGE with detail code FUTURE, EXPIRED, or BEFORE_START."
 servers:

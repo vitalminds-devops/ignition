@@ -405,11 +405,11 @@ it('bounds the normalized license on create and PATCH', async () => {
   ).resolves.toMatchObject({ licenseKey: corrected.toUpperCase() });
 });
 
-it('requires a supported date before Manila today for a birthdate', async () => {
+it('requires a driver to be at least 18 on Manila today (TC-BR-44)', async () => {
   clockNow = new Date('2026-11-29T16:00:00.000Z');
   const session = await sessionFor('FLEET_OFFICER');
   const input = await driverBody(session);
-  const disallowed = ['2026-11-30', '2026-12-01', '0000-01-01', '9999-12-31'];
+  const disallowed = ['2008-12-01', '2026-12-01', '0000-01-01', '9999-12-31'];
   for (const birthdate of disallowed) {
     const rejected = await http()
       .post(drivers)
@@ -423,7 +423,7 @@ it('requires a supported date before Manila today for a birthdate', async () => 
   const accepted = await http()
     .post(drivers)
     .set(session)
-    .send({ ...input, birthdate: '2026-11-29' })
+    .send({ ...input, birthdate: '2008-11-30' })
     .expect(201);
   const { id } = dataOf(accepted.body) as DriverBody;
   const patch = (birthdate: string) =>
@@ -436,7 +436,7 @@ it('requires a supported date before Manila today for a birthdate', async () => 
   }
   await expect(
     prisma.driver.findUniqueOrThrow({ where: { id } }),
-  ).resolves.toMatchObject({ birthdate: new Date('2026-11-29') });
+  ).resolves.toMatchObject({ birthdate: new Date('2008-11-30') });
   expect(dataOf((await patch('0001-01-01').expect(200)).body)).toMatchObject({
     birthdate: '0001-01-01',
   });
@@ -470,8 +470,54 @@ it('refuses an expiry date on or before the issue date (TC-25.3)', async () => {
     .send({ licenseIssuedOn: '2034-02-01' })
     .expect(400);
   expect(errorOf(lateIssue.body).details).toEqual([
-    expect.objectContaining({ field: 'licenseIssuedOn' }),
+    expect.objectContaining({
+      field: 'licenseIssuedOn',
+      message: "The issue date must be before the current license's expiry.",
+    }),
   ]);
+});
+
+it('requires a license issued after birth and not in the future, for changed dates only (TC-BR-44)', async () => {
+  clockNow = new Date('2026-11-29T16:00:00.000Z');
+  const session = await sessionFor('FLEET_OFFICER');
+  const input = await driverBody(session, { birthdate: '1990-05-20' });
+  for (const licenseIssuedOn of ['1990-05-20', '2026-12-01']) {
+    const response = await http()
+      .post(drivers)
+      .set(session)
+      .send({ ...input, licenseIssuedOn })
+      .expect(400);
+    expect(errorOf(response.body).details).toMatchObject([
+      { field: 'licenseIssuedOn' },
+    ]);
+  }
+  const created = await http()
+    .post(drivers)
+    .set(session)
+    .send({ ...input, licenseIssuedOn: '2007-01-10' })
+    .expect(201);
+  const { id } = dataOf(created.body) as DriverBody;
+  const patch = (json: object) =>
+    http().patch(`${drivers}/${id}`).set(session).send(json);
+  const future = await patch({ licenseIssuedOn: '2026-12-01' }).expect(400);
+  expect(errorOf(future.body).details).toMatchObject([
+    { field: 'licenseIssuedOn' },
+  ]);
+  const late = await patch({ birthdate: '2007-01-10' }).expect(400);
+  expect(errorOf(late.body).details).toMatchObject([{ field: 'birthdate' }]);
+
+  await prisma.driver.update({
+    where: { id },
+    data: {
+      birthdate: new Date('2015-01-01'),
+      licenseIssuedOn: new Date('2014-01-01'),
+    },
+  });
+  await patch({
+    firstName: 'Jose',
+    birthdate: '2015-01-01',
+    licenseIssuedOn: '2014-01-01',
+  }).expect(200);
 });
 
 it('changes the expiry and images only through the license history (AC-47.5)', async () => {

@@ -15,6 +15,10 @@ import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
 import type { WarningCode } from '#src/common/confirmations.js';
+import {
+  EARLIEST_WORK_DAY,
+  TOO_EARLY_MESSAGE,
+} from '#src/common/field-error.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { FilesService } from '#src/files/files.service.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
@@ -70,6 +74,8 @@ function assertManualStart(start: Date, now: Date): void {
       'startedAt',
       'Choose a trip start at or before the current time.',
     );
+  if (start < manilaMidnight(EARLIEST_WORK_DAY))
+    throw invalid('startedAt', TOO_EARLY_MESSAGE);
 }
 
 export interface VehicleChoice extends VehicleRef {

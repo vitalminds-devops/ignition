@@ -317,6 +317,7 @@ Business rules
 - **BR-21** Completed and Cancelled job orders are read-only, except that receipts can still be added to Completed ones and the number can be changed on both (BR-19). (Changed by CR 2026-12-17.)
 - **BR-22** When a job order is completed, every material line linked to a stock part issues its quantity from stock, recorded in the ledger against the vehicle and job order (F10). Only the quantity not already issued to the job order by hand is issued, net of returns; a return counts against the vehicle's latest issues of that part first. (Decided by the dev on 2026-12-28, #382.) A linked part that was deactivated after it was added is still issued. Completion is refused if any linked part doesn't have enough stock for what's left to issue, and the short parts are listed. Cancelled job orders never touch stock.
 - **BR-23** Each lifecycle change records who did it, when, and any note or reason.
+- **BR-43** No job order, stock movement, trip, or car wash can be dated before 1 January 2000. A job order's date requested and a stock movement's date can't be in the future (Asia/Manila), like the other work dates. The limits apply to new and changed dates only, so older records stay editable. (Decided by the dev on 2026-12-28, #383.)
 
 Edge cases and errors
 - The vehicle on an open job order is Disposed → refused (BR-07 edge case).
@@ -353,6 +354,7 @@ Business rules
 - **BR-24** A driver has at most one current vehicle, and a vehicle has at most one current driver.
 - **BR-25** Drivers aren't deleted, only deactivated. Assignment history is never deleted.
 - **BR-26** A Driver user is linked to one driver record (AC-03.3). Their "own" records are those where they are the driver.
+- **BR-44** A driver is at least 18 years old today (Asia/Manila). A license issue date is after the birthdate and not in the future. The limits apply to new and changed dates only, so older records stay editable. (Decided by the dev on 2026-12-28, #383.)
 - **BR-41** A driver's current license is their non-voided license entry with the latest expiry date. License entries are never deleted, and voiding needs a reason. License number, type, and issue date belong to the driver, not to an entry. (Added by CR 2026-12-22.)
 
 Edge cases and errors
@@ -530,7 +532,7 @@ Edge cases and errors
 ### Create and edit validation
 
 - Assignment and release notes accept up to 500 characters. Transfer history retains the full note and destination plate.
-- Manual fuel, wash, and job order work dates are limited to today in Asia/Manila. Driver birthdates must be before today. Job order completion requires a start date and can occur on the same day as the start.
+- Manual fuel, wash, stock movement, and job order dates, including the date requested, are limited to today in Asia/Manila. Job order, stock, trip, and wash dates start at 2000 (BR-43), and drivers are at least 18 (BR-44). Job order completion requires a start date and can occur on the same day as the start.
 - A trip start correction must preserve the recorded completion and later trips' odometer comparisons. When an accepted offline start is ahead of server time, the driver can finish online once the server reaches that start.
 - A mobile entry keeps its original capture time and submission key during recovery. Drivers can retry future captures. For expired captures, captures before the trip start, or an upload the server cannot confirm is safe to reuse, they can keep or discard the draft and contact the office for correction.
 | ID | Category | Requirement |

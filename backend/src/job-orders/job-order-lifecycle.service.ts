@@ -10,7 +10,7 @@ import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
-import { assertDayAtMost, invalidField } from '#src/common/field-error.js';
+import { assertWorkDay, invalidField } from '#src/common/field-error.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
 import { toDay } from '#src/compliance/compliance-view.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
@@ -122,7 +122,7 @@ export class JobOrderLifecycleService {
       case 'start': {
         const today = manilaDate(now);
         const start = input.dateStarted ?? today;
-        assertDayAtMost(start, today, 'dateStarted');
+        assertWorkDay(start, today, 'dateStarted');
         if (before.dateCompleted && start > toDay(before.dateCompleted)) {
           throw invalidField(
             'dateStarted',
@@ -149,7 +149,7 @@ export class JobOrderLifecycleService {
             details: [{ field: 'dateCompleted', message }],
           });
         }
-        assertDayAtMost(input.dateCompleted, manilaDate(now), 'dateCompleted');
+        assertWorkDay(input.dateCompleted, manilaDate(now), 'dateCompleted');
         if (input.dateCompleted < toDay(before.dateStarted)) {
           throw invalidField(
             'dateCompleted',

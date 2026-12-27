@@ -6,6 +6,10 @@ import { AuditService, formatPersonName } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
 import type { AuthSession } from '#src/auth/sessions.service.js';
 import { ApiException } from '#src/common/api-error.js';
+import { CLOCK } from '#src/common/clock.js';
+import type { Clock } from '#src/common/clock.js';
+import { assertWorkDay } from '#src/common/field-error.js';
+import { manilaDate } from '#src/compliance/compliance-status.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import type {
   MovementCreate,
@@ -131,6 +135,7 @@ export class StockMovementsService {
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     private readonly audit: AuditService,
     private readonly cls: ClsService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async list({
@@ -182,6 +187,7 @@ export class StockMovementsService {
   }
 
   async create(input: MovementCreate) {
+    assertWorkDay(input.movementDate, manilaDate(this.clock()), 'movementDate');
     const tx = this.audit.getTransaction();
     if (input.type === 'ISSUED' && input.jobOrderId) {
       await tx.$queryRaw`SELECT id FROM job_orders WHERE id = ${input.jobOrderId}::uuid FOR UPDATE`;
