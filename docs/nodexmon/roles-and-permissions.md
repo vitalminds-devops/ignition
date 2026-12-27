@@ -70,7 +70,7 @@ Any role except Driver can carry `canApproveJobOrders`. It adds:
 - read, **approve**, and **return** on job orders, and read on receipts;
 - an "Awaiting my approval" list and badge.
 
-One rule overrides it: **nobody approves a job order they submitted themselves** ("Another approver must approve this job order").
+One rule overrides it: **nobody approves a job order they submitted themselves, or whose scope or cost they changed while it was For approval** ("Another approver must approve this job order").
 
 ## Quick matrix
 ✓ = full · R = read only · M = read, masked fields · – = none · *(later)* = rules exist, screen not built yet

@@ -7,7 +7,7 @@ info:
     name: "Proprietary"
   description: "REST API for Ignition (Vehicle Management System). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md."
   x-write-validation:
-    manualDates: "Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance dates use years 0001 through 9999. Fuel purchases, car washes, and job order work dates may be dated through today in Asia/Manila. Driver birthdates must precede today. Date errors include the affected field."
+    manualDates: "Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance dates use years 0001 through 9999. Fuel purchases, car washes, stock movements, and job order dates, including the date requested, may be dated through today in Asia/Manila. Job order, stock movement, trip, and car wash dates start at 2000-01-01 (BR-43). Drivers must be at least 18, and a license issue date must follow the birthdate and not be in the future (BR-44). Unchanged stored dates are not checked again. Date errors include the affected field."
     jobOrderDates: "Start defaults to Manila today. Complete requires a stored start on or before the completion date. PATCH compares changed dates with effective stored values and supports explicit null where the request schema permits it."
     tripDates: "A manual trip start cannot be after server time or recorded completion. An online end attempted before a recorded start returns TRIP_START_IN_FUTURE. Offline replay retains capturedAt and may return CAPTURED_AT_OUT_OF_RANGE with detail code FUTURE, EXPIRED, or BEFORE_START."
 servers:
@@ -1131,6 +1131,7 @@ paths:
           in: "query"
           schema:
             "$ref": "#/components/schemas/OverallCompliance"
+          description: "Leaves out Disposed vehicles unless isDisposed or status is sent (AC-38.2)"
         - name: "isDisposed"
           in: "query"
           schema:
@@ -2771,7 +2772,7 @@ paths:
       summary: "Approve"
       tags:
         - "JobOrders"
-      description: "**Permission:** approve JobOrder. **Stories:** AC-20.1, AC-20.3, AC-20.4, AC-20.6.\n\nFOR_APPROVAL → APPROVED. 403 FORBIDDEN \"Another approver must approve this job order\" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since `expectedUpdatedAt` (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
+      description: "**Permission:** approve JobOrder. **Stories:** AC-20.1, AC-20.3, AC-20.4, AC-20.6, AC-20.7.\n\nFOR_APPROVAL → APPROVED. 403 FORBIDDEN \"Another approver must approve this job order\" on own submission, or after changing its scope or cost while For approval (AC-20.7). 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since `expectedUpdatedAt` (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
       x-permission: "approve JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -3379,7 +3380,7 @@ paths:
       summary: "File a pre-trip checklist"
       tags:
         - "Checklists"
-      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
+      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (the vehicle or the driver already has an open checklist; details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
       x-permission: "create Checklist"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -3838,7 +3839,7 @@ paths:
       summary: "Edit a part"
       tags:
         - "SpareParts"
-      description: "**Permission:** update SparePart. **Stories:** US-33."
+      description: "**Permission:** update SparePart. **Stories:** US-33.\n\n422 PART_UNIT_LOCKED when the part has stock movements and unit changes (AC-33.3)."
       x-permission: "update SparePart"
       parameters:
         - name: "sparePartId"
@@ -3974,7 +3975,7 @@ paths:
       summary: "Record stock received, issued, returned, or adjusted"
       tags:
         - "SpareParts"
-      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle."
+      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED (issues only), PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle."
       x-permission: "create StockMovement"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -4280,7 +4281,7 @@ components:
       name: "Idempotency-Key"
       in: "header"
       required: false
-      description: "Client-generated UUID. Repeating a request with the same key within 8 days returns the first result."
+      description: "Client-generated UUID. Repeating a request with the same key within 8 days returns the first result; with different data, 422 IDEMPOTENCY_KEY_REUSED."
       schema:
         "$ref": "#/components/schemas/Uuid"
     CsrfToken:

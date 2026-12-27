@@ -32,11 +32,15 @@ import { useLookupOptions } from '@/features/lookups/use-lookup-options';
 import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { getBrowserApi } from '@/lib/api-client';
-import { shiftCalendarDay } from '@/lib/formatters';
 import { useManilaToday } from '@/lib/use-manila-today';
 import { driverKeys, driversPath, driverUrl, licenseTypeLabels } from './api';
 import type { Driver, LicenseType } from './api';
-import { driverFormSchema, LICENSE_FIELDS, PERSON_FIELDS } from './schemas';
+import {
+  driverFormSchema,
+  latestBirthdate,
+  LICENSE_FIELDS,
+  PERSON_FIELDS,
+} from './schemas';
 import type { DriverFormInput, DriverFormValues } from './schemas';
 
 type Form = UseFormReturn<DriverFormInput, unknown, DriverFormValues>;
@@ -301,8 +305,11 @@ function PersonFields({ form, driver }: { form: Form; driver?: Driver }) {
               ref={field.ref}
               value={field.value}
               onChange={(value) => field.onChange(value ?? '')}
-              max={shiftCalendarDay(today, -1)}
-              yearRange={[OLDEST_BIRTH_YEAR, Number(today.slice(0, 4))]}
+              max={latestBirthdate(today)}
+              yearRange={[
+                OLDEST_BIRTH_YEAR,
+                Number(latestBirthdate(today).slice(0, 4)),
+              ]}
               error={fieldState.error?.message}
             />
           )}
@@ -388,6 +395,7 @@ function LicenseFields({
   csrfToken: string;
   onUploadingChange: (pending: boolean) => void;
 }) {
+  const today = useManilaToday();
   const typeError = form.formState.errors.licenseType?.message;
   return (
     <FormSection title="License">
@@ -451,6 +459,7 @@ function LicenseFields({
                   label={label}
                   value={field.value}
                   onChange={(value) => field.onChange(value ?? '')}
+                  max={name === 'licenseIssuedOn' ? today : undefined}
                   error={fieldState.error?.message}
                 />
               )}

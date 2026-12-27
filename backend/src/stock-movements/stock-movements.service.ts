@@ -6,6 +6,10 @@ import { AuditService, formatPersonName } from '#src/audit/audit.service.js';
 import { REQUEST_SESSION } from '#src/auth/session.guards.js';
 import type { AuthSession } from '#src/auth/sessions.service.js';
 import { ApiException } from '#src/common/api-error.js';
+import { CLOCK } from '#src/common/clock.js';
+import type { Clock } from '#src/common/clock.js';
+import { assertWorkDay } from '#src/common/field-error.js';
+import { manilaDate } from '#src/compliance/compliance-status.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import type {
   MovementCreate,
@@ -131,6 +135,7 @@ export class StockMovementsService {
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     private readonly audit: AuditService,
     private readonly cls: ClsService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async list({
@@ -182,6 +187,7 @@ export class StockMovementsService {
   }
 
   async create(input: MovementCreate) {
+    assertWorkDay(input.movementDate, manilaDate(this.clock()), 'movementDate');
     const tx = this.audit.getTransaction();
     if (input.type === 'ISSUED' && input.jobOrderId) {
       await tx.$queryRaw`SELECT id FROM job_orders WHERE id = ${input.jobOrderId}::uuid FOR UPDATE`;
@@ -199,6 +205,21 @@ export class StockMovementsService {
         throw new ApiException(422, 'INACTIVE_REFERENCE', {
           message,
           details: [{ field: 'jobOrderId', message }],
+        });
+      }
+    }
+    if (input.type === 'ISSUED') {
+      // Disposing waits for this issue, and this issue waits for a disposal.
+      await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${input.vehicleId}::uuid FOR SHARE`;
+      const vehicle = await tx.vehicle.findUnique({
+        where: { id: input.vehicleId },
+        select: { manualStatus: true },
+      });
+      if (vehicle?.manualStatus === 'DISPOSED') {
+        const message = 'This vehicle is Disposed. Choose another vehicle.';
+        throw new ApiException(422, 'VEHICLE_DISPOSED', {
+          message,
+          details: [{ field: 'vehicleId', message }],
         });
       }
     }
@@ -279,11 +300,16 @@ export class StockMovementsService {
       if (quantity.isZero()) continue;
       totals.set(line.sparePartId, remaining.minus(quantity));
       const { quantity: _required, ...reference } = line;
-      const record = await this.record(tx, {
-        ...reference,
-        type: 'ISSUED',
-        quantityChange: quantity.negated(),
-      });
+      // A part deactivated after the work began is still issued: it was used.
+      const record = await this.record(
+        tx,
+        {
+          ...reference,
+          type: 'ISSUED',
+          quantityChange: quantity.negated(),
+        },
+        { allowInactivePart: true },
+      );
       await this.audit.record(tx, {
         ...audited(record).audit,
         action: 'stock_movement.created',
@@ -297,13 +323,14 @@ export class StockMovementsService {
       Prisma.StockMovementUncheckedCreateInput,
       'stockAfter' | 'quantityChange'
     > & { quantityChange: Prisma.Decimal },
+    { allowInactivePart = false } = {},
   ): Promise<Movement> {
     await tx.$queryRaw`SELECT id FROM spare_parts WHERE id = ${input.sparePartId}::uuid FOR UPDATE`;
     const part = await tx.sparePart.findUnique({
       where: { id: input.sparePartId },
     });
     if (!part) throw new NotFoundException();
-    if (!part.isActive)
+    if (!part.isActive && !allowInactivePart)
       throw new ApiException(422, 'PART_INACTIVE', {
         message: 'This spare part is inactive.',
       });

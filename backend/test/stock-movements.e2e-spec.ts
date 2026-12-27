@@ -10,6 +10,7 @@ import {
 import { dataOf, errorOf } from './response-body.js';
 import {
   http,
+  pinClock,
   prisma,
   sessionFor,
   sparePartsService,
@@ -191,7 +192,26 @@ it('records issues and returns, rejects excess and other-vehicle returns, and gu
       .post(movements)
       .set(session)
       .send({ sparePartId: part.id, movementDate, ...body });
-  await post({ type: 'RECEIVED', quantity: '4.25', unitPrice: '10.00' }).expect(
+  // TC-BR-43: a movement is dated from 2000 up to Manila today.
+  pinClock(new Date('2026-11-30T15:59:00.000Z'));
+  for (const day of ['1999-12-31', '2026-12-01']) {
+    const response = await post({
+      type: 'RECEIVED',
+      quantity: '4.25',
+      unitPrice: '10.00',
+      movementDate: day,
+    }).expect(400);
+    expect(errorOf(response.body).details).toMatchObject([
+      { field: 'movementDate' },
+    ]);
+  }
+  await post({
+    type: 'RECEIVED',
+    quantity: '1.00',
+    unitPrice: '10.00',
+    movementDate: '2000-01-01',
+  }).expect(201);
+  await post({ type: 'RECEIVED', quantity: '3.25', unitPrice: '10.00' }).expect(
     201,
   );
   const issue = await post({
@@ -297,6 +317,68 @@ it('serializes ten parallel issues and leaves the snapshot equal to the ledger s
   });
   expect(snapshot.currentStock.toFixed(2)).toBe('0.00');
   expect(_sum.quantityChange?.toFixed(2)).toBe('0.00');
+});
+
+it('refuses to issue a part to a Disposed vehicle but still takes a return (AC-34.2)', async () => {
+  const [part, vehicle, session] = await Promise.all([
+    partFixture(),
+    createCompanyVehicle(prisma),
+    sessionFor(),
+  ]);
+  const move = (type: string, extra: object) =>
+    http()
+      .post(movements)
+      .set(session)
+      .send({
+        type,
+        sparePartId: part.id,
+        quantity: '1.00',
+        movementDate,
+        ...extra,
+      });
+  await move('RECEIVED', { quantity: '5.00', unitPrice: '10.00' }).expect(201);
+  await move('ISSUED', { vehicleId: vehicle.id }).expect(201);
+  await prisma.vehicle.update({
+    where: { id: vehicle.id },
+    data: {
+      manualStatus: 'DISPOSED',
+      manualStatusReason: 'Sold',
+      manualStatusSetAt: new Date(),
+    },
+  });
+  const refused = await move('ISSUED', { vehicleId: vehicle.id }).expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'VEHICLE_DISPOSED',
+    details: [{ field: 'vehicleId' }],
+  });
+  await move('RETURNED', { vehicleId: vehicle.id }).expect(201);
+});
+
+it('locks the unit once a part has stock records (AC-33.3)', async () => {
+  const [part, session] = await Promise.all([partFixture(), sessionFor()]);
+  const edit = (json: object) =>
+    http()
+      .patch(parts + '/' + part.id)
+      .set(session)
+      .send(json);
+  await edit({ unit: 'PIECES' }).expect(200);
+  await http()
+    .post(movements)
+    .set(session)
+    .send({
+      type: 'RECEIVED',
+      sparePartId: part.id,
+      quantity: '5.00',
+      unitPrice: '10.00',
+      movementDate,
+    })
+    .expect(201);
+  const refused = await edit({ unit: 'LITER' }).expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'PART_UNIT_LOCKED',
+    details: [{ field: 'unit' }],
+  });
+  await edit({ unit: 'PIECES', name: 'Renamed ' + randomUUID() }).expect(200);
 });
 
 it('guards ledger reads and writes and refuses inactive parts', async () => {

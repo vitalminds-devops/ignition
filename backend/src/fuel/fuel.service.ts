@@ -134,6 +134,7 @@ export class FuelService {
     const record = await tx.fuelEntry.create({
       data: {
         ...fields,
+        salesInvoice: missingWhenBlank(fields.salesInvoice),
         purchaseDate: fromDay(fields.purchaseDate),
         vehicleId: consumer.vehicleId,
         containerId: consumer.containerId,
@@ -190,6 +191,7 @@ export class FuelService {
       where: { id: fuelEntryId },
       data: {
         ...fields,
+        salesInvoice: missingWhenBlank(fields.salesInvoice),
         purchaseDate:
           fields.purchaseDate === undefined
             ? undefined
@@ -238,9 +240,20 @@ export class FuelService {
         currentId: before?.containerId,
       },
     ]);
-    if (input.driverId) {
-      const driver = await tx.driver.count({ where: { id: input.driverId } });
+    // BR-17: an inactive driver can't be chosen, but an entry keeps its own.
+    if (input.driverId && input.driverId !== before?.driver?.id) {
+      const driver = await tx.driver.findUnique({
+        where: { id: input.driverId },
+        select: { isActive: true },
+      });
       if (!driver) throw invalid('driverId', 'Select a driver.');
+      if (!driver.isActive) {
+        const message = 'Choose an active driver.';
+        throw new ApiException(422, 'INACTIVE_REFERENCE', {
+          message,
+          details: [{ field: 'driverId', message }],
+        });
+      }
     }
   }
 
@@ -328,6 +341,13 @@ function toAmounts(
     poAmount: new Prisma.Decimal(input.poAmount),
     actualAmount: new Prisma.Decimal(input.actualAmount),
   };
+}
+
+/** AC-15.1: a blank invoice is a missing one. */
+function missingWhenBlank(
+  invoice: string | null | undefined,
+): string | null | undefined {
+  return invoice === '' ? null : invoice;
 }
 
 /** The consumer fields an entry ends up with; the other consumer's fields are cleared. */

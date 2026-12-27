@@ -12,10 +12,10 @@
 - **Field-level permissions:** on `Driver`, `birthdate`, `contactNumber`, `licenseFront`, and `licenseBack` are present only for Admin and Fleet Officer, and `licenseNumber` is masked (`••••6789`) for other roles. Reports mask the same fields.
 - **Uploads:** two steps. `POST /files` (multipart, with a `category`) returns a file id; the record's JSON request then references that id. Unreferenced uploads are deleted after 24 hours. A record only accepts files of its own category (`FILE_CATEGORY_MISMATCH`).
 - **Confirmations:** some rules are warnings, not hard stops. The first request returns 422 `CONFIRMATION_REQUIRED` with `details` like `[{ "field": "odometer", "message": "…", "code": "ODOMETER_JUMP" }]`; the client asks the user and resends the same body with `"confirmWarnings": ["ODOMETER_JUMP"]`. Codes: `ODOMETER_JUMP` (fuel, over 2,000 km since the last fill-up), `FUEL_PRICE_UNUSUAL` (fuel price per liter below ₱30.00 or above ₱150.00), `FUEL_ABOVE_PO` (fuel actual amount more than 10% above the PO amount), `ODOMETER_BELOW_LATEST` (job order odometer below the vehicle's latest), `LICENSE_EXPIRED` (assignment), `TRIP_DISTANCE_HIGH` (checklist trip over 1,000 km, up to 10,000 km), `APPROVAL_WILL_RESET` (editing scope or cost of an approved job order), `JO_NUMBER_JUMP` (an entered JO number more than 100 after the year's last one).
-- **Idempotency:** `POST /fuel-entries`, `/job-orders`, `/checklists`, `/checklists/{checklistId}/complete`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 8 days returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; after 2 minutes, a first request that never finished is taken over and the repeat is saved instead; a key reused on another endpoint gets 422 `IDEMPOTENCY_KEY_REUSED`; a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
+- **Idempotency:** `POST /fuel-entries`, `/job-orders`, `/checklists`, `/checklists/{checklistId}/complete`, `/car-washes`, and `/stock-movements` accept an optional `Idempotency-Key` (UUID). A repeat with the same key within 8 days returns the first response instead of creating a duplicate. Keys are per user. A repeat that arrives while the first is still running gets 409 `IDEMPOTENCY_IN_PROGRESS`; after 2 minutes, a first request that never finished is taken over and the repeat is saved instead; a key reused on another endpoint, or for different data after the first was saved, gets 422 `IDEMPOTENCY_KEY_REUSED` (`confirmWarnings` isn't compared, nor are a Driver's `startedAt`, `washDate`, and `capturedAt`, because the Outbox resends those differently); a failed request doesn't use up its key. Job order transitions are naturally safe: a repeat gets 409 `JOB_ORDER_STATE_CHANGED`.
 - **Rate limits:** `POST /auth/login`: 5 attempts per 15 minutes per username and 20 per IP, then 429 `RATE_LIMITED`.
 - **Request ids:** send `X-Request-Id` or one is generated; it's echoed on every response and in error bodies.
-- **Manual dates:** Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance period dates must use calendar years 0001–9999. Fuel purchases, car washes, and job order work dates may be dated through today in Asia/Manila. Driver birthdates must precede today. An omitted PATCH field keeps its stored value. When a changed date depends on another field, validation compares it with that field's effective value. Date validation errors identify the field in `details`.
+- **Manual dates:** Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance period dates must use calendar years 0001–9999. Fuel purchases, car washes, stock movements, and job order dates, including the date requested, may be dated through today in Asia/Manila. Job order, stock movement, trip, and car wash dates start at 2000-01-01 (BR-43). Drivers must be at least 18, and a license issue date must follow the birthdate and not be in the future (BR-44). Unchanged stored dates are not checked again. An omitted PATCH field keeps its stored value. When a changed date depends on another field, validation compares it with that field's effective value. Date validation errors identify the field in `details`.
 - **Trip dates:** An online trip start must be at or before server time. A corrected start must also be at or before the stored completion and preserve historical odometer comparisons. Online End Trip returns 422 `TRIP_START_IN_FUTURE` when the server clock precedes the stored start and can be retried when it reaches that time.
 - **Offline capture:** Start Trip, End Trip, and car wash replay use the original `capturedAt`. The server accepts captures up to seven days old and up to five minutes ahead. For car washes, the saved wash date is the capture's Manila calendar day. A 422 `CAPTURED_AT_OUT_OF_RANGE` includes a `capturedAt` detail with code `FUTURE`, `EXPIRED`, or `BEFORE_START`.
 - **Text keys:** A normalized plate, license number, vendor name, or lookup name may contain up to 20, 50, 150, or 100 Unicode code points respectively. A failed bound returns a detail on the submitted field. Supported database-backed text fields reject embedded NUL characters.
@@ -94,7 +94,7 @@
 | PATCH | `/job-orders/{jobOrderId}` | Edit a job order | `update JobOrder` | US-18, AC-21.5, AC-21.6 |
 | POST | `/job-orders/{jobOrderId}/submit` | Submit for approval | `update JobOrder` | US-19 |
 | POST | `/job-orders/{jobOrderId}/return` | Return to Draft with a note | `return JobOrder` | AC-20.2 |
-| POST | `/job-orders/{jobOrderId}/approve` | Approve | `approve JobOrder` | AC-20.1, AC-20.3, AC-20.4, AC-20.6 |
+| POST | `/job-orders/{jobOrderId}/approve` | Approve | `approve JobOrder` | AC-20.1, AC-20.3, AC-20.4, AC-20.6, AC-20.7 |
 | POST | `/job-orders/{jobOrderId}/start` | Start work | `update JobOrder` | AC-21.1 |
 | POST | `/job-orders/{jobOrderId}/hold` | Put on hold | `update JobOrder` | AC-21.2 |
 | POST | `/job-orders/{jobOrderId}/resume` | Resume work | `update JobOrder` | AC-21.2 |
@@ -927,7 +927,7 @@ Vehicles and the vehicle profile (F2).
 #### `GET /vehicles`: List vehicles
 - Permission: `read Vehicle`
 - Query: `ownership`, `status`, `categoryId`, `companyId`, `partnerId`, `compliance`, `isDisposed`, `page`, `pageSize`, `sort`, `q`
-- Notes: Sort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle. `ownership` defaults to COMPANY. `status` matches the effective status (manual first). `isDisposed=false` leaves out Disposed vehicles; pickers send it (AC-07.5). `q` matches brand, model, and the plate ignoring case, spaces, and dashes.
+- Notes: Sort: plateNumber (default), brand, status, updatedAt. Drivers see only their assigned vehicle. `ownership` defaults to COMPANY. `status` matches the effective status (manual first). `isDisposed=false` leaves out Disposed vehicles; pickers send it (AC-07.5). `compliance` also leaves them out, unless `isDisposed` or `status` is sent (AC-38.2). `q` matches brand, model, and the plate ignoring case, spaces, and dashes.
 - Response 200:
 ```json
 {
@@ -1142,7 +1142,7 @@ Vehicles and the vehicle profile (F2).
 
 #### `PATCH /vehicles/{vehicleId}`: Edit a vehicle
 - Permission: `update Vehicle`
-- Notes: `ownership` can't be sent (AC-05.2); fields of the other ownership are refused with 400. A taken plate returns the same 409 as on create.
+- Notes: `ownership` can't be sent (AC-05.2); fields of the other ownership, and turning `hasTopLoad` on for a Personal vehicle (BR-40), are refused with 400. A taken plate returns the same 409 as on create.
 - Request:
 ```json
 {
@@ -3397,7 +3397,7 @@ Job orders (F6).
 
 #### `POST /job-orders/{jobOrderId}/approve`: Approve
 - Permission: `approve JobOrder`
-- Notes: FOR_APPROVAL → APPROVED. `expectedUpdatedAt` is required: the `updatedAt` of the version the approver saw. 403 FORBIDDEN "Another approver must approve this job order" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since that version (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Notes: FOR_APPROVAL → APPROVED. `expectedUpdatedAt` is required: the `updatedAt` of the version the approver saw. 403 FORBIDDEN "Another approver must approve this job order" on own submission, or after changing its scope or cost while For approval (AC-20.7). 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since that version (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
 - Request:
 ```json
 {
@@ -3492,7 +3492,7 @@ Job orders (F6).
 }
 ```
 - Errors: 400, 401, 403, 404, 409, 422
-- Stories: AC-20.1, AC-20.3, AC-20.4, AC-20.6
+- Stories: AC-20.1, AC-20.3, AC-20.4, AC-20.6, AC-20.7
 
 #### `POST /job-orders/{jobOrderId}/start`: Start work
 - Permission: `update JobOrder`
@@ -4223,7 +4223,7 @@ Daily trip checklists (F8).
 
 #### `POST /checklists`: File a pre-trip checklist
 - Permission: `create Checklist` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39).
+- Notes: 422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (the vehicle or the driver already has an open checklist; details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39).
 - Request:
 ```json
 {
@@ -5033,6 +5033,7 @@ Spare parts and the stock ledger (F10).
 ```
 - Errors: 400, 401, 403, 404, 422
 - Stories: US-33
+- Notes: 422 PART_UNIT_LOCKED when the part has stock movements and `unit` changes (AC-33.3), INACTIVE_REFERENCE.
 
 #### `GET /spare-parts/{sparePartId}/history`: Change history
 - Permission: `read SparePart (office roles)`
@@ -5120,7 +5121,7 @@ Spare parts and the stock ledger (F10).
 
 #### `POST /stock-movements`: Record stock received, issued, returned, or adjusted
 - Permission: `create StockMovement` · Headers: `Idempotency-Key` (optional)
-- Notes: 422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle.
+- Notes: 422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED (issues only), PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle.
 - Request:
 ```json
 {
@@ -5420,7 +5421,7 @@ The health routes use the `/api` base URL.
 | `ODOMETER_BELOW_PREVIOUS` | 422 | Reading is below the previous reading for that vehicle (AC-14.3, AC-27.4) |
 | `ODOMETER_ABOVE_NEXT` | 422 | A back-dated fuel reading is above the next entry's reading for that vehicle, or a corrected trip reading is above a later trip's odometer in (AC-30.4) |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | A request with the same Idempotency-Key is still running, or was cut off less than 2 minutes ago |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | The Idempotency-Key was already used for another endpoint |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | The Idempotency-Key was already used for another endpoint or for different data |
 | `ODOMETER_OUT_BELOW_IN` | 422 | Odometer out is below odometer in (AC-28.2) |
 | `TRIP_DISTANCE_TOO_HIGH` | 422 | The trip is over 10,000 km; it can't be confirmed (AC-28.4, BR-42) |
 | `PHOTO_REQUIRED_FOR_READING` | 422 | Removed (#338): a changed odometer reading no longer needs a new photo |
@@ -5431,7 +5432,8 @@ The health routes use the `/api` base URL.
 | `INSUFFICIENT_STOCK` | 422 | Not enough stock; `details` lists parts and available quantity |
 | `RETURN_EXCEEDS_ISSUED` | 422 | Returning more than was issued to that vehicle (AC-34.4) |
 | `PART_INACTIVE` | 422 | The part is inactive |
-| `CHECKLIST_OPEN_EXISTS` | 422 | The vehicle already has an open checklist (BR-27) |
+| `PART_UNIT_LOCKED` | 422 | The part has stock movements, so its unit can't change (AC-33.3) |
+| `CHECKLIST_OPEN_EXISTS` | 422 | The vehicle (BR-27) or the driver (BR-45) already has an open checklist |
 | `CHECKLIST_COMPLETED` | 422 | The checklist is already completed |
 | `CAPTURED_AT_OUT_OF_RANGE` | 422 | capturedAt is in the future (over 5 minutes), more than 7 days old, or before the trip start (BR-39) |
 | `VEHICLE_NOT_ALLOWED_FOR_DRIVER` | 422 | The driver may not file for that vehicle (AC-27.1, AC-27.1a) |

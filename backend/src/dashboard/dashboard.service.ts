@@ -183,9 +183,9 @@ export class DashboardService {
     const counts = { COMPLIANT: 0, EXPIRING_SOON: 0, EXPIRED: 0, MISSING: 0 };
     const upcoming: UpcomingExpiry[] = [...licenses];
     for (const { manualStatus, ...vehicle } of vehicles) {
+      if (manualStatus === 'DISPOSED') continue;
       const state = states.get(vehicle.id) ?? NO_COMPLIANCE;
       counts[state.overall]++;
-      if (manualStatus === 'DISPOSED') continue;
       for (const [kind, coverage] of [
         ['REGISTRATION', state.registration],
         ['INSURANCE', state.insurance],

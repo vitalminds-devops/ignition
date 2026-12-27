@@ -10,7 +10,7 @@ import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
-import { assertDayAtMost, invalidField } from '#src/common/field-error.js';
+import { assertWorkDay, invalidField } from '#src/common/field-error.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
 import { toDay } from '#src/compliance/compliance-view.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
@@ -146,6 +146,7 @@ export class JobOrdersService {
       numberSeq: enteredSeq,
       ...details
     } = input;
+    assertWorkDay(dateRequested, manilaDate(this.clock()), 'dateRequested');
     await this.requireVehicle(tx, details.vehicleId);
     if (sourceChecklistId)
       await this.checkSourceChecklist(tx, sourceChecklistId, details.vehicleId);
@@ -208,6 +209,8 @@ export class JobOrdersService {
       otherCost,
       ...details
     } = input;
+    if (dateRequested !== toDay(before.dateRequested))
+      assertWorkDay(dateRequested, manilaDate(this.clock()), 'dateRequested');
     const storedStart = before.dateStarted && toDay(before.dateStarted);
     const storedEnd = before.dateCompleted && toDay(before.dateCompleted);
     const startChanged =
@@ -217,9 +220,9 @@ export class JobOrdersService {
     if (startChanged || endChanged) {
       const today = manilaDate(this.clock());
       if (startChanged)
-        assertDayAtMost(dateStarted ?? undefined, today, 'dateStarted');
+        assertWorkDay(dateStarted ?? undefined, today, 'dateStarted');
       if (endChanged)
-        assertDayAtMost(dateCompleted ?? undefined, today, 'dateCompleted');
+        assertWorkDay(dateCompleted ?? undefined, today, 'dateCompleted');
       const start = dateStarted === undefined ? storedStart : dateStarted;
       const end = dateCompleted === undefined ? storedEnd : dateCompleted;
       if (start && end && end < start) {
@@ -289,6 +292,11 @@ export class JobOrdersService {
       });
     assertConfirmed(warnings, confirmWarnings ?? []);
     const actorId = this.actor().id;
+    // Kept until someone else approves, even through a return (BR-20).
+    const isNewApprovalEditor =
+      scopeChanged &&
+      before.status === 'FOR_APPROVAL' &&
+      !before.approvalEditorIds.includes(actorId);
     const after = await tx.jobOrder.update({
       where: { id },
       data: {
@@ -298,6 +306,7 @@ export class JobOrdersService {
         dateStarted: dateStarted ? new Date(dateStarted) : dateStarted,
         dateCompleted: dateCompleted ? new Date(dateCompleted) : dateCompleted,
         materials: lines ? { deleteMany: {}, create: lines } : undefined,
+        approvalEditorIds: isNewApprovalEditor ? { push: actorId } : undefined,
         ...(reset && {
           status: reset,
           approvedById: null,
