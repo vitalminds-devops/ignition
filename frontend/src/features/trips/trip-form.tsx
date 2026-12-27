@@ -85,7 +85,12 @@ import { TripStartedAtField } from './trip-started-at-field';
 
 type Form = UseFormReturn<TripFormValues>;
 type Field = FieldPath<TripFormValues>;
-const FIELDS = tripSteps.flatMap(({ fields }) => fields);
+const FIELDS = [
+  ...tripSteps.flatMap(({ fields }) => fields),
+  // Office corrections only; not in a driver step.
+  'odometerOut',
+  'odometerOutPhotoId',
+] as const;
 const NEW_TOOL = {
   name: '',
   quantity: '1',

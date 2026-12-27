@@ -346,7 +346,9 @@ it('shows a corrected trip over 10,000 km as an error, with nothing to confirm (
   await user.type(out, '270000000');
   await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
-  expect(await screen.findByText(message)).toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(out).toHaveAccessibleDescription(expect.stringContaining(message)),
+  );
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(out).toHaveValue('270000000');
 });
