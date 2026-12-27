@@ -5,6 +5,11 @@ import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { JobRunStatus } from '#src/generated/prisma/client.js';
 
 export const JOB_TIME_ZONE = 'Asia/Manila';
+/**
+ * A run still marked RUNNING after this was cut off by a restart. Longer than
+ * the slowest digest (3 SMTP tries over 6 minutes), shorter than its 30-minute tick.
+ */
+const INTERRUPTED_AFTER_MS = 15 * 60 * 1_000;
 const calendarDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: JOB_TIME_ZONE,
   year: 'numeric',
@@ -30,15 +35,23 @@ export class JobRunsService {
     const started = { status: 'RUNNING' as const, startedAt: now };
     const existing = await this.prisma.jobRun.findUnique({
       where: { jobName_runDate: key },
-      select: { status: true, attempts: true },
+      select: { status: true, attempts: true, startedAt: true },
     });
-    if (existing && existing.status !== 'FAILED') return 'SKIPPED';
+    const isInterrupted =
+      existing?.status === 'RUNNING' &&
+      now.getTime() - existing.startedAt.getTime() >= INTERRUPTED_AFTER_MS;
+    if (existing && existing.status !== 'FAILED' && !isInterrupted)
+      return 'SKIPPED';
 
     // The unique key claims the first attempt. A retry claims only the failed
-    // attempt it observed, even if another retry has already failed again.
+    // or interrupted attempt it observed, even if another retry got there first.
     const claim = existing
       ? await this.prisma.jobRun.updateMany({
-          where: { ...key, status: 'FAILED', attempts: existing.attempts },
+          where: {
+            ...key,
+            status: existing.status,
+            attempts: existing.attempts,
+          },
           data: {
             ...started,
             attempts: { increment: 1 },
@@ -52,7 +65,10 @@ export class JobRunsService {
         });
     if (!claim.count) return 'SKIPPED';
 
+    const attempt = (existing?.attempts ?? 0) + 1;
     const context = { jobName, runDate, requestId: randomUUID() };
+    if (isInterrupted)
+      this.logger.warn({ ...context, event: 'job.interrupted' });
     this.logger.info({ ...context, event: 'job.started' });
     let status: CompletedStatus | 'FAILED';
     try {
@@ -60,14 +76,14 @@ export class JobRunsService {
     } catch {
       status = 'FAILED';
     }
-    await this.prisma.jobRun.update({
-      where: { jobName_runDate: key },
+    // Only this attempt's own row: a later attempt may have taken over.
+    await this.prisma.jobRun.updateMany({
+      where: { ...key, status: 'RUNNING', attempts: attempt },
       data: {
         status,
         finishedAt: new Date(),
         lastError: status === 'FAILED' ? 'Job execution failed.' : null,
       },
-      select: { id: true },
     });
     const result = { ...context, event: 'job.finished', status };
     if (status === 'FAILED') this.logger.error(result);
