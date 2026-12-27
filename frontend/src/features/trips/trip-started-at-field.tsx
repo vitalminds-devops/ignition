@@ -4,7 +4,7 @@ import { useId } from 'react';
 import type { Ref } from 'react';
 import { DatePicker } from '@/components/forms/date-picker';
 import { FormField, FormSection } from '@/components/forms/form-field';
-import { EARLIEST_WORK_DAY, manilaDateTimeOccurrences } from '@/lib/formatters';
+import { manilaDateTimeOccurrences } from '@/lib/formatters';
 import { useManilaToday } from '@/lib/use-manila-today';
 import {
   Select,
@@ -68,7 +68,6 @@ export function TripStartedAtField({
             label="Date"
             value={date}
             required
-            min={EARLIEST_WORK_DAY}
             max={today}
             ref={ref}
             error={error}
