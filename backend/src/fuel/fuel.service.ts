@@ -134,6 +134,7 @@ export class FuelService {
     const record = await tx.fuelEntry.create({
       data: {
         ...fields,
+        salesInvoice: missingWhenBlank(fields.salesInvoice),
         purchaseDate: fromDay(fields.purchaseDate),
         vehicleId: consumer.vehicleId,
         containerId: consumer.containerId,
@@ -190,6 +191,7 @@ export class FuelService {
       where: { id: fuelEntryId },
       data: {
         ...fields,
+        salesInvoice: missingWhenBlank(fields.salesInvoice),
         purchaseDate:
           fields.purchaseDate === undefined
             ? undefined
@@ -339,6 +341,13 @@ function toAmounts(
     poAmount: new Prisma.Decimal(input.poAmount),
     actualAmount: new Prisma.Decimal(input.actualAmount),
   };
+}
+
+/** AC-15.1: a blank invoice is a missing one. */
+function missingWhenBlank(
+  invoice: string | null | undefined,
+): string | null | undefined {
+  return invoice === '' ? null : invoice;
 }
 
 /** The consumer fields an entry ends up with; the other consumer's fields are cleared. */

@@ -41,13 +41,7 @@ const fuelFields = {
   poAmount: positiveDecimal(2, 'The PO amount'),
   actualAmount: positiveDecimal(2, 'The actual amount'),
   liters: positiveDecimal(3, 'Liters'),
-  // AC-15.1: a blank invoice is a missing one.
-  salesInvoice: databaseText
-    .trim()
-    .max(50)
-    .transform((invoice) => invoice || null)
-    .nullable()
-    .optional(),
+  salesInvoice: databaseText.trim().max(50).nullable().optional(),
   fuelStationId: idSchema,
   departmentId: idSchema,
   siteAreaId: idSchema,
