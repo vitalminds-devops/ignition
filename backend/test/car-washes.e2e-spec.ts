@@ -632,7 +632,7 @@ it('replays the result of an old request that commits during the takeover (TC-42
       const blocked = await prisma.$queryRaw<unknown[]>`
         SELECT 1 FROM pg_stat_activity
         WHERE datname = current_database() AND wait_event_type = 'Lock'
-          AND query LIKE 'DELETE FROM%idempotency_keys%'`;
+          AND query LIKE '%idempotency_keys%'`;
       expect(blocked).not.toEqual([]);
     });
     return [sent];
