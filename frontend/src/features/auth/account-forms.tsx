@@ -27,10 +27,12 @@ import {
   FormField,
   FormSection,
 } from '@/components/forms/form-field';
+import { UnsavedChanges } from '@/components/forms/unsaved-changes';
 import { Button } from '@/components/ui/button';
 import { clearCachedPages } from '@/features/pwa/service-worker';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { allowLeaving } from '@/lib/unsaved-changes';
 import { loginSchema, passwordSchema, profileSchema } from './schemas';
 import { loginPath, signedInDestination } from './session';
 import type { Session } from './session';
@@ -277,6 +279,11 @@ export function PasswordForm({
   });
   const form = useForm({
     resolver: zodResolver(passwordSchema(session.user.username)),
+    defaultValues: {
+      currentPassword: '',
+      newPassword: '',
+      confirmPassword: '',
+    },
   });
   const change = useMutation({
     gcTime: 0,
@@ -295,10 +302,13 @@ export function PasswordForm({
       });
       return api.request<Session>('/auth/me');
     },
-    onSuccess: ({ user }) =>
-      window.location.assign(signedInDestination(user, next)),
+    onSuccess: ({ user }) => {
+      allowLeaving();
+      window.location.assign(signedInDestination(user, next));
+    },
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') {
+        allowLeaving();
         window.location.assign(loginPath(next));
         return;
       }
@@ -358,6 +368,7 @@ export function PasswordForm({
           {change.isPending ? 'Saving password…' : 'Save password'}
         </Button>
       </fieldset>
+      <UnsavedChanges when={form.formState.isDirty} />
     </form>
   );
 }
@@ -396,7 +407,8 @@ export function ProfileForm({ session }: { session: Session }) {
           jobTitle: values.jobTitle || null,
         },
       }),
-    onSuccess: () => {
+    onSuccess: (_, values) => {
+      form.reset(values);
       toast.success('Profile saved.');
       router.refresh();
     },
@@ -460,6 +472,7 @@ export function ProfileForm({ session }: { session: Session }) {
           {save.isPending ? 'Saving profile…' : 'Save profile'}
         </Button>
       </fieldset>
+      <UnsavedChanges when={form.formState.isDirty} />
     </form>
   );
 }

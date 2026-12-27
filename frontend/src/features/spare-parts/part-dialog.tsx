@@ -136,11 +136,11 @@ export function PartDialog({
   const [isTyped, setIsTyped] = useState(false);
   const isChanged =
     isTyped ||
-    unit !== (part?.unit ?? '') ||
-    source !== (part?.source ?? '') ||
-    condition !== (part?.condition ?? '') ||
-    vendor !== (part?.defaultVendor?.id ?? '') ||
-    active !== (part?.isActive ?? true);
+    unit !== (opened?.unit ?? '') ||
+    source !== (opened?.source ?? '') ||
+    condition !== (opened?.condition ?? '') ||
+    vendor !== (opened?.defaultVendorId ?? '') ||
+    active !== (opened?.isActive ?? true);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState('');
@@ -299,7 +299,10 @@ export function PartDialog({
                 ...event.currentTarget.querySelectorAll<
                   HTMLInputElement | HTMLTextAreaElement
                 >('[name]'),
-              ].some(({ value, defaultValue }) => value !== defaultValue),
+              ].some(
+                ({ value, defaultValue }) =>
+                  cleanText(value) !== cleanText(defaultValue),
+              ),
             )
           }
         >

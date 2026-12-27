@@ -22,16 +22,21 @@ import { addGuard, askBeforeLeaving, LeaveScope } from '@/lib/unsaved-changes';
 export function UnsavedChanges({ when }: { when: boolean }): JSX.Element {
   const scope = useContext(LeaveScope);
   const [leave, setLeave] = useState<(() => void) | null>(null);
-  useEffect(
-    () =>
-      when
-        ? addGuard({ scope, ask: (next) => setLeave(() => next) })
-        : undefined,
-    [when, scope],
-  );
+  useEffect(() => {
+    if (!when) return;
+    const removeGuard = addGuard({
+      scope,
+      ask: (next) => setLeave(() => next),
+    });
+    return () => {
+      removeGuard();
+      // A save closed the question, so later edits must not reopen it.
+      setLeave(null);
+    };
+  }, [when, scope]);
   return (
     <AlertDialog
-      open={when && !!leave}
+      open={!!leave}
       onOpenChange={(open) => {
         if (!open) setLeave(null);
       }}

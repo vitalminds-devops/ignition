@@ -99,3 +99,20 @@ it('closes without saving when nothing changed (TC-UI-10)', async () => {
   expect(request).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledOnce();
 });
+
+it('asks before typed changes are discarded, not when the part was updated meanwhile (TC-UI-12)', async () => {
+  const refresh = openDialog();
+  refresh({ ...part, unit: 'LITER', isActive: false });
+  await userEvent.keyboard('{Escape}');
+  expect(close).toHaveBeenCalledOnce();
+
+  const remarks = screen.getByLabelText(/^Remarks/);
+  await userEvent.type(remarks, '!');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(close).toHaveBeenCalledOnce();
+
+  await userEvent.type(remarks, '{Backspace}');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(close).toHaveBeenCalledTimes(2);
+});

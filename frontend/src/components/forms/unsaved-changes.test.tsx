@@ -165,3 +165,13 @@ it('closes a clean dialog over a changed page form without asking (TC-UI-12)', a
   expect(closed).toHaveBeenCalledWith(false);
   expect(question()).toBeNull();
 });
+
+it('drops a question that a save made pointless (TC-UI-12)', async () => {
+  const { rerender } = render(<UnsavedChanges when />);
+  askBeforeLeaving(vi.fn());
+  await screen.findByRole('alertdialog');
+  rerender(<UnsavedChanges when={false} />);
+  expect(question()).toBeNull();
+  rerender(<UnsavedChanges when />);
+  expect(question()).toBeNull();
+});
