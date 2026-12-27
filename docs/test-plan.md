@@ -445,7 +445,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | Test case | Covers | Level | Preconditions | Expected |
 |---|---|---|---|---|
 | TC-38.1 | AC-38.1 | API | the dashboard | it shows Company vehicle counts by status (Available, Assigned, Under repair, Under maintenance, Out of service), each count opening the filtered vehicle list |
-| TC-38.2 | AC-38.2 | API | the dashboard, with a Disposed vehicle | it shows compliance counts (Compliant, Expiring soon, Expired, Missing) without the Disposed vehicle, and the next 10 renewals and license expiries |
+| TC-38.2 | AC-38.2 | API | the dashboard, with a Disposed vehicle | it shows compliance counts (Compliant, Expiring soon, Expired, Missing) without the Disposed vehicle, and the next 10 renewals and license expiries; the vehicle list filtered by compliance leaves it out too |
 | TC-38.3 | AC-38.3 | API | the dashboard | it shows job orders awaiting approval, In progress, and On hold, and checklists flagged with problems or Overdue |
 | TC-38.4 | AC-38.4 | API | a date range (default: current month) | it shows fuel liters and spend for vehicles and for containers, average price per liter, the top 10 vehicles by spend, and fleet km per liter |
 | TC-38.5 | AC-38.5 | API | the dashboard | it shows parts at low stock and the 10 latest audit entries in plain words |
