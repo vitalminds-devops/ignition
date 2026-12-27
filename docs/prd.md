@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 3.8 · Updated 2026-12-27 · Owner: nodexmon
+> Status: Approved · Version 3.9 · Updated 2026-12-27 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -364,14 +364,15 @@ One checklist per trip: the driver inspects the vehicle and records the odometer
 **US-28** As a Driver, I want to record the odometer when I return so that the trip distance is known.
 - **AC-28.1** Given my Open checklist, when I save the odometer out with a photo, then the checklist becomes Completed and the distance (out minus in) is shown.
 - **AC-28.2** Given an odometer out lower than the odometer in, when I save, then the save is refused.
-- **AC-28.3** Given a trip distance over 1,000 km, when I save, then I'm asked to confirm the reading.
+- **AC-28.3** Given a trip distance over 1,000 km, up to 10,000 km, when I save, then I'm asked to confirm the reading. (Changed by CR 2026-12-27.)
+- **AC-28.4** Given a trip distance over 10,000 km, when I save, then the save is refused, can't be confirmed, and I'm told to check the odometer readings. (Added by CR 2026-12-27.)
 
 **US-29** As a Maintenance Officer, I want to see inspection problems so that issues get fixed before they get worse.
 - **AC-29.1** Given a checklist with any item marked Bad or For repair, then it's flagged in the checklist list, on the vehicle profile, and on the dashboard.
 - **AC-29.2** Given a flagged checklist, when the officer creates a job order from it, then the job order starts as a Draft with the vehicle, driver, odometer, and the flagged items as the complaint, and it links back to the checklist.
 
 **US-30** As a Maintenance Officer, I want to view and correct any checklist so that records stay accurate when drivers make mistakes.
-- **AC-30.1** Given any checklist, when the officer edits it, then the change is saved and audited. A changed odometer reading keeps its photo unless a new one is added, which replaces it. (Changed by CR 2026-12-27.)
+- **AC-30.1** Given any checklist, when the officer edits it, then the change is saved and audited. A changed odometer reading keeps its photo unless a new one is added, which replaces it. It follows the same distance rules as ending a trip (AC-28.3, AC-28.4). (Changed by CR 2026-12-27.)
 - **AC-30.2** Given a Driver, when they open the checklist list, then they see only checklists where they are the driver.
 - **AC-30.3** Given a Driver, when they try to edit a Completed checklist, then it's refused. They can edit their own Open checklist.
 
@@ -379,6 +380,7 @@ Business rules
 - **BR-27** One Open checklist per vehicle at a time.
 - **BR-28** Each odometer reading has its own photo, required when the reading is first recorded. Correcting a reading doesn't need a new photo. Odometer photos are visible to the checklist's driver and to office roles. (Changed by CR 2026-12-27.)
 - **BR-29** Distance = odometer out − odometer in, with one decimal place.
+- **BR-42** A trip can't be longer than 10,000 km. It's checked when a trip ends and when a Completed checklist's reading is corrected. (Added by CR 2026-12-27.)
 
 Edge cases and errors
 - A driver loses signal while saving → the entry and its photo are kept on the phone and sent when signal returns (F15). Nothing is half-saved. (Changed by CR 2026-12-08.)
@@ -471,7 +473,7 @@ Business rules
 - **AC-41.4** Given the installed app opened without signal on a phone where the driver has used it online before, then the driver pages load. Sign-in and office pages need signal and say so.
 
 **US-42** As a Driver, I want to file a trip or car wash without signal so that poor coverage doesn't stop my work.
-- **AC-42.1** Given no signal, when a Driver starts a checklist, ends their open trip, or saves a car wash, then the same checks run on the phone as online (required fields, photo type and size, odometer out not lower than odometer in, and the confirmation over 1,000 km), and the entry and its photos are kept on the phone as Waiting to send in the Outbox.
+- **AC-42.1** Given no signal, when a Driver starts a checklist, ends their open trip, or saves a car wash, then the same checks run on the phone as online (required fields, photo type and size, odometer out not lower than odometer in, the confirmation over 1,000 km, and the 10,000 km limit), and the entry and its photos are kept on the phone as Waiting to send in the Outbox.
 - **AC-42.2** Given waiting entries, when the app is open and has signal, then they're sent in the order they were filed without the driver doing anything. The driver can also tap Send now.
 - **AC-42.3** Given an entry filed offline, when it's saved on the server, then it keeps the time it was captured on the phone, not the time it arrived. A capture time in the future or more than 7 days old is refused.
 - **AC-42.4** Given a trip started offline, when the driver also ends it offline, then both are sent in order and become one Completed checklist.
@@ -622,3 +624,4 @@ Edge cases and errors
 | 3.6 | 2026-12-23 | Enhance the printable job order, a team suggestion: change AC-23.1 and add AC-23.2 to AC-23.6 for a company header with a verification QR code, a status stamp, a page footer, multiple pages with nothing cut off, vehicle details, materials laid out like the form, a cost summary with the amount in words, notes, a five-line signature block with dates and designations, and the attached receipts printed after the form. The dev approved the [change request](README.md#change-requests) on 2026-12-23. |
 | 3.7 | 2026-12-23 | Set the printout designation to the job title, else the role (AC-23.5), drop the receipt list on the form because the receipts print after it (AC-23.6), and pin the signatures to the bottom of their page (#332); answer the open question on the printout's company details: MyFi Network Inc., its Calapan City address, and the MyFi logo (#335). |
 | 3.8 | 2026-12-27 | Let an odometer correction on a checklist keep its photo instead of requiring a new one (#338): change AC-30.1 and BR-28. Starting and ending a trip still need their photo. The dev approved the [change request](README.md#change-requests) on 2026-12-23. |
+| 3.9 | 2026-12-27 | Refuse a trip over 10,000 km when it ends or its readings are corrected: change AC-28.3, AC-30.1, and AC-42.1, and add AC-28.4 and BR-42. Trips over 1,000 km, up to 10,000 km, still ask for confirmation. The dev approved the [change request](README.md#change-requests) on 2026-12-27. |
