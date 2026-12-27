@@ -45,7 +45,8 @@ import { allOptions } from '@/lib/list-options';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { vehicleKeys } from '@/features/vehicles/api';
 import { getBrowserApi } from '@/lib/api-client';
-import { manilaToday, parseCalendarDay } from '@/lib/formatters';
+import { EARLIEST_WORK_DAY, manilaToday, workDayError } from '@/lib/formatters';
+import { useManilaToday } from '@/lib/use-manila-today';
 import { jobOrderKeys, jobOrdersPath, jobOrderUrl, SERVICE_TYPES } from './api';
 import type { JobOrder } from './api';
 import { JoNumberInput } from './jo-number-input';
@@ -267,6 +268,17 @@ export function JobOrderForm({
   }
 
   async function submit(values: JobOrderFormValues): Promise<void> {
+    const requestedError =
+      values.dateRequested !== order?.dateRequested &&
+      workDayError(values.dateRequested);
+    if (requestedError) {
+      form.setError(
+        'dateRequested',
+        { message: requestedError },
+        { shouldFocus: true },
+      );
+      return;
+    }
     const json = jobOrderPayload(values, order ? dirtyFields : undefined);
     if (order) {
       const startChanged =
@@ -277,22 +289,17 @@ export function JobOrderForm({
         (values.dateCompleted || null) !== order.dateCompleted;
       const start = startChanged ? values.dateStarted : order.dateStarted;
       const end = endChanged ? values.dateCompleted : order.dateCompleted;
-      const today = manilaToday();
       const changed = [
         { name: 'dateStarted', day: start, changed: startChanged },
         { name: 'dateCompleted', day: end, changed: endChanged },
       ] as const;
       const invalid = changed.find(
-        ({ day, changed }) =>
-          changed && day && (!parseCalendarDay(day) || day > today),
+        ({ day, changed }) => changed && day && workDayError(day),
       );
       if (invalid) {
         form.setError(
           invalid.name,
-          {
-            message:
-              'Choose today or an earlier date from year 0001 through 9999.',
-          },
+          { message: workDayError(invalid.day ?? '') },
           { shouldFocus: true },
         );
         return;
@@ -496,6 +503,7 @@ function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
     order?.mechanic,
   );
 
+  const today = useManilaToday();
   function pickVehicle(id: string): void {
     form.setValue('vehicleId', id, { shouldDirty: true, shouldValidate: true });
     const driver = vehicles.data?.find(
@@ -581,8 +589,11 @@ function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
           control={form.control}
           render={({ field, fieldState }) => (
             <DatePicker
+              ref={field.ref}
               label="Date requested"
               value={field.value}
+              min={EARLIEST_WORK_DAY}
+              max={today}
               onChange={(value) => field.onChange(value ?? '')}
               error={fieldState.error?.message}
             />
@@ -658,6 +669,7 @@ function WorkSection({ form, isEdit }: { form: Form; isEdit: boolean }) {
                       : 'Date completed (optional)'
                   }
                   value={field.value || null}
+                  min={EARLIEST_WORK_DAY}
                   onChange={(value) => field.onChange(value ?? '')}
                   error={fieldState.error?.message}
                 />

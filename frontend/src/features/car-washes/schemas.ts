@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseCalendarDay } from '@/lib/formatters';
+import { workDayError } from '@/lib/formatters';
 
 export function carWashFormSchema(
   today: string | (() => string),
@@ -9,18 +9,14 @@ export function carWashFormSchema(
   return z.strictObject({
     vehicleId: z.uuid({ error: 'Choose a vehicle.' }),
     driverId: office ? z.uuid({ error: 'Choose a driver.' }) : z.literal(''),
-    washDate: z
-      .string()
-      .refine(
-        (day) => day === originalDate || !!parseCalendarDay(day),
-        'Choose a wash date from year 0001 through 9999.',
-      )
-      .refine(
-        (day) =>
-          day === originalDate ||
-          day <= (typeof today === 'function' ? today() : today),
-        'Choose today or an earlier date.',
-      ),
+    washDate: z.string().superRefine((day, context) => {
+      if (day === originalDate) return;
+      const message = workDayError(
+        day,
+        typeof today === 'function' ? today() : today,
+      );
+      if (message) context.addIssue({ code: 'custom', message });
+    }),
     location: z.string().trim().min(1, 'Enter a location.').max(100),
     notes: z.string().trim().max(2000),
     photoFileId: z.uuid({ error: 'Attach a photo of the wash.' }),

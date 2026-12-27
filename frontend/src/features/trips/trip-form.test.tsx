@@ -259,7 +259,7 @@ it('corrects the trip date and time to the selected Manila minute', async () => 
 
 it.each([
   ['2026-11-24T01:30:00.000Z', '2026-11-24T01:00:00.000Z'],
-  ['1944-01-01T00:30:00.000Z', '1944-01-01T00:00:00.000Z'],
+  ['2000-01-01T01:30:00.000Z', '2000-01-01T01:00:00.000Z'],
 ] as const)(
   'round-trips the chosen Manila minute from %s',
   async (original, expected) => {
@@ -291,20 +291,14 @@ it.each([
   },
 );
 
-it('changes only the offset of a repeated Manila time and reopens the saved occurrence', async () => {
+it('shows the offset of an old repeated Manila time and refuses to move it before 2000 (TC-BR-43)', async () => {
   const firstInstant = '1977-09-21T14:00:00.000Z';
-  const secondInstant = '1977-09-21T15:00:00.000Z';
   const trip = existingTrip({
     startedAt: firstInstant,
     status: 'COMPLETED',
     completedAt: '1977-09-22T00:00:00.000Z',
   });
-  let stored = trip;
-  const save = vi.fn(async (_path: string, options: unknown) => {
-    const { json } = options as { json: { startedAt: string } };
-    stored = { ...trip, startedAt: json.startedAt };
-    return stored;
-  });
+  const save = vi.fn();
   show(save, { trip });
   expect(
     screen.getByRole('combobox', { name: 'UTC offset' }),
@@ -314,24 +308,10 @@ it('changes only the offset of a repeated Manila time and reopens the saved occu
   );
   await chooseSelectOption('UTC offset', 'UTC+08:00');
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await vi.waitFor(() =>
-    expect(save).toHaveBeenCalledExactlyOnceWith('/checklists/trip-1', {
-      method: 'PATCH',
-      csrfToken: 'csrf',
-      json: { startedAt: secondInstant },
-    }),
-  );
-  cleanup();
-  show(save, { trip: stored });
   expect(
-    screen.getByRole('combobox', { name: 'UTC offset' }),
-  ).toHaveTextContent('UTC+08:00');
-  expect(screen.getByRole('combobox', { name: 'Hour' })).toHaveTextContent(
-    '11 PM',
-  );
-  expect(screen.getByRole('combobox', { name: 'Minute' })).toHaveTextContent(
-    '00',
-  );
+    await screen.findByText('Choose a date on or after 1 January 2000.'),
+  ).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
 });
 
 it('leaves the original timestamp precision intact on an unrelated trip edit', async () => {

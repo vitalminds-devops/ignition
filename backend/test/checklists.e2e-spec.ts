@@ -1110,6 +1110,14 @@ it('validates a manual start and lets a driver end a fast-clock offline start wh
   const input = await checklistBody(session, vehicle, { startedAt });
   const future = await file(session, input).expect(400);
   expect(errorOf(future.body).details).toMatchObject([{ field: 'startedAt' }]);
+  // TC-BR-43: midnight on 1 January 2000 in Manila is the earliest start.
+  const tooEarly = await file(session, {
+    ...input,
+    startedAt: '1999-12-31T15:59:59.000Z',
+  }).expect(400);
+  expect(errorOf(tooEarly.body).details).toMatchObject([
+    { field: 'startedAt' },
+  ]);
   const created = await file(session, {
     ...input,
     capturedAt: startedAt,

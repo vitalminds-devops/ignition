@@ -56,6 +56,7 @@ import { isUncertainSave, needsSignIn } from '@/features/outbox/send-outbox';
 import { useOutboxDraft, useOutboxEntries } from '@/features/outbox/use-outbox';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
+  EARLIEST_WORK_DAY,
   formatManilaDateTime,
   formatOdometer,
   manilaDateTimeOccurrences,
@@ -398,6 +399,8 @@ function manualTripStartSchema(trip?: Trip) {
       );
     } else if (Date.parse(start) > Date.now()) {
       issue('Choose a trip start at or before the current time.');
+    } else if (values.startedAt < EARLIEST_WORK_DAY) {
+      issue('Choose a date on or after 1 January 2000.');
     } else if (
       trip?.completedAt &&
       Date.parse(start) > Date.parse(trip.completedAt)

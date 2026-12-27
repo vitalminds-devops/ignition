@@ -547,12 +547,12 @@ Two tabs: **Person** (names, birthdate, contact, partner) and **License** (numbe
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | First, middle, last name | Input | first and last required, ≤ 100 | |
-| Birthdate | Date | required, in the past | |
+| Birthdate | Date | required, at least 18 years ago | |
 | Contact number | Input (`inputmode="tel"`) | `09XXXXXXXXX` or `+639XXXXXXXXX` | shown back as +63 |
 | Partner | Select | optional | PARTNER |
 | License number | Input | required, 4–30 | CONFLICT → "License number already used by {driver}" |
 | License type | RadioGroup | required | |
-| Issued on | Date | Optional | |
+| Issued on | Date | Optional. After the birthdate, not in the future. | |
 | Expires on | Date | Required. Must follow the issue date when supplied. | |
 | License front, back | FileUploadField (PDF, JPG, PNG ≤ 5 MB) | required on create | LICENSE_IMAGE |
 
@@ -600,7 +600,7 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Vehicle | Combobox (company, not disposed) | required | prefilled from `?vehicleId` or the checklist |
 | Driver | Combobox (active) | optional | defaults to the current driver |
 | Mechanic | Combobox (active) | optional | |
-| Date requested | Date | required | |
+| Date requested | Date | required, from 2000 to today | |
 | JO number | Input, the `JO-{YYYY}-` prefix from the date requested and up to 4 digits | new only, optional, 1–9999 | blank assigns the next number; 409 CONFLICT shows "This JO number is already in use." on the field (AC-17.4) |
 | Odometer | Input decimal | optional | ODOMETER_BELOW_LATEST confirmation |
 | Complaint | Textarea | required, ≤ 5000 | prefilled from flagged checklist items |
@@ -631,7 +631,7 @@ For an offline trip started through the Outbox, the server uses the phone's capt
 |---|---|---|---|
 | Vehicle | Combobox (company, not disposed) | required | default: the assigned vehicle (driver) |
 | Driver | Combobox (active) | required (office only) | drivers are always themselves |
-| Wash date | Date | required, not in the future | default today |
+| Wash date | Date | required, from 2000 to today | default today |
 | Location | Input | required, ≤ 100 | |
 | Notes | Textarea | ≤ 2000 | |
 | Photo | CameraField (JPG, PNG ≤ 5 MB) | required on create | CAR_WASH_PHOTO |

@@ -191,6 +191,18 @@ it('records issues and returns, rejects excess and other-vehicle returns, and gu
       .post(movements)
       .set(session)
       .send({ sparePartId: part.id, movementDate, ...body });
+  // TC-BR-43: a movement is dated from 2000 up to Manila today.
+  for (const day of ['1999-12-31', '9999-12-31']) {
+    const response = await post({
+      type: 'RECEIVED',
+      quantity: '4.25',
+      unitPrice: '10.00',
+      movementDate: day,
+    }).expect(400);
+    expect(errorOf(response.body).details).toMatchObject([
+      { field: 'movementDate' },
+    ]);
+  }
   await post({ type: 'RECEIVED', quantity: '4.25', unitPrice: '10.00' }).expect(
     201,
   );

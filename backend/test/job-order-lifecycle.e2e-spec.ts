@@ -218,7 +218,7 @@ it('checks effective Start and Complete dates using Manila today before lifecycl
     ]);
   }
   for (const field of ['dateStarted', 'dateCompleted'] as const) {
-    for (const day of ['0000-01-01', '9999-12-31']) {
+    for (const day of ['0000-01-01', '1999-12-31', '9999-12-31']) {
       const response = await patch({ [field]: day }).expect(400);
       expect(errorOf(response.body).details).toMatchObject([{ field }]);
     }
@@ -230,12 +230,12 @@ it('checks effective Start and Complete dates using Manila today before lifecycl
     dateCompleted: null,
   });
   const historical = await patch({
-    dateStarted: '0001-01-01',
-    dateCompleted: '0001-01-01',
+    dateStarted: '2000-01-01',
+    dateCompleted: '2000-01-01',
   }).expect(200);
   expect(dataOf(historical.body)).toMatchObject({
-    dateStarted: '0001-01-01',
-    dateCompleted: '0001-01-01',
+    dateStarted: '2000-01-01',
+    dateCompleted: '2000-01-01',
   });
   await patch({ dateStarted: null, dateCompleted: null }).expect(200);
   const noStart = await complete(manilaDate(now)).expect(422);
@@ -258,7 +258,7 @@ it('checks effective Start and Complete dates using Manila today before lifecycl
 
   const minimum = await fixture(author);
   await approve(minimum.path, author, approver);
-  const firstDay = '0001-01-01';
+  const firstDay = '2000-01-01';
   const startedOnFirstDay = await http()
     .post(minimum.path + '/start')
     .set(author)
