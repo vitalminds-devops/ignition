@@ -51,6 +51,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-07.3 | US-07 | it reads "Available" | TC-07.3 | Unit, API |
 | AC-07.4 | US-07 | that status overrides the derived one until they clear it | TC-07.4 | Unit, API |
 | AC-07.5 | US-07 | it isn't offered | TC-07.5 | API |
+| AC-07.6 | US-07 | it's refused until the trip ends | TC-07.6 | API |
 | AC-08.1 | US-08 | the list updates and stays paginated | TC-08.1 | FE unit, API |
 | AC-08.2 | US-08 | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) | TC-08.2 | FE unit |
 | AC-08.3 | US-08 | up to 10 matching vehicles are listed and choosing one opens its profile | TC-08.3 | FE unit |
@@ -193,6 +194,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-42.4 | US-42 | both are sent in order and become one Completed checklist | TC-42.4 | FE unit |
 | AC-42.5 | US-42 | it's saved only once | TC-42.5, TC-42.5b | API, FE unit |
 | AC-42.6 | US-42 | the vehicle, site areas, and last odometer out come from the last online visit; no assigned vehicle → the saved list | TC-42.6, J11 | FE unit, E2E |
+| AC-42.7 | US-42 | entries that don't depend on a stuck one are still sent; an interrupted save is retried within minutes and saved once; 5 server errors → Needs attention with Retry | TC-42.7, TC-42.7b | API, FE unit |
 | AC-43.1 | US-43 | it moves to Needs attention with the reason; nothing is dropped without the driver's action | TC-43.1, TC-43.1b, J11 | FE unit, E2E |
 | AC-43.2 | US-43 | they're warned with the count; the entries stay and are sent only after the same user signs in | TC-43.2 | FE unit |
 | AC-43.3 | US-43 | sending pauses, the driver is asked to sign in, and the entries are kept | TC-43.3 | FE unit |
@@ -270,6 +272,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-07.3 | AC-07.3 | Unit, API | a vehicle with no open job order and no driver | it reads "Available" (unit: Derived status calculator) |
 | TC-07.4 | AC-07.4 | Unit, API | a Fleet Officer | that status overrides the derived one until they clear it (unit: Effective status (manual beats derived)) |
 | TC-07.5 | AC-07.5 | API | a Disposed vehicle | it isn't offered |
+| TC-07.6 | AC-07.6 | API | a vehicle with an open trip set to For disposal, then Disposed, then Disposed again after the trip ends | For disposal saves; Disposed returns 422 VEHICLE_HAS_OPEN_WORK until the trip ends |
 | TC-08.1 | AC-08.1 | FE unit, API | the vehicle list | the list updates and stays paginated |
 | TC-08.2 | AC-08.2 | FE unit | any Company vehicle in the list | it shows a compliance badge: Compliant, Expiring soon, Expired, or Missing (BR-08) |
 | TC-08.3 | AC-08.3 | FE unit | an office user with the header search open | matching vehicles are listed with plate, brand, and model; choosing one opens `/vehicles/{id}`; loading, empty, and error states show |
@@ -473,6 +476,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-42.4 | AC-42.4 | FE unit | an offline start trip and its end trip waiting | the end trip is sent after the start, to `/checklists/{server id}/complete` with the start's server id; while the start is waiting or Needs attention, the end trip isn't sent and later entries still are |
 | TC-42.5 | AC-42.5 | API | a checklist create, end trip, or car wash create saved with an Idempotency-Key | the same request sent 25 hours later returns the stored response and creates no second record; the nightly cleanup at that time keeps the key |
 | TC-42.5b | AC-42.5 | FE unit | a waiting entry whose record request fails with a network error after its photo uploaded | the retry sends the same `Idempotency-Key` and the same photo id, with one photo upload in total |
+| TC-42.7 | AC-42.7 | API | an `Idempotency-Key` claimed by a request that never finished | a repeat gets 409 while the claim is under 2 minutes old, then saves one record; if the old request is still running, it's refused and only the repeat's record exists; if the old request commits during the takeover, the repeat replays its result |
+| TC-42.7b | AC-42.7 | FE unit | one waiting entry that gets 409 `IDEMPOTENCY_IN_PROGRESS` or a 500, with other entries behind it | the others are sent in the same run, except later trips behind a stuck trip; after 5 server errors the entry needs attention, Retry keeps its key, and later trips still wait; a 503 stops the send and counts nothing |
 | TC-43.1 | AC-43.1 | FE unit | a waiting entry the server refuses with 422 (or 400, 403, 404) | the entry moves to Needs attention with the error code and details, stays in the outbox, isn't retried automatically, and the next entry is still sent |
 | TC-43.1b | AC-43.1 | FE unit, E2E | a Needs attention entry on `/m/outbox` | it shows the reason and opens the saved draft. A corrected End Trip or wash keeps the original capture, key and available photo upload. A corrected Start Trip gets a new key and uploads its photos again. Discard asks first and removes the entry and any dependent End Trip. |
 | TC-43.2 | AC-43.2 | FE unit | a Driver with 2 waiting and 1 Needs attention entry (and another user's entry) | the unsent count is 3 (this driver only); the warning says "3 entries on this phone haven't been sent" and that they stay; Sign out confirms, Stay signed in cancels; sign-out never deletes outbox entries (it clears only cached pages and the saved context) |
