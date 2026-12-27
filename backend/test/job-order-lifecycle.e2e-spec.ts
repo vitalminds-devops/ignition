@@ -237,6 +237,28 @@ it('refuses approval by the submitter and by whoever changed the scope or cost w
   await post('approve', editor, await shownVersion(path, editor)).expect(200);
 });
 
+it('still refuses the first submitter after a return and a resubmission by someone else (AC-20.7)', async () => {
+  const [first, second, approver] = await Promise.all([
+    sessionFor('MAINTENANCE_OFFICER', true),
+    sessionFor('MAINTENANCE_OFFICER', true),
+    sessionFor('VIEWER', true),
+  ]);
+  const { path } = await fixture(first);
+  const post = (action: string, session: typeof first, body: object = {}) =>
+    http()
+      .post(path + '/' + action)
+      .set(session)
+      .send(body);
+  await post('submit', first).expect(200);
+  await post('return', approver, { note: 'Check the cost.' }).expect(200);
+  await post('submit', second).expect(200);
+  await post('approve', first, await shownVersion(path, first)).expect(403);
+  await post('approve', second, await shownVersion(path, second)).expect(403);
+  await post('approve', approver, await shownVersion(path, approver)).expect(
+    200,
+  );
+});
+
 it('checks effective Start and Complete dates using Manila today before lifecycle writes', async () => {
   const now = new Date('2026-11-29T16:00:00.000Z');
   pinClock(now);

@@ -311,7 +311,7 @@ Serves: US-17 to US-24, US-29, AC-06.3, AC-07.1
 | holdReason | varchar(500) | optional | Current hold reason |
 | cancelReason | varchar(500) | optional | |
 | submittedById / submittedAt | UUID / timestamptz | FK users, optional | Self-approval rule (BR-20) |
-| approvalEditorIds | UUID[] | default empty | Users who changed the scope or cost while For approval; they can't approve (BR-20). Cleared on approval |
+| approvalEditorIds | UUID[] | default empty | Users who changed the scope or cost while For approval, plus the submitters of returned rounds; they can't approve (BR-20). Cleared on approval |
 | approvedById / approvedAt | UUID / timestamptz | FK users, optional | |
 | completedById / completedAt | UUID / timestamptz | FK users, optional | |
 | createdById | UUID | FK users, required | Requested by (PDF signature line) |

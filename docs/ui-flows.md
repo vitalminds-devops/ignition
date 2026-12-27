@@ -736,7 +736,7 @@ flowchart TD
   dr --> sub[Submit] --> fa[For approval: appears in approvers' list and badge]
   fa --> who{Approver action}
   who -- Return with note --> dr
-  who -- Approve --> chk{Submitted by the same user?}
+  who -- Approve --> chk{Submitted or changed by the same user?}
   chk -- Yes --> forb[403: Another approver must approve] --> fa
   chk -- No --> ap[Approved: vehicle shows Under repair or maintenance]
   who -- Someone else acted first --> conf[409: toast and refresh] --> fa

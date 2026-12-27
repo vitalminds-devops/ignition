@@ -280,7 +280,7 @@ stateDiagram-v2
 - **AC-20.4** Given a job order the approver submitted themselves, when they try to approve it, then approval is refused with "Another approver must approve this job order" (BR-20).
 - **AC-20.5** Given a user without the approval permission, then approve and return aren't available and are refused on the server.
 - **AC-20.6** Given a job order that was edited after the approver opened it (receipts don't count), when they approve it, then approval is refused, it stays For approval, and they are asked to review the latest version.
-- **AC-20.7** Given a job order For approval whose scope or cost (the AC-21.5 fields) someone changed, when that person tries to approve it, then approval is refused with "Another approver must approve this job order", and it isn't in their Awaiting my approval list. The submitter still can't approve it either. This lasts until someone else approves, even if the job order is returned and submitted again (BR-20).
+- **AC-20.7** Given a job order For approval whose scope or cost (the AC-21.5 fields) someone changed, when that person tries to approve it, then approval is refused with "Another approver must approve this job order", and it isn't in their Awaiting my approval list. The submitter still can't approve it either. For both, this lasts until someone else approves, even if the job order is returned and someone else submits it again (BR-20).
 
 **US-21** As a Maintenance Officer, I want to move a job order through the work so that its status is always current.
 - **AC-21.1** Given an Approved job order, when the officer starts work, then it becomes In progress and the start date is recorded (default today).
@@ -310,7 +310,7 @@ stateDiagram-v2
 Business rules
 - **BR-18** Job orders are for Company vehicles that aren't Disposed.
 - **BR-19** Job order numbers are unique and follow `JO-{YYYY}-{NNNN}`, where `YYYY` is the year of the date requested when the number is set and `NNNN` restarts at 0001 each year. The system assigns the next number unless the user enters a sequence. Users who can edit job orders can change the sequence later on any job order, and each change is audited. Changing the date requested doesn't change the number. (Changed by CR 2026-12-17.)
-- **BR-20** Only active users with the approval permission can approve or return. No one can approve a job order they submitted, or whose scope or cost (the AC-21.5 fields) they changed while it was For approval, so the Admin should keep at least two approvers, or three if approvers also edit job orders. (Extended by the dev on 2026-12-28, #365.)
+- **BR-20** Only active users with the approval permission can approve or return. No one can approve a job order they submitted, or whose scope or cost (the AC-21.5 fields) they changed while it was For approval, so the Admin should keep at least two approvers, or three if approvers also submit or edit job orders. (Extended by the dev on 2026-12-28, #365.)
 - **BR-21** Completed and Cancelled job orders are read-only, except that receipts can still be added to Completed ones and the number can be changed on both (BR-19). (Changed by CR 2026-12-17.)
 - **BR-22** When a job order is completed, every material line linked to a stock part issues its quantity from stock, recorded in the ledger against the vehicle and job order (F10). Only the quantity not already issued to the job order by hand is issued, net of returns; a return counts against the vehicle's latest issues of that part first. (Decided by the dev on 2026-12-28, #382.) Completion is refused if any linked part doesn't have enough stock for what's left to issue, and the short parts are listed. Cancelled job orders never touch stock.
 - **BR-23** Each lifecycle change records who did it, when, and any note or reason.
@@ -563,7 +563,7 @@ Edge cases and errors
 | Starting fresh means no history at go-live: compliance, odometer baselines, and stock are empty | Dashboards and km/L are thin for the first weeks. Compliance shows "Missing" until entered. | A go-live checklist: enter current registration and insurance periods, a first fuel odometer per vehicle, and a stock count before launch. |
 | Drivers resist a new phone workflow or have poor signal | Missing or late checklists | Phone-first forms, form data kept on failed saves, a short walkthrough at launch, and offline filing with an Outbox (F15). |
 | Enforced job order flow feels slower than free status changes | Staff work around it | Few clicks per step, "Awaiting my approval" list, review after the first month. |
-| Too few users have the approval permission | Job orders pile up For approval | Dashboard count and header badge. The Admin should grant at least two approvers. |
+| Too few users have the approval permission | Job orders pile up For approval | Dashboard count and header badge. The Admin should grant at least two approvers, or three if approvers also submit or edit job orders (BR-20). |
 | Email reminders land in spam or go unread | Renewals missed | In-app reminders as the main signal, plus a sender domain set up with SPF/DKIM. |
 
 ## 10. Open questions
