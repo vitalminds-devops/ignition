@@ -17,6 +17,7 @@ import { VehicleActivityRegistry } from '#src/vehicles/vehicle-activity.registry
 import type { VehicleActivity } from '#src/vehicles/vehicle-status.js';
 import { createChecklist } from './factories/checklist.factory.js';
 import { createDriver } from './factories/driver.factory.js';
+import { createFile } from './factories/file.factory.js';
 import { createLookupValue } from './factories/lookup-value.factory.js';
 import { createUser } from './factories/user.factory.js';
 import {
@@ -499,10 +500,14 @@ it('refuses to dispose a vehicle on an open trip until the trip ends (AC-07.6)',
     message: expect.stringContaining('an open trip') as string,
   });
   await setStatus('FOR_DISPOSAL').expect(200);
+  const { id: odometerOutPhotoId } = await createFile(prisma, createdById, {
+    category: 'ODOMETER_PHOTO',
+  });
   await prisma.checklist.update({
     where: { id },
     data: {
       status: 'COMPLETED',
+      odometerOutPhotoId,
       odometerOut: odometerIn.plus(10),
       distance: 10,
       completedAt: new Date(),
