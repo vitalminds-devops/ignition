@@ -313,6 +313,56 @@ it('refuses a license number already used, ignoring case and spaces (TC-25.2)', 
     .expect(200);
 });
 
+it('names the license number when another save takes it first (TC-25.2)', async () => {
+  const fleet = await sessionFor('FLEET_OFFICER');
+  const other = await createViaApi(fleet);
+  const [created, edited] = [uniqueLicenseNumber(), uniqueLicenseNumber()];
+  const body = await driverBody(fleet, { licenseNumber: created });
+  const requests = [
+    { number: created, send: () => http().post(drivers).set(fleet).send(body) },
+    {
+      number: edited,
+      send: () =>
+        http()
+          .patch(`${drivers}/${other.id}`)
+          .set(fleet)
+          .send({ licenseNumber: edited }),
+    },
+  ];
+  for (const { number, send } of requests) {
+    const refused = await prisma.$transaction(
+      async (tx) => {
+        await createDriver(tx as typeof prisma, { licenseNumber: number });
+        const pending = Promise.resolve(send());
+        // The save passed its own check and now waits for this one to commit.
+        await vi.waitFor(
+          async () => {
+            const blocked = await prisma.$queryRaw<unknown[]>`
+            SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+              AND query LIKE '%drivers%'`;
+            expect(blocked).not.toEqual([]);
+          },
+          { timeout: 5_000 },
+        );
+        return { pending };
+      },
+      { timeout: 15_000 },
+    );
+    const response = await refused.pending;
+    expect(response.status).toBe(409);
+    expect(errorOf(response.body)).toMatchObject({
+      code: 'CONFLICT',
+      details: [
+        {
+          field: 'licenseNumber',
+          message: 'This license number is already used by another driver.',
+        },
+      ],
+    });
+  }
+});
+
 it('bounds the normalized license on create and PATCH', async () => {
   const session = await sessionFor('FLEET_OFFICER');
   const exact = 'A' + 'ß'.repeat(24) + '1';
