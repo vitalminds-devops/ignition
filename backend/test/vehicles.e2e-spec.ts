@@ -176,6 +176,38 @@ it('registers a Company vehicle as Available and audits it (TC-04.1)', async () 
   expect(event.entityType).toBe('Vehicle');
 });
 
+it('refuses Has top load on a Personal vehicle (TC-BR-40)', async () => {
+  const session = await sessionFor('ADMIN');
+  const created = await http()
+    .post(vehicles)
+    .set(session)
+    .send(personalBody({ hasTopLoad: true }))
+    .expect(400);
+  const saved = await http()
+    .post(vehicles)
+    .set(session)
+    .send(personalBody())
+    .expect(201);
+  const { id } = dataOf(saved.body) as VehicleBody;
+  const edited = await http()
+    .patch(`${vehicles}/${id}`)
+    .set(session)
+    .send({ hasTopLoad: true })
+    .expect(400);
+  for (const refused of [created, edited])
+    expect(errorOf(refused.body).details).toMatchObject([
+      {
+        field: 'hasTopLoad',
+        message: 'Top load applies only to Company vehicles.',
+      },
+    ]);
+  await http()
+    .patch(`${vehicles}/${id}`)
+    .set(session)
+    .send({ hasTopLoad: false })
+    .expect(200);
+});
+
 it('registers a Personal vehicle that lists only under Personal (TC-04.2)', async () => {
   const session = await sessionFor('ADMIN');
   const body = personalBody({ ownerMiddleName: 'M' });

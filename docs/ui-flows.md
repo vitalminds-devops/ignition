@@ -509,7 +509,7 @@ A new Company vehicle splits the form into tabs: **Vehicle** (ownership, vehicle
 | Category | Select | required (Company) | VEHICLE_CATEGORY |
 | Partner | Select | optional | PARTNER |
 | MV number, OR number | Input | ≤ 30 | Company |
-| Has top load | Switch | | |
+| Has top load | Switch | Company only (BR-40) | A Personal vehicle that already has it on can turn it off |
 | Owner first, middle, last name | Input | first and last required (Personal), ≤ 100 | |
 | Owner department | Combobox | required (Personal) | DEPARTMENT |
 | First registration / first insurance / first top load | Registration, Insurance, and (with **Has top load** on) Top load tabs with the §4.6 fields | optional, create only, Company | saved together (AC-04.4, US-46); turning Has top load off drops the top load draft from the request |
@@ -641,7 +641,7 @@ For an offline trip started through the Outbox, the server uses the phone's capt
 | Field | Input | Validation | Notes |
 |---|---|---|---|
 | Name | Input | required, ≤ 150 | code is generated |
-| Unit | Select (Pieces, Set, Liter) | required | |
+| Unit | Select (Pieces, Set, Liter) | required; can't change once the part has stock movements (AC-33.3) | |
 | Source | Select (In house, Purchased) | required | |
 | Condition | Select | required | |
 | Minimum stock | Input decimal | ≥ 0 | low-stock threshold |

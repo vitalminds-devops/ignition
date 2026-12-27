@@ -299,6 +299,68 @@ it('serializes ten parallel issues and leaves the snapshot equal to the ledger s
   expect(_sum.quantityChange?.toFixed(2)).toBe('0.00');
 });
 
+it('refuses to issue a part to a Disposed vehicle but still takes a return (AC-34.2)', async () => {
+  const [part, vehicle, session] = await Promise.all([
+    partFixture(),
+    createCompanyVehicle(prisma),
+    sessionFor(),
+  ]);
+  const move = (type: string, extra: object) =>
+    http()
+      .post(movements)
+      .set(session)
+      .send({
+        type,
+        sparePartId: part.id,
+        quantity: '1.00',
+        movementDate,
+        ...extra,
+      });
+  await move('RECEIVED', { quantity: '5.00', unitPrice: '10.00' }).expect(201);
+  await move('ISSUED', { vehicleId: vehicle.id }).expect(201);
+  await prisma.vehicle.update({
+    where: { id: vehicle.id },
+    data: {
+      manualStatus: 'DISPOSED',
+      manualStatusReason: 'Sold',
+      manualStatusSetAt: new Date(),
+    },
+  });
+  const refused = await move('ISSUED', { vehicleId: vehicle.id }).expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'VEHICLE_DISPOSED',
+    details: [{ field: 'vehicleId' }],
+  });
+  await move('RETURNED', { vehicleId: vehicle.id }).expect(201);
+});
+
+it('locks the unit once a part has stock records (AC-33.3)', async () => {
+  const [part, session] = await Promise.all([partFixture(), sessionFor()]);
+  const edit = (json: object) =>
+    http()
+      .patch(parts + '/' + part.id)
+      .set(session)
+      .send(json);
+  await edit({ unit: 'PIECES' }).expect(200);
+  await http()
+    .post(movements)
+    .set(session)
+    .send({
+      type: 'RECEIVED',
+      sparePartId: part.id,
+      quantity: '5.00',
+      unitPrice: '10.00',
+      movementDate,
+    })
+    .expect(201);
+  const refused = await edit({ unit: 'LITER' }).expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'PART_UNIT_LOCKED',
+    details: [{ field: 'unit' }],
+  });
+  await edit({ unit: 'PIECES', name: 'Renamed ' + randomUUID() }).expect(200);
+});
+
 it('guards ledger reads and writes and refuses inactive parts', async () => {
   const [part, session, fleet, viewer] = await Promise.all([
     partFixture(),

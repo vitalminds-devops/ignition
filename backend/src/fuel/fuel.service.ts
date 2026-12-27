@@ -238,9 +238,20 @@ export class FuelService {
         currentId: before?.containerId,
       },
     ]);
-    if (input.driverId) {
-      const driver = await tx.driver.count({ where: { id: input.driverId } });
+    // BR-17: an inactive driver can't be chosen, but an entry keeps its own.
+    if (input.driverId && input.driverId !== before?.driver?.id) {
+      const driver = await tx.driver.findUnique({
+        where: { id: input.driverId },
+        select: { isActive: true },
+      });
       if (!driver) throw invalid('driverId', 'Select a driver.');
+      if (!driver.isActive) {
+        const message = 'Choose an active driver.';
+        throw new ApiException(422, 'INACTIVE_REFERENCE', {
+          message,
+          details: [{ field: 'driverId', message }],
+        });
+      }
     }
   }
 

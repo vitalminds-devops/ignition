@@ -152,6 +152,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-32.1 | US-32 | matching records show, and they can create or edit records for any active driver | TC-32.1, TC-31.1a | API |
 | AC-33.1 | US-33 | the part is created with a generated code `SP-{NNNNN}` and zero stock | TC-33.1 | API |
 | AC-33.2 | US-33 | their codes never collide | TC-33.2 | API |
+| AC-33.3 | US-33 | changing the unit of a part with stock movements is refused | TC-33.3 | API |
 | AC-34.1 | US-34 | stock goes up and a ledger entry is added | TC-34.1 | API |
 | AC-34.2 | US-34 | stock goes down and a ledger entry records the vehicle, job order, user, and date | TC-34.2 | API |
 | AC-34.3 | US-34 | it's refused, and the available stock is shown | TC-34.3 | API |
@@ -319,7 +320,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-14.6 | AC-14.6 | Unit, API | a saved entry | its price per liter (actual amount ÷ liters) is shown (unit: Price per liter) |
 | TC-14.7 | AC-14.7 | Unit, API | entries at exactly ₱30.00 and ₱150.00 per liter, and a centavo beyond each | the exact limits save; past them returns CONFIRMATION_REQUIRED with FUEL_PRICE_UNUSUAL, together with any other warning, and saves once confirmed |
 | TC-14.8 | AC-14.8 | Unit, API | an actual amount exactly 10% above the PO amount, then a centavo more | the first saves; the second returns CONFIRMATION_REQUIRED with FUEL_ABOVE_PO; an edit that doesn't change the amounts isn't asked |
-| TC-15.1 | AC-15.1 | API | an entry without a sales invoice | it's saved, and the entry leaves the "Missing invoice" filter |
+| TC-15.1 | AC-15.1 | API | an entry without a sales invoice | it's saved, and the entry leaves the "Missing invoice" filter; an invoice of only spaces is stored as missing |
 | TC-15.2 | AC-15.2 | API | any entry | the change is saved and the audit trail records before and after values |
 | TC-16.1 | AC-16.1 | API | the fuel list | matching entries show with totals for liters and actual amount |
 
@@ -416,8 +417,9 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 |---|---|---|---|---|
 | TC-33.1 | AC-33.1 | API | the part form | the part is created with a generated code `SP-{NNNNN}` and zero stock |
 | TC-33.2 | AC-33.2 | API | two parts created at the same moment | their codes never collide |
+| TC-33.3 | AC-33.3 | API | a part with a stock movement, given another unit | 422 `PART_UNIT_LOCKED`; other edits still save |
 | TC-34.1 | AC-34.1 | API | a part | stock goes up and a ledger entry is added |
-| TC-34.2 | AC-34.2 | API | a part | stock goes down and a ledger entry records the vehicle, job order, user, and date |
+| TC-34.2 | AC-34.2 | API | a part | stock goes down and a ledger entry records the vehicle, job order, user, and date; an issue to a Disposed vehicle returns 422 `VEHICLE_DISPOSED`, and a return from it still saves |
 | TC-34.3 | AC-34.3 | API | an issue of more than the current stock | it's refused, and the available stock is shown |
 | TC-34.4 | AC-34.4 | API | a part previously issued to a vehicle | stock goes up, up to the quantity issued to that vehicle and not yet returned |
 | TC-34.5 | AC-34.5 | API | a stock count that doesn't match | stock is corrected and the adjustment shows in the ledger |
@@ -512,7 +514,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-BR-10 | BR-10 | API, DB | Voided periods stay listed, can't be edited (422 PERIOD_VOIDED), and their document stays downloadable |
 | TC-BR-15 | BR-15 | Unit | km/L with readings before and inside the range, with only in-range readings, and with fewer than two readings (null) |
 | TC-BR-16 | BR-16, BR-25, BR-30, BR-33 | API | No delete endpoints exist for fuel entries, drivers, assignments, car washes, vendors, mechanics, lookups (405/404 on DELETE) |
-| TC-BR-17 | BR-17 | API | Fuel for a Disposed vehicle or an inactive container returns 422 |
+| TC-BR-17 | BR-17 | API | Fuel for a Disposed vehicle, an inactive container, or a newly chosen inactive driver returns 422; an entry keeps its own inactive driver |
 | TC-BR-19 | BR-19 | API | Numbers restart at 0001 per year of dateRequested; `number` isn't accepted in create or update bodies, `numberSeq` is accepted on create and by `POST /job-orders/{id}/number` but not in update bodies; changing dateRequested doesn't change the number |
 | TC-BR-21 | BR-21 | API | Completed and Cancelled job orders reject PATCH and material changes (422 JOB_ORDER_LOCKED); receipts can still be attached to Completed, and the number can still be changed on both |
 | TC-BR-22 | BR-22 | API | Completing issues every linked line in one transaction; one short part rolls back the status change and every issue; a part issued by hand, partly returned, is issued only for what's left; a part deactivated during the work is still issued |
@@ -528,6 +530,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-DB-03 | BR-41, data model `DriverLicense` | DB, API | The `driver_licenses` migration, applied to a database holding a driver with an expiry and front and back images, leaves that driver with one non-voided entry holding the same expiry and images, `createdBy` null, and `createdAt` equal to the driver's; `GET /drivers/{id}/licenses` returns it as current |
 | TC-NUM-01 | AC-17.2 | API | 20 parallel job order creates get 20 distinct consecutive numbers, with no retries |
 | TC-IDEM-01 | API conventions | API | Repeating POST /fuel-entries, /job-orders, /checklists, /checklists/{id}/complete, /car-washes, /stock-movements with the same Idempotency-Key within 8 days returns the first response and creates one row |
+| TC-IDEM-02 | API conventions | API | Repeating a saved create with the same Idempotency-Key and different data returns 422 `IDEMPOTENCY_KEY_REUSED`; an answered warning, an Outbox resend, and a key saved before the data was compared still return the first response |
 | TC-CONF-01 | API conventions | API | Each warning code returns 422 CONFIRMATION_REQUIRED first and succeeds when resent with that code in `confirmWarnings`; an unrelated code doesn't satisfy it |
 | TC-FILE-01 | ADR-0004 | API | Uploads: over-size and wrong real type (renamed .exe as .pdf, SVG, HTML) rejected; a file of another category or already used is refused by the record (422 FILE_CATEGORY_MISMATCH); unreferenced uploads are removed by the cleanup job after 24 h |
 | TC-FILE-02 | NFR-03 | API | `GET /files/{id}` returns 404 when the caller can't read the owning record (another driver's odometer photo, license images for a Viewer) and sets Content-Disposition and nosniff |

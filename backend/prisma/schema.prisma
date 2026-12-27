@@ -480,6 +480,7 @@ model IdempotencyKey {
   key          String   @db.Uuid
   method       String   @db.VarChar(10)
   path         String   @db.VarChar(200)
+  requestHash  String?  @map("request_hash") @db.Char(64)
   statusCode   Int?     @map("status_code")
   responseBody Json?    @map("response_body")
   expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
