@@ -212,7 +212,7 @@ export function MovementForm({
     queryFn: ({ signal }) =>
       allOptions<{ id: string; plateNumber: string }>(
         '/vehicles',
-        { ownership: 'COMPANY' },
+        { ownership: 'COMPANY', isDisposed: 'false' },
         signal,
       ),
     enabled: tab === 'ISSUED',

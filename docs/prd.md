@@ -182,7 +182,7 @@ Business rules
 - **BR-09** One reminder window, 30 days, is used everywhere: lists, dashboard, reminders. An Admin can change it in settings.
 - **BR-10** Periods are never hard-deleted, and their documents are never removed. Voiding needs a reason.
 - **BR-11** Registration, insurance, and top load apply to Company vehicles only. (Changed by CR 2026-12-22.)
-- **BR-40** Top load applies only to Company vehicles with **Has top load** on. For the others it's Not applicable: it's left out of the overall status, lists, counts, and reminders, and new top load periods are refused. Existing periods are kept (BR-10). (Added by CR 2026-12-22.)
+- **BR-40** Top load applies only to Company vehicles with **Has top load** on. For the others it's Not applicable: it's left out of the overall status, lists, counts, and reminders, and new top load periods are refused. Existing periods are kept (BR-10). **Has top load** can't be turned on for a Personal vehicle. (Added by CR 2026-12-22.)
 
 Edge cases and errors
 - A period's end date is today → it's still Active today and counts as Expired from tomorrow.
@@ -217,7 +217,7 @@ A fuel entry records one fuel purchase charged to a vehicle (Company or Personal
 - **AC-14.8** Given an actual amount more than 10% above the PO amount, when the officer saves, then they're asked to confirm before it's saved. Edits ask again only when they change the amounts. A reused PO number isn't a warning. (Decided by the dev on 2026-12-28, #381.)
 
 **US-15** As a Fleet Officer, I want to add the sales invoice later and fix mistakes so that records end up complete.
-- **AC-15.1** Given an entry without a sales invoice, when the officer adds one, then it's saved, and the entry leaves the "Missing invoice" filter.
+- **AC-15.1** Given an entry without a sales invoice, when the officer adds one, then it's saved, and the entry leaves the "Missing invoice" filter. An invoice of only spaces counts as missing.
 - **AC-15.2** Given any entry, when the officer edits it, then the change is saved and the audit trail records before and after values.
 
 **US-16** As an office user, I want to search and total fuel entries so that I can answer spend questions.
@@ -227,7 +227,7 @@ Business rules
 - **BR-14** Money is stored exactly (decimal) in Philippine pesos. Liters keep up to 3 decimals.
 - **BR-15** Distance for a vehicle over a range is the last fuel odometer in the range minus the last fuel odometer before the range (or the first in the range, if none earlier). Km per liter is that distance divided by the liters bought after the first reading. With fewer than two readings, km per liter shows "Not enough data".
 - **BR-16** Fuel entries aren't deleted. Mistakes are corrected by editing, and the audit trail shows the change.
-- **BR-17** Disposed vehicles and inactive containers can't receive new fuel entries.
+- **BR-17** Disposed vehicles and inactive containers can't receive new fuel entries, and an inactive driver can't be newly chosen for one. An existing entry keeps its driver.
 
 Edge cases and errors
 - Two fuel entries for the same vehicle on the same date → allowed. The odometer must not decrease in the order entered.
@@ -416,10 +416,11 @@ Stock changes only through ledger movements, so the current stock always matches
 **US-33** As a Maintenance Officer, I want to add parts to the catalog so that they can be stocked and issued.
 - **AC-33.1** Given the part form, when the officer saves the name, unit (Pieces, Set, or Liter), source (In house or Purchased), condition (New, Refurbished, Used, or Damaged), minimum stock, and an optional default vendor and remarks, then the part is created with a generated code `SP-{NNNNN}` and zero stock.
 - **AC-33.2** Given two parts created at the same moment, then their codes never collide.
+- **AC-33.3** Given a part that already has stock movements, when someone changes its unit, then it's refused, because the recorded quantities would change meaning.
 
 **US-34** As a Maintenance Officer, I want to record stock coming in and going out so that stock levels are always right.
 - **AC-34.1** Given a part, when the officer records stock received with quantity, unit price, vendor, date, and reference (e.g. a receipt number), then stock goes up and a ledger entry is added.
-- **AC-34.2** Given a part, when the officer issues a quantity to a Company vehicle, optionally linked to a job order, then stock goes down and a ledger entry records the vehicle, job order, user, and date.
+- **AC-34.2** Given a part, when the officer issues a quantity to a Company vehicle, optionally linked to a job order, then stock goes down and a ledger entry records the vehicle, job order, user, and date. A Disposed vehicle can't receive parts.
 - **AC-34.3** Given an issue of more than the current stock, when the officer saves, then it's refused, and the available stock is shown.
 - **AC-34.4** Given a part previously issued to a vehicle, when the officer records a return from that vehicle, then stock goes up, up to the quantity issued to that vehicle and not yet returned.
 - **AC-34.5** Given a stock count that doesn't match, when an Admin or Maintenance Officer records an adjustment with a required reason, then stock is corrected and the adjustment shows in the ledger.

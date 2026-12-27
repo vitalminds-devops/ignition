@@ -10,6 +10,7 @@ import type {
   NestInterceptor,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { createHash } from 'node:crypto';
 import { ClsService } from 'nestjs-cls';
 import { catchError, from, mergeMap, of, throwError } from 'rxjs';
 import type { Observable } from 'rxjs';
@@ -28,6 +29,36 @@ const TTL_MS = 8 * 24 * 60 * 60 * 1_000;
 // Far longer than any request takes, and short enough for the next retry.
 const ABANDONED_AFTER_MS = 2 * 60 * 1_000;
 const keySchema = z.uuid();
+// Only answers a warning, so the data is still the same.
+const OFFICE_IGNORED = ['confirmWarnings'];
+// The Outbox resends a trip or wash with the capture time in place of the typed one.
+const DRIVER_IGNORED = [
+  ...OFFICE_IGNORED,
+  'capturedAt',
+  'startedAt',
+  'washDate',
+];
+
+/** Fingerprint of a request body, whatever its key order. */
+function hashBody(body: unknown, ignored: string[]): string {
+  const canonical = JSON.stringify(body ?? null, (key, value: unknown) => {
+    if (ignored.includes(key)) return undefined;
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : value;
+  });
+  return createHash('sha256').update(canonical).digest('hex');
+}
+
+interface Target {
+  userId: string;
+  key: string;
+  method: string;
+  path: string;
+  requestHash: string;
+}
 
 type Claim =
   | { kind: 'new'; id: string }
@@ -68,11 +99,16 @@ export class IdempotencyInterceptor implements NestInterceptor {
         details: [{ field: 'Idempotency-Key', message: 'Use a UUID.' }],
       });
     }
+    const { user } = this.cls.get<AuthSession>(REQUEST_SESSION);
     const target = {
-      userId: this.cls.get<AuthSession>(REQUEST_SESSION).user.id,
+      userId: user.id,
       key: parsed.data,
       method: request.method,
       path: request.baseUrl + request.path,
+      requestHash: hashBody(
+        request.body,
+        user.role === 'DRIVER' ? DRIVER_IGNORED : OFFICE_IGNORED,
+      ),
     };
     return from(this.claim(target)).pipe(
       mergeMap((claim) => {
@@ -83,23 +119,20 @@ export class IdempotencyInterceptor implements NestInterceptor {
         this.audit.setBeforeCommit((tx, value) =>
           this.store(tx, claim.id, response.statusCode, value),
         );
-        return next.handle().pipe(
-          catchError((error: unknown) =>
-            from(this.release(claim.id)).pipe(
-              mergeMap(() => throwError(() => error)),
+        return next
+          .handle()
+          .pipe(
+            catchError((error: unknown) =>
+              from(this.release(claim.id)).pipe(
+                mergeMap(() => throwError(() => error)),
+              ),
             ),
-          ),
-        );
+          );
       }),
     );
   }
 
-  private async claim(target: {
-    userId: string;
-    key: string;
-    method: string;
-    path: string;
-  }): Promise<Claim> {
+  private async claim(target: Target): Promise<Claim> {
     const now = this.clock();
     // An expired key is free again.
     await this.prisma.idempotencyKey.deleteMany({
@@ -142,6 +175,13 @@ export class IdempotencyInterceptor implements NestInterceptor {
         return this.claim(target);
       }
       throw inProgress();
+    }
+    // Keys saved before the fingerprint existed still replay.
+    if (existing.requestHash && existing.requestHash !== target.requestHash) {
+      throw new ApiException(422, 'IDEMPOTENCY_KEY_REUSED', {
+        message:
+          'This was already saved with different details. Check the saved record before you enter it again.',
+      });
     }
     return {
       kind: 'replay',
