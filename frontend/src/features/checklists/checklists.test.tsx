@@ -236,3 +236,24 @@ it('hides the job order and change actions from read-only roles', async () => {
   expect(screen.queryByRole('link', { name: 'Create job order' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
 });
+
+it('shows the trip details and notes, with a dash for empty values (TC-UI-07)', async () => {
+  wrap(
+    <ChecklistDetail id="trip-1" csrfToken="csrf" canCreateJobOrder={false} />,
+    { ...trip, remarks: 'First line\nSecond line' },
+  );
+  const details = await screen.findByRole('region', { name: 'Trip details' });
+  expect(details).toHaveTextContent('RouteMotorpool to Calapan Port');
+  expect(details).toHaveTextContent('Ended—');
+  const notes = within(screen.getByRole('region', { name: 'Trip notes' }));
+  const value = (label: string) =>
+    notes.getByText(label, { selector: 'dt' }).nextElementSibling;
+  expect(value('Tools')).toHaveTextContent('—');
+  expect(value('Comments')).toHaveTextContent('—');
+  expect(value('Remarks')?.textContent).toBe('First line\nSecond line');
+  expect(value('Remarks')).toHaveClass('whitespace-pre-wrap');
+  expect(screen.getByText('NBC 1234')).toHaveAttribute(
+    'data-slot',
+    'plate-chip',
+  );
+});

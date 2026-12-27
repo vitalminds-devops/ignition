@@ -5,9 +5,10 @@ import { CircleAlert, ClipboardPlus, Inbox, Pencil, Route } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { JSX } from 'react';
+import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
+import { PlateChip } from '@/components/plate-chip';
 import { StatusBadge } from '@/components/status-badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -170,9 +171,7 @@ export function ChecklistDetail({
             <h1 className="text-2xl font-semibold tracking-tight">
               Trip checklist
             </h1>
-            <Badge variant="outline" className="font-mono">
-              {trip.vehicle.plateNumber}
-            </Badge>
+            <PlateChip>{trip.vehicle.plateNumber}</PlateChip>
           </div>
           <ChecklistBadges checklist={trip} />
         </div>
@@ -210,42 +209,28 @@ export function ChecklistDetail({
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]">
         <div className="grid content-start gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Trip details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid gap-x-6 sm:grid-cols-2">
-                {[
-                  ['Driver', trip.driver.name],
-                  ['Filed by', trip.createdBy.name],
-                  ['Started', formatManilaDateTime(trip.startedAt)],
-                  ['Route', `${trip.origin.name} to ${trip.destination.name}`],
-                  [
-                    'Ended',
-                    trip.completedAt
-                      ? formatManilaDateTime(trip.completedAt)
-                      : '—',
-                  ],
-                  [
-                    'Distance',
-                    trip.distance ? formatOdometer(trip.distance) : '—',
-                  ],
-                ].map(([label, value]) => (
-                  <div key={label} className="border-b py-3 last:border-0">
-                    <dt className="text-sm text-muted-foreground">{label}</dt>
-                    <dd className="mt-1 min-w-0 break-words font-medium">
-                      {value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </CardContent>
-          </Card>
+          <DetailCard>
+            <DetailSection title="Trip details" layout="grid" columns={3}>
+              <DetailRow label="Driver">{trip.driver.name}</DetailRow>
+              <DetailRow label="Filed by">{trip.createdBy.name}</DetailRow>
+              <DetailRow label="Route">
+                {trip.origin.name} to {trip.destination.name}
+              </DetailRow>
+              <DetailRow label="Started">
+                {formatManilaDateTime(trip.startedAt)}
+              </DetailRow>
+              <DetailRow label="Ended">
+                {trip.completedAt && formatManilaDateTime(trip.completedAt)}
+              </DetailRow>
+              <DetailRow label="Distance">
+                {trip.distance && formatOdometer(trip.distance)}
+              </DetailRow>
+            </DetailSection>
+          </DetailCard>
 
           <Card data-tour="checklist-odometer">
             <CardHeader>
-              <CardTitle>Odometer readings</CardTitle>
+              <CardTitle className="text-base">Odometer readings</CardTitle>
             </CardHeader>
             <CardContent>
               <dl className="grid gap-4 sm:grid-cols-2">
@@ -319,46 +304,30 @@ export function ChecklistDetail({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Trip notes</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid gap-x-6 sm:grid-cols-[10rem_minmax(0,1fr)]">
-                <dt className="border-b py-3 text-sm text-muted-foreground">
-                  Tools
-                </dt>
-                <dd className="border-b py-3">
-                  {trip.tools.length
-                    ? trip.tools
-                        .map(
-                          (tool) =>
-                            `${tool.name} × ${tool.quantity}` +
-                            (tool.condition === 'GOOD'
-                              ? ''
-                              : ' (needs attention)'),
-                        )
-                        .join(', ')
-                    : '—'}
-                </dd>
-                <dt className="border-b py-3 text-sm text-muted-foreground">
-                  Remarks
-                </dt>
-                <dd className="border-b py-3 whitespace-pre-wrap">
-                  {trip.remarks || '—'}
-                </dd>
-                <dt className="py-3 text-sm text-muted-foreground">Comments</dt>
-                <dd className="py-3 whitespace-pre-wrap">
-                  {trip.comments || '—'}
-                </dd>
-              </dl>
-            </CardContent>
-          </Card>
+          <DetailCard>
+            <DetailSection title="Trip notes" layout="grid">
+              <DetailRow label="Tools" isWide>
+                {trip.tools
+                  .map(
+                    (tool) =>
+                      `${tool.name} × ${tool.quantity}` +
+                      (tool.condition === 'GOOD' ? '' : ' (needs attention)'),
+                  )
+                  .join(', ')}
+              </DetailRow>
+              <DetailRow label="Remarks" isWide>
+                {trip.remarks}
+              </DetailRow>
+              <DetailRow label="Comments" isWide>
+                {trip.comments}
+              </DetailRow>
+            </DetailSection>
+          </DetailCard>
         </div>
 
         <Card className="h-fit">
           <CardHeader>
-            <CardTitle>Inspection</CardTitle>
+            <CardTitle className="text-base">Inspection</CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="divide-y">
