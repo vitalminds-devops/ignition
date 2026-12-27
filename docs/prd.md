@@ -121,6 +121,7 @@ Vehicles are Company or Personal. Company vehicles are the fleet. Personal vehic
 - **AC-07.3** Given a vehicle with no open job order and no driver, when its status is shown, then it reads "Available".
 - **AC-07.4** Given a Fleet Officer, when they set a manual status of Out of service, For disposal, or Disposed with a reason, then that status overrides the derived one until they clear it.
 - **AC-07.5** Given a Disposed vehicle, when someone starts a new assignment, job order, fuel entry, checklist, or car wash for it, then it isn't offered.
+- **AC-07.6** Given a vehicle with an open trip, when an officer sets it to Disposed, then it's refused until the trip ends. (Decided by the dev on 2026-12-28, #384.)
 
 **US-08** As an office user, I want to find vehicles quickly so that I can get to the one I need.
 - **AC-08.1** Given the vehicle list, when the user searches by plate, brand, or model, or filters by ownership, status, category, company, or compliance, then the list updates and stays paginated.
@@ -135,7 +136,7 @@ Business rules
 
 Edge cases and errors
 - Two open job orders of different types for one vehicle → status shows "Under repair" (repair beats maintenance).
-- A vehicle is set to Disposed while it has a driver or an open job order → refused until the assignment is ended and the job order is closed or cancelled.
+- A vehicle is set to Disposed while it has a driver, an open job order, or an open trip → refused until the assignment is ended, the job order is closed or cancelled, and the trip is ended.
 
 ### F3. Registration and insurance
 Each Company vehicle has a history of registration periods and a history of insurance periods. Each period has a start date, an end date, a reference number, and its documents: an insurance period has one document, and a registration period has two, the OR (Official Receipt) and the CR (Certificate of Registration). Otherwise the two behave the same way. (Changed by CR 2026-12-17.)
@@ -212,6 +213,8 @@ A fuel entry records one fuel purchase charged to a vehicle (Company or Personal
 - **AC-14.4** Given a vehicle odometer more than 2,000 km above the previous fuel entry, when the officer saves, then they're asked to confirm the reading before it's saved.
 - **AC-14.5** Given liters or an amount that is zero or negative, when the officer saves, then the save is refused.
 - **AC-14.6** Given a saved entry, then its price per liter (actual amount ÷ liters) is shown.
+- **AC-14.7** Given a price per liter, rounded to the centavo, below ₱30.00 or above ₱150.00, when the officer saves, then they're asked to confirm the liters and actual amount before it's saved. (Decided by the dev on 2026-12-28, #381.)
+- **AC-14.8** Given an actual amount more than 10% above the PO amount, when the officer saves, then they're asked to confirm before it's saved. Edits ask again only when they change the amounts. A reused PO number isn't a warning. (Decided by the dev on 2026-12-28, #381.)
 
 **US-15** As a Fleet Officer, I want to add the sales invoice later and fix mistakes so that records end up complete.
 - **AC-15.1** Given an entry without a sales invoice, when the officer adds one, then it's saved, and the entry leaves the "Missing invoice" filter.
@@ -311,7 +314,7 @@ Business rules
 - **BR-19** Job order numbers are unique and follow `JO-{YYYY}-{NNNN}`, where `YYYY` is the year of the date requested when the number is set and `NNNN` restarts at 0001 each year. The system assigns the next number unless the user enters a sequence. Users who can edit job orders can change the sequence later on any job order, and each change is audited. Changing the date requested doesn't change the number. (Changed by CR 2026-12-17.)
 - **BR-20** Only active users with the approval permission can approve or return. No one can approve a job order they submitted, so the Admin should keep at least two approvers.
 - **BR-21** Completed and Cancelled job orders are read-only, except that receipts can still be added to Completed ones and the number can be changed on both (BR-19). (Changed by CR 2026-12-17.)
-- **BR-22** When a job order is completed, every material line linked to a stock part issues its quantity from stock, recorded in the ledger against the vehicle and job order (F10). Only the quantity not already issued to the job order by hand is issued, net of returns; a return counts against the vehicle's latest issues of that part first. (Decided by the dev on 2026-12-28, #382.) Completion is refused if any linked part doesn't have enough stock for what's left to issue, and the short parts are listed. Cancelled job orders never touch stock.
+- **BR-22** When a job order is completed, every material line linked to a stock part issues its quantity from stock, recorded in the ledger against the vehicle and job order (F10). Only the quantity not already issued to the job order by hand is issued, net of returns; a return counts against the vehicle's latest issues of that part first. (Decided by the dev on 2026-12-28, #382.) A linked part that was deactivated after it was added is still issued. Completion is refused if any linked part doesn't have enough stock for what's left to issue, and the short parts are listed. Cancelled job orders never touch stock.
 - **BR-23** Each lifecycle change records who did it, when, and any note or reason.
 
 Edge cases and errors
@@ -484,6 +487,7 @@ Business rules
 - **AC-42.4** Given a trip started offline, when the driver also ends it offline, then both are sent in order and become one Completed checklist.
 - **AC-42.5** Given an entry sent again after its response was lost, then it's saved only once.
 - **AC-42.6** Given no signal, when the driver starts a checklist, then the vehicle, site areas, and last odometer out come from the last time the app was online. A driver with no assigned vehicle picks from that saved list (AC-27.1a).
+- **AC-42.7** Given a waiting entry whose save was interrupted on the server or keeps failing there, when the phone sends again, then entries that don't depend on it are still sent. An interrupted save can be retried within minutes and is saved only once. After 5 server errors, the entry moves to Needs attention, where the driver can retry it; later trips wait until it's saved or discarded.
 
 **US-43** As a Driver, I want to see and fix entries the server refused so that nothing I filed is lost.
 - **AC-43.1** Given a waiting entry the server refuses (for example an open checklist already exists, AC-27.3; the odometer is lower than the last reading, AC-27.4; or the vehicle is no longer allowed), then it moves to Needs attention with the reason. The driver can edit and resend it, or discard it. Nothing is dropped without the driver's action.

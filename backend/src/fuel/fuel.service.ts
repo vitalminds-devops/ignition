@@ -12,6 +12,7 @@ import { ApiException } from '#src/common/api-error.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
+import type { Warning } from '#src/common/confirmations.js';
 import { rangeOrMonth } from '#src/common/date-range.js';
 import {
   assertDayAtMost,
@@ -24,8 +25,8 @@ import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import type { FuelConsumerType } from '#src/generated/prisma/enums.js';
 import { assertLookupReferences } from '#src/lookups/lookup-references.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
-import { odometerProblems } from './fuel-rules.js';
-import type { Reading } from './fuel-rules.js';
+import { amountWarnings, odometerProblems } from './fuel-rules.js';
+import type { FuelAmounts, Reading } from './fuel-rules.js';
 import {
   fuelEntrySelect,
   toFuelEntryView,
@@ -124,7 +125,11 @@ export class FuelService {
     );
     const consumer = toConsumer(input);
     await this.checkReferences(tx, input);
-    await this.checkVehicle(tx, consumer, input.confirmWarnings);
+    const odometerWarnings = await this.checkVehicle(tx, consumer);
+    assertConfirmed(
+      [...odometerWarnings, ...amountWarnings(toAmounts(input))],
+      input.confirmWarnings,
+    );
     const { confirmWarnings: _confirm, ...fields } = input;
     const record = await tx.fuelEntry.create({
       data: {
@@ -160,6 +165,14 @@ export class FuelService {
       affectsConsumer(input) || input.purchaseDate !== undefined
         ? toConsumer({ ...current, ...input })
         : undefined;
+    const warnings = amountWarnings(
+      toAmounts({
+        liters: input.liters ?? before.liters,
+        poAmount: input.poAmount ?? before.poAmount,
+        actualAmount: input.actualAmount ?? before.actualAmount,
+      }),
+      before,
+    );
     if (consumer) {
       // Fuel rows are locked first. When changing the vehicle, lock both
       // reading histories in ID order before validating the destination.
@@ -169,8 +182,9 @@ export class FuelService {
       for (const id of vehicles) {
         if (id) await this.lockReadingVehicle(tx, id);
       }
-      await this.checkVehicle(tx, consumer, input.confirmWarnings, before);
+      warnings.unshift(...(await this.checkVehicle(tx, consumer, before)));
     }
+    assertConfirmed(warnings, input.confirmWarnings);
     const { confirmWarnings: _confirm, ...fields } = input;
     const after = await tx.fuelEntry.update({
       where: { id: fuelEntryId },
@@ -234,10 +248,9 @@ export class FuelService {
   private async checkVehicle(
     tx: Tx,
     consumer: Consumer,
-    confirmWarnings: UpdateFuelEntryInput['confirmWarnings'],
     before?: FuelEntryRecord,
-  ): Promise<void> {
-    if (consumer.consumerType !== 'VEHICLE' || !consumer.vehicleId) return;
+  ): Promise<Warning[]> {
+    if (consumer.consumerType !== 'VEHICLE' || !consumer.vehicleId) return [];
     if (!before) await this.lockReadingVehicle(tx, consumer.vehicleId);
     if (consumer.vehicleId !== before?.vehicleId)
       await this.vehicles.assertNotDisposed(consumer.vehicleId, tx);
@@ -258,7 +271,7 @@ export class FuelService {
         details: [{ field: 'odometer', message: error.message }],
       });
     }
-    assertConfirmed(warning ? [warning] : [], confirmWarnings);
+    return warning ? [warning] : [];
   }
 
   private async lockReadingVehicle(tx: Tx, id: string): Promise<void> {
@@ -305,6 +318,16 @@ export class FuelService {
       'read',
     ).ofType('FuelEntry');
   }
+}
+
+function toAmounts(
+  input: Record<keyof FuelAmounts, Prisma.Decimal | string>,
+): FuelAmounts {
+  return {
+    liters: new Prisma.Decimal(input.liters),
+    poAmount: new Prisma.Decimal(input.poAmount),
+    actualAmount: new Prisma.Decimal(input.actualAmount),
+  };
 }
 
 /** The consumer fields an entry ends up with; the other consumer's fields are cleared. */

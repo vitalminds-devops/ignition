@@ -285,7 +285,7 @@ app/
   | Start | Dialog, start date (default today) | `POST …/start` |
   | Hold | Dialog, required reason | `POST …/hold` |
   | Resume | Button | `POST …/resume` |
-  | Complete | Dialog, completion date; lists stock parts that will be issued | `POST …/complete` |
+  | Complete | Dialog, completion date; lists the stock parts, and says that quantities already issued aren't issued again | `POST …/complete` |
   | Cancel | Dialog with a required reason and a destructive button, like voiding a compliance period | `POST …/cancel` |
   | Change JO number | Dialog, the `JO-{YYYY}-` prefix from the date requested and a required 4-digit sequence prefilled with the current one; offered on every status, Completed and Cancelled included (AC-17.5) | `POST …/number` |
   | Print | Opens the PDF in a new tab | `GET …/pdf` |
@@ -407,7 +407,8 @@ app/
 - Data: the outbox on the phone (IndexedDB), only the signed-in driver's entries (BR-38). No API reads; Send now runs the outbox send.
 - Layout: two groups, **Waiting to send** and **Needs attention**, oldest first. Each entry shows its kind (Start trip, End trip, Car wash), plate, and capture time; a Needs attention entry also shows the reason (the server's message and field details).
 - Actions:
-  - **Send now** (top): sends waiting entries. If the session has expired, shows "Sign in to send. Your entries stay on this phone." with a link to `/login` (AC-43.3).
+  - **Send now** (top): sends waiting entries. If the session has expired, shows "Sign in to send. Your entries stay on this phone." with a link to `/login` (AC-43.3). If some entries couldn't be sent yet, shows "Some entries couldn't be sent yet. They stay on this phone."
+  - **Retry** (Needs attention, after a capture time ahead of the server or repeated server errors): sends the same entry again, without editing it (AC-42.7).
   - **Edit** (Needs attention): opens the same form prefilled (`/m/trips/new?entry={localId}`, `/m/trips/end?entry={localId}`, or `/m/wash/new?entry={localId}`). Saving puts the entry back in Waiting to send, in its original place, with a new Idempotency-Key, and uploads its photos again.
   - **Discard** (any entry): AlertDialog "Discard this entry? It will not be sent." Discarding a start trip that has a waiting end trip says so and discards both.
 - Empty: "Nothing waiting. Everything you filed has been sent."
@@ -584,8 +585,8 @@ One `lg` Dialog without tabs, because every field is needed on each entry: secti
 | Container | Select | required for Container | CONTAINER lookup |
 | Odometer | Input decimal | required for Vehicle, ≥ 0 | ODOMETER_BELOW_PREVIOUS; ODOMETER_JUMP confirmation |
 | PO number | Input | required, ≤ 50 | |
-| PO amount, actual amount | Input money | required, > 0 | |
-| Liters | Input decimal (3 places) | required, > 0 | price per liter shown live as actual ÷ liters, display only |
+| PO amount, actual amount | Input money | required, > 0 | FUEL_ABOVE_PO confirmation on the actual amount |
+| Liters | Input decimal (3 places) | required, > 0 | price per liter shown live as actual ÷ liters, display only; FUEL_PRICE_UNUSUAL confirmation |
 | Sales invoice | Input | ≤ 50 | can be added later |
 | Fuel station | Select | required | FUEL_STATION |
 | Department | Combobox | required | DEPARTMENT |
@@ -720,7 +721,7 @@ flowchart TD
   b --> c[Enter odometer, amounts, liters, lookups]
   c --> s[POST /fuel-entries with Idempotency-Key]
   s -- 422 ODOMETER_BELOW_PREVIOUS --> e[Error on odometer with previous reading and date] --> c
-  s -- 422 CONFIRMATION_REQUIRED ODOMETER_JUMP --> w{User confirms?}
+  s -- 422 CONFIRMATION_REQUIRED, every warning at once --> w{User confirms?}
   w -- Go back --> c
   w -- Confirm --> s2[Resend with confirmWarnings] --> ok
   s -- 201 --> ok([Entry saved, price per liter shown])

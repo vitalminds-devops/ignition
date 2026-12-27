@@ -22,6 +22,11 @@ export interface AuditEvent {
 }
 
 const AUDIT_TRANSACTION = Symbol('audit transaction');
+const BEFORE_COMMIT = Symbol('before commit');
+type BeforeCommit = (
+  tx: Prisma.TransactionClient,
+  value: unknown,
+) => Promise<void>;
 const actorSelect = {
   id: true,
   firstName: true,
@@ -95,6 +100,18 @@ export class AuditService {
         ? sanitizeAuditRecord(event.metadata)
         : undefined,
     };
+  }
+
+  /** Adds a write to this request's audited transaction, run with the route's result just before it commits. */
+  setBeforeCommit(work: BeforeCommit): void {
+    this.cls.set(BEFORE_COMMIT, work);
+  }
+
+  async runBeforeCommit(
+    tx: Prisma.TransactionClient,
+    value: unknown,
+  ): Promise<void> {
+    await this.cls.get<BeforeCommit | undefined>(BEFORE_COMMIT)?.(tx, value);
   }
 
   // Decorated handlers use this client for every write in the audited operation.
