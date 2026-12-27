@@ -759,7 +759,7 @@ flowchart TD
   h([/m Home]) --> open{Open trip?}
   open -- Yes --> end1[End trip button]
   open -- No --> st[Start trip] --> ctx[GET /checklists/new-context]
-  ctx --> blk{Vehicle has an open checklist?}
+  ctx --> blk{Vehicle or driver has an open trip?}
   blk -- Yes --> lnk[Message with link to that trip] --> h
   blk -- No --> s1[Step 1: vehicle, time, origin, destination]
   s1 --> s2[Step 2: odometer in and photo] --> up[POST /files ODOMETER_PHOTO]

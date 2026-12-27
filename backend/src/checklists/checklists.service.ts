@@ -493,7 +493,8 @@ export class ChecklistsService {
 
   /**
    * Drivers file for themselves; office roles name the driver. Locks the driver
-   * before the vehicle, the order assignment changes use.
+   * before the vehicle, the order assignment changes use. NO KEY lets fuel and
+   * job order creates, which lock the vehicle first, still reference the driver.
    */
   private async resolveDriver(
     tx: Tx,
@@ -503,7 +504,7 @@ export class ChecklistsService {
     const own = user.role === 'DRIVER' ? user.driverId : null;
     const driverId = own ?? requested;
     if (!driverId) throw invalid('driverId', 'Choose a driver.');
-    await tx.$queryRaw`SELECT id FROM drivers WHERE id = ${driverId}::uuid FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM drivers WHERE id = ${driverId}::uuid FOR NO KEY UPDATE`;
     if (own) return own;
     const driver = await tx.driver.findUnique({
       where: { id: driverId },

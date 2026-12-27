@@ -669,6 +669,8 @@ it('lets only one of two simultaneous creates for a driver open a trip (TC-BR-45
     bodies.map((body) => file(officer, body)),
   );
   expect(responses.map(({ status }) => status).sort()).toEqual([201, 422]);
+  const refused = responses.find(({ status }) => status === 422);
+  expect(errorOf(refused?.body).code).toBe('CHECKLIST_OPEN_EXISTS');
 });
 
 it('replays a repeated Idempotency-Key and saves one checklist (TC-IDEM-01)', async () => {
