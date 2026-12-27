@@ -275,7 +275,7 @@ it('TC-38.2–6 returns next expiries, current work, low stock, and readable act
       createdById: other.id,
       status: status as 'FOR_APPROVAL' | 'IN_PROGRESS' | 'ON_HOLD',
       submittedById,
-      approvalEditorIds,
+      approvalEditorIds: approvalEditorIds ?? [],
     })),
   });
   const part = await prisma.sparePart.create({
