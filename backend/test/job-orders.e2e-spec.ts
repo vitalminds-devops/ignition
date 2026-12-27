@@ -196,6 +196,32 @@ async function numberedCreate() {
       .expect(status);
 }
 
+it('replays a repeated Idempotency-Key and saves one job order (AC-17.7, TC-IDEM-01)', async () => {
+  const [session, vehicle] = await Promise.all([
+    sessionFor(),
+    createCompanyVehicle(prisma),
+  ]);
+  const key = randomUUID();
+  const create = () =>
+    http()
+      .post(orders)
+      .set(session)
+      .set('Idempotency-Key', key)
+      .send({
+        serviceType: 'REPAIR',
+        vehicleId: vehicle.id,
+        dateRequested: '2026-11-20',
+        complaint: 'Sent twice',
+      })
+      .expect(201);
+  const first = await create();
+  const again = await create();
+  expect(again.body).toEqual(first.body);
+  await expect(
+    prisma.jobOrder.count({ where: { vehicleId: vehicle.id } }),
+  ).resolves.toBe(1);
+});
+
 const numberOf = (response: { body: unknown }) =>
   (dataOf(response.body) as { number: string }).number;
 

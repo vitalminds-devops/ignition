@@ -605,7 +605,32 @@ it('starts from a flagged checklist and links back to it (TC-29.2)', async () =>
       complaint: 'From trip checklist 24 Nov 2026: Brakes: Bad',
       sourceChecklistId: 'trip-1',
     }) as unknown,
+    headers: { 'Idempotency-Key': expect.any(String) as string },
   });
+});
+
+it('sends the same key when a create is retried after a lost reply (AC-17.7)', async () => {
+  request
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce({ ...order, id: 'jo-2' });
+  show({
+    prefill: {
+      vehicleId: 'vehicle-1',
+      complaint: 'Brakes squeal',
+    },
+  });
+  const save = screen.getByRole('button', { name: 'Create job order' });
+  await userEvent.click(save);
+  await vi.waitFor(() => expect(save).toBeEnabled());
+  await userEvent.click(save);
+  await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/job-orders/jo-2'));
+
+  const keys = (
+    request.mock.calls as [string, { headers: Record<string, string> }][]
+  ).map(([, options]) => options.headers['Idempotency-Key']);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
 });
 
 it('sends an entered JO number as numberSeq and omits a blank one', () => {
