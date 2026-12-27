@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 3.7 · Updated 2026-12-23 · Owner: nodexmon
+> Status: Approved · Version 3.8 · Updated 2026-12-27 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -371,13 +371,13 @@ One checklist per trip: the driver inspects the vehicle and records the odometer
 - **AC-29.2** Given a flagged checklist, when the officer creates a job order from it, then the job order starts as a Draft with the vehicle, driver, odometer, and the flagged items as the complaint, and it links back to the checklist.
 
 **US-30** As a Maintenance Officer, I want to view and correct any checklist so that records stay accurate when drivers make mistakes.
-- **AC-30.1** Given any checklist, when the officer edits it, then the change is saved and audited. A new or changed odometer reading requires a new photo.
+- **AC-30.1** Given any checklist, when the officer edits it, then the change is saved and audited. A changed odometer reading keeps its photo unless a new one is added, which replaces it. (Changed by CR 2026-12-27.)
 - **AC-30.2** Given a Driver, when they open the checklist list, then they see only checklists where they are the driver.
 - **AC-30.3** Given a Driver, when they try to edit a Completed checklist, then it's refused. They can edit their own Open checklist.
 
 Business rules
 - **BR-27** One Open checklist per vehicle at a time.
-- **BR-28** Each odometer reading has its own photo. Odometer photos are visible to the checklist's driver and to office roles.
+- **BR-28** Each odometer reading has its own photo, required when the reading is first recorded. Correcting a reading doesn't need a new photo. Odometer photos are visible to the checklist's driver and to office roles. (Changed by CR 2026-12-27.)
 - **BR-29** Distance = odometer out − odometer in, with one decimal place.
 
 Edge cases and errors
@@ -621,3 +621,4 @@ Edge cases and errors
 | 3.5 | 2026-12-22 | Add driver license renewals with a license history, requested by the dev: change F7, AC-25.1, and AC-25.4, and add US-47 (AC-47.1 to AC-47.5), BR-41, and F7 edge cases. The dev approved the [change request](README.md#change-requests) on 2026-12-22. |
 | 3.6 | 2026-12-23 | Enhance the printable job order, a team suggestion: change AC-23.1 and add AC-23.2 to AC-23.6 for a company header with a verification QR code, a status stamp, a page footer, multiple pages with nothing cut off, vehicle details, materials laid out like the form, a cost summary with the amount in words, notes, a five-line signature block with dates and designations, and the attached receipts printed after the form. The dev approved the [change request](README.md#change-requests) on 2026-12-23. |
 | 3.7 | 2026-12-23 | Set the printout designation to the job title, else the role (AC-23.5), drop the receipt list on the form because the receipts print after it (AC-23.6), and pin the signatures to the bottom of their page (#332); answer the open question on the printout's company details: MyFi Network Inc., its Calapan City address, and the MyFi logo (#335). |
+| 3.8 | 2026-12-27 | Let an odometer correction on a checklist keep its photo instead of requiring a new one (#338): change AC-30.1 and BR-28. Starting and ending a trip still need their photo. The dev approved the [change request](README.md#change-requests) on 2026-12-23. |

@@ -1,6 +1,6 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.19 · Updated 2026-12-23 · Based on PRD v3.6, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
+> Status: Approved · Version 0.20 · Updated 2026-12-27 · Based on PRD v3.8, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -861,6 +861,7 @@
 | T-8.6 | Driver license renewals API | backend | T-2.1, T-1.9, T-5.1 | US-47, AC-25.1, AC-25.4, BR-41 | #298 |
 | T-8.7 | License history on the driver record | frontend | T-8.6, T-2.2, T-7.3 | US-47, AC-25.4 | #299 |
 | T-8.8 | Enhanced job order printout | backend | T-3.7 | AC-23.1 to AC-23.6 | #332 |
+| T-8.9 | Odometer corrections no longer need a new photo | backend, frontend | T-4.3, T-4.4, T-4.5 | US-30, AC-30.1, BR-28 | #338 |
 
 #### T-8.1: Editable job order numbers
 - **What:**
@@ -957,6 +958,17 @@
   - [ ] Manual print check of a short and a long job order with receipts on A4, with screenshots in the PR.
 - **Refs:** US-23, AC-23.1 to AC-23.6, ADR-0004, ADR-0014, `getJobOrderPdf`, T-3.7.
 
+#### T-8.9: Odometer corrections no longer need a new photo
+- **What:**
+  - `PATCH /checklists/{id}` accepts a changed odometer in or out without a new photo and keeps the existing one. A new photo id, when sent, replaces it after the existing file checks. `PHOTO_REQUIRED_FOR_READING` is dropped. No schema change.
+  - The checklist and trip edit forms stop requiring a new photo for a changed reading; the hints, the edit dialog note, and the tutorial text say so.
+  - New checklists, end trip, and offline filing are unchanged and still need their photo.
+- **Acceptance criteria:**
+  - [ ] API tests: changing odometer in or out without a photo saves, keeps the existing photo, and is audited; a changed reading with a new photo replaces it; the other odometer rules (out not below in, earlier trips) still apply.
+  - [ ] Component test: the edit form saves a changed reading without a new photo.
+  - [ ] TC-30.1 passes, updated for the new rule.
+- **Refs:** US-30, AC-30.1, BR-28, `updateChecklist`, T-4.3.
+
 ## 4. Definition of done (every task)
 - Code follows the team standards. Typecheck, lint, tests, and build pass.
 - New logic has tests, including the test plan cases listed in its Refs. Affected Playwright specs pass.
@@ -1020,3 +1032,4 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.17 | 2026-12-22 | Add T-8.4 and T-8.5 for top load compliance under PRD v3.4. Approved by the dev on 2026-12-22. |
 | 0.18 | 2026-12-22 | Add T-8.6 and T-8.7 for driver license renewals under PRD v3.5. Approved by the dev on 2026-12-22. |
 | 0.19 | 2026-12-23 | Add T-8.8 for the enhanced job order printout under PRD v3.6. Approved by the dev on 2026-12-23. |
+| 0.20 | 2026-12-27 | Add T-8.9 (#338) so odometer corrections no longer need a new photo, under PRD v3.8. Approved by the dev on 2026-12-23. |
