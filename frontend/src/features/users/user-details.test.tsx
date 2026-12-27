@@ -73,13 +73,21 @@ it('shows the account as read-only sections (TC-UI-04)', async () => {
     await screen.findByRole('heading', { name: 'Sample Officer' }),
   ).toBeInTheDocument();
   expect(screen.getByRole('region', { name: 'Person' })).toBeInTheDocument();
-  expect(rowValue('Middle name')).toHaveTextContent('—');
+  expect(rowValue('Full name')).toHaveTextContent(/^Sample Officer$/);
+  expect(rowValue('Job title')).toHaveTextContent('—');
   expect(rowValue('Department')).toHaveTextContent('—');
   expect(rowValue('Password')).toHaveTextContent(
     'Temporary, must change at next sign-in',
   );
   expect(rowValue('Job order approval')).toHaveTextContent('Can approve');
   expect(screen.queryByRole('textbox')).toBeNull();
+});
+
+it('includes the middle name in the full name (TC-UI-04)', async () => {
+  request.mockResolvedValue({ ...account, middleName: 'Middle' });
+  show();
+  await screen.findByRole('heading', { name: 'Sample Officer' });
+  expect(rowValue('Full name')).toHaveTextContent('Sample Middle Officer');
 });
 
 it('edits in a dialog and shows the saved values (TC-UI-04)', async () => {

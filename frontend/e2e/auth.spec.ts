@@ -130,9 +130,11 @@ test.describe.serial('J1 seeded Admin', () => {
     await row.getByRole('link').click();
     await expect(page).toHaveURL(/\/admin\/users\/[a-f0-9-]+$/);
     const access = page.getByRole('region', { name: 'Access' });
-    await expect(page.getByRole('region', { name: 'Sign-in' })).toContainText(
-      admin,
-    );
+    await expect(
+      page
+        .locator('header')
+        .filter({ has: page.getByRole('heading', { level: 1 }) }),
+    ).toContainText(admin);
     await checkAccessibility(page);
 
     await page.getByRole('button', { name: 'Edit user' }).click();

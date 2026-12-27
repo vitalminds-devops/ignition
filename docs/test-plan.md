@@ -528,7 +528,9 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-UI-01 | AC-03.1, AC-03.2 | FE unit, E2E | Add user Dialog: a valid create shows the temporary password once with a copy button and adds the row; CONFLICT shows "Username already taken" on the field; a failed save keeps the entered values |
 | TC-UI-02 | AC-03.4, AC-03.6 | FE unit | Row Actions menu: Edit, Reset password, Deactivate or Activate, and View details open the right Dialog or page; focus returns to the menu button when the Dialog closes |
 | TC-UI-03 | AC-03.5, BR-01 | FE unit | Edit Dialog sends only changed fields; LAST_ADMIN shows as an Alert in the form and the Dialog stays open |
-| TC-UI-04 | AC-03.1, AC-03.6 | FE unit, E2E | User detail page: shows Person, Sign-in, and Access as read-only rows with "—" for empty values and the temporary-password status; Edit user opens the Edit Dialog and the page updates after saving; Deactivate is in the ⋯ menu |
+| TC-UI-04 | AC-03.1, AC-03.6 | FE unit, E2E | User detail page: shows Person (with the full name) and Access as read-only fields with "—" for empty values and the temporary-password status; Edit user opens the Edit Dialog and the page updates after saving; Deactivate is in the ⋯ menu |
+| TC-UI-05 | US-17, US-21 | FE unit | Job order detail page: an empty Work section shows "No work recorded yet."; long text keeps its line breaks; People shows only when the timeline has no Created event or can't load |
+| TC-UI-06 | US-06 | FE unit | Vehicle profile: the details card shows above the tabs for Company and Personal vehicles |
 | TC-ANON-01 | NFR-08, BR-41 | API | Anonymizing an inactive driver with a current, a voided, and an edited entry deletes every entry's front and back images and the replaced ones; the entries stay with `front` and `back` null, and `GET /files/{id}` returns 404 for each deleted image |
 | TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |
 
