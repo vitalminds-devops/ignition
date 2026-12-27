@@ -19,7 +19,18 @@ async function approve(
   await http()
     .post(path + '/approve')
     .set(approver)
+    .send(await shownVersion(path, approver))
     .expect(200);
+}
+
+/** The version an approver sees when they open the job order. */
+async function shownVersion(
+  path: string,
+  reader: Awaited<ReturnType<typeof sessionFor>>,
+) {
+  const shown = await http().get(path).set(reader).expect(200);
+  const { updatedAt } = dataOf(shown.body) as { updatedAt: string };
+  return { expectedUpdatedAt: updatedAt };
 }
 
 async function fixture(
@@ -70,9 +81,11 @@ it('rejects self-approval and settles simultaneous decisions once', async () => 
     { id, approvalActions: ['return'] },
   ]);
   expect(dataOf(viewerList.body)).toMatchObject([{ id, approvalActions: [] }]);
+  const version = await shownVersion(path, a);
   const self = await http()
     .post(path + '/approve')
     .set(submitter)
+    .send(version)
     .expect(403);
   expect(errorOf(self.body).message).toBe(
     'Another approver must approve this job order',
@@ -84,10 +97,12 @@ it('rejects self-approval and settles simultaneous decisions once', async () => 
   const decisions = await Promise.all([
     http()
       .post(path + '/approve')
-      .set(a),
+      .set(a)
+      .send(version),
     http()
       .post(path + '/approve')
-      .set(b),
+      .set(b)
+      .send(version),
   ]);
   expect(decisions.map(({ status }) => status).sort()).toEqual([200, 409]);
   expect(
@@ -109,6 +124,53 @@ it('rejects self-approval and settles simultaneous decisions once', async () => 
     (await prisma.vehicle.findUniqueOrThrow({ where: { id: vehicle.id } }))
       .derivedStatus,
   ).toBe('UNDER_REPAIR');
+});
+
+it('approves only the version the approver saw (AC-20.6)', async () => {
+  const [author, approver] = await Promise.all([
+    sessionFor(),
+    sessionFor('VIEWER', true),
+  ]);
+  const { id, path } = await fixture(author);
+  await http()
+    .post(path + '/submit')
+    .set(author)
+    .expect(200);
+  const queue = await http()
+    .get(orders + '?awaitingMyApproval=true')
+    .set(approver)
+    .expect(200);
+  const [row] = dataOf(queue.body) as { id: string; updatedAt: string }[];
+  expect(row.id).toBe(id);
+  await http()
+    .patch(path)
+    .set(author)
+    .send({ otherCost: '250.00' })
+    .expect(200);
+
+  const stale = await http()
+    .post(path + '/approve')
+    .set(approver)
+    .send({ expectedUpdatedAt: row.updatedAt })
+    .expect(409);
+  expect(errorOf(stale.body)).toMatchObject({
+    code: 'JOB_ORDER_STATE_CHANGED',
+    message:
+      'This job order changed after you opened it. Review the latest version, then approve.',
+  });
+  await http()
+    .post(path + '/approve')
+    .set(approver)
+    .expect(400);
+  await expect(
+    prisma.jobOrder.findUniqueOrThrow({ where: { id } }),
+  ).resolves.toMatchObject({ status: 'FOR_APPROVAL', approvedById: null });
+
+  await http()
+    .post(path + '/approve')
+    .set(approver)
+    .send(await shownVersion(path, approver))
+    .expect(200);
 });
 
 it('checks effective Start and Complete dates using Manila today before lifecycle writes', async () => {
@@ -226,7 +288,7 @@ it('validates lifecycle request bodies and applies the route permissions', async
   const actions = {
     submit: undefined,
     return: { note: 'Review' },
-    approve: undefined,
+    approve: { expectedUpdatedAt: '2026-11-30T00:00:00.000Z' },
     start: undefined,
     hold: { reason: 'Parts' },
     resume: undefined,

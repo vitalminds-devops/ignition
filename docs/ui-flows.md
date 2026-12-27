@@ -280,7 +280,7 @@ app/
   |---|---|---|
   | Edit | → edit page | – |
   | Submit | Button | `POST …/submit` |
-  | Approve | Button, approvers | `POST …/approve` |
+  | Approve | Button, approvers; sends the `updatedAt` first shown as `expectedUpdatedAt`, even when the page refreshed in the background (AC-20.6) | `POST …/approve` |
   | Return | Dialog, required note | `POST …/return` |
   | Start | Dialog, start date (default today) | `POST …/start` |
   | Hold | Dialog, required reason | `POST …/hold` |
@@ -293,7 +293,7 @@ app/
   | Remove receipt | AlertDialog | `DELETE …/receipts/{receiptId}` |
 
 - Errors:
-  - 409 JOB_ORDER_STATE_CHANGED → toast "This job order was already {status}" and the page refetches (AC-20.3).
+  - 409 JOB_ORDER_STATE_CHANGED → toast "This job order was already {status}" and the page refetches (AC-20.3). When the job order was edited since the approver opened it, the toast asks them to review the latest version (AC-20.6).
   - 422 INSUFFICIENT_STOCK → the Complete dialog lists the short parts with available quantities.
   - 403 on self-approval → toast with the API message.
   - 409 CONFLICT on Change JO number → "This JO number is already in use." under the field; the Dialog stays open.

@@ -98,6 +98,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-20.3 | US-20 | only the first action takes effect, and the second approver sees "This job order was already… | TC-20.3 | API |
 | AC-20.4 | US-20 | approval is refused with "Another approver must approve this job order" (BR-20) | TC-20.4 | Unit, API |
 | AC-20.5 | US-20 | approve and return aren't available and are refused on the server | TC-20.5 | Unit, API |
+| AC-20.6 | US-20 | approval is refused, it stays For approval, and they are asked to review the latest version | TC-20.6 | API, Component |
 | AC-21.1 | US-21 | it becomes In progress and the start date is recorded (default today) | TC-21.1 | API, E2E |
 | AC-21.2 | US-21 | it becomes On hold. When they resume, it returns to In progress | TC-21.2 | API |
 | AC-21.3 | US-21 | it becomes Completed, the completing user is recorded, and it's locked against edits | TC-21.3 | API, E2E |
@@ -334,6 +335,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-20.3 | AC-20.3 | API | two approvers acting on the same job order at once | only the first action takes effect, and the second approver sees "This job order was already {approved/returned/cancelled}" |
 | TC-20.4 | AC-20.4 | Unit, API | a job order the approver submitted themselves | approval is refused with "Another approver must approve this job order" (BR-20) (unit: AbilityFactory self-approval rule) |
 | TC-20.5 | AC-20.5 | Unit, API | a user without the approval permission | approve and return aren't available and are refused on the server (unit: AbilityFactory: no approval flag) |
+| TC-20.6 | AC-20.6 | API, Component | a job order that was edited after the approver opened it | approving the version they saw returns 409 JOB_ORDER_STATE_CHANGED and it stays For approval; approving the latest version works; the detail page and the list send the version first shown, and the latest one only after the approver was told |
 | TC-21.1 | AC-21.1 | API, E2E | an Approved job order | it becomes In progress and the start date is recorded (default today) |
 | TC-21.2 | AC-21.2 | API | a job order In progress | it becomes On hold. When they resume, it returns to In progress |
 | TC-21.3 | AC-21.3 | API, E2E | a job order In progress | it becomes Completed, the completing user is recorded, and it's locked against edits |

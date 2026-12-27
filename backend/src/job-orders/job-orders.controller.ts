@@ -22,6 +22,7 @@ import { JobOrderReceiptsService } from './job-order-receipts.service.js';
 import { renderJobOrderPdf } from './job-order-pdf.js';
 import { JobOrderPrintService } from './job-order-print.js';
 import {
+  approveOrderSchema,
   attachReceiptsSchema,
   changeNumberSchema,
   returnOrderSchema,
@@ -117,8 +118,11 @@ export class JobOrdersController {
   @HttpCode(200)
   @Can('approve', 'JobOrder')
   @Audit('job_order.approve')
-  approveOrder(@Param(...id) orderId: string) {
-    return this.lifecycle.change(orderId, 'approve');
+  approveOrder(
+    @Param(...id) orderId: string,
+    @Body({ schema: approveOrderSchema }) input: TransitionInput,
+  ) {
+    return this.lifecycle.change(orderId, 'approve', input);
   }
 
   @Post(':jobOrderId/start')

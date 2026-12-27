@@ -94,7 +94,7 @@
 | PATCH | `/job-orders/{jobOrderId}` | Edit a job order | `update JobOrder` | US-18, AC-21.5, AC-21.6 |
 | POST | `/job-orders/{jobOrderId}/submit` | Submit for approval | `update JobOrder` | US-19 |
 | POST | `/job-orders/{jobOrderId}/return` | Return to Draft with a note | `return JobOrder` | AC-20.2 |
-| POST | `/job-orders/{jobOrderId}/approve` | Approve | `approve JobOrder` | AC-20.1, AC-20.3, AC-20.4 |
+| POST | `/job-orders/{jobOrderId}/approve` | Approve | `approve JobOrder` | AC-20.1, AC-20.3, AC-20.4, AC-20.6 |
 | POST | `/job-orders/{jobOrderId}/start` | Start work | `update JobOrder` | AC-21.1 |
 | POST | `/job-orders/{jobOrderId}/hold` | Put on hold | `update JobOrder` | AC-21.2 |
 | POST | `/job-orders/{jobOrderId}/resume` | Resume work | `update JobOrder` | AC-21.2 |
@@ -2848,7 +2848,8 @@ Job orders (F6).
         "currency": "PHP"
       },
       "submittedAt": "2026-11-24T01:30:00.000Z",
-      "createdAt": "2026-11-24T01:30:00.000Z"
+      "createdAt": "2026-11-24T01:30:00.000Z",
+      "updatedAt": "2026-11-24T01:30:00.000Z"
     }
   ],
   "meta": {
@@ -3396,7 +3397,13 @@ Job orders (F6).
 
 #### `POST /job-orders/{jobOrderId}/approve`: Approve
 - Permission: `approve JobOrder`
-- Notes: FOR_APPROVAL → APPROVED. 403 FORBIDDEN "Another approver must approve this job order" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Notes: FOR_APPROVAL → APPROVED. `expectedUpdatedAt` is required: the `updatedAt` of the version the approver saw. 403 FORBIDDEN "Another approver must approve this job order" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since that version (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow.
+- Request:
+```json
+{
+  "expectedUpdatedAt": "2026-11-24T01:30:00.000Z"
+}
+```
 - Response 200:
 ```json
 {
@@ -3485,7 +3492,7 @@ Job orders (F6).
 }
 ```
 - Errors: 400, 401, 403, 404, 409, 422
-- Stories: AC-20.1, AC-20.3, AC-20.4
+- Stories: AC-20.1, AC-20.3, AC-20.4, AC-20.6
 
 #### `POST /job-orders/{jobOrderId}/start`: Start work
 - Permission: `update JobOrder`
@@ -5383,7 +5390,7 @@ The health routes use the `/api` base URL.
 | `CSRF_TOKEN_INVALID` | 403 | Missing or wrong `X-CSRF-Token` |
 | `NOT_FOUND` | 404 | Not found or not visible to the caller |
 | `CONFLICT` | 409 | Duplicate value (username, plate number, license number, vendor or lookup name, JO number) |
-| `JOB_ORDER_STATE_CHANGED` | 409 | Someone else changed the job order's status first (AC-20.3) |
+| `JOB_ORDER_STATE_CHANGED` | 409 | Someone else changed the job order's status first (AC-20.3), or it was edited after the approver opened it (AC-20.6) |
 | `ASSIGNMENT_CHANGED` | 409 | The driver's or vehicle's assignment changed since the form opened (AC-26.4) |
 | `CONFIRMATION_REQUIRED` | 422 | A warning needs the user's confirmation; resend with `confirmWarnings` |
 | `WRONG_CURRENT_PASSWORD` | 422 | Current password doesn't match |

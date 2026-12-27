@@ -17,6 +17,14 @@ export const returnOrderSchema = z.strictObject({
 export const reasonSchema = z.strictObject({
   reason: z.string().trim().min(1).max(500),
 });
+export const approveOrderSchema = z.strictObject({
+  expectedUpdatedAt: z.iso
+    .datetime()
+    .refine(
+      (value) => !value.startsWith('0000-'),
+      'Use a valid date and time.',
+    ),
+});
 export const startOrderSchema = z
   .strictObject({ dateStarted: storedDaySchema.optional() })
   .default({});
