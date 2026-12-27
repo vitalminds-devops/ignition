@@ -317,7 +317,7 @@ it('TC-38.2–6 returns next expiries, current work, low stock, and readable act
       })),
     },
     jobOrders: {
-      awaitingApproval: 2,
+      awaitingApproval: 3,
       awaitingMyApproval: 1,
       inProgress: 1,
       onHold: 1,
