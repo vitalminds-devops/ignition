@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import { UnsavedChanges } from '@/components/forms/unsaved-changes';
 import { showFormError } from '@/components/forms/form-errors';
 import { describedBy, FieldError } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
@@ -117,6 +118,7 @@ export function AddLookupForm({
         {form.formState.isSubmitting && <Spinner />}
         Add
       </Button>
+      <UnsavedChanges when={form.formState.isDirty} />
     </form>
   );
 }
@@ -192,6 +194,7 @@ export function RenameLookupForm({
       <Button type="button" size="sm" variant="outline" onClick={onDone}>
         Cancel
       </Button>
+      <UnsavedChanges when={form.formState.isDirty} />
     </form>
   );
 }

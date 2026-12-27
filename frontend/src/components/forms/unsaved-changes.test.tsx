@@ -1,0 +1,167 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { askBeforeLeaving } from '@/lib/unsaved-changes';
+import { CancelButton, UnsavedChanges } from './unsaved-changes';
+
+const closed = vi.fn();
+afterEach(cleanup);
+
+const question = () =>
+  screen.queryByRole('alertdialog', { name: 'Discard your changes?' });
+const answer = (name: string) =>
+  userEvent.click(screen.getByRole('button', { name }));
+
+function Plate() {
+  const [plate, setPlate] = useState('');
+  return (
+    <>
+      <input
+        aria-label="Plate"
+        value={plate}
+        onChange={(event) => setPlate(event.target.value)}
+      />
+      <UnsavedChanges when={plate !== ''} />
+    </>
+  );
+}
+
+function PlateDialog() {
+  const [open, setOpen] = useState(true);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent>
+        <DialogTitle>New vehicle</DialogTitle>
+        <DialogDescription>Add a vehicle.</DialogDescription>
+        <Plate />
+        <CancelButton onClick={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const closers: [string, () => Promise<unknown>][] = [
+  ['Escape', () => userEvent.keyboard('{Escape}')],
+  ['Close', () => answer('Close')],
+  ['Cancel', () => answer('Cancel')],
+];
+
+it.each(closers)(
+  'asks before %s closes a dialog with typed values (TC-UI-12)',
+  async (_, close) => {
+    render(<PlateDialog />);
+    await userEvent.type(screen.getByLabelText('Plate'), 'ABC 1234');
+    await close();
+    expect(question()).toBeInTheDocument();
+    await answer('Keep editing');
+    expect(question()).toBeNull();
+    expect(screen.getByLabelText('Plate')).toHaveValue('ABC 1234');
+
+    await close();
+    await answer('Discard changes');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  },
+);
+
+it.each(closers)(
+  'closes at once with %s when nothing was typed (TC-UI-12)',
+  async (_, close) => {
+    render(<PlateDialog />);
+    const plate = screen.getByLabelText('Plate');
+    await userEvent.type(plate, 'A');
+    await userEvent.clear(plate);
+    await close();
+    expect(question()).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  },
+);
+
+it('asks before a link leaves a page form, then follows it (TC-UI-12)', async () => {
+  const followed = vi.fn((event: React.MouseEvent) => event.preventDefault());
+  render(
+    <>
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a plain link is enough here */}
+      <a href="/vehicles" onClick={followed}>
+        Vehicles
+      </a>
+      <Plate />
+    </>,
+  );
+  const link = screen.getByRole('link', { name: 'Vehicles' });
+  await userEvent.click(link);
+  expect(followed).toHaveBeenCalledOnce();
+
+  await userEvent.type(screen.getByLabelText('Plate'), 'ABC 1234');
+  await userEvent.click(link);
+  expect(followed).toHaveBeenCalledOnce();
+  await answer('Keep editing');
+  expect(followed).toHaveBeenCalledOnce();
+
+  await userEvent.click(link);
+  await answer('Discard changes');
+  expect(followed).toHaveBeenCalledTimes(2);
+});
+
+it('leaves new-tab links alone (TC-UI-12)', async () => {
+  render(
+    <>
+      <a href="/vehicles" target="_blank" onClick={(e) => e.preventDefault()}>
+        Print
+      </a>
+      <Plate />
+    </>,
+  );
+  await userEvent.type(screen.getByLabelText('Plate'), 'ABC 1234');
+  await userEvent.click(screen.getByRole('link', { name: 'Print' }));
+  expect(question()).toBeNull();
+});
+
+it('warns before a reload only while there are unsaved changes (TC-UI-12)', async () => {
+  const reload = () =>
+    fireEvent(window, new Event('beforeunload', { cancelable: true }));
+  render(<Plate />);
+  expect(reload()).toBe(true);
+  await userEvent.type(screen.getByLabelText('Plate'), 'ABC 1234');
+  expect(reload()).toBe(false);
+  await userEvent.clear(screen.getByLabelText('Plate'));
+  expect(reload()).toBe(true);
+});
+
+it('asks before other actions that leave the page, such as sign-out (TC-UI-12)', async () => {
+  const leave = vi.fn();
+  render(<Plate />);
+  askBeforeLeaving(leave);
+  expect(leave).toHaveBeenCalledOnce();
+
+  await userEvent.type(screen.getByLabelText('Plate'), 'ABC 1234');
+  askBeforeLeaving(leave);
+  expect(leave).toHaveBeenCalledOnce();
+  await screen.findByRole('alertdialog');
+  await answer('Discard changes');
+  expect(leave).toHaveBeenCalledTimes(2);
+});
+
+it('closes a clean dialog over a changed page form without asking (TC-UI-12)', async () => {
+  render(<Plate />);
+  await userEvent.type(screen.getByLabelText('Plate'), 'ABC 1234');
+  render(
+    <Dialog open onOpenChange={closed}>
+      <DialogContent>
+        <DialogTitle>Preview</DialogTitle>
+        <DialogDescription>A document.</DialogDescription>
+      </DialogContent>
+    </Dialog>,
+  );
+  await userEvent.keyboard('{Escape}');
+  expect(closed).toHaveBeenCalledWith(false);
+  expect(question()).toBeNull();
+});

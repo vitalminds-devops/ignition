@@ -8,6 +8,10 @@ import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import { showFormError } from '@/components/forms/form-errors';
 import {
@@ -145,7 +149,7 @@ export function UserForm({
     resolver: zodResolver(user ? editUserFormSchema : createUserFormSchema),
     defaultValues: defaults(user, driver),
   });
-  const { isSubmitting, dirtyFields } = form.formState;
+  const { isSubmitting, isDirty, dirtyFields } = form.formState;
 
   async function submit(values: UserFormValues): Promise<void> {
     setErrorMessage('');
@@ -218,13 +222,12 @@ export function UserForm({
     >
       <DialogBody>{fields}</DialogBody>
       <DialogFooter>
-        <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
-          Cancel
-        </Button>
+        <CancelButton disabled={isSubmitting} onClick={onCancel} />
         <Button type="submit" data-tour="user-save" isPending={isSubmitting}>
           {user ? 'Save changes' : 'Create user'}
         </Button>
       </DialogFooter>
+      <UnsavedChanges when={isDirty} />
     </form>
   );
 }

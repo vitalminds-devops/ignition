@@ -7,6 +7,10 @@ import type { ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { DatePicker } from '@/components/forms/date-picker';
 import { FileUploadField } from '@/components/forms/file-upload-field';
 import { showFormError } from '@/components/forms/form-errors';
@@ -338,7 +342,7 @@ function PeriodFormFields({
       isCrRequired: type === 'REGISTRATION' && !period?.crDocument,
     },
   });
-  const { errors, isSubmitting, dirtyFields } = form.formState;
+  const { errors, isSubmitting, isDirty, dirtyFields } = form.formState;
   const label = complianceTypeLabels[type].toLowerCase();
   const tutorialId = period
     ? 'action:compliance-period.edit'
@@ -506,14 +510,7 @@ function PeriodFormFields({
         </div>
       </DialogBody>
       <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onDone}
-          disabled={isSubmitting}
-        >
-          Cancel
-        </Button>
+        <CancelButton onClick={onDone} disabled={isSubmitting} />
         <Button
           type="submit"
           data-tour="period-save"
@@ -523,6 +520,7 @@ function PeriodFormFields({
           {period ? 'Save period' : 'Add period'}
         </Button>
       </DialogFooter>
+      <UnsavedChanges when={isDirty} />
     </form>
   );
 }

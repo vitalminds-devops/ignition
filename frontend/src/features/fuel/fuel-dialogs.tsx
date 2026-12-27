@@ -5,6 +5,10 @@ import { Fuel, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
 import {
@@ -345,14 +349,10 @@ export function AddInvoiceDialog({
             </FormField>
           </DialogBody>
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
+            <CancelButton
               disabled={isPending}
               onClick={() => changeOpen(false)}
-            >
-              Cancel
-            </Button>
+            />
             <Button
               type="submit"
               isPending={isPending}
@@ -361,6 +361,7 @@ export function AddInvoiceDialog({
               Add invoice
             </Button>
           </DialogFooter>
+          <UnsavedChanges when={invoice !== '' && !isPending} />
         </form>
       </DialogContent>
     </Dialog>

@@ -262,6 +262,7 @@ test('TC-45.2 Fleet Officer gets the Assign tutorial once and keeps the note thr
   await expect(dialog.getByLabel('Note')).toHaveValue('T7 tutorial note');
 
   await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Discard changes' }).click();
   await assign.click();
   await expect(dialog).toBeVisible();
   await expect(tip(page, 'Choose the driver')).toBeHidden();

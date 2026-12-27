@@ -4,6 +4,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -129,6 +133,14 @@ export function PartDialog({
   const [active, setActive] = useState(part?.isActive ?? true);
   // The part as opened: a refetch behind the dialog must not make untouched fields look edited.
   const [opened] = useState(() => part && savedValues(part));
+  const [isTyped, setIsTyped] = useState(false);
+  const isChanged =
+    isTyped ||
+    unit !== (part?.unit ?? '') ||
+    source !== (part?.source ?? '') ||
+    condition !== (part?.condition ?? '') ||
+    vendor !== (part?.defaultVendor?.id ?? '') ||
+    active !== (part?.isActive ?? true);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState('');
@@ -281,6 +293,15 @@ export function PartDialog({
           noValidate
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => void save(event)}
+          onChange={(event) =>
+            setIsTyped(
+              [
+                ...event.currentTarget.querySelectorAll<
+                  HTMLInputElement | HTMLTextAreaElement
+                >('[name]'),
+              ].some(({ value, defaultValue }) => value !== defaultValue),
+            )
+          }
         >
           <DialogBody>
             {failure && (
@@ -365,13 +386,12 @@ export function PartDialog({
             )}
           </DialogBody>
           <DialogFooter>
-            <Button variant="outline" disabled={pending} onClick={close}>
-              Cancel
-            </Button>
+            <CancelButton disabled={pending} onClick={close} />
             <Button type="submit" isPending={pending} data-tour="part-save">
               {part ? 'Save changes' : 'Add spare part'}
             </Button>
           </DialogFooter>
+          <UnsavedChanges when={isChanged && !pending} />
         </form>
       </DialogContent>
     </Dialog>

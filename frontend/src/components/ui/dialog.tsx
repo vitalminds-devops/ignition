@@ -1,16 +1,31 @@
 'use client';
 
 import * as React from 'react';
+import { askBeforeLeaving, LeaveScope } from '@/lib/unsaved-changes';
 import { cn } from '@/lib/utils';
 import { XIcon } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 
 import { Button } from '@/components/ui/button';
 
+/** Closing asks first when a form inside has `UnsavedChanges`. The Dialog must be controlled for that. */
 function Dialog({
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  const scope = React.useId();
+  return (
+    <LeaveScope value={scope}>
+      <DialogPrimitive.Root
+        data-slot="dialog"
+        onOpenChange={(open) => {
+          if (open) onOpenChange?.(open);
+          else askBeforeLeaving(() => onOpenChange?.(open), scope);
+        }}
+        {...props}
+      />
+    </LeaveScope>
+  );
 }
 
 function DialogTrigger({

@@ -4,6 +4,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useId } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { showFormError } from '@/components/forms/form-errors';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -114,7 +118,7 @@ export function DirectoryFormDialog({
     resolver: zodResolver(formSchema(directory)),
     defaultValues: formValues(record ?? undefined),
   });
-  const { errors, isSubmitting, dirtyFields } = form.formState;
+  const { errors, isSubmitting, isDirty, dirtyFields } = form.formState;
 
   async function save(values: FormValues) {
     const json = saveBody(directory, values, record ? dirtyFields : undefined);
@@ -276,9 +280,7 @@ export function DirectoryFormDialog({
             )}
           </DialogBody>
           <DialogFooter>
-            <Button variant="outline" disabled={isSubmitting} onClick={onClose}>
-              Cancel
-            </Button>
+            <CancelButton disabled={isSubmitting} onClick={onClose} />
             <Button
               type="submit"
               isPending={isSubmitting}
@@ -287,6 +289,7 @@ export function DirectoryFormDialog({
               {record ? 'Save changes' : 'Add ' + singular}
             </Button>
           </DialogFooter>
+          <UnsavedChanges when={isDirty && !isSubmitting} />
         </form>
       </DialogContent>
     </Dialog>

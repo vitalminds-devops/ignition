@@ -52,6 +52,7 @@ import { TutorialProvider } from '@/features/tutorials/tutorial-provider';
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import type { Session } from '@/features/auth/session';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { allowLeaving, askBeforeLeaving } from '@/lib/unsaved-changes';
 import { cn } from '@/lib/utils';
 import {
   canOpen,
@@ -132,6 +133,7 @@ async function leaveToLogin(userId: string): Promise<void> {
     clearCachedPages().catch(() => undefined),
     clearOfflineCopies(userId).catch(() => undefined),
   ]);
+  allowLeaving();
   window.location.replace(new URL('/login', window.location.origin));
 }
 
@@ -183,7 +185,7 @@ function AccountMenu({ session }: { session: Session }) {
       // It's in the header on every page; listing it would turn every page replay into a menu.
       isListed: false,
     },
-    () => void signOut(),
+    () => askBeforeLeaving(() => void signOut()),
   );
   const menuButton = useRef<HTMLButtonElement>(null);
   const isSignOutChosen = useRef(false);

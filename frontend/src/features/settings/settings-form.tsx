@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import { UnsavedChanges } from '@/components/forms/unsaved-changes';
 import { showFormError } from '@/components/forms/form-errors';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { ErrorState, ForbiddenState } from '@/components/page-states';
@@ -247,6 +248,7 @@ export function SettingsForm({
               {isSubmitting ? 'Saving' : 'Save changes'}
             </Button>
           </CardFooter>
+          <UnsavedChanges when={isDirty} />
         </form>
       </CardContent>
     </Card>
