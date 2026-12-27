@@ -304,7 +304,7 @@ app/
 - List data: `GET /checklists` (vehicle, driver, status, "Has issues", "Overdue", date range). Sort by Started, with the newest first by default. Flagged rows show an "Issues" urgency badge. Overdue rows show an "Overdue" warning badge.
 - Detail: trip info, inspection grid (11 items, colored by result), tools, odometer in and out with photo thumbnails (Dialog to enlarge), distance, filed by.
 - Detail actions:
-  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading needs a new photo, and a Completed checklist's odometer out can be corrected too.
+  - Edit (Admin and Maintenance Officer): an `lg` Dialog with the §4.11 fields on one scrolling page; a changed reading keeps its photo unless a new one is taken, and a Completed checklist's odometer out can be corrected too.
   - Complete for the driver: a Dialog with the End trip fields.
   - "Create job order" on flagged checklists → `/job-orders/new?fromChecklist={id}` (AC-29.2).
 - Components: DataTable, Badge, Card, Dialog, *app* InspectionGrid
@@ -423,7 +423,7 @@ app/
 - Data: `GET /checklists` (own only) · `GET /checklists/new-context` · `GET /lookups?type=SITE_AREA&isActive=true` · `GET /checklists/{id}`
 - New trip: a step-by-step form (§4.11): vehicle → odometer and photo → inspection → tools → remarks → review.
 - Trips list: cards (date, plate, Open, Overdue, or Completed, distance), newest first, with "Load more".
-- Trip detail: read-only summary. An open trip offers "Edit" (`/m/trips/{id}/edit`) and **End trip** (`/m/trips/end?id={id}`, odometer out with photo; the old `/m/trips/{id}/end` redirects there). Form pages (`new`, `edit`, `end`) hide the bottom tabs so the sticky action bar owns the bottom of the screen; toasts on phones sit above the tab bar. Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in needs a new photo.
+- Trip detail: read-only summary. An open trip offers "Edit" (`/m/trips/{id}/edit`) and **End trip** (`/m/trips/end?id={id}`, odometer out with photo; the old `/m/trips/{id}/end` redirects there). Form pages (`new`, `edit`, `end`) hide the bottom tabs so the sticky action bar owns the bottom of the screen; toasts on phones sit above the tab bar. Edit reuses the step form prefilled and saves only the changed fields; a changed odometer in keeps its photo unless a new one is taken.
 - Errors: CHECKLIST_OPEN_EXISTS → message with a link to the open trip. When the open trip is another driver's, the API sends no id, so the message asks the driver to have the motorpool complete it, with no link. In the Outbox, a refused start shows the same reason, with **Open that trip** for the driver's own open trip. ODOMETER_BELOW_PREVIOUS shows on the odometer field with the last reading.
 - Components: Card, Form, ToggleGroup (Good / Bad / For repair, large tap targets), *app* CameraField, Progress (steps), Button
 - Stories: US-27, US-28, AC-30.3

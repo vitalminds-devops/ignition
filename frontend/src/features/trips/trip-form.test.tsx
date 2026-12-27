@@ -657,3 +657,23 @@ it('blocks a new trip while a start trip waits in the Outbox', async () => {
     screen.getByRole('link', { name: 'Open the Outbox' }).getAttribute('href'),
   ).toBe('/m/outbox');
 });
+
+it('saves a corrected odometer reading without a new photo', async () => {
+  const trip = existingTrip();
+  const save = vi.fn().mockResolvedValue(trip);
+  show(save, { trip });
+  const odometer = screen.getByLabelText('Odometer in (km)');
+  await userEvent.clear(odometer);
+  await userEvent.type(odometer, '48310.5');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await vi.waitFor(() =>
+    expect(save).toHaveBeenCalledExactlyOnceWith('/checklists/trip-1', {
+      method: 'PATCH',
+      csrfToken: 'csrf',
+      json: { odometerIn: '48310.5' },
+    }),
+  );
+  expect(
+    screen.queryByText('Take a new photo for the changed reading.'),
+  ).not.toBeInTheDocument();
+});

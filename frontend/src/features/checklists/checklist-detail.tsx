@@ -399,7 +399,7 @@ export function ChecklistDetail({
           <DialogHeader>
             <DialogTitle>Edit checklist</DialogTitle>
             <DialogDescription>
-              A changed odometer reading needs a new photo.
+              You can correct an odometer reading without a new photo.
             </DialogDescription>
             <TutorialReplayLink
               id={EDIT_CHECKLIST_TUTORIAL.id}
