@@ -11,6 +11,7 @@ import { JOB_TIME_ZONE, JobRunsService } from '#src/jobs/job-runs.service.js';
 import { MAIL_SENDER } from '#src/mail/mail-sender.js';
 import type { MailMessage, MailSender } from '#src/mail/mail-sender.js';
 import { MailTemplates } from '#src/mail/mail-templates.js';
+import { LAST_SEND_TIME } from '#src/settings/settings.schemas.js';
 import { SettingsService } from '#src/settings/settings.service.js';
 import { buildDigest } from './reminder-digest.js';
 import { ReminderItemsService } from './reminder-items.service.js';
@@ -19,7 +20,6 @@ export const DIGEST_JOB = 'reminder-digest';
 /** Waits between the 3 SMTP attempts inside one run (tech design §6). */
 export const DIGEST_RETRY_DELAYS = Symbol('DIGEST_RETRY_DELAYS');
 export const DEFAULT_RETRY_DELAYS_MS = [60_000, 300_000];
-const LAST_SEND_TIME = '18:00';
 
 const manilaTime = new Intl.DateTimeFormat('en-GB', {
   timeZone: JOB_TIME_ZONE,

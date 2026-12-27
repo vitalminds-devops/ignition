@@ -7,6 +7,7 @@ import type { AuthSession } from '#src/auth/sessions.service.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
 import type { Prisma } from '#src/generated/prisma/client.js';
 import { JobRunsService } from '#src/jobs/job-runs.service.js';
+import { LAST_SEND_TIME } from './settings.schemas.js';
 import type { UpdateSettingsInput } from './settings.schemas.js';
 
 // Matches the column defaults, for when the settings row hasn't been saved yet.
@@ -22,6 +23,14 @@ type SettingsRecord = Prisma.SystemSettingsGetPayload<{
 /** Must match the digest job's name in `src/reminders`. */
 const REMINDER_JOB = 'reminder-digest';
 type LastRun = Awaited<ReturnType<JobRunsService['latest']>>;
+
+/** Later times could be saved before AC-13.5, and the digest never sent for them. */
+function limitSendTime<T extends SettingsRecord>(record: T): T {
+  return record.reminderSendTime > LAST_SEND_TIME
+    ? { ...record, reminderSendTime: LAST_SEND_TIME }
+    : record;
+}
+
 export type SettingsView = SettingsRecord & { lastReminderRun: LastRun };
 
 @Injectable()
@@ -54,12 +63,14 @@ export class SettingsService {
   ): Promise<AuditedResult<SettingsView>> {
     const tx = this.audit.getTransaction();
     const before = await this.read(tx);
-    const { id, ...after } = await tx.systemSettings.upsert({
-      where: { singleton: true },
-      create: { ...DEFAULT_SETTINGS, ...input },
-      update: input,
-      select: { id: true, ...settingsSelect },
-    });
+    const { id, ...after } = limitSendTime(
+      await tx.systemSettings.upsert({
+        where: { singleton: true },
+        create: { ...DEFAULT_SETTINGS, ...input },
+        update: input,
+        select: { id: true, ...settingsSelect },
+      }),
+    );
     return {
       value: {
         ...after,
@@ -83,6 +94,6 @@ export class SettingsService {
       where: { singleton: true },
       select: settingsSelect,
     });
-    return record ?? DEFAULT_SETTINGS;
+    return record ? limitSendTime(record) : DEFAULT_SETTINGS;
   }
 }

@@ -414,6 +414,25 @@ describe('daily digest', () => {
     expect(run).toMatchObject({ status: 'SENT', attempts: 2, lastError: null });
   });
 
+  it('sends at 18:00 when a later send time was saved earlier (TC-13.5)', async () => {
+    const mail = capturingSender();
+    // 18:00 in Manila.
+    await start({ now: new Date('2026-11-26T10:00:00.000Z'), mail });
+    await dueVehicle();
+    await createUser(prisma, {
+      role: 'ADMIN',
+      email: `late-${randomUUID().slice(0, 8)}@example.test`,
+    });
+    await prisma.systemSettings.deleteMany();
+    await prisma.systemSettings.create({ data: { reminderSendTime: '20:00' } });
+    try {
+      await app.get(ReminderDigestJob).tick();
+    } finally {
+      await prisma.systemSettings.deleteMany();
+    }
+    expect(mail.sent).toHaveLength(1);
+  });
+
   it('sends one digest even when triggered twice at once (TC-JOB-01)', async () => {
     const mail = capturingSender();
     const day = new Date('2026-11-28T04:00:00.000Z');

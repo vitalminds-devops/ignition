@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MailTemplates } from '#src/mail/mail-templates.js';
+import { updateSettingsSchema } from '#src/settings/settings.schemas.js';
 import { buildDigest } from './reminder-digest.js';
 import type { ReminderItem } from './reminder-digest.js';
 import { isInSendWindow, ReminderDigestJob } from './reminder-digest.job.js';
@@ -184,6 +185,28 @@ it.each([
     expect(isInSendWindow(new Date(now), sendTime)).toBe(open);
   },
 );
+
+it('has a tick inside the send window for every time Settings accepts (TC-13.5)', () => {
+  const ticks = Array.from(
+    { length: 48 },
+    (_, index) => new Date(Date.UTC(2026, 10, 29, 16, index * 30)),
+  );
+  const accepted = Array.from({ length: 48 }, (_, index) =>
+    [Math.floor(index / 2), (index % 2) * 30]
+      .map((part) => String(part).padStart(2, '0'))
+      .join(':'),
+  ).filter(
+    (reminderSendTime) =>
+      updateSettingsSchema.safeParse({ reminderSendTime }).success,
+  );
+  expect(accepted).toHaveLength(37);
+  expect(accepted.at(-1)).toBe('18:00');
+  expect(
+    accepted.filter(
+      (time) => !ticks.some((tick) => isInSendWindow(tick, time)),
+    ),
+  ).toEqual([]);
+});
 
 describe('ReminderDigestJob send and retry (TC-13.3, TC-13.4)', () => {
   function job({
