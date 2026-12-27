@@ -89,7 +89,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-17.4 | US-17 | an entered sequence numbers the job order for the year requested; blank assigns the next; a used sequence is refused | TC-17.4 | API, FE unit |
 | AC-17.5 | US-17 | the sequence changes on any status for the year of the date requested, status and approval unchanged, audited; a used sequence is refused | TC-17.5 | API, FE unit |
 | AC-17.6 | US-17 | automatic numbers continue after the highest number used that year | TC-17.6 | API |
-| AC-17.7 | US-17 | one job order exists, and the user lands on it | TC-17.7, TC-IDEM-01 | API, FE unit |
+| AC-17.7 | US-17 | one job order exists, and the user lands on it | TC-17.7b, TC-IDEM-01 | API, FE unit |
 | AC-18.1 | US-18 | each line's total and the materials subtotal are computed. The total cost is materials plus other cost | TC-18.1 | Unit, FE unit, API |
 | AC-18.2 | US-18 | the line takes the part's name, unit, and current unit price, and the line is linked to that part | TC-18.2 | FE unit, API |
 | AC-18.3 | US-18 | all changes are saved together, or none are | TC-18.3 | API |
@@ -144,6 +144,7 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-30.1 | US-30 | the change is saved and audited. A changed odometer reading keeps its photo unless a new one is added | TC-30.1 | API, FE unit |
 | AC-30.2 | US-30 | they see only checklists where they are the driver | TC-30.2 | Unit, API |
 | AC-30.3 | US-30 | it's refused. They can edit their own Open checklist | TC-30.3 | Unit, API |
+| AC-30.4 | US-30 | the save is refused, and the later trip's start and reading are shown | TC-30.4 | API |
 | AC-31.1 | US-31 | the record is saved with the driver set to them | TC-31.1, TC-31.1a | API, E2E |
 | AC-31.2 | US-31 | they see only their own | TC-31.2 | API |
 | AC-32.1 | US-32 | matching records show, and they can create or edit records for any active driver | TC-32.1, TC-31.1a | API |
@@ -326,7 +327,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-17.4 | AC-17.4 | API, FE unit | a create with `numberSeq` 137, then with a sequence already used that year, then with 0, 10000, "12", or 1.5 | the first is `JO-{YYYY}-0137`; the duplicate returns 409 CONFLICT with a `numberSeq` detail "This JO number is already in use." and consumes no number; invalid values return 400. The form sends a filled JO number as `numberSeq`, omits a blank one, hides the field on edit, and shows the duplicate message on the field |
 | TC-17.5 | AC-17.5 | API, FE unit | Change JO number on Draft, Completed, and Cancelled job orders, after the date requested moved to another year, with a used sequence, and as Fleet Officer or Viewer | the number changes for the year of the current date requested; status, approval, and events don't change; the audit log has `job_order.number_changed` with the old and new number; a used sequence returns 409 and leaves the number unchanged; other roles get 403. `allowedActions` includes `changeNumber` on every status only for users who can edit. The Dialog sends `numberSeq`, shows the duplicate message under the field, and stays open |
 | TC-17.6 | AC-17.6 | API | a job order numbered 0137 by hand (on create or by change) above the counter, then one below it | the next automatic number is 0138, and stays after the highest after the lower one |
-| TC-17.7 | AC-17.7 | FE unit | the job order form, whose first save lost its reply | saving again sends the same `Idempotency-Key` and opens the saved job order |
+| TC-17.7b | AC-17.7 | FE unit | the job order form, whose first save lost its reply | saving again sends the same `Idempotency-Key` and opens the saved job order |
 | TC-17.7 | BR-19 | API, FE unit | a JO number more than 100 after the year's last one, on create and on change; then the counter at 9999 and a create with a blank JO number | the first request returns 422 CONFIRMATION_REQUIRED (JO_NUMBER_JUMP) and succeeds when resent with it; the Change JO number Dialog shows the warning and resends on Confirm. The blank create returns 422 JO_NUMBER_LIMIT on `numberSeq` and leaves the counter at 9999 |
 | TC-18.1 | AC-18.1 | Unit, FE unit, API | a job order in Draft | each line's total and the materials subtotal are computed. The total cost is materials plus other cost (unit: Material and total cost math (Decimal); FE unit: MaterialsEditor live totals rounded like the server) |
 | TC-18.2 | AC-18.2 | FE unit, API | a material line | the line takes the part's name, unit, and current unit price, and the line is linked to that part |
@@ -395,6 +396,7 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-30.1 | AC-30.1 | API, FE unit | any checklist | the change is saved and audited. A changed odometer reading without a new photo saves and keeps the existing photo; a new photo replaces it; the Edit dialog updates the trip distance as either reading is typed; a correction that makes the trip over 1,000 km is confirmed first and one over 10,000 km is refused; a trip already saved over the limit can be corrected, and its other fields edited; the other odometer rules still apply |
 | TC-30.2 | AC-30.2 | Unit, API | a Driver | they see only checklists where they are the driver (unit: AbilityFactory Driver ownership) |
 | TC-30.3 | AC-30.3 | Unit, API | a Driver | it's refused. They can edit their own Open checklist (unit: AbilityFactory Driver open-only update) |
+| TC-30.4 | AC-30.4 | API | two completed trips of one vehicle | raising the first trip's odometer out above the second's odometer in returns 422 ODOMETER_ABOVE_NEXT with the later reading; the same reading, the latest trip, an unrelated edit, and lowering a reading that is already too high all save |
 
 #### F9. Car wash
 | Test case | Covers | Level | Preconditions | Expected |

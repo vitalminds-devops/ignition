@@ -111,7 +111,7 @@
 | GET | `/checklists` | List checklists | `read Checklist` | AC-29.1, AC-30.2 |
 | POST | `/checklists` | File a pre-trip checklist | `create Checklist` | US-27 |
 | GET | `/checklists/{checklistId}` | Get a checklist | `read Checklist` | US-27, US-30 |
-| PATCH | `/checklists/{checklistId}` | Edit a checklist | `update Checklist` | AC-30.1, AC-30.3 |
+| PATCH | `/checklists/{checklistId}` | Edit a checklist | `update Checklist` | AC-30.1, AC-30.3, AC-30.4 |
 | POST | `/checklists/{checklistId}/complete` | Record odometer out | `update Checklist` | US-28 |
 | GET | `/car-washes` | List car washes | `read CarWash` | AC-31.2, AC-32.1 |
 | GET | `/car-washes/vehicle-options` | List vehicle choices for a wash | `create CarWash` | AC-31.1, AC-32.1 |
@@ -4427,7 +4427,7 @@ Daily trip checklists (F8).
 
 #### `PATCH /checklists/{checklistId}`: Edit a checklist
 - Permission: `update Checklist`
-- Notes: 403 for a Driver on a Completed checklist. A changed reading keeps its photo unless a new odometer photo id is sent, which replaces it. 422 ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, TRIP_DISTANCE_TOO_HIGH (a changed reading makes the trip over 10,000 km; can't be confirmed), CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list.
+- Notes: 403 for a Driver on a Completed checklist. A changed reading keeps its photo unless a new odometer photo id is sent, which replaces it. 422 ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_ABOVE_NEXT (a raised reading above the odometer in of a trip started later; shows that reading and trip), ODOMETER_OUT_BELOW_IN, TRIP_DISTANCE_TOO_HIGH (a changed reading makes the trip over 10,000 km; can't be confirmed), CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list.
 - Request:
 ```json
 {
@@ -4546,7 +4546,7 @@ Daily trip checklists (F8).
 }
 ```
 - Errors: 400, 401, 403, 404, 422
-- Stories: AC-30.1, AC-30.3
+- Stories: AC-30.1, AC-30.3, AC-30.4
 
 #### `POST /checklists/{checklistId}/complete`: Record odometer out
 - Permission: `update Checklist` · Headers: `Idempotency-Key` (optional)
@@ -5418,7 +5418,7 @@ The health routes use the `/api` base URL.
 | `LICENSE_BEFORE_ISSUE` | 422 | The license that would be current doesn't expire after the driver's issue date (AC-25.3) |
 | `VEHICLE_ALREADY_ASSIGNED` | 422 | The vehicle has another current driver |
 | `ODOMETER_BELOW_PREVIOUS` | 422 | Reading is below the previous reading for that vehicle (AC-14.3, AC-27.4) |
-| `ODOMETER_ABOVE_NEXT` | 422 | A back-dated fuel reading is above the next entry's reading for that vehicle |
+| `ODOMETER_ABOVE_NEXT` | 422 | A back-dated fuel reading is above the next entry's reading for that vehicle, or a corrected trip reading is above a later trip's odometer in (AC-30.4) |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | A request with the same Idempotency-Key is still running |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | The Idempotency-Key was already used for another endpoint |
 | `ODOMETER_OUT_BELOW_IN` | 422 | Odometer out is below odometer in (AC-28.2) |
