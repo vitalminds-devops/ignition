@@ -116,7 +116,9 @@ export function OutboxPage(): JSX.Element {
         : await sendOutbox();
       setIsSignInNeeded(result === 'SIGN_IN_NEEDED');
       if (result === 'RETRY_LATER')
-        toast.error('No signal. Your entries send when signal returns.');
+        toast.error(
+          "Some entries couldn't be sent yet. They stay on this phone.",
+        );
     } catch (error) {
       toast.error('Sending failed. Your entries stay on this phone.');
       console.warn('Outbox send failed', error);
