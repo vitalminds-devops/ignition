@@ -262,6 +262,7 @@ stateDiagram-v2
 - **AC-17.4** Given the job order form, when the officer enters a sequence such as 0137 (for example, from a paper job order), then the job order is numbered `JO-{YYYY}-0137` for the year requested. When the field is left blank, the next number is assigned. A sequence already used that year is refused with "This JO number is already in use." (Added by CR 2026-12-17.)
 - **AC-17.5** Given a job order in any status, including Completed and Cancelled, when a user who can edit job orders changes its sequence, then the number becomes `JO-{YYYY}-{NNNN}` for the year of its date requested. The status and approval don't change, and the audit trail records the old and new number. A sequence already used that year is refused. (Added by CR 2026-12-17.)
 - **AC-17.6** Given a job order numbered by hand above the last assigned number for its year, when the next job order gets an automatic number, then it continues after the highest number used that year (after 0137 comes 0138). (Added by CR 2026-12-17.)
+- **AC-17.7** Given a new job order whose reply was lost, when the officer saves it again, then the first one is kept and opened, and no second job order is created.
 
 **US-18** As a Maintenance Officer, I want to list materials and costs so that the job order shows what the work costs.
 - **AC-18.1** Given a job order in Draft, when the officer adds material lines (description, quantity > 0, unit, unit price ≥ 0, remarks), then each line's total and the materials subtotal are computed. The total cost is materials plus other cost.
@@ -483,7 +484,7 @@ Business rules
 - **AC-42.4** Given a trip started offline, when the driver also ends it offline, then both are sent in order and become one Completed checklist.
 - **AC-42.5** Given an entry sent again after its response was lost, then it's saved only once.
 - **AC-42.6** Given no signal, when the driver starts a checklist, then the vehicle, site areas, and last odometer out come from the last time the app was online. A driver with no assigned vehicle picks from that saved list (AC-27.1a).
-- **AC-42.7** Given a waiting entry whose save was interrupted on the server or keeps failing there, when the phone sends again, then entries that don't depend on it are still sent. An interrupted save can be retried within minutes and is saved only once. After 5 server errors in a row, the entry moves to Needs attention, where the driver can retry it.
+- **AC-42.7** Given a waiting entry whose save was interrupted on the server or keeps failing there, when the phone sends again, then entries that don't depend on it are still sent. An interrupted save can be retried within minutes and is saved only once. After 5 server errors, the entry moves to Needs attention, where the driver can retry it; later trips wait until it's saved or discarded.
 
 **US-43** As a Driver, I want to see and fix entries the server refused so that nothing I filed is lost.
 - **AC-43.1** Given a waiting entry the server refuses (for example an open checklist already exists, AC-27.3; the odometer is lower than the last reading, AC-27.4; or the vehicle is no longer allowed), then it moves to Needs attention with the reason. The driver can edit and resend it, or discard it. Nothing is dropped without the driver's action.

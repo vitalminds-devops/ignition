@@ -393,6 +393,34 @@ it('holds later trips, not washes, behind a stuck trip and tries it once per sen
   expect(store.entries.map(({ seq }) => seq)).toEqual([2, 3]);
 });
 
+it('holds later trips while a trip needs attention after server errors, until it is retried (AC-42.7)', async () => {
+  const store = memoryStore([
+    entry({ seq: 1, kind: 'START_TRIP', failures: 4 }),
+    entry({ seq: 2, kind: 'START_TRIP' }),
+    entry({ seq: 3 }),
+  ]);
+  respondWith(refusal(500, 'INTERNAL_ERROR'), { id: 'wash-3' });
+  await expect(sendOutbox({ store, api })).resolves.toBe('DONE');
+  await expect(sendOutbox({ store, api })).resolves.toBe('DONE');
+  expect(recordCalls().map(([path]) => path)).toEqual([
+    '/checklists',
+    '/car-washes',
+  ]);
+  expect(store.entries).toMatchObject([
+    { seq: 1, status: 'NEEDS_ATTENTION' },
+    { seq: 2, status: 'WAITING' },
+  ]);
+
+  store.entries[0] = {
+    ...store.entries[0],
+    status: 'WAITING',
+    error: undefined,
+  };
+  respondWith({ id: 'trip-1' }, { id: 'trip-2' });
+  await expect(sendOutbox({ store, api })).resolves.toBe('DONE');
+  expect(store.entries).toEqual([]);
+});
+
 it('moves an entry to Needs attention after 5 server errors, with the same attempt to retry (AC-42.7)', async () => {
   const store = memoryStore([entry()]);
   request.mockImplementation(async (path: string) => {

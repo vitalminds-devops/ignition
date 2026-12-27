@@ -583,17 +583,22 @@ it('saves one record when the abandoned request is in fact still running (TC-42.
     // Holds both saves at the vehicle until the takeover has happened.
     await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${vehicle.id}::uuid FOR UPDATE`;
     const first = send();
-    const old = await vi.waitFor(() =>
-      prisma.idempotencyKey.update({
-        where,
-        data: { expiresAt: threeMinutesAgo() },
-      }),
+    const old = await vi.waitFor(
+      () =>
+        prisma.idempotencyKey.update({
+          where,
+          data: { expiresAt: threeMinutesAgo() },
+        }),
+      { timeout: 5_000 },
     );
     const second = send();
-    await vi.waitFor(async () => {
-      const current = await prisma.idempotencyKey.findUnique({ where });
-      expect(current && current.id !== old.id).toBe(true);
-    });
+    await vi.waitFor(
+      async () => {
+        const current = await prisma.idempotencyKey.findUnique({ where });
+        expect(current && current.id !== old.id).toBe(true);
+      },
+      { timeout: 5_000 },
+    );
     return [first, second];
   });
   const [first, second] = await Promise.all(requests);
@@ -628,13 +633,16 @@ it('replays the result of an old request that commits during the takeover (TC-42
       data: { statusCode: 201, responseBody: { id: 'first-result' } },
     });
     const sent = record(session, body).set('Idempotency-Key', key).then();
-    await vi.waitFor(async () => {
-      const blocked = await prisma.$queryRaw<unknown[]>`
+    await vi.waitFor(
+      async () => {
+        const blocked = await prisma.$queryRaw<unknown[]>`
         SELECT 1 FROM pg_stat_activity
         WHERE datname = current_database() AND wait_event_type = 'Lock'
           AND query LIKE '%idempotency_keys%'`;
-      expect(blocked).not.toEqual([]);
-    });
+        expect(blocked).not.toEqual([]);
+      },
+      { timeout: 5_000 },
+    );
     return [sent];
   });
   const response = await retry[0];

@@ -469,7 +469,7 @@ Rules for every form:
 - **Placeholders:** text inputs show a sample value in the expected shape (plate "ABC 1234", contact "09171234567", amounts "0.00"); free-text fields show a short example. Passwords, dates, and selects have none.
   - Client checks match the server: type and size per category (5 MB, or 10 MB for odometer photos).
   - FILE_TOO_LARGE and FILE_TYPE_NOT_ALLOWED show on the field. A failed upload can be retried without losing the rest of the form.
-- **Idempotency:** fuel, checklist, car wash, and stock movement forms make one UUID when the form opens and send it as `Idempotency-Key` on every retry of that submit.
+- **Idempotency:** fuel, job order, checklist, car wash, and stock movement forms make one UUID when the form opens and send it as `Idempotency-Key` on every retry of that submit.
 - **Money and decimal inputs:** text inputs with `inputmode="decimal"`, sent as decimal strings and never parsed to JS numbers for money. Display uses `Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })`.
 - **Dates:** Popover + Calendar. Values are sent as `YYYY-MM-DD` (Asia/Manila) and timestamps as UTC ISO strings.
 - **Pickers:** Combobox (Command in a Popover) with search for vehicles, drivers, mechanics, parts, and lookups, and only active entries offered (INACTIVE_REFERENCE as a fallback error).

@@ -102,7 +102,6 @@ export class AuditService {
     };
   }
 
-  // Decorated handlers use this client for every write in the audited operation.
   /** Adds a write to this request's audited transaction, run with the route's result just before it commits. */
   setBeforeCommit(work: BeforeCommit): void {
     this.cls.set(BEFORE_COMMIT, work);
@@ -115,6 +114,7 @@ export class AuditService {
     await this.cls.get<BeforeCommit | undefined>(BEFORE_COMMIT)?.(tx, value);
   }
 
+  // Decorated handlers use this client for every write in the audited operation.
   getTransaction(): Prisma.TransactionClient {
     const tx = this.cls.get<Prisma.TransactionClient | undefined>(
       AUDIT_TRANSACTION,

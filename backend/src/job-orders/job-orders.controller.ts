@@ -14,6 +14,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { Audit } from '#src/audit/audit.decorator.js';
 import { Can } from '#src/authz/policies.guard.js';
+import { Idempotent } from '#src/idempotency/idempotency.interceptor.js';
 import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
 import { RawResponse } from '#src/common/route-metadata.js';
 import { JobOrderLifecycleService } from './job-order-lifecycle.service.js';
@@ -64,6 +65,8 @@ export class JobOrdersController {
   @Post()
   @Can('create', 'JobOrder')
   @Audit('job_order.created')
+  // Below @Audit, so it wraps the audited transaction and replays its result.
+  @Idempotent()
   create(@Body({ schema: orderCreateSchema }) input: OrderCreate) {
     return this.orders.create(input);
   }

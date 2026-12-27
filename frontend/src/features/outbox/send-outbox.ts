@@ -18,6 +18,7 @@ type EntryOutcome =
   | { kind: 'SAVED'; id: string; entry: QueuedEntry }
   | { kind: 'SKIP' }
   | { kind: 'HOLD' }
+  | { kind: 'GIVE_UP' }
   | { kind: 'STOP'; result: SendResult };
 
 /** 403s about the session, not the entry: a newer sign-in replaced it, or the password must change first. */
@@ -94,8 +95,12 @@ async function sendWaiting(
   const own = entries.filter(({ userId }) => userId === session.user.id);
   let isTripHeld = false;
   for (const entry of own) {
-    if (entry.status === 'NEEDS_ATTENTION') continue;
     const isTrip = entry.kind !== 'CAR_WASH';
+    if (entry.status === 'NEEDS_ATTENTION') {
+      // A later trip's readings would make the server refuse this one's retry.
+      isTripHeld ||= isTrip && entry.error?.code === SERVER_ERROR;
+      continue;
+    }
     if (held.has(entry.localId)) {
       isTripHeld ||= isTrip;
       continue;
@@ -113,6 +118,10 @@ async function sendWaiting(
     const outcome = await sendEntry(entry, deps, session.csrfToken);
     if (outcome.kind === 'STOP') return outcome.result;
     if (outcome.kind === 'SKIP') continue;
+    if (outcome.kind === 'GIVE_UP') {
+      isTripHeld ||= isTrip;
+      continue;
+    }
     if (outcome.kind === 'HOLD') {
       held.add(entry.localId);
       isTripHeld ||= isTrip;
@@ -201,7 +210,7 @@ async function sendEntry(
           details: [],
         },
       });
-      return { kind: 'SKIP' };
+      return { kind: 'GIVE_UP' };
     }
     await store.update(current, {
       status: 'NEEDS_ATTENTION',
