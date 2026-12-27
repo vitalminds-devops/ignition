@@ -280,7 +280,7 @@ app/
   |---|---|---|
   | Edit | → edit page | – |
   | Submit | Button | `POST …/submit` |
-  | Approve | Button, approvers; sends the `updatedAt` on screen as `expectedUpdatedAt` (AC-20.6) | `POST …/approve` |
+  | Approve | Button, approvers; sends the `updatedAt` first shown as `expectedUpdatedAt`, even when the page refreshed in the background (AC-20.6) | `POST …/approve` |
   | Return | Dialog, required note | `POST …/return` |
   | Start | Dialog, start date (default today) | `POST …/start` |
   | Hold | Dialog, required reason | `POST …/hold` |

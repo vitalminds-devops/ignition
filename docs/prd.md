@@ -277,7 +277,7 @@ stateDiagram-v2
 - **AC-20.3** Given two approvers acting on the same job order at once, when both act, then only the first action takes effect, and the second approver sees "This job order was already {approved/returned/cancelled}".
 - **AC-20.4** Given a job order the approver submitted themselves, when they try to approve it, then approval is refused with "Another approver must approve this job order" (BR-20).
 - **AC-20.5** Given a user without the approval permission, then approve and return aren't available and are refused on the server.
-- **AC-20.6** Given a job order that changed after the approver opened it, when they approve it, then approval is refused, it stays For approval, and they are asked to review the latest version.
+- **AC-20.6** Given a job order that was edited after the approver opened it (receipts don't count), when they approve it, then approval is refused, it stays For approval, and they are asked to review the latest version.
 
 **US-21** As a Maintenance Officer, I want to move a job order through the work so that its status is always current.
 - **AC-21.1** Given an Approved job order, when the officer starts work, then it becomes In progress and the start date is recorded (default today).
