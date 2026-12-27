@@ -213,6 +213,8 @@ A fuel entry records one fuel purchase charged to a vehicle (Company or Personal
 - **AC-14.4** Given a vehicle odometer more than 2,000 km above the previous fuel entry, when the officer saves, then they're asked to confirm the reading before it's saved.
 - **AC-14.5** Given liters or an amount that is zero or negative, when the officer saves, then the save is refused.
 - **AC-14.6** Given a saved entry, then its price per liter (actual amount ÷ liters) is shown.
+- **AC-14.7** Given a price per liter, rounded to the centavo, below ₱30.00 or above ₱150.00, when the officer saves, then they're asked to confirm the liters and actual amount before it's saved. (Decided by the dev on 2026-12-28, #381.)
+- **AC-14.8** Given an actual amount more than 10% above the PO amount, when the officer saves, then they're asked to confirm before it's saved. Edits ask again only when they change the amounts. A reused PO number isn't a warning. (Decided by the dev on 2026-12-28, #381.)
 
 **US-15** As a Fleet Officer, I want to add the sales invoice later and fix mistakes so that records end up complete.
 - **AC-15.1** Given an entry without a sales invoice, when the officer adds one, then it's saved, and the entry leaves the "Missing invoice" filter.

@@ -81,6 +81,8 @@ Every acceptance criterion maps to a test case with the same number (AC-14.3 →
 | AC-14.4 | US-14 | they're asked to confirm the reading before it's saved | TC-14.4 | Unit, API, E2E |
 | AC-14.5 | US-14 | the save is refused | TC-14.5 | API |
 | AC-14.6 | US-14 | its price per liter (actual amount ÷ liters) is shown | TC-14.6 | Unit, API |
+| AC-14.7 | US-14 | they're asked to confirm a price below ₱30.00 or above ₱150.00 per liter | TC-14.7 | Unit, API |
+| AC-14.8 | US-14 | they're asked to confirm an actual amount more than 10% above the PO amount | TC-14.8 | Unit, API |
 | AC-15.1 | US-15 | it's saved, and the entry leaves the "Missing invoice" filter | TC-15.1 | API |
 | AC-15.2 | US-15 | the change is saved and the audit trail records before and after values | TC-15.2 | API |
 | AC-16.1 | US-16 | matching entries show with totals for liters and actual amount | TC-16.1 | API |
@@ -317,6 +319,8 @@ Each test case follows its AC's Given/When/Then. Preconditions are created with 
 | TC-14.4 | AC-14.4 | Unit, API, E2E | a vehicle odometer more than 2,000 km above the previous fuel entry | they're asked to confirm the reading before it's saved (unit: Odometer jump threshold) |
 | TC-14.5 | AC-14.5 | API | liters or an amount that is zero or negative | the save is refused |
 | TC-14.6 | AC-14.6 | Unit, API | a saved entry | its price per liter (actual amount ÷ liters) is shown (unit: Price per liter) |
+| TC-14.7 | AC-14.7 | Unit, API | entries at exactly ₱30.00 and ₱150.00 per liter, and a centavo beyond each | the exact limits save; past them returns CONFIRMATION_REQUIRED with FUEL_PRICE_UNUSUAL, together with any other warning, and saves once confirmed |
+| TC-14.8 | AC-14.8 | Unit, API | an actual amount exactly 10% above the PO amount, then a centavo more | the first saves; the second returns CONFIRMATION_REQUIRED with FUEL_ABOVE_PO; an edit that doesn't change the amounts isn't asked |
 | TC-15.1 | AC-15.1 | API | an entry without a sales invoice | it's saved, and the entry leaves the "Missing invoice" filter |
 | TC-15.2 | AC-15.2 | API | any entry | the change is saved and the audit trail records before and after values |
 | TC-16.1 | AC-16.1 | API | the fuel list | matching entries show with totals for liters and actual amount |
