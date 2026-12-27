@@ -151,6 +151,11 @@ it('sends the version first shown after a background refresh, then the latest on
   expect(request.mock.calls[0]?.[1]).toMatchObject({
     json: { expectedUpdatedAt: opened.updatedAt },
   });
+  await vi.waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled(),
+  );
+  // Edited again while they review the version they were told about.
+  rerender(page({ ...edited, updatedAt: '2026-11-20T03:00:00.000Z' }));
 
   await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
   await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));

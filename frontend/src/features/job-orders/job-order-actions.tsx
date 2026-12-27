@@ -298,8 +298,9 @@ function useImmediateGuards(
 
 /**
  * Runs a lifecycle action. Approve sends the version first shown, so an order
- * edited since is refused, even after a background refresh (AC-20.6). A 409 means someone else acted first: say what
- * happened and reload the record (AC-20.3). Other errors go to the caller.
+ * edited since is refused, even after a background refresh (AC-20.6). A 409
+ * means someone else acted first: say what happened and reload the record
+ * (AC-20.3). Other errors go to the caller.
  */
 export function useTransition(
   order: Pick<JobOrderListItem, 'id' | 'number' | 'updatedAt'>,
@@ -309,7 +310,7 @@ export function useTransition(
   const seenVersion = useRef<string | null>(order.updatedAt);
   useEffect(() => {
     seenVersion.current ??= order.updatedAt;
-  }, [order.updatedAt]);
+  });
   async function refresh(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
     // Stock and vehicle status follow approval, start, and completion.
@@ -330,9 +331,10 @@ export function useTransition(
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         toast.error(error.message);
-        // They've been told, so the reloaded version is the one they review next.
-        seenVersion.current = null;
         await refresh();
+        // They've been told, so the reloaded version is the one they review
+        // next. The caller's render after this call keeps it.
+        seenVersion.current = null;
         return 'changed';
       }
       throw error;
