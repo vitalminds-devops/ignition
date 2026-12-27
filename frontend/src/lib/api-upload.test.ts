@@ -102,3 +102,29 @@ it('uploads again with the new token after the same person signs in again (TC-CS
   expect(accepted.headers.get('X-CSRF-Token')).toBe('new-token');
   expect(accepted.send).toHaveBeenCalledWith(body);
 });
+
+it('uploads nothing when someone else signed in (TC-CSRF-02)', async () => {
+  const send = vi.fn();
+  vi.stubGlobal(
+    'XMLHttpRequest',
+    class {
+      send = send;
+    },
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      Response.json({
+        data: { user: { id: 'user-2' }, csrfToken: 'other-token' },
+      }),
+    ),
+  );
+  rememberTokenOwner('old-token', 'user-1');
+  await expect(
+    createApiClient('/api/v1').upload('/files', {
+      body: new FormData(),
+      csrfToken: 'other-token',
+    }),
+  ).rejects.toThrow('Someone else is signed in');
+  expect(send).not.toHaveBeenCalled();
+});

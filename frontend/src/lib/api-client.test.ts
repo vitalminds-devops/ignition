@@ -170,11 +170,43 @@ describe('API client', () => {
       expect(saves).toHaveLength(1);
     });
 
-    it('sends nothing more when the form’s owner is unknown (TC-CSRF-02)', async () => {
+    it('sends nothing more when the page’s owner is unknown (TC-CSRF-02)', async () => {
+      vi.resetModules();
+      const fresh = await import('./api-client');
       const saves = signInAgain('user-1');
-      await expect(save('unknown-token')).rejects.toMatchObject({
-        code: 'CSRF_TOKEN_INVALID',
+      await expect(
+        fresh.getBrowserApi().request('/job-orders', {
+          method: 'POST',
+          csrfToken: 'unknown-token',
+          json: {},
+        }),
+      ).rejects.toMatchObject({ code: 'CSRF_TOKEN_INVALID' });
+      expect(saves).toHaveLength(1);
+    });
+
+    it('sends nothing from a form opened by a link after someone else signed in (TC-CSRF-02)', async () => {
+      rememberTokenOwner('old-token', 'user-1');
+      const saves = signInAgain('user-2');
+      await expect(save('their-token')).rejects.toMatchObject({
+        message: expect.stringContaining('Someone else is signed in'),
       });
+      expect(saves).toHaveLength(0);
+    });
+
+    it('still sends nothing when the layout reloads for someone else (TC-CSRF-02)', async () => {
+      rememberTokenOwner('old-token', 'user-1');
+      rememberTokenOwner('new-token', 'user-2');
+      const saves = signInAgain('user-2');
+      await expect(save('old-token')).rejects.toMatchObject({
+        message: expect.stringContaining('Someone else is signed in'),
+      });
+      expect(saves).toHaveLength(1);
+    });
+
+    it('saves a form opened by a link after the session was replaced twice (TC-CSRF-02)', async () => {
+      rememberTokenOwner('old-token', 'user-1');
+      const saves = signInAgain('user-1');
+      await expect(save('second-token')).resolves.toEqual({ id: 'one' });
       expect(saves).toHaveLength(1);
     });
 

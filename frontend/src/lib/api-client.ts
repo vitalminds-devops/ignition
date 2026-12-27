@@ -78,14 +78,20 @@ interface UploadOptions {
 }
 
 /**
- * Who each page's CSRF token was issued to. Filled in the browser only, never on the shared server.
- * shortcut: only the shell's token is known, so a page opened after the session was already replaced
- * once isn't retried; have pages register theirs if that happens in practice.
+ * The person this browser page was first loaded for, and the CSRF tokens known to be theirs.
+ * Signing in or out reloads the page, so the person changes only in another tab.
+ * Filled in the browser only, never on the shared server.
  */
+let pageUserId: string | undefined;
 const tokenOwners = new Map<string, string>();
 
 export function rememberTokenOwner(csrfToken: string, userId: string): void {
+  pageUserId ??= userId;
   tokenOwners.set(csrfToken, userId);
+}
+
+function isMutation(method = 'GET'): boolean {
+  return mutationMethods.has(method.toUpperCase());
 }
 
 function validatePath(path: string): void {
@@ -113,7 +119,7 @@ function createApiTransport(baseUrl: string) {
     if (!headers.has('X-Request-Id'))
       headers.set('X-Request-Id', crypto.randomUUID());
     if (!headers.has('Accept')) headers.set('Accept', 'application/json');
-    if (csrfToken && mutationMethods.has(init.method?.toUpperCase() ?? 'GET')) {
+    if (csrfToken && isMutation(init.method)) {
       headers.set('X-CSRF-Token', csrfToken);
     }
     if (json !== undefined) headers.set('Content-Type', 'application/json');
@@ -138,39 +144,46 @@ export function createApiClient(baseUrl: string): ApiClient {
    * Signing in again in another tab gives the browser a new session, so an open form's
    * token is refused. Sends once more with the new token, only for the same person. The
    * API refuses the token before it runs anything, so the retry can't save twice.
+   * A form opened by a link after that has the new session's token, which may be someone
+   * else's, so an unknown token is checked before anything is sent.
    */
   async function withCurrentToken<T>(
     csrfToken: string | undefined,
     send: (token: string | undefined) => Promise<T>,
   ): Promise<T> {
+    const owner = pageUserId;
+    if (!csrfToken || !owner) return send(csrfToken);
+    if (tokenOwners.get(csrfToken) !== owner)
+      return send(await getTokenOf(owner));
     try {
       return await send(csrfToken);
     } catch (error) {
-      const owner = csrfToken && tokenOwners.get(csrfToken);
-      if (
-        !owner ||
-        !(error instanceof ApiError) ||
-        error.code !== 'CSRF_TOKEN_INVALID'
-      )
+      if (!(error instanceof ApiError) || error.code !== 'CSRF_TOKEN_INVALID')
         throw error;
-      const session = await readItem<{
-        user: { id: string };
-        csrfToken: string;
-      }>(await transport('/auth/me'));
-      if (session.user.id !== owner)
-        throw new ApiError(error.status, {
-          code: error.code,
-          message:
-            'Someone else is signed in now, so nothing was saved. Sign in with your own account in another tab, then save again.',
-          requestId: error.requestId,
-        });
-      return send(session.csrfToken);
+      return send(await getTokenOf(owner));
     }
   }
-  const request = (path: string, options: RequestOptions = {}) =>
-    withCurrentToken(options.csrfToken, (csrfToken) =>
-      transport(path, { ...options, csrfToken }),
+
+  /** The current session's token, or an error when someone else is signed in. */
+  async function getTokenOf(owner: string): Promise<string> {
+    const session = await readItem<{ user: { id: string }; csrfToken: string }>(
+      await transport('/auth/me'),
     );
+    if (session.user.id !== owner)
+      throw new ApiError(403, {
+        code: 'CSRF_TOKEN_INVALID',
+        message:
+          'Someone else is signed in now, so nothing was saved. In another tab, sign them out and sign in with your own account, then save again.',
+      });
+    tokenOwners.set(session.csrfToken, owner);
+    return session.csrfToken;
+  }
+  const request = (path: string, options: RequestOptions = {}) =>
+    isMutation(options.method)
+      ? withCurrentToken(options.csrfToken, (csrfToken) =>
+          transport(path, { ...options, csrfToken }),
+        )
+      : transport(path, options);
 
   async function uploadOnce<T>(
     path: string,
