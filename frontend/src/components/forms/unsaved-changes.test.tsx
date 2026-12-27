@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { askBeforeLeaving } from '@/lib/unsaved-changes';
+import { canReload } from '@/test/can-reload';
 import { CancelButton, UnsavedChanges } from './unsaved-changes';
 
 const closed = vi.fn();
@@ -126,14 +127,12 @@ it('leaves new-tab links alone (TC-UI-12)', async () => {
 });
 
 it('warns before a reload only while there are unsaved changes (TC-UI-12)', async () => {
-  const reload = () =>
-    fireEvent(window, new Event('beforeunload', { cancelable: true }));
   render(<Plate />);
-  expect(reload()).toBe(true);
+  expect(canReload()).toBe(true);
   await userEvent.type(screen.getByLabelText('Plate'), 'ABC 1234');
-  expect(reload()).toBe(false);
+  expect(canReload()).toBe(false);
   await userEvent.clear(screen.getByLabelText('Plate'));
-  expect(reload()).toBe(true);
+  expect(canReload()).toBe(true);
 });
 
 it('asks before other actions that leave the page, such as sign-out (TC-UI-12)', async () => {
@@ -174,4 +173,17 @@ it('drops a question that a save made pointless (TC-UI-12)', async () => {
   expect(question()).toBeNull();
   rerender(<UnsavedChanges when />);
   expect(question()).toBeNull();
+});
+
+it('leaves without a second warning after Discard, and guards the next form again (TC-UI-12)', async () => {
+  const { unmount } = render(<UnsavedChanges when />);
+  askBeforeLeaving(vi.fn());
+  await screen.findByRole('alertdialog');
+  expect(canReload()).toBe(false);
+  await answer('Discard changes');
+  // Offline, Next.js can load the next page in full, which would warn again.
+  expect(canReload()).toBe(true);
+  unmount();
+  render(<UnsavedChanges when />);
+  expect(canReload()).toBe(false);
 });

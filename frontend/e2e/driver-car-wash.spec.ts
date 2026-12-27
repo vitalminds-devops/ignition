@@ -41,6 +41,22 @@ test('J6 Driver records a car wash with a photo and sees it under Wash', async (
     );
     await expect(page.getByText('Uploaded')).toBeVisible();
     await location.fill('Motorpool wash bay');
+
+    // Back and Close ask before the wash is lost (TC-UI-12).
+    const question = page.getByRole('alertdialog', {
+      name: 'Discard your changes?',
+    });
+    const leave = [
+      () => page.evaluate(() => window.history.back()),
+      () => page.getByRole('button', { name: 'Close' }).click(),
+    ];
+    for (const step of leave) {
+      await step();
+      await question.getByRole('button', { name: 'Keep editing' }).click();
+      await expect(question).toBeHidden();
+      await expect(page).toHaveURL(/\/m\/wash\/new$/);
+      await expect(location).toHaveValue('Motorpool wash bay');
+    }
     await save.click();
     await expect(page).toHaveURL(/\/m\/wash$/);
     await expect(page.getByText('Motorpool wash bay')).toBeVisible();

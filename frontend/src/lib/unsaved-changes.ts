@@ -25,8 +25,12 @@ export function askBeforeLeaving(leave: () => void, scope?: string): void {
   const guard = guards.findLast(
     (item) => scope === undefined || item.scope === scope,
   );
-  if (guard) guard.ask(leave);
-  else leave();
+  if (!guard) return leave();
+  guard.ask(() => {
+    // Leaving the page: offline, the router can load the next page in full, which would warn again.
+    if (!scope) isLeaving = true;
+    leave();
+  });
 }
 
 /** For a redirect that must go through, such as after sign-out. */
@@ -53,6 +57,7 @@ export function addGuard(guard: Guard): () => void {
 }
 
 function startWatching(): void {
+  isLeaving = false;
   isRestoring = false;
   isGoing = false;
   page = pageOf(window.location);
@@ -112,7 +117,6 @@ function pageOf({ pathname, search }: URL | Location): string {
 function follow(link: HTMLAnchorElement): void {
   if (!link.isConnected) {
     // Its menu closed when the question opened.
-    allowLeaving();
     window.location.assign(link.href);
     return;
   }

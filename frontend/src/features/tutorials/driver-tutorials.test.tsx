@@ -233,6 +233,13 @@ it('starts New wash inside its open sheet and replays it from the sheet header',
   expect(await findTip('Fill in the wash')).toHaveTextContent('Step 1 of 2');
   expect(screen.getByText('New car wash')).toBeInTheDocument();
   expect(location).toHaveValue('Motorpool wash bay');
+
+  // Closing the sheet asks first (TC-UI-12): once for the tip, once for the sheet.
+  await user.keyboard('{Escape}');
+  await user.keyboard('{Escape}');
+  expect(
+    screen.getByRole('alertdialog', { name: 'Discard your changes?' }),
+  ).toBeInTheDocument();
 });
 
 it('shows the Outbox steps on an empty Outbox without opening Discard', async () => {

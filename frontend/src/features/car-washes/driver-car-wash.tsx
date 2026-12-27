@@ -15,6 +15,7 @@ import { useTripContext } from '@/features/trips/offline-context';
 import type { VehicleRef } from '@/features/trips/api';
 import { TutorialReplayLink } from '@/features/tutorials/take-a-tour';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
+import { askBeforeLeaving } from '@/lib/unsaved-changes';
 import { driverWashPath } from './api';
 import { CarWashForm } from './car-wash-form';
 
@@ -90,7 +91,7 @@ export function DriverCarWash({
     <Sheet
       open
       onOpenChange={(open) => {
-        if (!open) backToList();
+        if (!open) askBeforeLeaving(backToList);
       }}
     >
       <SheetContent

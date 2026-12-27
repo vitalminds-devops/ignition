@@ -11,6 +11,7 @@ import {
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { canReload } from '@/test/can-reload';
 import { filterPastSelectedOption, setupRadixDom } from '@/test/radix';
 import type { JobOrder } from './api';
 import { JobOrderForm, jobOrderPayload, formDefaults } from './job-order-form';
@@ -673,8 +674,6 @@ it('hides the JO number field when editing', () => {
 });
 
 it('asks before a changed job order is left, even after a failed save, not after a save (TC-UI-12)', async () => {
-  const canReload = () =>
-    fireEvent(window, new Event('beforeunload', { cancelable: true }));
   request
     .mockRejectedValueOnce(new TypeError('Failed to fetch'))
     .mockResolvedValueOnce({ ...order, id: 'jo-2' });

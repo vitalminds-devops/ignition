@@ -11,6 +11,7 @@ import { saveOfflineCopy } from '@/features/outbox/offline-copy';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { canReload } from '@/test/can-reload';
 import { setupRadixDom } from '@/test/radix';
 import { signedInAsSomeoneElse } from '@/test/signed-in-again';
 import type { CarWash } from './api';
@@ -370,13 +371,17 @@ it('keeps the car wash and its photo on the phone without signal', async () => {
     true,
   );
 
+  expect(canReload()).toBe(true);
   await user.type(screen.getByLabelText('Location'), 'Motorpool');
   await user.click(
     screen.getByRole('button', { name: 'Upload CAR_WASH_PHOTO' }),
   );
+  expect(canReload()).toBe(false);
   await user.click(screen.getByRole('button', { name: 'Record car wash' }));
 
   await waitFor(() => expect(push).toHaveBeenCalledWith('/m'));
+  // Queued, so leaving loses nothing (TC-UI-12).
+  expect(canReload()).toBe(true);
   expect(request).not.toHaveBeenCalled();
   expect(queueEntry).toHaveBeenCalledWith(
     'user-driver',
@@ -434,4 +439,31 @@ it('sends nothing for someone else who signed in after "Sign in to save" (TC-CSR
   expect(tokens).toEqual(['csrf', 'csrf']);
   expect(onSaved).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Location')).toHaveValue('Motorpool');
+});
+
+it('asks before a typed car wash is canceled, not when nothing was typed (TC-UI-12)', async () => {
+  vi.mocked(getBrowserApi).mockReturnValue({
+    request: vi.fn(),
+    list: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+    upload: vi.fn(),
+  });
+  const onCancel = vi.fn();
+  renderForm({
+    csrfToken: 'csrf',
+    mode: 'driver',
+    assignedVehicle: vehicle,
+    onSaved: vi.fn(),
+    onCancel,
+  });
+  const cancel = screen.getByRole('button', { name: 'Cancel' });
+  await userEvent.click(cancel);
+  expect(onCancel).toHaveBeenCalledOnce();
+
+  await userEvent.type(screen.getByLabelText('Location'), 'Motorpool');
+  await userEvent.click(cancel);
+  expect(onCancel).toHaveBeenCalledOnce();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(onCancel).toHaveBeenCalledTimes(2);
 });

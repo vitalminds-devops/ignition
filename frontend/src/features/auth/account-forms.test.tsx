@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { clearCachedPages } from '@/features/pwa/service-worker';
 import { getBrowserApi } from '@/lib/api-client';
+import { canReload } from '@/test/can-reload';
 import { LoginForm, PasswordForm, ProfileForm } from './account-forms';
 import type { Session } from './session';
 
@@ -62,9 +63,6 @@ const session = {
   user: { username: 'fleet.test', firstName: 'Test', lastName: 'Officer' },
   csrfToken: 'csrf',
 } as Session;
-/** False when the browser would show its own warning. */
-const canReload = () =>
-  fireEvent(window, new Event('beforeunload', { cancelable: true }));
 
 it('warns before unsaved profile changes are lost, not after a save (TC-UI-12)', async () => {
   vi.mocked(getBrowserApi).mockReturnValue({
