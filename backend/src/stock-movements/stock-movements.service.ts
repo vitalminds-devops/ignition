@@ -279,11 +279,16 @@ export class StockMovementsService {
       if (quantity.isZero()) continue;
       totals.set(line.sparePartId, remaining.minus(quantity));
       const { quantity: _required, ...reference } = line;
-      const record = await this.record(tx, {
-        ...reference,
-        type: 'ISSUED',
-        quantityChange: quantity.negated(),
-      });
+      // A part deactivated after the work began is still issued: it was used.
+      const record = await this.record(
+        tx,
+        {
+          ...reference,
+          type: 'ISSUED',
+          quantityChange: quantity.negated(),
+        },
+        { allowInactivePart: true },
+      );
       await this.audit.record(tx, {
         ...audited(record).audit,
         action: 'stock_movement.created',
@@ -297,13 +302,14 @@ export class StockMovementsService {
       Prisma.StockMovementUncheckedCreateInput,
       'stockAfter' | 'quantityChange'
     > & { quantityChange: Prisma.Decimal },
+    { allowInactivePart = false } = {},
   ): Promise<Movement> {
     await tx.$queryRaw`SELECT id FROM spare_parts WHERE id = ${input.sparePartId}::uuid FOR UPDATE`;
     const part = await tx.sparePart.findUnique({
       where: { id: input.sparePartId },
     });
     if (!part) throw new NotFoundException();
-    if (!part.isActive)
+    if (!part.isActive && !allowInactivePart)
       throw new ApiException(422, 'PART_INACTIVE', {
         message: 'This spare part is inactive.',
       });
