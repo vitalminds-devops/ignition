@@ -12,6 +12,10 @@ import type { FieldPath, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Combobox } from '@/components/forms/combobox';
 import { DecimalInput } from '@/components/forms/decimal-input';
+import {
+  ConfirmWarningsDialog,
+  useWarningConfirmation,
+} from '@/components/forms/confirm-warnings-dialog';
 import { CameraField } from '@/components/forms/file-upload-field';
 import { showFormError } from '@/components/forms/form-errors';
 import { FormField, FormSection } from '@/components/forms/form-field';
@@ -490,7 +494,10 @@ function TripSteps({
     router.push(editing ? '/m/outbox' : '/m');
   }
 
-  async function save(values: TripFormValues): Promise<void> {
+  async function save({
+    confirmWarnings,
+    ...values
+  }: TripFormValues & { confirmWarnings?: string[] }): Promise<void> {
     setFailure(null);
     setOpenTripId(null);
     const canQueue = !trip && !!userId && !!photo;
@@ -501,7 +508,7 @@ function TripSteps({
     }
     const attemptedAt = new Date().toISOString();
     try {
-      await saveOnline(values);
+      await saveOnline(values, confirmWarnings);
     } catch (error) {
       if (!canQueue || !isUncertainSave(error)) throw error;
       // Lost signal mid-save: the same Idempotency-Key and photo id go in the outbox.
@@ -509,7 +516,10 @@ function TripSteps({
     }
   }
 
-  async function saveOnline(values: TripFormValues): Promise<void> {
+  async function saveOnline(
+    values: TripFormValues,
+    confirmWarnings?: string[],
+  ): Promise<void> {
     const token = signInNeeded
       ? (await getBrowserApi().request<{ csrfToken: string }>('/auth/me'))
           .csrfToken
@@ -520,11 +530,14 @@ function TripSteps({
         ? {
             method: 'PATCH',
             csrfToken: token,
-            json: changedBody(
-              values,
-              form.formState.dirtyFields,
-              trip.startedAt,
-            ),
+            json: {
+              ...changedBody(
+                values,
+                form.formState.dirtyFields,
+                trip.startedAt,
+              ),
+              ...(confirmWarnings && { confirmWarnings }),
+            },
           }
         : {
             method: 'POST',
@@ -539,9 +552,12 @@ function TripSteps({
     else router.push(trip ? tripUrl(saved.id) : '/m');
   }
 
+  // AC-28.3: a corrected reading can make the trip over 1,000 km.
+  const confirmation = useWarningConfirmation<TripFormValues>(save);
+
   async function submit(values: TripFormValues): Promise<void> {
     try {
-      await save(values);
+      await confirmation.submit(values);
     } catch (error) {
       handleSaveError(error);
     }
@@ -627,6 +643,15 @@ function TripSteps({
           )}
         </Alert>
       )}
+      <ConfirmWarningsDialog
+        warnings={confirmation.confirmation?.warnings ?? null}
+        onConfirm={confirmation.confirm}
+        onCancel={confirmation.cancel}
+        onError={(error) => {
+          confirmation.cancel();
+          handleSaveError(error);
+        }}
+      />
     </>
   );
 

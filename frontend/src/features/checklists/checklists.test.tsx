@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Trip, TripSummary } from '@/features/trips/api';
-import { getBrowserApi } from '@/lib/api-client';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
 import { checklistsQuery } from './api';
 import { ChecklistDetail } from './checklist-detail';
@@ -212,6 +212,68 @@ it('opens the correction form for a completed checklist', async () => {
   expect(
     within(readings).getByRole('textbox', { name: 'Odometer out (km)' }),
   ).toHaveValue('48251.5');
+});
+
+it('confirms a corrected trip over 1,000 km before saving it (TC-30.1)', async () => {
+  const warning =
+    'This trip is 1768.5 km, over 1,000 km. Check the odometer out.';
+  const request = vi.fn(
+    (_url: string, init?: { method?: string; json?: object }) => {
+      if (init?.method !== 'PATCH') return Promise.resolve(completedTrip);
+      return init.json && 'confirmWarnings' in init.json
+        ? Promise.resolve({ ...completedTrip, odometerOut: '50000.0' })
+        : Promise.reject(
+            new ApiError(422, {
+              code: 'CONFIRMATION_REQUIRED',
+              message: 'Please confirm to continue.',
+              details: [
+                {
+                  code: 'TRIP_DISTANCE_HIGH',
+                  field: 'odometerOut',
+                  message: warning,
+                },
+              ],
+            }),
+          );
+    },
+  );
+  wrap(
+    <ChecklistDetail id="trip-1" csrfToken="csrf" canCreateJobOrder />,
+    completedTrip,
+  );
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: vi.fn(),
+    request: request as ReturnType<typeof getBrowserApi>['request'],
+    upload: vi.fn(),
+  });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Edit' }));
+  const out = await screen.findByRole('textbox', {
+    name: 'Odometer out (km)',
+  });
+  await user.clear(out);
+  await user.type(out, '50000.0');
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  let review = await screen.findByRole('alertdialog');
+  expect(within(review).getByText(warning)).toBeInTheDocument();
+  await user.click(within(review).getByRole('button', { name: 'Go back' }));
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(out).toHaveValue('50000.0');
+
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  review = await screen.findByRole('alertdialog');
+  await user.click(
+    within(review).getByRole('button', { name: 'Confirm and save' }),
+  );
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(request).toHaveBeenCalledWith(
+    '/checklists/trip-1',
+    expect.objectContaining({
+      method: 'PATCH',
+      json: { odometerOut: '50000.0', confirmWarnings: ['TRIP_DISTANCE_HIGH'] },
+    }),
+  );
 });
 
 it('offers Edit for a completed checklist in the row menu', async () => {
