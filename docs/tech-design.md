@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.14 · Updated 2026-12-28 · Owner: nodexmon · Based on PRD v3.1
+> Status: Draft · Version 0.15 · Updated 2026-12-28 · Owner: nodexmon · Based on PRD v3.1
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -104,7 +104,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Job order lifecycle (F6):**
   - One transition table in `job-orders` defines the allowed (from, action) → to pairs, who may do each, and which fields reset approval (AC-21.5).
   - Every transition is a conditional update (`where: { id, status: expectedFrom }`). Zero rows updated means someone else acted first, which returns 409 `JOB_ORDER_STATE_CHANGED` (AC-20.3).
-  - Approve sends the `updatedAt` the approver saw as `expectedUpdatedAt`, checked in the same conditional update, so an edited job order is never approved unseen (AC-20.6).
+  - Approve sends the `updatedAt` the approver saw as `expectedUpdatedAt`, checked in the same conditional update, so an edited job order is never approved unseen (AC-20.6). See [ADR-0017](adr/0017-required-version-on-job-order-approval.md).
 - **Assignments (BR-24):**
   - Partial unique indexes on `(driver_id) WHERE ended_at IS NULL` and `(vehicle_id) WHERE ended_at IS NULL` guarantee one current assignment per driver and per vehicle.
   - The form sends the version it saw. A mismatch returns 409 `ASSIGNMENT_CHANGED` (AC-26.4).
@@ -461,3 +461,4 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.14 | 2026-12-28 | Check one open checklist per driver under a lock on the driver row (BR-45, #385). |
 | 0.14 | 2026-12-28 | Add the stock ledger to the Maintenance Officer's exports (AC-39.4, #386). |
 | 0.14 | 2026-12-28 | Name both job order reports in the export permissions (AC-39.4, #418). |
+| 0.15 | 2026-12-28 | Link ADR-0017, which records the required `expectedUpdatedAt` on approve (AC-20.6, #364). |
