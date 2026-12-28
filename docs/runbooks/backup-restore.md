@@ -1,6 +1,6 @@
 # Back up and restore Ignition
 
-> Status: Draft · Version 0.3 · Updated 2026-12-15 · Owner: DevOps
+> Status: Draft · Version 0.4 · Updated 2026-12-28 · Owner: DevOps
 
 Meets NFR-06: daily database and file backups kept 30 days, at most 24 hours of data lost (RPO), and at most 4 hours to restore (RTO). The design is in [ADR-0009](../adr/0009-offsite-backups-rclone.md), [ADR-0016](../adr/0016-r2-backups-of-minio-uploads.md), and [tech design §9](../tech-design.md#9-non-functional-requirements).
 
@@ -273,3 +273,4 @@ See also [deploy](deploy.md) and [incidents](incidents.md).
 |---|---|---|
 | 0.2 | 2026-12-11 | Document nightly off-site backups, restore drills, and incident response. See ADR-0009 (#59). |
 | 0.3 | 2026-12-15 | Document the external PostgreSQL backup and restore procedure and the database connection for dedicated restores (#211). |
+| 0.4 | 2026-12-28 | Add the nightly backup setup for external PostgreSQL, MinIO, and Cloudflare R2, the restore into PostgreSQL 15, and the drill on a separate machine. See ADR-0016 (#59). |
