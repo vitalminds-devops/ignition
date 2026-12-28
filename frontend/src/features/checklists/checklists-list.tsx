@@ -201,7 +201,7 @@ export function ChecklistsList({
         </div>
         {clearButton}
       </div>
-      {checklists.isError ? (
+      {checklists.isLoadingError ? (
         <ErrorState
           retry={() => void checklists.refetch()}
           requestId={error?.requestId}

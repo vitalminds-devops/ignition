@@ -157,7 +157,7 @@ export function JobOrderReceipts({
       </h2>
       {receipts.isPending ? (
         <Skeleton className="h-24 w-full rounded-xl" />
-      ) : receipts.isError ? (
+      ) : receipts.isLoadingError ? (
         <ErrorState retry={() => void receipts.refetch()} />
       ) : receipts.data.length === 0 && !canAttach ? (
         <EmptyState title="No receipts yet." />

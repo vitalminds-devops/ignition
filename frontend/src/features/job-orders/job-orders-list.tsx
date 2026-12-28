@@ -344,7 +344,7 @@ export function JobOrdersList({
         {facet('Mechanic', 'mechanicId', options.mechanics)}
         {clearButton}
       </div>
-      {orders.isError ? (
+      {orders.isLoadingError ? (
         <ErrorState
           retry={() => void orders.refetch()}
           requestId={error?.requestId}

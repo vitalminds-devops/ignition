@@ -5,6 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { failRefresh } from '@/test/failed-refresh';
 import { setupRadixDom } from '@/test/radix';
 import { vehiclesQuery } from './api';
 import type { Vehicle } from './api';
@@ -213,4 +214,12 @@ it('keeps only valid query values', () => {
     ),
   );
   expect(query.toString()).toBe('q=abc&pageSize=50');
+});
+
+it('keeps the list, and so its open dialogs, when a background refresh fails (TC-UI-12)', async () => {
+  vehicles.mockResolvedValue(page([vehicle({ plateNumber: 'NBC 1234' })]));
+  show();
+  await screen.findByRole('link', { name: 'NBC 1234' });
+  await failRefresh(vehicles);
+  expect(screen.getByRole('link', { name: 'NBC 1234' })).toBeVisible();
 });

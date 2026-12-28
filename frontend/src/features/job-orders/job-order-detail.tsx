@@ -99,7 +99,7 @@ function WithJobOrder({
         This job order could not be found.
       </StatusPage>
     );
-  if (query.isError)
+  if (query.isLoadingError)
     return (
       <ErrorState
         retry={() => void query.refetch()}

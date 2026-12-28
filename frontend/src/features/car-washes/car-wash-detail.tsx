@@ -57,7 +57,8 @@ export function CarWashDetail({
     return <ForbiddenState />;
   if (wash.error instanceof ApiError && wash.error.status === 404)
     return <EmptyState title="Car wash not found" />;
-  if (wash.isError) return <ErrorState retry={() => void wash.refetch()} />;
+  if (wash.isLoadingError)
+    return <ErrorState retry={() => void wash.refetch()} />;
   const record = wash.data;
   return (
     <section className="max-w-4xl min-w-0 space-y-6">

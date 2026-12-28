@@ -11,6 +11,7 @@ import { outboxStore } from '@/features/outbox/outbox-store';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { failRefresh } from '@/test/failed-refresh';
 import { canReload } from '@/test/can-reload';
 import { chooseSelectOption, setupRadixDom } from '@/test/radix';
 import { signedInAsSomeoneElse } from '@/test/signed-in-again';
@@ -745,5 +746,18 @@ it(
     expect(tokens).toEqual(['csrf', 'csrf']);
     expect(push).not.toHaveBeenCalled();
     expect(screen.getByText('Ready to go')).toBeVisible();
+  },
+);
+
+it.each([true, false])(
+  'keeps a started trip when a background refresh fails (TC-UI-12, driver: %s)',
+  async (asDriver) => {
+    const request = show(vi.fn(), { asDriver });
+    await screen.findByText('NBC 1234');
+    await choose(/^Origin/, 'Motorpool');
+    await failRefresh(request);
+    expect(screen.getByRole('button', { name: /^Origin/ })).toHaveTextContent(
+      'Motorpool',
+    );
   },
 );

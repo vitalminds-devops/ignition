@@ -102,7 +102,7 @@ export function ChecklistDetail({
       </Card>
     );
   }
-  if (checklist.isError) {
+  if (checklist.isLoadingError) {
     return checklist.error instanceof ApiError &&
       checklist.error.status === 404 ? (
       <Empty className="min-h-52 border bg-card">

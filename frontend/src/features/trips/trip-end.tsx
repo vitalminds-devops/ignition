@@ -150,7 +150,7 @@ function EndServerTrip({
 }): JSX.Element {
   const trip = useOpenTrip(id);
   if (trip.isPending) return LOADING;
-  if (trip.isError)
+  if (trip.isLoadingError)
     return trip.error instanceof ApiError && trip.error.status === 404 ? (
       <EndTripMessage title="Trip not found" />
     ) : (
