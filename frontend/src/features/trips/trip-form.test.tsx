@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DriverUserProvider } from '@/features/outbox/driver-user';
 import { saveOfflineCopy } from '@/features/outbox/offline-copy';
@@ -10,7 +11,10 @@ import { outboxStore } from '@/features/outbox/outbox-store';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { failRefresh } from '@/test/failed-refresh';
+import { canReload } from '@/test/can-reload';
 import { chooseSelectOption, setupRadixDom } from '@/test/radix';
+import { signedInAsSomeoneElse } from '@/test/signed-in-again';
 import { inspectionItems } from './api';
 import type { NewTripContext, Trip } from './api';
 import { TripForm } from './trip-form';
@@ -18,6 +22,7 @@ import { TripForm } from './trip-form';
 setupRadixDom();
 
 const push = vi.hoisted(() => vi.fn());
+const search = vi.hoisted(() => ({ value: '' }));
 // What the mocked camera reports: an uploaded id, or null when there was no signal.
 const camera = vi.hoisted(() => ({ fileId: 'photo-1' as string | null }));
 const PHOTO = new File(['jpeg'], 'odometer.jpg', { type: 'image/jpeg' });
@@ -25,9 +30,10 @@ vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
   getBrowserApi: vi.fn(),
 }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search.value),
 }));
 // jsdom can't decode or resize images; the upload itself is the shared kit's concern.
 vi.mock('@/components/forms/file-upload-field', () => ({
@@ -175,10 +181,28 @@ async function fillTrip({ repair = false } = {}): Promise<void> {
 const FULL_FORM = { timeout: 15_000 };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   vi.resetAllMocks();
   vi.useRealTimers();
   camera.fileId = 'photo-1';
+  search.value = '';
+});
+
+it('says the site areas need signal and loads them on Try again', async () => {
+  show(vi.fn(), { asDriver: true });
+  vi.mocked(getBrowserApi().list).mockRejectedValueOnce(
+    new TypeError('Failed to fetch'),
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    "Origin and Destination couldn't load. Check your signal and try again.",
+  );
+  expect(screen.getByRole('button', { name: /^Origin/ })).toBeDisabled();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+  await choose(/^Origin/, 'Motorpool');
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('stays on a step until its answers are in', async () => {
@@ -243,7 +267,7 @@ it('corrects the trip date and time to the selected Manila minute', async () => 
 
 it.each([
   ['2026-11-24T01:30:00.000Z', '2026-11-24T01:00:00.000Z'],
-  ['1944-01-01T00:30:00.000Z', '1944-01-01T00:00:00.000Z'],
+  ['2000-01-01T01:30:00.000Z', '2000-01-01T01:00:00.000Z'],
 ] as const)(
   'round-trips the chosen Manila minute from %s',
   async (original, expected) => {
@@ -275,20 +299,14 @@ it.each([
   },
 );
 
-it('changes only the offset of a repeated Manila time and reopens the saved occurrence', async () => {
+it('shows the offset of an old repeated Manila time and refuses to move it before 2000 (TC-BR-43)', async () => {
   const firstInstant = '1977-09-21T14:00:00.000Z';
-  const secondInstant = '1977-09-21T15:00:00.000Z';
   const trip = existingTrip({
     startedAt: firstInstant,
     status: 'COMPLETED',
     completedAt: '1977-09-22T00:00:00.000Z',
   });
-  let stored = trip;
-  const save = vi.fn(async (_path: string, options: unknown) => {
-    const { json } = options as { json: { startedAt: string } };
-    stored = { ...trip, startedAt: json.startedAt };
-    return stored;
-  });
+  const save = vi.fn();
   show(save, { trip });
   expect(
     screen.getByRole('combobox', { name: 'UTC offset' }),
@@ -298,24 +316,10 @@ it('changes only the offset of a repeated Manila time and reopens the saved occu
   );
   await chooseSelectOption('UTC offset', 'UTC+08:00');
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await vi.waitFor(() =>
-    expect(save).toHaveBeenCalledExactlyOnceWith('/checklists/trip-1', {
-      method: 'PATCH',
-      csrfToken: 'csrf',
-      json: { startedAt: secondInstant },
-    }),
-  );
-  cleanup();
-  show(save, { trip: stored });
   expect(
-    screen.getByRole('combobox', { name: 'UTC offset' }),
-  ).toHaveTextContent('UTC+08:00');
-  expect(screen.getByRole('combobox', { name: 'Hour' })).toHaveTextContent(
-    '11 PM',
-  );
-  expect(screen.getByRole('combobox', { name: 'Minute' })).toHaveTextContent(
-    '00',
-  );
+    await screen.findByText('Choose a date on or after 1 January 2000.'),
+  ).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
 });
 
 it('leaves the original timestamp precision intact on an unrelated trip edit', async () => {
@@ -494,26 +498,27 @@ it(
   },
 );
 
-it(
-  'links to the open trip when the vehicle already has one',
-  FULL_FORM,
-  async () => {
-    show(() =>
-      Promise.reject(
-        new ApiError(422, {
-          code: 'CHECKLIST_OPEN_EXISTS',
-          message:
-            'This vehicle already has an open checklist. Complete it first.',
-          details: [{ field: 'openChecklistId', message: 'open-1' }],
-        }),
-      ),
-    );
-    await fillTrip();
-    await userEvent.click(screen.getByRole('button', { name: 'Save trip' }));
-    const link = await screen.findByRole('link', { name: 'Open that trip' });
-    expect(link.getAttribute('href')).toBe('/m/trips/open-1');
-  },
-);
+it('links to the open trip and says which one it is', FULL_FORM, async () => {
+  show(() =>
+    Promise.reject(
+      new ApiError(422, {
+        code: 'CHECKLIST_OPEN_EXISTS',
+        message:
+          'This driver already has an open trip on NBC 1234. End it first.',
+        details: [{ field: 'openChecklistId', message: 'open-1' }],
+      }),
+    ),
+  );
+  await fillTrip();
+  await userEvent.click(screen.getByRole('button', { name: 'Save trip' }));
+  const link = await screen.findByRole('link', { name: 'Open that trip' });
+  expect(link.getAttribute('href')).toBe('/m/trips/open-1');
+  expect(
+    screen.getByText(
+      'This driver already has an open trip on NBC 1234. End it first.',
+    ),
+  ).toBeTruthy();
+});
 
 it('shows another driver’s open trip without a link', FULL_FORM, async () => {
   const message =
@@ -560,11 +565,16 @@ it(
     vi.mocked(shouldQueue).mockResolvedValue(true);
     const post = vi.fn();
     show(post, { asDriver: true });
+    await screen.findByText('NBC 1234');
+    expect(canReload()).toBe(true);
     await fillTrip();
+    expect(canReload()).toBe(false);
 
     await userEvent.click(screen.getByRole('button', { name: 'Save trip' }));
 
     await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/m'));
+    // Queued, so leaving loses nothing (TC-UI-12).
+    expect(canReload()).toBe(true);
     expect(post).not.toHaveBeenCalled();
     expect(queueEntry).toHaveBeenCalledWith(
       DRIVER_ID,
@@ -656,4 +666,98 @@ it('blocks a new trip while a start trip waits in the Outbox', async () => {
   expect(
     screen.getByRole('link', { name: 'Open the Outbox' }).getAttribute('href'),
   ).toBe('/m/outbox');
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'New trip' }),
+  ).toBeVisible();
 });
+
+it('keeps the New trip heading while loading, after a failed load, and for a missing entry (TC-UI-11)', async () => {
+  const hasHeading = () =>
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'New trip' }),
+    ).toBeVisible();
+  const request = show(vi.fn());
+  hasHeading();
+  cleanup();
+
+  search.value = 'entry=gone';
+  show(vi.fn());
+  expect(
+    await screen.findByText('This entry is no longer in the Outbox'),
+  ).toBeVisible();
+  hasHeading();
+  cleanup();
+
+  request.mockRejectedValue(new Error('Offline'));
+  vi.mocked(getBrowserApi).mockReturnValue({
+    request,
+    list: vi.fn(),
+    upload: vi.fn(),
+  });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <TripForm csrfToken="csrf" />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText(/The trip form couldn.t load/)).toBeVisible();
+  hasHeading();
+});
+
+it('saves a corrected odometer reading without a new photo', async () => {
+  const trip = existingTrip();
+  const save = vi.fn().mockResolvedValue(trip);
+  show(save, { trip });
+  const odometer = screen.getByLabelText('Odometer in (km)');
+  await userEvent.clear(odometer);
+  await userEvent.type(odometer, '48310.5');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await vi.waitFor(() =>
+    expect(save).toHaveBeenCalledExactlyOnceWith('/checklists/trip-1', {
+      method: 'PATCH',
+      csrfToken: 'csrf',
+      json: { odometerIn: '48310.5' },
+    }),
+  );
+  expect(
+    screen.queryByText('Take a new photo for the changed reading.'),
+  ).not.toBeInTheDocument();
+});
+
+it(
+  'sends nothing for someone else who signed in after "Sign in to save" (TC-CSRF-02)',
+  FULL_FORM,
+  async () => {
+    const { tokens, client } = signedInAsSomeoneElse();
+    show((path, options) => client.request(path, options as object));
+    await fillTrip();
+    const save = screen.getByRole('button', { name: 'Save trip' });
+    await userEvent.click(save);
+    await screen.findByRole('link', { name: 'Sign in' });
+    await userEvent.click(save);
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('Someone else is signed in now'),
+      ),
+    );
+    expect(tokens).toEqual(['csrf', 'csrf']);
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByText('Ready to go')).toBeVisible();
+  },
+);
+
+it.each([true, false])(
+  'keeps a started trip when a background refresh fails (TC-UI-12, driver: %s)',
+  async (asDriver) => {
+    const request = show(vi.fn(), { asDriver });
+    await screen.findByText('NBC 1234');
+    await choose(/^Origin/, 'Motorpool');
+    await failRefresh(request);
+    expect(screen.getByRole('button', { name: /^Origin/ })).toHaveTextContent(
+      'Motorpool',
+    );
+  },
+);

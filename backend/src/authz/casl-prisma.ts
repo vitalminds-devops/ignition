@@ -12,7 +12,7 @@ export {
 
 // These conditions are available before their Prisma models are implemented.
 type PendingWhere = {
-  JobOrder: { submittedById?: string };
+  JobOrder: { submittedById?: string; approvalEditorIds?: { has: string } };
   Report: { type?: { in: ReportType[] } };
 };
 type AuthorizationTypeMap = {

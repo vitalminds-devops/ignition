@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 3.5 · Updated 2026-12-22 · Owner: nodexmon
+> Status: Approved · Version 3.10 · Updated 2026-12-28 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -121,6 +121,7 @@ Vehicles are Company or Personal. Company vehicles are the fleet. Personal vehic
 - **AC-07.3** Given a vehicle with no open job order and no driver, when its status is shown, then it reads "Available".
 - **AC-07.4** Given a Fleet Officer, when they set a manual status of Out of service, For disposal, or Disposed with a reason, then that status overrides the derived one until they clear it.
 - **AC-07.5** Given a Disposed vehicle, when someone starts a new assignment, job order, fuel entry, checklist, or car wash for it, then it isn't offered.
+- **AC-07.6** Given a vehicle with an open trip, when an officer sets it to Disposed, then it's refused until the trip ends. (Decided by the dev on 2026-12-28, #384.)
 
 **US-08** As an office user, I want to find vehicles quickly so that I can get to the one I need.
 - **AC-08.1** Given the vehicle list, when the user searches by plate, brand, or model, or filters by ownership, status, category, company, or compliance, then the list updates and stays paginated.
@@ -135,7 +136,7 @@ Business rules
 
 Edge cases and errors
 - Two open job orders of different types for one vehicle → status shows "Under repair" (repair beats maintenance).
-- A vehicle is set to Disposed while it has a driver or an open job order → refused until the assignment is ended and the job order is closed or cancelled.
+- A vehicle is set to Disposed while it has a driver, an open job order, or an open trip → refused until the assignment is ended, the job order is closed or cancelled, and the trip is ended.
 
 ### F3. Registration and insurance
 Each Company vehicle has a history of registration periods and a history of insurance periods. Each period has a start date, an end date, a reference number, and its documents: an insurance period has one document, and a registration period has two, the OR (Official Receipt) and the CR (Certificate of Registration). Otherwise the two behave the same way. (Changed by CR 2026-12-17.)
@@ -181,7 +182,7 @@ Business rules
 - **BR-09** One reminder window, 30 days, is used everywhere: lists, dashboard, reminders. An Admin can change it in settings.
 - **BR-10** Periods are never hard-deleted, and their documents are never removed. Voiding needs a reason.
 - **BR-11** Registration, insurance, and top load apply to Company vehicles only. (Changed by CR 2026-12-22.)
-- **BR-40** Top load applies only to Company vehicles with **Has top load** on. For the others it's Not applicable: it's left out of the overall status, lists, counts, and reminders, and new top load periods are refused. Existing periods are kept (BR-10). (Added by CR 2026-12-22.)
+- **BR-40** Top load applies only to Company vehicles with **Has top load** on. For the others it's Not applicable: it's left out of the overall status, lists, counts, and reminders, and new top load periods are refused. Existing periods are kept (BR-10). **Has top load** can't be turned on for a Personal vehicle. (Added by CR 2026-12-22.)
 
 Edge cases and errors
 - A period's end date is today → it's still Active today and counts as Expired from tomorrow.
@@ -195,6 +196,8 @@ Edge cases and errors
 - **AC-13.2** Given at least one item Expiring soon or Expired, when the daily reminder runs at 07:00 Asia/Manila, then every active Admin and Fleet Officer with an email address receives one email digest grouped by type, with days left and links to the records.
 - **AC-13.3** Given nothing Expiring soon or Expired, when the daily reminder runs, then no email is sent.
 - **AC-13.4** Given the email service is down, when the daily reminder runs, then the failure is logged and retried, and the in-app reminders still work.
+- **AC-13.5** Given an Admin sets the daily reminder time, when they save it, then only half-hour times from 00:00 to 18:00 Asia/Manila are accepted, because the reminder stops sending after 18:00. A later time saved earlier counts as 18:00.
+- **AC-13.6** Given the server restarts while the daily reminder is running, when the next half-hour attempt comes, then it takes over the interrupted run and sends the digest.
 
 Business rules
 - **BR-12** Reminders cover registration, insurance, and (where BR-40 applies) top load of active Company vehicles, and licenses of active drivers. They use the window from BR-09. (Changed by CR 2026-12-22.)
@@ -210,9 +213,11 @@ A fuel entry records one fuel purchase charged to a vehicle (Company or Personal
 - **AC-14.4** Given a vehicle odometer more than 2,000 km above the previous fuel entry, when the officer saves, then they're asked to confirm the reading before it's saved.
 - **AC-14.5** Given liters or an amount that is zero or negative, when the officer saves, then the save is refused.
 - **AC-14.6** Given a saved entry, then its price per liter (actual amount ÷ liters) is shown.
+- **AC-14.7** Given a price per liter, rounded to the centavo, below ₱30.00 or above ₱150.00, when the officer saves, then they're asked to confirm the liters and actual amount before it's saved. (Decided by the dev on 2026-12-28, #381.)
+- **AC-14.8** Given an actual amount more than 10% above the PO amount, when the officer saves, then they're asked to confirm before it's saved. Edits ask again only when they change the amounts. A reused PO number isn't a warning. (Decided by the dev on 2026-12-28, #381.)
 
 **US-15** As a Fleet Officer, I want to add the sales invoice later and fix mistakes so that records end up complete.
-- **AC-15.1** Given an entry without a sales invoice, when the officer adds one, then it's saved, and the entry leaves the "Missing invoice" filter.
+- **AC-15.1** Given an entry without a sales invoice, when the officer adds one, then it's saved, and the entry leaves the "Missing invoice" filter. An invoice of only spaces counts as missing.
 - **AC-15.2** Given any entry, when the officer edits it, then the change is saved and the audit trail records before and after values.
 
 **US-16** As an office user, I want to search and total fuel entries so that I can answer spend questions.
@@ -222,7 +227,7 @@ Business rules
 - **BR-14** Money is stored exactly (decimal) in Philippine pesos. Liters keep up to 3 decimals.
 - **BR-15** Distance for a vehicle over a range is the last fuel odometer in the range minus the last fuel odometer before the range (or the first in the range, if none earlier). Km per liter is that distance divided by the liters bought after the first reading. With fewer than two readings, km per liter shows "Not enough data".
 - **BR-16** Fuel entries aren't deleted. Mistakes are corrected by editing, and the audit trail shows the change.
-- **BR-17** Disposed vehicles and inactive containers can't receive new fuel entries.
+- **BR-17** Disposed vehicles and inactive containers can't receive new fuel entries, and an inactive driver can't be newly chosen for one. An existing entry keeps its driver.
 
 Edge cases and errors
 - Two fuel entries for the same vehicle on the same date → allowed. The odometer must not decrease in the order entered.
@@ -260,6 +265,7 @@ stateDiagram-v2
 - **AC-17.4** Given the job order form, when the officer enters a sequence such as 0137 (for example, from a paper job order), then the job order is numbered `JO-{YYYY}-0137` for the year requested. When the field is left blank, the next number is assigned. A sequence already used that year is refused with "This JO number is already in use." (Added by CR 2026-12-17.)
 - **AC-17.5** Given a job order in any status, including Completed and Cancelled, when a user who can edit job orders changes its sequence, then the number becomes `JO-{YYYY}-{NNNN}` for the year of its date requested. The status and approval don't change, and the audit trail records the old and new number. A sequence already used that year is refused. (Added by CR 2026-12-17.)
 - **AC-17.6** Given a job order numbered by hand above the last assigned number for its year, when the next job order gets an automatic number, then it continues after the highest number used that year (after 0137 comes 0138). (Added by CR 2026-12-17.)
+- **AC-17.7** Given a new job order whose reply was lost, when the officer saves it again, then the first one is kept and opened, and no second job order is created.
 
 **US-18** As a Maintenance Officer, I want to list materials and costs so that the job order shows what the work costs.
 - **AC-18.1** Given a job order in Draft, when the officer adds material lines (description, quantity > 0, unit, unit price ≥ 0, remarks), then each line's total and the materials subtotal are computed. The total cost is materials plus other cost.
@@ -276,6 +282,8 @@ stateDiagram-v2
 - **AC-20.3** Given two approvers acting on the same job order at once, when both act, then only the first action takes effect, and the second approver sees "This job order was already {approved/returned/cancelled}".
 - **AC-20.4** Given a job order the approver submitted themselves, when they try to approve it, then approval is refused with "Another approver must approve this job order" (BR-20).
 - **AC-20.5** Given a user without the approval permission, then approve and return aren't available and are refused on the server.
+- **AC-20.6** Given a job order that was edited after the approver opened it (receipts don't count), when they approve it, then approval is refused, it stays For approval, and they are asked to review the latest version.
+- **AC-20.7** Given a job order For approval whose scope or cost (the AC-21.5 fields) someone changed, when that person tries to approve it, then approval is refused with "Another approver must approve this job order", and it isn't in their Awaiting my approval list. The submitter still can't approve it either. For both, this lasts until someone else approves, even if the job order is returned and someone else submits it again (BR-20).
 
 **US-21** As a Maintenance Officer, I want to move a job order through the work so that its status is always current.
 - **AC-21.1** Given an Approved job order, when the officer starts work, then it becomes In progress and the start date is recorded (default today).
@@ -292,7 +300,12 @@ stateDiagram-v2
 - **AC-22.3** Given a job order that isn't Completed, when the officer removes a receipt, then it's removed and the removal is audited. Receipts on Completed job orders can't be removed.
 
 **US-23** As an office user, I want to print a job order so that it can be signed on paper.
-- **AC-23.1** Given any job order, when the user prints it, then they get an A4 page with the job order details, materials, totals, approval status, approver, and signature lines for requested by, approved by, and completed by.
+- **AC-23.1** Given any job order, when the user prints it, then they get an A4 job order form in titled sections with the job order and vehicle details, the work text, materials, totals, approval status, and approver, and a status stamp showing the current status and its date. (Changed by CR 2026-12-23.)
+- **AC-23.2** Given the printed form, then the first page's header has the company logo, company name and address, the title "Job order", the JO number, and a QR code that opens the job order in Ignition (sign-in and the usual access rules apply). Later pages repeat the company name, title, and JO number. Every page's footer shows "Page X of Y", the print date and time in Asia/Manila, and the name of the user who printed it. (Added by CR 2026-12-23.)
+- **AC-23.3** Given a job order whose materials or text don't fit on one page, when it's printed, then it continues onto more pages with nothing cut off, the materials table's column headings repeat on each page, and each page the table continues from shows that page's subtotal. (Added by CR 2026-12-23.)
+- **AC-23.4** Given the printed form, then it shows the vehicle's plate number, brand, model, ownership, category, and company; the materials table with the same fields as the job order form: line number, part code (a dash for lines not linked to a part), material, remarks, quantity, unit, unit price, and amount; a cost summary with the materials cost, other cost, total, and the total in words in pesos and centavos; and the return note, hold reason, and cancel reason when present. (Added by CR 2026-12-23.)
+- **AC-23.5** Given the printed form, then the signature block has lines for Requested by, Approved by, Completed by, Noted by, and Received by, each with a date line. Requested by, Approved by, and Completed by show the recorded user's name with their job title as the designation, or their role when the job title is blank, and Received by shows the job order's driver with "Driver". A line with no recorded person, and Noted by always, is left blank to fill in by hand. (Added by CR 2026-12-23; designation changed by #332.)
+- **AC-23.6** Given a job order with receipts, when it's printed, then every receipt follows the form in upload order, with no separate list on the form, each starting on a new page headed "Receipt N of M" with its file name, uploader, and upload date. JPG and PNG receipts print as an image scaled to fit the page, turned upright; PDF receipts print every page. A receipt that can't be read, such as a password-protected PDF, prints a page saying so with its file name, and the rest of the printout still prints. (Added by CR 2026-12-23; receipt list on the form removed by #332.)
 
 **US-24** As an office user, I want to find job orders so that I can follow up on work.
 - **AC-24.1** Given the job order list, when the user filters by status, service type, vehicle, mechanic, or date requested, or searches by number or complaint, then matching job orders show with their total cost.
@@ -300,10 +313,11 @@ stateDiagram-v2
 Business rules
 - **BR-18** Job orders are for Company vehicles that aren't Disposed.
 - **BR-19** Job order numbers are unique and follow `JO-{YYYY}-{NNNN}`, where `YYYY` is the year of the date requested when the number is set and `NNNN` restarts at 0001 each year. The system assigns the next number unless the user enters a sequence. Users who can edit job orders can change the sequence later on any job order, and each change is audited. Changing the date requested doesn't change the number. (Changed by CR 2026-12-17.)
-- **BR-20** Only active users with the approval permission can approve or return. No one can approve a job order they submitted, so the Admin should keep at least two approvers.
+- **BR-20** Only active users with the approval permission can approve or return. No one can approve a job order they submitted, or whose scope or cost (the AC-21.5 fields) they changed while it was For approval, so the Admin should keep at least two approvers, or three if approvers also submit or edit job orders. (Extended by the dev on 2026-12-28, #365.)
 - **BR-21** Completed and Cancelled job orders are read-only, except that receipts can still be added to Completed ones and the number can be changed on both (BR-19). (Changed by CR 2026-12-17.)
-- **BR-22** When a job order is completed, every material line linked to a stock part issues its quantity from stock, recorded in the ledger against the vehicle and job order (F10). Completion is refused if any linked part doesn't have enough stock, and the short parts are listed. Cancelled job orders never touch stock.
+- **BR-22** When a job order is completed, every material line linked to a stock part issues its quantity from stock, recorded in the ledger against the vehicle and job order (F10). Only the quantity not already issued to the job order by hand is issued, net of returns; a return counts against the vehicle's latest issues of that part first. (Decided by the dev on 2026-12-28, #382.) A linked part that was deactivated after it was added is still issued. Completion is refused if any linked part doesn't have enough stock for what's left to issue, and the short parts are listed. Cancelled job orders never touch stock.
 - **BR-23** Each lifecycle change records who did it, when, and any note or reason.
+- **BR-43** No job order, stock movement, trip, or car wash can be dated before 1 January 2000. A job order's date requested and a stock movement's date can't be in the future (Asia/Manila), like the other work dates. The limits apply to new and changed dates only, so older records stay editable. (Decided by the dev on 2026-12-28, #383.)
 
 Edge cases and errors
 - The vehicle on an open job order is Disposed → refused (BR-07 edge case).
@@ -340,6 +354,7 @@ Business rules
 - **BR-24** A driver has at most one current vehicle, and a vehicle has at most one current driver.
 - **BR-25** Drivers aren't deleted, only deactivated. Assignment history is never deleted.
 - **BR-26** A Driver user is linked to one driver record (AC-03.3). Their "own" records are those where they are the driver.
+- **BR-44** A driver is at least 18 years old today (Asia/Manila). A license issue date is after the birthdate and not in the future. The limits apply to new and changed dates only, so older records stay editable. (Decided by the dev on 2026-12-28, #383.)
 - **BR-41** A driver's current license is their non-voided license entry with the latest expiry date. License entries are never deleted, and voiding needs a reason. License number, type, and issue date belong to the driver, not to an entry. (Added by CR 2026-12-22.)
 
 Edge cases and errors
@@ -354,26 +369,31 @@ One checklist per trip: the driver inspects the vehicle and records the odometer
 - **AC-27.1a** Given a signed-in Driver with no assigned vehicle, when they start a checklist, then they pick from Company vehicles that aren't Disposed or out of service, including vehicles Under repair or Under maintenance. (Changed by CR 2026-12-17.)
 - **AC-27.2** Given the checklist, when the driver saves the origin and destination (site areas), the odometer in with a photo taken with the camera or picked from the gallery (JPG, PNG, or WEBP, at most 10 MB), all 11 inspection items (brakes, lights, oil, water, battery, air, gas, engine, tires, tools, self), each marked Good, Bad, or For repair, the tools carried (up to 20 lines: name, quantity, condition, notes), and remarks (required), plus optional comments, then the checklist is saved as Open.
 - **AC-27.3** Given a vehicle whose latest checklist is still Open, when anyone starts a new checklist for it, then it's refused with a link to complete the open one. A Driver whose vehicle has another driver's open checklist gets no link; the refusal tells them to ask the motorpool to complete it.
+- **AC-27.5** Given a driver with an open trip, when anyone starts another trip for that driver, on any vehicle, then it's refused with the open trip's plate and a link to it. This includes trips the motorpool files. An offline trip refused this way goes to Needs attention (AC-43.1). (Decided by the dev on 2026-12-28, #385.)
 - **AC-27.4** Given an odometer in lower than the vehicle's last odometer out, when the driver saves, then the save is refused, and the last reading is shown.
 
 **US-28** As a Driver, I want to record the odometer when I return so that the trip distance is known.
 - **AC-28.1** Given my Open checklist, when I save the odometer out with a photo, then the checklist becomes Completed and the distance (out minus in) is shown.
 - **AC-28.2** Given an odometer out lower than the odometer in, when I save, then the save is refused.
-- **AC-28.3** Given a trip distance over 1,000 km, when I save, then I'm asked to confirm the reading.
+- **AC-28.3** Given a trip distance over 1,000 km, up to 10,000 km, when I save, then I'm asked to confirm the reading. (Changed by CR 2026-12-27.)
+- **AC-28.4** Given a trip distance over 10,000 km, when I save, then the save is refused, can't be confirmed, and I'm told to check the odometer readings. (Added by CR 2026-12-27.)
 
 **US-29** As a Maintenance Officer, I want to see inspection problems so that issues get fixed before they get worse.
 - **AC-29.1** Given a checklist with any item marked Bad or For repair, then it's flagged in the checklist list, on the vehicle profile, and on the dashboard.
 - **AC-29.2** Given a flagged checklist, when the officer creates a job order from it, then the job order starts as a Draft with the vehicle, driver, odometer, and the flagged items as the complaint, and it links back to the checklist.
 
 **US-30** As a Maintenance Officer, I want to view and correct any checklist so that records stay accurate when drivers make mistakes.
-- **AC-30.1** Given any checklist, when the officer edits it, then the change is saved and audited. A new or changed odometer reading requires a new photo.
+- **AC-30.1** Given any checklist, when the officer edits it, then the change is saved and audited. A changed odometer reading keeps its photo unless a new one is added, which replaces it. It follows the same distance rules as ending a trip (AC-28.3, AC-28.4). (Changed by CR 2026-12-27.)
 - **AC-30.2** Given a Driver, when they open the checklist list, then they see only checklists where they are the driver.
 - **AC-30.3** Given a Driver, when they try to edit a Completed checklist, then it's refused. They can edit their own Open checklist.
+- **AC-30.4** Given a vehicle with a later trip, when an odometer reading on an earlier trip is corrected to more than the later trip's odometer in, then the save is refused, and the later trip's start and reading are shown. Lowering a reading that is already too high isn't refused because of a later trip; the other odometer rules still apply.
 
 Business rules
 - **BR-27** One Open checklist per vehicle at a time.
-- **BR-28** Each odometer reading has its own photo. Odometer photos are visible to the checklist's driver and to office roles.
+- **BR-45** One Open checklist per driver at a time, whoever files it. (Decided by the dev on 2026-12-28, #385.)
+- **BR-28** Each odometer reading has its own photo, required when the reading is first recorded. Correcting a reading doesn't need a new photo. Odometer photos are visible to the checklist's driver and to office roles. (Changed by CR 2026-12-27.)
 - **BR-29** Distance = odometer out − odometer in, with one decimal place.
+- **BR-42** A trip can't be longer than 10,000 km. It's checked when a trip ends and when a Completed checklist's reading is corrected. (Added by CR 2026-12-27.)
 
 Edge cases and errors
 - A driver loses signal while saving → the entry and its photo are kept on the phone and sent when signal returns (F15). Nothing is half-saved. (Changed by CR 2026-12-08.)
@@ -396,10 +416,11 @@ Stock changes only through ledger movements, so the current stock always matches
 **US-33** As a Maintenance Officer, I want to add parts to the catalog so that they can be stocked and issued.
 - **AC-33.1** Given the part form, when the officer saves the name, unit (Pieces, Set, or Liter), source (In house or Purchased), condition (New, Refurbished, Used, or Damaged), minimum stock, and an optional default vendor and remarks, then the part is created with a generated code `SP-{NNNNN}` and zero stock.
 - **AC-33.2** Given two parts created at the same moment, then their codes never collide.
+- **AC-33.3** Given a part that already has stock movements, when someone changes its unit, then it's refused, because the recorded quantities would change meaning.
 
 **US-34** As a Maintenance Officer, I want to record stock coming in and going out so that stock levels are always right.
 - **AC-34.1** Given a part, when the officer records stock received with quantity, unit price, vendor, date, and reference (e.g. a receipt number), then stock goes up and a ledger entry is added.
-- **AC-34.2** Given a part, when the officer issues a quantity to a Company vehicle, optionally linked to a job order, then stock goes down and a ledger entry records the vehicle, job order, user, and date.
+- **AC-34.2** Given a part, when the officer issues a quantity to a Company vehicle, optionally linked to a job order, then stock goes down and a ledger entry records the vehicle, job order, user, and date. A Disposed vehicle can't receive parts.
 - **AC-34.3** Given an issue of more than the current stock, when the officer saves, then it's refused, and the available stock is shown.
 - **AC-34.4** Given a part previously issued to a vehicle, when the officer records a return from that vehicle, then stock goes up, up to the quantity issued to that vehicle and not yet returned.
 - **AC-34.5** Given a stock count that doesn't match, when an Admin or Maintenance Officer records an adjustment with a required reason, then stock is corrected and the adjustment shows in the ledger.
@@ -432,7 +453,7 @@ Business rules
 ### F12. Dashboard
 **US-38** As an office user, I want a dashboard that shows the fleet's state so that I know what needs attention today.
 - **AC-38.1** Given the dashboard, then it shows Company vehicle counts by status (Available, Assigned, Under repair, Under maintenance, Out of service), each count opening the filtered vehicle list.
-- **AC-38.2** Given the dashboard, then it shows compliance counts (Compliant, Expiring soon, Expired, Missing) and the next 10 renewals and license expiries.
+- **AC-38.2** Given the dashboard, then it shows compliance counts (Compliant, Expiring soon, Expired, Missing) and the next 10 renewals and license expiries. Disposed vehicles are left out, as on the compliance page and in the vehicle list each count opens.
 - **AC-38.3** Given the dashboard, then it shows job orders awaiting approval, In progress, and On hold, and checklists flagged with problems or Overdue.
 - **AC-38.4** Given a date range (default: current month), then it shows fuel liters and spend for vehicles and for containers, average price per liter, the top 10 vehicles by spend, and fleet km per liter.
 - **AC-38.5** Given the dashboard, then it shows parts at low stock and the 10 latest audit entries in plain words.
@@ -443,7 +464,7 @@ Business rules
 - **AC-39.1** Given the reports page, when the user picks a report, an optional date range, and an optional vehicle, then an `.xlsx` file downloads with the filters applied and printed at the top.
 - **AC-39.2** The reports are: Vehicles master list (with latest registration, insurance, and current driver); Compliance status; Drivers master list (no license images, license numbers masked except for Admins and Fleet Officers); Driver assignments; Fuel usage (with price per liter and km per liter per vehicle); Job orders list (with approval status, approver, and receipt count); Job orders with materials; Spare parts inventory and stock ledger; Daily checklists; Car washes; and Vehicle summary (all of the above for one vehicle).
 - **AC-39.3** Given a report with more than 10,000 rows, when it's requested, then it still completes, or the user is asked to narrow the date range.
-- **AC-39.4** Given a Maintenance Officer, then they can export Job orders, Spare parts, Daily checklists, and Car washes only.
+- **AC-39.4** Given a Maintenance Officer, then they can export Job orders list, Job orders with materials, Spare parts, Stock ledger, Daily checklists, and Car washes only. (Corrected by the dev on 2026-12-28, #386 and #418.)
 - **AC-39.5** Given a user with access to a report, when they preview it with valid filters, then the page shows the applied filters, the workbook's columns, and a labeled sample of matching rows for each worksheet. Users can switch between worksheets when the workbook has more than one. Excel download remains available for the full filtered report.
 - **AC-39.6** Given a user previewing a report, then the same report permissions and field masking apply as for Excel export. When the preview returns no matching rows or fails to load, the page shows the relevant state and keeps the selected filters.
 - **AC-39.7** Given a report with a date filter, when the user chooses This month or Last month, then the corresponding Asia/Manila date range is shown and applied to the preview and export. Users can also enter a custom range or clear the dates.
@@ -466,12 +487,13 @@ Business rules
 - **AC-41.4** Given the installed app opened without signal on a phone where the driver has used it online before, then the driver pages load. Sign-in and office pages need signal and say so.
 
 **US-42** As a Driver, I want to file a trip or car wash without signal so that poor coverage doesn't stop my work.
-- **AC-42.1** Given no signal, when a Driver starts a checklist, ends their open trip, or saves a car wash, then the same checks run on the phone as online (required fields, photo type and size, odometer out not lower than odometer in, and the confirmation over 1,000 km), and the entry and its photos are kept on the phone as Waiting to send in the Outbox.
+- **AC-42.1** Given no signal, when a Driver starts a checklist, ends their open trip, or saves a car wash, then the same checks run on the phone as online (required fields, photo type and size, odometer out not lower than odometer in, the confirmation over 1,000 km, and the 10,000 km limit), and the entry and its photos are kept on the phone as Waiting to send in the Outbox.
 - **AC-42.2** Given waiting entries, when the app is open and has signal, then they're sent in the order they were filed without the driver doing anything. The driver can also tap Send now.
 - **AC-42.3** Given an entry filed offline, when it's saved on the server, then it keeps the time it was captured on the phone, not the time it arrived. A capture time in the future or more than 7 days old is refused.
 - **AC-42.4** Given a trip started offline, when the driver also ends it offline, then both are sent in order and become one Completed checklist.
 - **AC-42.5** Given an entry sent again after its response was lost, then it's saved only once.
 - **AC-42.6** Given no signal, when the driver starts a checklist, then the vehicle, site areas, and last odometer out come from the last time the app was online. A driver with no assigned vehicle picks from that saved list (AC-27.1a).
+- **AC-42.7** Given a waiting entry whose save was interrupted on the server or keeps failing there, when the phone sends again, then entries that don't depend on it are still sent. An interrupted save can be retried within minutes and is saved only once. After 5 server errors, the entry moves to Needs attention, where the driver can retry it; later trips wait until it's saved or discarded.
 
 **US-43** As a Driver, I want to see and fix entries the server refused so that nothing I filed is lost.
 - **AC-43.1** Given a waiting entry the server refuses (for example an open checklist already exists, AC-27.3; the odometer is lower than the last reading, AC-27.4; or the vehicle is no longer allowed), then it moves to Needs attention with the reason. The driver can edit and resend it, or discard it. Nothing is dropped without the driver's action.
@@ -511,7 +533,7 @@ Edge cases and errors
 ### Create and edit validation
 
 - Assignment and release notes accept up to 500 characters. Transfer history retains the full note and destination plate.
-- Manual fuel, wash, and job order work dates are limited to today in Asia/Manila. Driver birthdates must be before today. Job order completion requires a start date and can occur on the same day as the start.
+- Manual fuel, wash, stock movement, and job order dates, including the date requested, are limited to today in Asia/Manila. Job order, stock, trip, and wash dates start at 2000 (BR-43), and drivers are at least 18 (BR-44). Job order completion requires a start date and can occur on the same day as the start.
 - A trip start correction must preserve the recorded completion and later trips' odometer comparisons. When an accepted offline start is ahead of server time, the driver can finish online once the server reaches that start.
 - A mobile entry keeps its original capture time and submission key during recovery. Drivers can retry future captures. For expired captures, captures before the trip start, or an upload the server cannot confirm is safe to reuse, they can keep or discard the draft and contact the office for correction.
 | ID | Category | Requirement |
@@ -550,7 +572,7 @@ Edge cases and errors
 | Starting fresh means no history at go-live: compliance, odometer baselines, and stock are empty | Dashboards and km/L are thin for the first weeks. Compliance shows "Missing" until entered. | A go-live checklist: enter current registration and insurance periods, a first fuel odometer per vehicle, and a stock count before launch. |
 | Drivers resist a new phone workflow or have poor signal | Missing or late checklists | Phone-first forms, form data kept on failed saves, a short walkthrough at launch, and offline filing with an Outbox (F15). |
 | Enforced job order flow feels slower than free status changes | Staff work around it | Few clicks per step, "Awaiting my approval" list, review after the first month. |
-| Too few users have the approval permission | Job orders pile up For approval | Dashboard count and header badge. The Admin should grant at least two approvers. |
+| Too few users have the approval permission | Job orders pile up For approval | Dashboard count and header badge. The Admin should grant at least two approvers, or three if approvers also submit or edit job orders (BR-20). |
 | Email reminders land in spam or go unread | Renewals missed | In-app reminders as the main signal, plus a sender domain set up with SPF/DKIM. |
 
 ## 10. Open questions
@@ -564,6 +586,7 @@ Edge cases and errors
 - [x] "With budget" flag: dropped. (Answered 2026-11-24)
 - [x] Partners: one shared list for vehicles and drivers (BR-35). (Answered 2026-11-24)
 - [x] Brand: a fresh look, designed in the UI flows. (Answered 2026-11-24)
+- [x] Company name, address, and logo for the job order printout header (AC-23.2): MyFi Network Inc., VRA Bldg., Roxas Drive corner Gumamela Street, Brgy. Lumang Bayan, Calapan City, Oriental Mindoro, with the MyFi wifi logo. Fixed in the app, so changing them needs a code change. (Answered 2026-12-23, #335)
 
 ## 11. Glossary
 | Term | Meaning |
@@ -613,3 +636,24 @@ Edge cases and errors
 | 3.3 | 2026-12-17 | Let a Driver with no assigned vehicle pick Under repair and Under maintenance vehicles for a checklist: change AC-27.1a. The car wash picker already lists them (AC-31.1). The dev approved the [change request](README.md#change-requests) on 2026-12-17. |
 | 3.4 | 2026-12-22 | Add top load as a third compliance type for vehicles marked Has top load, at the request of Ms. Medelyn Magundayao: change F3, AC-06.1, AC-12.1, BR-08, BR-11, and BR-12, and add US-46 (AC-46.1 to AC-46.4), BR-40, an edge case, and a glossary entry. The dev approved the [change request](README.md#change-requests) on 2026-12-22. |
 | 3.5 | 2026-12-22 | Add driver license renewals with a license history, requested by the dev: change F7, AC-25.1, and AC-25.4, and add US-47 (AC-47.1 to AC-47.5), BR-41, and F7 edge cases. The dev approved the [change request](README.md#change-requests) on 2026-12-22. |
+| 3.6 | 2026-12-23 | Enhance the printable job order, a team suggestion: change AC-23.1 and add AC-23.2 to AC-23.6 for a company header with a verification QR code, a status stamp, a page footer, multiple pages with nothing cut off, vehicle details, materials laid out like the form, a cost summary with the amount in words, notes, a five-line signature block with dates and designations, and the attached receipts printed after the form. The dev approved the [change request](README.md#change-requests) on 2026-12-23. |
+| 3.7 | 2026-12-23 | Set the printout designation to the job title, else the role (AC-23.5), drop the receipt list on the form because the receipts print after it (AC-23.6), and pin the signatures to the bottom of their page (#332); answer the open question on the printout's company details: MyFi Network Inc., its Calapan City address, and the MyFi logo (#335). |
+| 3.8 | 2026-12-27 | Let an odometer correction on a checklist keep its photo instead of requiring a new one (#338): change AC-30.1 and BR-28. Starting and ending a trip still need their photo. The dev approved the [change request](README.md#change-requests) on 2026-12-23. |
+| 3.9 | 2026-12-27 | Refuse a trip over 10,000 km when it ends or its readings are corrected: change AC-28.3, AC-30.1, and AC-42.1, and add AC-28.4 and BR-42. Trips over 1,000 km, up to 10,000 km, still ask for confirmation. The dev approved the [change request](README.md#change-requests) on 2026-12-27. |
+| 3.10 | 2026-12-28 | Limit the daily reminder time to 18:00: add AC-13.5 (#363). |
+| 3.10 | 2026-12-28 | Approve only the job order version the approver saw: add AC-20.6 (#364). |
+| 3.10 | 2026-12-28 | Block approving a job order whose scope or cost you changed: extend BR-20 and add AC-20.7. Decided by the dev on 2026-12-28 (#365). |
+| 3.10 | 2026-12-28 | Take over a daily reminder run that a restart interrupted: add AC-13.6 (#366). |
+| 3.10 | 2026-12-28 | Keep trip readings in order when an earlier trip is corrected: add AC-30.4 (#367). |
+| 3.10 | 2026-12-28 | Keep one job order when a create is retried: add AC-17.7 (#368). |
+| 3.10 | 2026-12-28 | Retry interrupted offline saves without duplicates: add AC-42.7 (#371). |
+| 3.10 | 2026-12-28 | Clarify BR-22 for a linked part that was deactivated (#372). |
+| 3.10 | 2026-12-28 | Leave Disposed vehicles out of the dashboard's compliance counts: clarify AC-38.2 (#374). |
+| 3.10 | 2026-12-28 | Refuse missing or inconsistent data: add AC-33.3 and clarify AC-15.1, AC-34.2, BR-17, and BR-40 (#380). |
+| 3.10 | 2026-12-28 | Confirm unusual fuel prices and amounts: add AC-14.7 and AC-14.8. Decided by the dev on 2026-12-28 (#381). |
+| 3.10 | 2026-12-28 | Issue only the parts a job order still needs: change BR-22. Decided by the dev on 2026-12-28 (#382). |
+| 3.10 | 2026-12-28 | Limit work, driver, and license dates: add BR-43 and BR-44 and update the manual dates note. Decided by the dev on 2026-12-28 (#383). |
+| 3.10 | 2026-12-28 | Refuse to dispose a vehicle on an open trip: add AC-07.6 and update the F2 edge case. Decided by the dev on 2026-12-28 (#384). |
+| 3.10 | 2026-12-28 | Limit a driver to one open trip: add AC-27.5 and BR-45 and clarify AC-30.4. Decided by the dev on 2026-12-28 (#385). |
+| 3.10 | 2026-12-28 | Include the stock ledger in the Maintenance Officer's exports: correct AC-39.4 (#386). |
+| 3.10 | 2026-12-28 | Name both job order reports in AC-39.4 (#418). |

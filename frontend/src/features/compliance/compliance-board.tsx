@@ -292,7 +292,7 @@ export function ComplianceBoard({
               </Select>
             </div>
           </div>
-          {board.isError ? (
+          {board.isLoadingError ? (
             <ErrorState
               retry={() => void board.refetch()}
               requestId={

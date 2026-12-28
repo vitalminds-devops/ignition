@@ -251,7 +251,7 @@ export function DirectoryList({
           </Button>
         )}
       </div>
-      {results.isError ? (
+      {results.isLoadingError ? (
         <ErrorState
           retry={() => void results.refetch()}
           requestId={

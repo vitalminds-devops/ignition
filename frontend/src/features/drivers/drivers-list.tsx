@@ -255,7 +255,7 @@ export function DriversList({
         />
         {clearButton}
       </div>
-      {drivers.isError ? (
+      {drivers.isLoadingError ? (
         <ErrorState
           retry={() => void drivers.refetch()}
           requestId={

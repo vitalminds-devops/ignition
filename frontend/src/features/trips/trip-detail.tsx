@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import type { JSX, ReactNode } from 'react';
-import { EmptyState, ErrorState } from '@/components/page-states';
+import { EmptyState, ErrorState, TitledState } from '@/components/page-states';
 import { PlateChip } from '@/components/plate-chip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -29,18 +29,29 @@ function useTrip(id: string) {
 /** Loading, missing, and error states shared by the trip pages. */
 function TripLoader({
   id,
+  title,
   children,
 }: {
   id: string;
+  title: string;
   children: (trip: Trip) => ReactNode;
 }) {
   const trip = useTrip(id);
-  if (trip.isPending) return <Skeleton className="h-96 w-full rounded-xl" />;
-  if (trip.isError)
-    return trip.error instanceof ApiError && trip.error.status === 404 ? (
-      <EmptyState title="Trip not found" />
-    ) : (
-      <ErrorState retry={() => void trip.refetch()} />
+  if (trip.isPending)
+    return (
+      <TitledState title={title}>
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </TitledState>
+    );
+  if (trip.isLoadingError)
+    return (
+      <TitledState title={title}>
+        {trip.error instanceof ApiError && trip.error.status === 404 ? (
+          <EmptyState title="Trip not found" />
+        ) : (
+          <ErrorState retry={() => void trip.refetch()} />
+        )}
+      </TitledState>
     );
   return children(trip.data);
 }
@@ -80,7 +91,7 @@ function canChange(trip: Trip): boolean {
 /** `/m/trips/{id}`: a read-only summary; an Open trip offers End trip and Edit. */
 export function TripDetail({ id }: { id: string }): JSX.Element {
   return (
-    <TripLoader id={id}>
+    <TripLoader id={id} title="Trip">
       {(trip) => (
         <div className="space-y-6">
           <Tutorial
@@ -204,12 +215,14 @@ export function TripEdit({
     steps: EDIT_TRIP_TUTORIAL,
   });
   return (
-    <TripLoader id={id}>
+    <TripLoader id={id} title="Edit trip">
       {(trip) =>
         canChange(trip) ? (
           <TripForm csrfToken={csrfToken} trip={trip} />
         ) : (
-          <EmptyState title="This trip can no longer be edited" />
+          <TitledState title="Edit trip">
+            <EmptyState title="This trip can no longer be edited" />
+          </TitledState>
         )
       }
     </TripLoader>

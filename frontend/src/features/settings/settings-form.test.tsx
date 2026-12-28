@@ -8,6 +8,7 @@ import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { chooseSelectOption, setupRadixDom } from '@/test/radix';
 import { SEND_TIMES } from './api';
 import type { SystemSettings } from './api';
+import { settingsFormSchema } from './schemas';
 import { SettingsPage } from './settings-form';
 
 setupRadixDom();
@@ -44,11 +45,17 @@ function show(): void {
   );
 }
 
-it('offers every half hour of the day and nothing else', () => {
-  expect(SEND_TIMES).toHaveLength(48);
+it('offers every half hour up to 18:00 and nothing later (TC-13.5)', () => {
+  expect(SEND_TIMES).toHaveLength(37);
   expect(SEND_TIMES[0]).toBe('00:00');
   expect(SEND_TIMES[15]).toBe('07:30');
-  expect(SEND_TIMES.at(-1)).toBe('23:30');
+  expect(SEND_TIMES.at(-1)).toBe('18:00');
+  const accepts = (reminderSendTime: string): boolean =>
+    settingsFormSchema.safeParse({ reminderWindowDays: 30, reminderSendTime })
+      .success;
+  expect(SEND_TIMES.every(accepts)).toBe(true);
+  expect(accepts('18:30')).toBe(false);
+  expect(accepts('23:30')).toBe(false);
 });
 
 it('saves only the changed settings', async () => {

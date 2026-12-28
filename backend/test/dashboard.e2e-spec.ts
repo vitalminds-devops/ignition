@@ -49,14 +49,20 @@ it('TC-38.1–5 counts Company vehicles by effective status and exposes the requ
     manualStatusReason: 'Test maintenance',
     manualStatusSetAt: new Date(),
   });
+  // Counted in the fleet, but left out of compliance like on its page (AC-38.2).
+  await createCompanyVehicle(prisma, {
+    manualStatus: 'DISPOSED',
+    manualStatusReason: 'Test sale',
+    manualStatusSetAt: new Date(),
+  });
   const response = await dashboard('ADMIN');
   expect(response.status).toBe(200);
   expect(dataOf(response.body)).toMatchObject({
     from: '2026-11-01',
     to: '2026-11-30',
     fleet: {
-      total: 2,
-      byStatus: { AVAILABLE: 0, ASSIGNED: 1, OUT_OF_SERVICE: 1 },
+      total: 3,
+      byStatus: { AVAILABLE: 0, ASSIGNED: 1, OUT_OF_SERVICE: 1, DISPOSED: 1 },
     },
     compliance: {
       counts: { COMPLIANT: 0, EXPIRING_SOON: 0, EXPIRED: 0, MISSING: 2 },
@@ -257,9 +263,14 @@ it('TC-38.2–6 returns next expiries, current work, low stock, and readable act
     data: [
       { status: 'FOR_APPROVAL', submittedById: actorId },
       { status: 'FOR_APPROVAL', submittedById: other.id },
+      {
+        status: 'FOR_APPROVAL',
+        submittedById: other.id,
+        approvalEditorIds: [actorId],
+      },
       { status: 'IN_PROGRESS' },
       { status: 'ON_HOLD' },
-    ].map(({ status, submittedById }, index) => ({
+    ].map(({ status, submittedById, approvalEditorIds }, index) => ({
       number: 'JO-2026-009' + String(index),
       numberYear: 2026,
       numberSeq: 90 + index,
@@ -270,6 +281,7 @@ it('TC-38.2–6 returns next expiries, current work, low stock, and readable act
       createdById: other.id,
       status: status as 'FOR_APPROVAL' | 'IN_PROGRESS' | 'ON_HOLD',
       submittedById,
+      approvalEditorIds: approvalEditorIds ?? [],
     })),
   });
   const part = await prisma.sparePart.create({
@@ -311,7 +323,7 @@ it('TC-38.2–6 returns next expiries, current work, low stock, and readable act
       })),
     },
     jobOrders: {
-      awaitingApproval: 2,
+      awaitingApproval: 3,
       awaitingMyApproval: 1,
       inProgress: 1,
       onHold: 1,

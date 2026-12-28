@@ -24,7 +24,7 @@ export function JobOrderFromChecklist({
   });
   if (checklist.isPending)
     return <Skeleton className="h-96 w-full rounded-xl" />;
-  if (checklist.isError)
+  if (checklist.isLoadingError)
     return checklist.error instanceof ApiError &&
       checklist.error.status === 404 ? (
       <EmptyState title="Trip checklist not found" />

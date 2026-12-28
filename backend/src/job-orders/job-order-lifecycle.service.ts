@@ -10,7 +10,7 @@ import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
-import { assertDayAtMost, invalidField } from '#src/common/field-error.js';
+import { assertWorkDay, invalidField } from '#src/common/field-error.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
 import { toDay } from '#src/compliance/compliance-view.js';
 import { PrismaClient } from '#src/generated/prisma/client.js';
@@ -42,6 +42,8 @@ export interface TransitionInput {
   reason?: string;
   dateStarted?: string;
   dateCompleted?: string;
+  /** The version the approver was looking at (AC-20.6). */
+  expectedUpdatedAt?: string;
 }
 
 @Injectable()
@@ -103,14 +105,24 @@ export class JobOrderLifecycleService {
           approvedById: null,
           approvedAt: null,
         });
+        // AC-20.7: someone else may resubmit, and the submitter stays blocked.
+        if (
+          before.submittedById &&
+          !before.approvalEditorIds.includes(before.submittedById)
+        )
+          updates.approvalEditorIds = { push: before.submittedById };
         break;
       case 'approve':
-        Object.assign(updates, { approvedById: actorId, approvedAt: now });
+        Object.assign(updates, {
+          approvedById: actorId,
+          approvedAt: now,
+          approvalEditorIds: [],
+        });
         break;
       case 'start': {
         const today = manilaDate(now);
         const start = input.dateStarted ?? today;
-        assertDayAtMost(start, today, 'dateStarted');
+        assertWorkDay(start, today, 'dateStarted');
         if (before.dateCompleted && start > toDay(before.dateCompleted)) {
           throw invalidField(
             'dateStarted',
@@ -137,7 +149,7 @@ export class JobOrderLifecycleService {
             details: [{ field: 'dateCompleted', message }],
           });
         }
-        assertDayAtMost(input.dateCompleted, manilaDate(now), 'dateCompleted');
+        assertWorkDay(input.dateCompleted, manilaDate(now), 'dateCompleted');
         if (input.dateCompleted < toDay(before.dateStarted)) {
           throw invalidField(
             'dateCompleted',
@@ -156,10 +168,15 @@ export class JobOrderLifecycleService {
     }
 
     const written = await tx.jobOrder.updateMany({
-      where: { id, status: before.status, updatedAt: before.updatedAt },
+      where: {
+        id,
+        status: before.status,
+        updatedAt: input.expectedUpdatedAt ?? before.updatedAt,
+      },
       data: updates,
     });
-    if (written.count !== 1) throw changed();
+    if (written.count !== 1)
+      throw action === 'approve' ? editedSinceOpened() : changed();
 
     if (action === 'complete' && input.dateCompleted) {
       const movementDate = new Date(input.dateCompleted);
@@ -274,6 +291,13 @@ export class JobOrderLifecycleService {
       message: 'This action is not allowed in the current job order state.',
     });
   }
+}
+
+function editedSinceOpened() {
+  return new ApiException(409, 'JOB_ORDER_STATE_CHANGED', {
+    message:
+      'This job order changed after you opened it. Review the latest version, then approve.',
+  });
 }
 
 function changed(last?: JobOrderAction) {

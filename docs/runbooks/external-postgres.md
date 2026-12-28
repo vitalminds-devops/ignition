@@ -1,6 +1,6 @@
 # External PostgreSQL deployment
 
-> Status: Draft · Version 0.2 · Updated 2026-12-15 · Owner: DevOps
+> Status: Draft · Version 0.3 · Updated 2026-12-28 · Owner: DevOps
 
 ## Infrastructure and readiness
 
@@ -165,6 +165,8 @@ Persist `IMAGE_TAG` and the same Compose file selection for later operator comma
 
 ## Backup and restore
 
+For the nightly production backup with MinIO, follow [backup and restore §1](backup-restore.md#1-set-up-nightly-backups). It runs without stopping the API.
+
 For filesystem storage, freeze API writes and cleanup, keep the same uploads mount, and run from the approved checkout. Use a PostgreSQL 15 client on Ubuntu (or a newer supported dump client with its matching `pg_restore`). The named libpq service should use the staging-only backup login, `dbname=ignition_staging`, and certificate validation. It needs read access to all application and import tracking data, migration history, and sequences. Verify the explicit connection target first. Keep stage and production backup directories, credentials, and encrypted rclone paths separate. [PostgreSQL pg_dump requirements](https://www.postgresql.org/docs/15/app-pgdump.html).
 
 Example entry in the operator's private `~/.pg_service.conf`. Use the actual login and the certificate-matching host or IP. Keep passwords in the operator's mode-0600 `~/.pgpass`. [PostgreSQL service files](https://www.postgresql.org/docs/15/libpq-pgservice.html).
@@ -185,9 +187,9 @@ BACKUP_PGSERVICE=ignition-staging-backup BACKUP_DIR="$HOME/ignition-staging-back
   BACKUP_REMOTE=ignition-offsite:staging deploy/backup.sh
 ```
 
-For MinIO, capture the same custom-format database dump and a snapshot or copy of the private environment bucket/prefix while writes and cleanup are stopped. Verify every manifest key and checksum in the backup. Store the dump, matching object manifest and archive, and checksums together in the encrypted backup path. The filesystem backup script rejects MinIO mode. For either driver, verify the off-site set and restore into an isolated database on a scratch cluster and an independent volume or bucket/prefix. Provision only the roles required by the archive ACLs, including legacy owner/grant roles where present. Use fresh passwords, a scratch hostname, and disabled outbound email. Restore the full dump with `PGSERVICE=ignition-scratch-restore pg_restore -w --exit-on-error --single-transaction ignition-STAMP.dump`. Verify that the restore service targets the scratch database before issuing the command. Restore matching bytes, compare counts and audit restrictions, and exercise downloads before considering the backup usable. See [backup retention and drills](backup-restore.md).
+For MinIO, set `BACKUP_UPLOADS_SOURCE` as in [backup and restore §1.3](backup-restore.md#13-connect-to-minio). The script archives the files with the dump and stops if a file in the database is missing. Before a migration or remediation, also stop writes and cleanup during the backup. For either driver, verify the off-site set and restore into an isolated database on a scratch cluster and an independent volume or bucket/prefix. Provision only the roles required by the archive ACLs, including legacy owner/grant roles where present. Use fresh passwords, a scratch hostname, and disabled outbound email. Restore the full dump with `PGSERVICE=ignition-scratch-restore pg_restore -w --exit-on-error --single-transaction ignition-STAMP.dump`. Verify that the restore service targets the scratch database before issuing the command. Restore matching bytes, compare counts and audit restrictions, and exercise downloads before considering the backup usable. See [backup retention and drills](backup-restore.md).
 
-For filesystem archives, use the [uploads restore command](backup-restore.md#24-restore-the-uploads) with the isolated Compose project. For MinIO, restore original object keys under the isolated bucket or prefix and verify the object manifest before configuring it on the scratch API.
+For filesystem archives, use the [uploads restore command](backup-restore.md#24-restore-the-uploads) with the isolated Compose project. MinIO archives use the same layout, so a scratch stack can restore them into its uploads volume with `FILE_STORAGE_DRIVER=filesystem`.
 
 ## Verify or roll back
 
@@ -220,3 +222,4 @@ All 26 backend API test files passed, with 381 tests passing and one Mailpit int
 | Version | Date | Change |
 |---|---|---|
 | 0.2 | 2026-12-15 | Record the external PostgreSQL preflight, least-privilege remediation, attachment reconciliation, backup, verification, and rollback procedures (#211). |
+| 0.3 | 2026-12-28 | Back up MinIO uploads with `BACKUP_UPLOADS_SOURCE`, following the backup and restore runbook (#59). |

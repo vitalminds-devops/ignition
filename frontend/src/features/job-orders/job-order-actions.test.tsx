@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { canReload } from '@/test/can-reload';
 import { setupRadixDom } from '@/test/radix';
 import type { JobOrder } from './api';
 import { JobOrderActions, JobOrderRowActions } from './job-order-actions';
@@ -109,11 +110,58 @@ it('tells the user someone else acted first and reloads the job order (409)', as
   );
   expect(request).toHaveBeenCalledWith('/job-orders/jo-1/approve', {
     method: 'POST',
-    json: {},
+    json: { expectedUpdatedAt: '2026-11-20T01:00:00.000Z' },
     csrfToken: 'csrf',
   });
   expect(client.invalidateQueries).toHaveBeenCalledWith({
     queryKey: ['job-orders'],
+  });
+});
+
+it('sends the version first shown after a background refresh, then the latest once told (AC-20.6)', async () => {
+  const opened = order('FOR_APPROVAL', ['approve']);
+  const edited = { ...opened, updatedAt: '2026-11-20T02:00:00.000Z' };
+  const page = (record: JobOrder) => (
+    <QueryClientProvider client={client}>
+      <JobOrderActions order={record} csrfToken="csrf" />
+    </QueryClientProvider>
+  );
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: vi.fn(),
+    request,
+    upload: vi.fn(),
+  });
+  client = new QueryClient();
+  request
+    .mockRejectedValueOnce(
+      new ApiError(409, {
+        code: 'JOB_ORDER_STATE_CHANGED',
+        message: 'This job order changed after you opened it.',
+      }),
+    )
+    .mockResolvedValueOnce(edited);
+  const { rerender } = render(page(opened));
+  rerender(page(edited));
+
+  await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+  await vi.waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(
+      'This job order changed after you opened it.',
+    ),
+  );
+  expect(request.mock.calls[0]?.[1]).toMatchObject({
+    json: { expectedUpdatedAt: opened.updatedAt },
+  });
+  await vi.waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled(),
+  );
+  // Edited again while they review the version they were told about.
+  rerender(page({ ...edited, updatedAt: '2026-11-20T03:00:00.000Z' }));
+
+  await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(request.mock.calls[1]?.[1]).toMatchObject({
+    json: { expectedUpdatedAt: edited.updatedAt },
   });
 });
 
@@ -181,6 +229,7 @@ it('keeps the completion date after taking the link to restore the start date', 
     once: true,
   });
   await userEvent.click(edit);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 
   cleanup();
   show({ ...missing, dateStarted: '2026-12-18' });
@@ -423,4 +472,37 @@ it('asks to confirm a far-off JO number and resends with the warning', async () 
     }),
   );
   expect(toast.success).toHaveBeenCalledWith('JO-2026-0999 saved.');
+});
+
+it('asks before a typed reason is discarded (TC-UI-12)', async () => {
+  show(order('DRAFT', ['cancel']));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Cancel job order' }),
+  );
+  await userEvent.type(await screen.findByRole('textbox'), 'Duplicate');
+  await userEvent.click(screen.getByRole('button', { name: 'Go back' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(screen.getByRole('textbox')).toHaveValue('Duplicate');
+  await userEvent.keyboard('{Escape}');
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('asks about a typed reason until it is saved, not while the page refreshes (TC-UI-12)', async () => {
+  let save: (value: unknown) => void = () => undefined;
+  request.mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
+  show(order('FOR_APPROVAL', ['return']));
+  vi.mocked(client.invalidateQueries).mockReturnValue(
+    new Promise(() => undefined),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Return' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  await userEvent.type(dialog.getByRole('textbox'), 'Add the parts');
+  await userEvent.click(dialog.getByRole('button', { name: /^Return/ }));
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+  expect(canReload()).toBe(false);
+  save({});
+  await vi.waitFor(() => expect(canReload()).toBe(true));
 });

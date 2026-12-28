@@ -6,6 +6,10 @@ import { useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import {
   ConfirmWarningsDialog,
@@ -160,7 +164,7 @@ export function FuelForm({
     defaultValues: defaults(entry, vehicle),
   });
   const confirmation = useWarningConfirmation<FuelBody>(save);
-  const { isSubmitting, dirtyFields } = form.formState;
+  const { isSubmitting, isDirty, dirtyFields } = form.formState;
 
   async function save(json: FuelBody & { confirmWarnings?: string[] }) {
     const saved = await getBrowserApi().request<FuelEntry>(
@@ -205,14 +209,7 @@ export function FuelForm({
         <ChargeSection form={form} entry={entry} />
       </DialogBody>
       <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isSubmitting}
-          onClick={onCancel}
-        >
-          Cancel
-        </Button>
+        <CancelButton disabled={isSubmitting} onClick={onCancel} />
         <Button type="submit" isPending={isSubmitting} data-tour="fuel-save">
           {entry ? 'Save changes' : 'Record fuel'}
         </Button>
@@ -226,6 +223,7 @@ export function FuelForm({
           showFormError(error, FIELDS, form.setError);
         }}
       />
+      <UnsavedChanges when={isDirty} />
     </form>
   );
 }

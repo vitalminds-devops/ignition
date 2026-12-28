@@ -57,7 +57,7 @@ async function seedVehicle(api: APIRequestContext, csrf: string) {
     },
   });
   expect(fill.status()).toBe(201);
-  return plateNumber;
+  return { id: data.id, plateNumber };
 }
 
 async function choose(page: Page, label: RegExp, option?: string) {
@@ -84,7 +84,10 @@ test('J4 records fuel with an odometer jump confirmation, then adds the invoice'
   const me = await page.request.get(API + '/auth/me');
   const { csrfToken } = ((await me.json()) as { data: { csrfToken: string } })
     .data;
-  const plate = await seedVehicle(page.request, csrfToken);
+  const { id: vehicleId, plateNumber: plate } = await seedVehicle(
+    page.request,
+    csrfToken,
+  );
   const poNumber = 'PO-J4-' + randomBytes(3).toString('hex').toUpperCase();
 
   await test.step('fill the New fuel entry Dialog for the vehicle', async () => {
@@ -166,5 +169,11 @@ test('J4 records fuel with an odometer jump confirmation, then adds the invoice'
     await expect(
       page.getByRole('row').filter({ hasText: poNumber }),
     ).toHaveCount(0);
+  });
+
+  await test.step('the vehicle page and its fuel chart are accessible (TC-UI-11)', async () => {
+    await page.goto('/vehicles/' + vehicleId);
+    await expect(page.locator('figure svg.recharts-surface')).toBeVisible();
+    await checkAccessibility(page);
   });
 });

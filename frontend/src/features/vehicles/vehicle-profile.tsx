@@ -5,6 +5,7 @@ import { Ellipsis, UserPlus, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { PlateChip } from '@/components/plate-chip';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -130,15 +131,17 @@ const VEHICLE_PROFILE_TUTORIAL = [
   },
 ];
 
-/** `/vehicles/{id}`: the header, actions, and the tabs whose data exists (UI flows). */
+/** `/vehicles/{id}`: the header, actions, details (`children`), and the tabs whose data exists (UI flows). */
 export function VehicleProfileView({
   vehicle,
   csrfToken,
   permissions,
+  children,
 }: {
   vehicle: Vehicle;
   csrfToken: string;
   permissions: ProfilePermissions;
+  children?: ReactNode;
 }) {
   useTutorial({
     id: 'page:vehicle-profile',
@@ -170,6 +173,7 @@ export function VehicleProfileView({
         canRecordFuel={permissions.canRecordFuel}
         canCreateJobOrder={permissions.canCreateJobOrder}
       />
+      {children}
       {tab && (
         <Tabs
           value={tab}

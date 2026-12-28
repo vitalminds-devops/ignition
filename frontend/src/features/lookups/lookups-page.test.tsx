@@ -5,6 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { failRefresh } from '@/test/failed-refresh';
 import { Toaster } from '@/components/ui/sonner';
 import { toast } from 'sonner';
 import { setupRadixDom } from '@/test/radix';
@@ -147,6 +148,65 @@ it('renames a value in its row, and Cancel leaves it unchanged', async () => {
     json: { name: 'Calapan City' },
     csrfToken: 'csrf',
   });
+});
+
+it('asks before a changed rename is discarded, not about the Add form (TC-UI-12)', async () => {
+  list.mockResolvedValue(page([first]));
+  show();
+  const rename = await screen.findByRole('button', { name: 'Rename Calapan' });
+  await userEvent.type(
+    screen.getByRole('textbox', { name: /^New / }),
+    'Bongabong',
+  );
+  await userEvent.click(rename);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  await userEvent.click(
+    screen.getByRole('textbox', { name: 'Name for Calapan' }),
+  );
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  const field = () =>
+    screen.queryByRole('textbox', { name: 'Name for Calapan' });
+  expect(field()).toBeNull();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Rename Calapan' }));
+  await userEvent.type(
+    screen.getByRole('textbox', { name: 'Name for Calapan' }),
+    ' City',
+  );
+  await userEvent.keyboard('{Escape}');
+  await screen.findByRole('alertdialog');
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(field()).toHaveValue('Calapan City');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(field()).toBeNull();
+});
+
+it('asks before renaming another value drops a changed name (TC-UI-12)', async () => {
+  list.mockResolvedValue(page([first, second]));
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Rename Calapan' }),
+  );
+  const field = screen.getByRole('textbox', { name: 'Name for Calapan' });
+  await userEvent.type(field, ' City');
+  const other = screen.getByRole('button', { name: 'Rename ' + second.name });
+  await userEvent.click(other);
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(field).toHaveValue('Calapan City');
+
+  await userEvent.click(other);
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(
+    screen.getByRole('textbox', { name: 'Name for ' + second.name }),
+  ).toBeInTheDocument();
 });
 
 // jsdom has no layout; give each table row a 40 px tall box so the
@@ -369,4 +429,55 @@ it('shows the empty, error, and forbidden states', async () => {
   );
   show();
   expect(await screen.findByText('Access denied')).toBeInTheDocument();
+});
+
+it('keeps a changed rename when a background refresh fails (TC-UI-12)', async () => {
+  list.mockResolvedValue(page([first]));
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Rename Calapan' }),
+  );
+  const field = screen.getByRole('textbox', { name: 'Name for Calapan' });
+  await userEvent.type(field, ' City');
+  await failRefresh(list);
+  expect(field).toBeInTheDocument();
+  expect(field).toHaveValue('Calapan City');
+});
+
+it('keeps a changed rename while another value is switched (TC-UI-12)', async () => {
+  list.mockResolvedValue(page([first, second]));
+  request.mockResolvedValue(second);
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Rename Calapan' }),
+  );
+  const field = screen.getByRole('textbox', { name: 'Name for Calapan' });
+  await userEvent.type(field, ' City');
+  await userEvent.click(
+    screen.getByRole('switch', { name: second.name + ' active' }),
+  );
+  await vi.waitFor(() => expect(request).toHaveBeenCalled());
+  await vi.waitFor(() =>
+    expect(
+      screen.getByRole('switch', { name: second.name + ' active' }),
+    ).toBeEnabled(),
+  );
+  expect(field).toBeInTheDocument();
+  expect(field).toHaveValue('Calapan City');
+});
+
+it('does not ask about a rename that was saved while the list refreshes (TC-UI-12)', async () => {
+  list.mockResolvedValueOnce(page([first]));
+  list.mockReturnValue(new Promise(() => undefined));
+  request.mockResolvedValue(first);
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Rename Calapan' }),
+  );
+  const field = screen.getByRole('textbox', { name: 'Name for Calapan' });
+  await userEvent.type(field, ' City{Enter}');
+  await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  await userEvent.type(field, '{Escape}');
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(field).not.toBeInTheDocument();
 });

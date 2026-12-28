@@ -2,6 +2,10 @@
 
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -116,13 +120,10 @@ export function ReasonDialog({
           </FormField>
         </DialogBody>
         <DialogFooter>
-          <Button
-            variant="outline"
+          <CancelButton
             disabled={isPending}
             onClick={() => changeOpen(false)}
-          >
-            Cancel
-          </Button>
+          />
           <Button
             data-tour="reason-confirm"
             variant={destructive ? 'destructive' : 'default'}
@@ -132,6 +133,7 @@ export function ReasonDialog({
             {confirmLabel}
           </Button>
         </DialogFooter>
+        <UnsavedChanges when={reason !== ''} isSaving={isPending} />
       </DialogContent>
     </Dialog>
   );

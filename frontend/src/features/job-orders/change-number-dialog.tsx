@@ -7,6 +7,10 @@ import {
   ConfirmWarningsDialog,
   useWarningConfirmation,
 } from '@/components/forms/confirm-warnings-dialog';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -71,7 +75,7 @@ export function ChangeNumberDialog({
       { method: 'POST', json, csrfToken },
     );
     toast.success(`${saved.number} saved.`);
-    await queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
+    void queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
     onClose();
   }
 
@@ -127,9 +131,9 @@ export function ChangeNumberDialog({
           </div>
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" disabled={isPending} onClick={onClose}>
+          <CancelButton disabled={isPending} onClick={onClose}>
             Go back
-          </Button>
+          </CancelButton>
           <Button
             data-tour="transition-confirm"
             isPending={isPending}
@@ -138,6 +142,10 @@ export function ChangeNumberDialog({
             Change JO number
           </Button>
         </DialogFooter>
+        <UnsavedChanges
+          when={value !== order.number.slice(-4)}
+          isSaving={isPending}
+        />
       </DialogContent>
       <ConfirmWarningsDialog
         warnings={warnings.confirmation?.warnings ?? null}

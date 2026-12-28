@@ -2,12 +2,12 @@
 openapi: "3.1.0"
 info:
   title: "Ignition API"
-  version: "1.2.0"
+  version: "1.3.0"
   license:
     name: "Proprietary"
   description: "REST API for Ignition (Vehicle Management System). Readable version: api-spec.md. Conventions: .claude/rules/api-design.md."
   x-write-validation:
-    manualDates: "Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance dates use years 0001 through 9999. Fuel purchases, car washes, and job order work dates may be dated through today in Asia/Manila. Driver birthdates must precede today. Date errors include the affected field."
+    manualDates: "Fuel purchase dates, car wash dates, driver birthdates, job order start and completion dates, and compliance dates use years 0001 through 9999. Fuel purchases, car washes, stock movements, and job order dates, including the date requested, may be dated through today in Asia/Manila. Job order, stock movement, trip, and car wash dates start at 2000-01-01 (BR-43). Drivers must be at least 18, and a license issue date must follow the birthdate and not be in the future (BR-44). Unchanged stored dates are not checked again. Date errors include the affected field."
     jobOrderDates: "Start defaults to Manila today. Complete requires a stored start on or before the completion date. PATCH compares changed dates with effective stored values and supports explicit null where the request schema permits it."
     tripDates: "A manual trip start cannot be after server time or recorded completion. An online end attempted before a recorded start returns TRIP_START_IN_FUTURE. Offline replay retains capturedAt and may return CAPTURED_AT_OUT_OF_RANGE with detail code FUTURE, EXPIRED, or BEFORE_START."
 servers:
@@ -497,7 +497,7 @@ paths:
       summary: "Update system settings"
       tags:
         - "Settings"
-      description: "**Permission:** manage Setting. **Stories:** BR-09.\n\nreminderSendTime is HH:MM in 30-minute steps (Asia/Manila)."
+      description: "**Permission:** manage Setting. **Stories:** BR-09.\n\nreminderSendTime is HH:MM in 30-minute steps, 00:00 to 18:00 (Asia/Manila)."
       x-permission: "manage Setting"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -1131,6 +1131,7 @@ paths:
           in: "query"
           schema:
             "$ref": "#/components/schemas/OverallCompliance"
+          description: "Leaves out Disposed vehicles unless isDisposed or status is sent (AC-38.2)"
         - name: "isDisposed"
           in: "query"
           schema:
@@ -1278,7 +1279,7 @@ paths:
       summary: "Set a manual status"
       tags:
         - "Vehicles"
-      description: "**Permission:** update Vehicle. **Stories:** AC-07.4, AC-07.5.\n\n422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver or open job order. 422 VEHICLE_NOT_COMPANY for personal vehicles."
+      description: "**Permission:** update Vehicle. **Stories:** AC-07.4, AC-07.5, AC-07.6.\n\n422 VEHICLE_HAS_OPEN_WORK when setting DISPOSED with a current driver, open job order, or open trip. 422 VEHICLE_NOT_COMPANY for personal vehicles."
       x-permission: "update Vehicle"
       parameters:
         - name: "vehicleId"
@@ -2399,7 +2400,7 @@ paths:
       summary: "Record a fuel purchase"
       tags:
         - "Fuel"
-      description: "**Permission:** create FuelEntry. **Stories:** US-14.\n\n422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), ODOMETER_ABOVE_NEXT (a back-dated reading above the next entry's; shows that reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH. 409 IDEMPOTENCY_IN_PROGRESS while a request with the same key is still running; 422 IDEMPOTENCY_KEY_REUSED for a key used on another endpoint."
+      description: "**Permission:** create FuelEntry. **Stories:** US-14.\n\n422 ODOMETER_BELOW_PREVIOUS (shows previous reading and date), ODOMETER_ABOVE_NEXT (a back-dated reading above the next entry's; shows that reading and date), CONFIRMATION_REQUIRED (ODOMETER_JUMP over 2,000 km; FUEL_PRICE_UNUSUAL, FUEL_ABOVE_PO), VEHICLE_DISPOSED, INACTIVE_REFERENCE, LOOKUP_TYPE_MISMATCH. 409 IDEMPOTENCY_IN_PROGRESS while a request with the same key is still running; 422 IDEMPOTENCY_KEY_REUSED for a key used on another endpoint."
       x-permission: "create FuelEntry"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -2467,7 +2468,7 @@ paths:
       summary: "Edit a fuel entry or add its invoice"
       tags:
         - "Fuel"
-      description: "**Permission:** update FuelEntry. **Stories:** US-15.\n\nSame odometer rules as create, against both neighbors. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered."
+      description: "**Permission:** update FuelEntry. **Stories:** US-15.\n\nSame odometer rules as create, against both neighbors. The amount confirmations of create (FUEL_PRICE_UNUSUAL, FUEL_ABOVE_PO) apply only when the edit changes those amounts. Neighbors are the same vehicle's other entries ordered by purchase date, then by when they were entered."
       x-permission: "update FuelEntry"
       parameters:
         - name: "fuelEntryId"
@@ -2570,10 +2571,11 @@ paths:
       summary: "Create a job order (Draft)"
       tags:
         - "JobOrders"
-      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2, AC-17.4, AC-17.6.\n\nNumber assigned from the per-year counter (AC-17.2) unless numberSeq is given; the year is always the year of dateRequested (AC-17.1, AC-17.4). An entered numberSeq raises the counter so automatic numbers continue after it (AC-17.6). 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year. 422 JO_NUMBER_LIMIT (field numberSeq) when the next automatic number would pass 9999. 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST, JO_NUMBER_JUMP). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create."
+      description: "**Permission:** create JobOrder. **Stories:** US-17, US-18, AC-29.2, AC-17.4, AC-17.6, AC-17.7.\n\nNumber assigned from the per-year counter (AC-17.2) unless numberSeq is given; the year is always the year of dateRequested (AC-17.1, AC-17.4). An entered numberSeq raises the counter so automatic numbers continue after it (AC-17.6). 409 CONFLICT (field numberSeq, \"This JO number is already in use.\") when the number is already used that year. 422 JO_NUMBER_LIMIT (field numberSeq) when the next automatic number would pass 9999. 422 VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED, INACTIVE_REFERENCE, CONFIRMATION_REQUIRED (ODOMETER_BELOW_LATEST, JO_NUMBER_JUMP). sourceChecklistId links the job order to a trip checklist the caller can read, for the same vehicle (400 VALIDATION_FAILED otherwise); the checklist then lists it in jobOrderIds (AC-29.2). The link is set only on create."
       x-permission: "create JobOrder"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
+        - "$ref": "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -2770,7 +2772,7 @@ paths:
       summary: "Approve"
       tags:
         - "JobOrders"
-      description: "**Permission:** approve JobOrder. **Stories:** AC-20.1, AC-20.3, AC-20.4.\n\nFOR_APPROVAL → APPROVED. 403 FORBIDDEN \"Another approver must approve this job order\" on own submission. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
+      description: "**Permission:** approve JobOrder. **Stories:** AC-20.1, AC-20.3, AC-20.4, AC-20.6, AC-20.7.\n\nFOR_APPROVAL → APPROVED. 403 FORBIDDEN \"Another approver must approve this job order\" on own submission, or after changing its scope or cost while For approval (AC-20.7). 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state, or changed since `expectedUpdatedAt` (AC-20.6); 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
       x-permission: "approve JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -2779,6 +2781,18 @@ paths:
           schema:
             "$ref": "#/components/schemas/Uuid"
         - "$ref": "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required:
+                - "expectedUpdatedAt"
+              properties:
+                expectedUpdatedAt:
+                  "$ref": "#/components/schemas/Timestamp"
       responses:
         "200":
           description: "OK"
@@ -2938,7 +2952,7 @@ paths:
       summary: "Complete"
       tags:
         - "JobOrders"
-      description: "**Permission:** update JobOrder. **Stories:** AC-21.3, BR-22.\n\nIN_PROGRESS → COMPLETED. Issues linked stock parts in the same transaction; 422 INSUFFICIENT_STOCK lists the short parts. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
+      description: "**Permission:** update JobOrder. **Stories:** AC-21.3, BR-22.\n\nIN_PROGRESS → COMPLETED. Issues linked stock parts in the same transaction, less what was already issued to the job order by hand, net of returns; 422 INSUFFICIENT_STOCK lists the short parts. 409 JOB_ORDER_STATE_CHANGED when the job order is no longer in the expected state; 422 INVALID_TRANSITION for a move the lifecycle doesn't allow."
       x-permission: "update JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -3149,7 +3163,7 @@ paths:
       summary: "Printable A4 job order"
       tags:
         - "JobOrders"
-      description: "**Permission:** read JobOrder. **Stories:** US-23.\n\nThe PDF fits one A4 page. Long details may be shortened, with an overflow note and totals for the full order."
+      description: "**Permission:** read JobOrder. **Stories:** US-23.\n\nThe PDF is an A4 job order form that runs to as many pages as it needs, with nothing shortened. The job order's receipts follow the form, one per page: images scaled to fit, every page of PDF receipts, and a placeholder page for a receipt that can't be read."
       x-permission: "read JobOrder"
       parameters:
         - name: "jobOrderId"
@@ -3366,7 +3380,7 @@ paths:
       summary: "File a pre-trip checklist"
       tags:
         - "Checklists"
-      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
+      description: "**Permission:** create Checklist. **Stories:** US-27.\n\n422 VEHICLE_NOT_COMPANY for a Personal vehicle (BR-07a), CHECKLIST_OPEN_EXISTS (the vehicle or the driver already has an open checklist; details[0].field is openChecklistId and its message the open checklist id, only when the caller can read that checklist; a Driver refused by another driver's open checklist gets no details and a message to ask the motorpool to complete it), ODOMETER_BELOW_PREVIOUS (below the highest checklist reading for the vehicle; the message shows it), VEHICLE_NOT_ALLOWED_FOR_DRIVER (a driver with a current assignment files only for that vehicle; otherwise only eligible vehicles), FILE_CATEGORY_MISMATCH. Office roles must send driverId (400 without it; 422 INACTIVE_REFERENCE for an inactive driver). capturedAt, when sent, is the trip start in place of startedAt; 422 CAPTURED_AT_OUT_OF_RANGE for one in the future (over 5 minutes) or more than 7 days old (BR-39)."
       x-permission: "create Checklist"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -3434,7 +3448,7 @@ paths:
       summary: "Edit a checklist"
       tags:
         - "Checklists"
-      description: "**Permission:** update Checklist. **Stories:** AC-30.1, AC-30.3.\n\n403 for a Driver on a Completed checklist. 422 PHOTO_REQUIRED_FOR_READING (a changed reading needs a new photo id), ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list."
+      description: "**Permission:** update Checklist. **Stories:** AC-30.1, AC-30.3, AC-30.4.\n\n403 for a Driver on a Completed checklist. A changed reading keeps its photo unless a new odometer photo id is sent, which replaces it. 422 ODOMETER_BELOW_PREVIOUS (odometer in below the highest reading of the vehicle's checklists started earlier), ODOMETER_ABOVE_NEXT (a raised reading above the odometer in of a trip started later; shows that reading and trip), ODOMETER_OUT_BELOW_IN, TRIP_DISTANCE_TOO_HIGH (a changed reading makes the trip over 10,000 km; can't be confirmed), CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH over 1,000 km), FILE_CATEGORY_MISMATCH (a new photo must be an unused odometer photo). odometerOut and odometerOutPhotoId change only on a Completed checklist; on an Open one they return 400 (use complete). inspection replaces all 11 items and recalculates hasIssues; tools replaces the list."
       x-permission: "update Checklist"
       parameters:
         - name: "checklistId"
@@ -3477,7 +3491,7 @@ paths:
       summary: "Record odometer out"
       tags:
         - "Checklists"
-      description: "**Permission:** update Checklist. **Stories:** US-28.\n\n422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt (capturedAt when sent). 422 CAPTURED_AT_OUT_OF_RANGE for a capturedAt in the future (over 5 minutes), more than 7 days old, or before startedAt (BR-39). Idempotency-Key: a repeat returns the first response (AC-42.5)."
+      description: "**Permission:** update Checklist. **Stories:** US-28.\n\n422 CHECKLIST_COMPLETED (Drivers too), ODOMETER_OUT_BELOW_IN, TRIP_DISTANCE_TOO_HIGH (over 10,000 km; can't be confirmed), CONFIRMATION_REQUIRED (TRIP_DISTANCE_HIGH when the distance is over 1,000 km), FILE_CATEGORY_MISMATCH. Sets distance = odometerOut − odometerIn (BR-29) and completedAt (capturedAt when sent). 422 CAPTURED_AT_OUT_OF_RANGE for a capturedAt in the future (over 5 minutes), more than 7 days old, or before startedAt (BR-39). Idempotency-Key: a repeat returns the first response (AC-42.5)."
       x-permission: "update Checklist"
       parameters:
         - name: "checklistId"
@@ -3825,7 +3839,7 @@ paths:
       summary: "Edit a part"
       tags:
         - "SpareParts"
-      description: "**Permission:** update SparePart. **Stories:** US-33."
+      description: "**Permission:** update SparePart. **Stories:** US-33.\n\n422 PART_UNIT_LOCKED when the part has stock movements and unit changes (AC-33.3)."
       x-permission: "update SparePart"
       parameters:
         - name: "sparePartId"
@@ -3961,7 +3975,7 @@ paths:
       summary: "Record stock received, issued, returned, or adjusted"
       tags:
         - "SpareParts"
-      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle."
+      description: "**Permission:** create StockMovement. **Stories:** US-34.\n\n422 INSUFFICIENT_STOCK (shows available), RETURN_EXCEEDS_ISSUED, VEHICLE_NOT_COMPANY, VEHICLE_DISPOSED (issues only), PART_INACTIVE. Never drives stock below zero (AC-34.6). An optional job order must be open and match the selected vehicle."
       x-permission: "create StockMovement"
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
@@ -4267,7 +4281,7 @@ components:
       name: "Idempotency-Key"
       in: "header"
       required: false
-      description: "Client-generated UUID. Repeating a request with the same key within 8 days returns the first result."
+      description: "Client-generated UUID. Repeating a request with the same key within 8 days returns the first result; with different data, 422 IDEMPOTENCY_KEY_REUSED."
       schema:
         "$ref": "#/components/schemas/Uuid"
     CsrfToken:
@@ -4676,6 +4690,8 @@ components:
         - "TRIP_DISTANCE_HIGH"
         - "APPROVAL_WILL_RESET"
         - "JO_NUMBER_JUMP"
+        - "FUEL_PRICE_UNUSUAL"
+        - "FUEL_ABOVE_PO"
     ReportType:
       type: "string"
       enum:
@@ -5057,7 +5073,7 @@ components:
         reminderSendTime:
           type: "string"
           maxLength: 5
-          pattern: "^([01]\\d|2[0-3]):(00|30)$"
+          pattern: "^((0\\d|1[0-7]):(00|30)|18:00)$"
           examples:
             - "07:00"
         lastReminderRun:
@@ -5101,7 +5117,7 @@ components:
         reminderSendTime:
           type: "string"
           maxLength: 5
-          pattern: "^([01]\\d|2[0-3]):(00|30)$"
+          pattern: "^((0\\d|1[0-7]):(00|30)|18:00)$"
     LookupValue:
       type: "object"
       required:
@@ -6737,6 +6753,7 @@ components:
         - "totalCost"
         - "submittedAt"
         - "createdAt"
+        - "updatedAt"
       properties:
         id:
           "$ref": "#/components/schemas/Uuid"
@@ -6765,6 +6782,8 @@ components:
             - "$ref": "#/components/schemas/Timestamp"
             - type: "null"
         createdAt:
+          "$ref": "#/components/schemas/Timestamp"
+        updatedAt:
           "$ref": "#/components/schemas/Timestamp"
     JobOrder:
       type: "object"
@@ -7581,7 +7600,7 @@ components:
           maxLength: 2000
     UpdateChecklistRequest:
       type: "object"
-      description: "A changed odometer reading needs a new photo id (AC-30.1). Drivers may edit only their own OPEN checklist and can't set odometerOut here."
+      description: "A changed odometer reading keeps its photo unless a new photo id is sent (AC-30.1). Drivers may edit only their own OPEN checklist and can't set odometerOut here."
       additionalProperties: false
       properties:
         startedAt:

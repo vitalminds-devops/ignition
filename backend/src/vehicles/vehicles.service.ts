@@ -11,6 +11,7 @@ import { accessibleBy } from '#src/authz/casl-prisma.js';
 import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
+import { invalidField } from '#src/common/field-error.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
 import { rangeOrMonth } from '#src/common/date-range.js';
@@ -40,7 +41,11 @@ import {
   vehicleSelect,
 } from './vehicle-view.js';
 import type { VehicleRecord, VehicleView } from './vehicle-view.js';
-import { COMPANY_FIELDS, OWNER_FIELDS } from './vehicles.schemas.js';
+import {
+  COMPANY_FIELDS,
+  OWNER_FIELDS,
+  TOP_LOAD_COMPANY_ONLY,
+} from './vehicles.schemas.js';
 import type {
   CreateVehicleInput,
   HistoryQuery,
@@ -249,6 +254,13 @@ export class VehiclesService {
     const tx = this.audit.getTransaction();
     const before = await this.loadForChange(tx, vehicleId);
     assertOwnershipFields(before, input);
+    // BR-40
+    if (
+      before.ownership === 'PERSONAL' &&
+      input.hasTopLoad &&
+      !before.hasTopLoad
+    )
+      throw invalidField('hasTopLoad', TOP_LOAD_COMPANY_ONLY);
     const plateKey =
       input.plateNumber === undefined ||
       input.plateNumber === before.plateNumber
@@ -500,12 +512,12 @@ export class VehiclesService {
   }
 
   private async assertNoOpenWork(tx: Tx, vehicleId: string): Promise<void> {
-    const { hasCurrentDriver, hasOpenJobOrders } =
+    const { hasCurrentDriver, hasOpenJobOrders, hasOpenTrip } =
       await this.activity.getActivity(vehicleId, tx);
-    if (hasCurrentDriver || hasOpenJobOrders) {
+    if (hasCurrentDriver || hasOpenJobOrders || hasOpenTrip) {
       throw new ApiException(422, 'VEHICLE_HAS_OPEN_WORK', {
         message:
-          "Can't dispose a vehicle with a current driver or an open job order.",
+          "Can't dispose a vehicle with a current driver, an open job order, or an open trip.",
       });
     }
   }

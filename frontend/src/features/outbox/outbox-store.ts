@@ -52,6 +52,8 @@ export interface QueuedEntry extends NewOutboxEntry {
   /** Older entries have no revision until their first update. */
   revision?: string;
   submittingAt?: number;
+  /** Server errors in a row while sending this entry. */
+  failures?: number;
 }
 
 export type EntryUpdate = Partial<
@@ -61,6 +63,7 @@ export type EntryUpdate = Partial<
     | 'status'
     | 'error'
     | 'submittingAt'
+    | 'failures'
     | 'idempotencyKey'
     | 'payload'
     | 'summary'

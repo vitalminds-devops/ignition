@@ -4,7 +4,7 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DriverUserProvider } from './driver-user';
@@ -75,6 +75,36 @@ it('says signal is needed when there is no saved copy', async () => {
   show(() => Promise.reject(new TypeError('Failed to fetch')), 'user-driver');
 
   expect(await screen.findByText('Needs signal')).toBeTruthy();
+});
+
+it('loads by itself when signal returns', async () => {
+  onlineManager.setOnline(false);
+  vi.mocked(readOfflineCopy).mockResolvedValue(undefined);
+  const fetch = vi
+    .fn<() => Promise<string[]>>()
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValue(['Motorpool']);
+  show(fetch, 'user-driver');
+  await screen.findByText('Needs signal');
+
+  act(() => onlineManager.setOnline(true));
+
+  expect(await screen.findByText('Motorpool')).toBeTruthy();
+});
+
+it('keeps the saved copy on screen when signal returns', async () => {
+  onlineManager.setOnline(false);
+  vi.mocked(readOfflineCopy).mockResolvedValue(['Calapan Port']);
+  const fetch = vi
+    .fn<() => Promise<string[]>>()
+    .mockRejectedValue(new TypeError('Failed to fetch'));
+  show(fetch, 'user-driver');
+  await screen.findByText('Calapan Port');
+
+  await act(async () => onlineManager.setOnline(true));
+
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(screen.getByText('Calapan Port')).toBeTruthy();
 });
 
 it('never uses a saved copy outside the driver pages', async () => {

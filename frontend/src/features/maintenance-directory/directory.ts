@@ -114,21 +114,29 @@ export function formValues(record?: DirectoryRecord): FormValues {
   };
 }
 
+/** The request body: every field on create, only the changed ones on edit. */
 export function saveBody(
   directory: Directory,
   values: FormValues,
-  editing: boolean,
-) {
+  dirtyFields?: Partial<Record<keyof FormValues, boolean>>,
+): Record<string, unknown> {
   const common = {
     contactNumber: values.contactNumber || null,
     address: values.address || null,
-    ...(editing ? { isActive: values.isActive } : {}),
   };
-  if (directory === 'vendors') return { ...common, name: values.name };
-  return {
-    ...common,
-    firstName: values.firstName,
-    middleName: values.middleName || null,
-    lastName: values.lastName,
-  };
+  const body =
+    directory === 'vendors'
+      ? { ...common, name: values.name }
+      : {
+          ...common,
+          firstName: values.firstName,
+          middleName: values.middleName || null,
+          lastName: values.lastName,
+        };
+  if (!dirtyFields) return body;
+  return Object.fromEntries(
+    Object.entries({ ...body, isActive: values.isActive }).filter(
+      ([key]) => dirtyFields[key as keyof FormValues],
+    ),
+  );
 }

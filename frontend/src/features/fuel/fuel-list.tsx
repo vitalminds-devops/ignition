@@ -498,8 +498,8 @@ export function FuelList({
         {facet('Driver', 'driverId', options.drivers)}
         {clearButton}
       </div>
-      {!entries.isError && <TotalsStrip totals={meta?.totals} />}
-      {entries.isError ? (
+      {!entries.isLoadingError && <TotalsStrip totals={meta?.totals} />}
+      {entries.isLoadingError ? (
         <ErrorState
           retry={() => void entries.refetch()}
           requestId={error?.requestId}

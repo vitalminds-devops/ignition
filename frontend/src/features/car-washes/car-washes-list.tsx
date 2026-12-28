@@ -186,7 +186,7 @@ export function CarWashesList({
           </Button>
         </div>
       )}
-      {washes.isError ? (
+      {washes.isLoadingError ? (
         <ErrorState
           retry={() => void washes.refetch()}
           requestId={error?.requestId}

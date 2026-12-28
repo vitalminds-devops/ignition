@@ -5,7 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { ChevronsUpDown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { AppLogoMark } from '@/components/app-logo';
@@ -51,7 +51,8 @@ import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { TutorialProvider } from '@/features/tutorials/tutorial-provider';
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import type { Session } from '@/features/auth/session';
-import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { ApiError, getBrowserApi, rememberTokenOwner } from '@/lib/api-client';
+import { allowLeaving, askBeforeLeaving } from '@/lib/unsaved-changes';
 import { cn } from '@/lib/utils';
 import {
   canOpen,
@@ -132,6 +133,7 @@ async function leaveToLogin(userId: string): Promise<void> {
     clearCachedPages().catch(() => undefined),
     clearOfflineCopies(userId).catch(() => undefined),
   ]);
+  allowLeaving();
   window.location.replace(new URL('/login', window.location.origin));
 }
 
@@ -170,6 +172,8 @@ function AccountMenu({ session }: { session: Session }) {
   });
 
   async function signOut(): Promise<void> {
+    // This can still be canceled or fail, which keeps the form open.
+    allowLeaving(false);
     const count =
       user.role === 'DRIVER' ? await countUnsentEntries(user.id) : 0;
     if (count) setUnsentCount(count);
@@ -183,7 +187,7 @@ function AccountMenu({ session }: { session: Session }) {
       // It's in the header on every page; listing it would turn every page replay into a menu.
       isListed: false,
     },
-    () => void signOut(),
+    () => askBeforeLeaving(() => void signOut()),
   );
   const menuButton = useRef<HTMLButtonElement>(null);
   const isSignOutChosen = useRef(false);
@@ -212,7 +216,7 @@ function AccountMenu({ session }: { session: Session }) {
               size="sm"
               className="size-7 text-xs"
             />
-            <span className="hidden max-w-40 truncate sm:inline">
+            <span className="hidden max-w-40 truncate lg:inline">
               {fullName}
             </span>
             <span className="sr-only">Account menu</span>
@@ -436,6 +440,11 @@ export function AuthenticatedShell({
 }) {
   const ability = useMemo(() => createAbility(session.rules), [session.rules]);
   const pathname = usePathname();
+  // Lets an open form save after the same person signs in again in another tab.
+  useEffect(
+    () => rememberTokenOwner(session.csrfToken, session.user.id),
+    [session.csrfToken, session.user.id],
+  );
   return (
     <AbilityProvider value={ability}>
       <SkipLink />

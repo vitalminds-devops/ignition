@@ -34,6 +34,8 @@ export function useOfflineQuery<T>({
     enabled,
     networkMode: 'always',
     retry: false,
+    // 'always' turns this off. Only with nothing loaded, so a form in use keeps its data (#347).
+    refetchOnReconnect: ({ state }) => state.data === undefined,
     queryFn: async ({ signal }) => {
       try {
         const data = await queryFn(signal);

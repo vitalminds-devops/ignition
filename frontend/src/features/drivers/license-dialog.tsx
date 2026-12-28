@@ -8,6 +8,10 @@ import type { ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { DatePicker } from '@/components/forms/date-picker';
 import { FileUploadField } from '@/components/forms/file-upload-field';
 import { showFormError } from '@/components/forms/form-errors';
@@ -162,7 +166,7 @@ export function LicenseForm({
       backFileId: '',
     },
   });
-  const { isSubmitting, dirtyFields } = form.formState;
+  const { isSubmitting, isDirty, dirtyFields } = form.formState;
   const tutorialId = license
     ? 'action:driver-license.edit'
     : 'action:driver-license.add';
@@ -184,7 +188,7 @@ export function LicenseForm({
         license ? driverLicenseUrl(license.id) : driverLicensesUrl(driverId),
         { method: license ? 'PATCH' : 'POST', csrfToken, json },
       );
-      await refreshDriverLicenses(queryClient, driverId);
+      void refreshDriverLicenses(queryClient, driverId);
       toast.success(license ? 'License saved' : 'Renewed license added');
       onDone();
     } catch (error) {
@@ -261,14 +265,7 @@ export function LicenseForm({
         </div>
       </DialogBody>
       <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onDone}
-          disabled={isSubmitting}
-        >
-          Cancel
-        </Button>
+        <CancelButton onClick={onDone} disabled={isSubmitting} />
         <Button
           type="submit"
           data-tour="license-save"
@@ -278,6 +275,7 @@ export function LicenseForm({
           {license ? 'Save license' : 'Add license'}
         </Button>
       </DialogFooter>
+      <UnsavedChanges when={isDirty} />
     </form>
   );
 }

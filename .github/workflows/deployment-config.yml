@@ -41,6 +41,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test the backup script
+        run: bash deploy/test-backup.sh
+
       - name: Validate Docker Compose and Caddy
         shell: bash
         env:

@@ -3,6 +3,7 @@ import type { Day } from '#src/compliance/compliance-status.js';
 export type LicenseStatus = 'VALID' | 'EXPIRING_SOON' | 'EXPIRED';
 
 const DAY_MS = 86_400_000;
+const MIN_DRIVER_AGE = 18;
 const VISIBLE_LICENSE_DIGITS = 4;
 // AC-25.1: 09XXXXXXXXX or +639XXXXXXXXX, stored as E.164.
 const LOCAL_MOBILE = /^09(\d{9})$/;
@@ -21,6 +22,12 @@ export function licenseStatus(
   const daysLeft = daysUntil(today, expiresOn);
   if (daysLeft < 0) return 'EXPIRED';
   return daysLeft <= windowDays ? 'EXPIRING_SOON' : 'VALID';
+}
+
+/** BR-44: the latest birthdate of someone who is at least 18 today. */
+export function latestBirthdate(today: Day): Day {
+  const year = Number(today.slice(0, 4)) - MIN_DRIVER_AGE;
+  return String(year) + today.slice(4);
 }
 
 /** AC-25.2: license numbers match ignoring case and spaces. */

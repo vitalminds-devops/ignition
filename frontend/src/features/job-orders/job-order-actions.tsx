@@ -13,6 +13,10 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { DatePicker } from '@/components/forms/date-picker';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -43,10 +47,10 @@ import {
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { getPublicEnv } from '@/lib/env';
-import { manilaToday, parseCalendarDay } from '@/lib/formatters';
+import { EARLIEST_WORK_DAY, manilaToday, workDayError } from '@/lib/formatters';
 import { useManilaToday } from '@/lib/use-manila-today';
 import { useQuery } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { jobOrderKeys, jobOrderUrl, getJobOrder } from './api';
 import type { JobOrder, JobOrderListItem } from './api';
 import { ChangeNumberDialog } from './change-number-dialog';
@@ -94,7 +98,7 @@ function dialogTutorial(
             {
               target: 'transition-parts',
               title: 'Check the parts',
-              body: 'These stock-linked parts are issued from stock when you complete the job order.',
+              body: 'These stock-linked parts are issued from stock when you complete the job order, less any already issued to it by hand.',
             },
           ]
         : []),
@@ -297,14 +301,20 @@ function useImmediateGuards(
 }
 
 /**
- * Runs a lifecycle action. A 409 means someone else acted first: say what
- * happened and reload the record (AC-20.3). Other errors go to the caller.
+ * Runs a lifecycle action. Approve sends the version first shown, so an order
+ * edited since is refused, even after a background refresh (AC-20.6). A 409
+ * means someone else acted first: say what happened and reload the record
+ * (AC-20.3). Other errors go to the caller.
  */
 export function useTransition(
-  order: Pick<JobOrderListItem, 'id' | 'number'>,
+  order: Pick<JobOrderListItem, 'id' | 'number' | 'updatedAt'>,
   csrfToken: string,
 ) {
   const queryClient = useQueryClient();
+  const seenVersion = useRef<string | null>(order.updatedAt);
+  useEffect(() => {
+    seenVersion.current ??= order.updatedAt;
+  });
   async function refresh(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
     // Stock and vehicle status follow approval, start, and completion.
@@ -313,21 +323,28 @@ export function useTransition(
   }
   return async function run(
     action: Transition,
-    json?: Record<string, string>,
+    json: Record<string, string> = action === 'approve'
+      ? { expectedUpdatedAt: seenVersion.current ?? order.updatedAt }
+      : {},
+    onSaved?: () => void,
   ): Promise<'done' | 'changed'> {
     try {
       await getBrowserApi().request<JobOrder>(
         jobOrderUrl(order.id) + '/' + action,
-        { method: 'POST', json: json ?? {}, csrfToken },
+        { method: 'POST', json, csrfToken },
       );
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         toast.error(error.message);
         await refresh();
+        // They've been told, so the reloaded version is the one they review
+        // next. The caller's render after this call keeps it.
+        seenVersion.current = null;
         return 'changed';
       }
       throw error;
     }
+    onSaved?.();
     toast.success(`${order.number} ${SUCCESS[action]}`);
     await refresh();
     return 'done';
@@ -641,7 +658,7 @@ export function JobOrderRowActions({
   );
 }
 
-/** Stock-linked lines are issued from stock when the order completes. */
+/** Stock-linked lines are issued from stock when the order completes (BR-22). */
 function PartsToIssue({ order }: { order: JobOrder }) {
   const lines = order.materials.filter((line) => line.sparePart);
   if (!lines.length) return null;
@@ -656,6 +673,9 @@ function PartsToIssue({ order }: { order: JobOrder }) {
           </li>
         ))}
       </ul>
+      <p className="text-muted-foreground">
+        Quantities already issued to this job order aren&apos;t issued again.
+      </p>
     </div>
   );
 }
@@ -684,6 +704,7 @@ export function TransitionDialog({
         : null;
     return draft || manilaToday();
   });
+  const [opened] = useState(value);
   const today = useManilaToday();
   const dateRef = useRef<HTMLButtonElement>(null);
   const [restoreStart, setRestoreStart] = useState(false);
@@ -693,6 +714,7 @@ export function TransitionDialog({
     lines: string[];
   } | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   const fieldId = 'transition-' + spec.field.name;
 
   async function confirm(): Promise<void> {
@@ -703,16 +725,19 @@ export function TransitionDialog({
           ? 'Choose the date.'
           : `Enter a ${spec.field.label.toLowerCase()}.`,
       );
-    if (isDate && (!parseCalendarDay(trimmed) || trimmed > manilaToday())) {
+    const dateError = isDate && workDayError(trimmed);
+    if (dateError) {
       dateRef.current?.focus();
-      setError('Choose today or an earlier date from year 0001 through 9999.');
+      setError(dateError);
       return;
     }
     setError('');
     setProblem(null);
     setIsPending(true);
     try {
-      const result = await run(action, { [spec.field.name]: trimmed });
+      const result = await run(action, { [spec.field.name]: trimmed }, () =>
+        setIsSaved(true),
+      );
       if (action === 'complete' && result === 'done')
         sessionStorage.removeItem(completionDraftKey);
       onClose();
@@ -752,6 +777,7 @@ export function TransitionDialog({
       <DatePicker
         label={spec.field.label}
         value={value}
+        min={EARLIEST_WORK_DAY}
         max={today}
         ref={dateRef}
         onChange={(next) => setValue(next ?? '')}
@@ -796,6 +822,7 @@ export function TransitionDialog({
                     <Link
                       className="font-medium underline"
                       href={jobOrderUrl(order.id) + '/edit'}
+                      data-keeps-changes
                       onClick={() =>
                         sessionStorage.setItem(completionDraftKey, value)
                       }
@@ -829,9 +856,9 @@ export function TransitionDialog({
           <div data-tour="transition-field">{input}</div>
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" disabled={isPending} onClick={onClose}>
+          <CancelButton disabled={isPending} onClick={onClose}>
             Go back
-          </Button>
+          </CancelButton>
           <Button
             data-tour="transition-confirm"
             variant={spec.isDestructive ? 'destructive' : 'default'}
@@ -841,6 +868,10 @@ export function TransitionDialog({
             {spec.confirmLabel}
           </Button>
         </DialogFooter>
+        <UnsavedChanges
+          when={value !== opened && !isSaved}
+          isSaving={isPending}
+        />
       </DialogContent>
     </Dialog>
   );

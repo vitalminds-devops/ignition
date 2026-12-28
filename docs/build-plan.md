@@ -1,6 +1,6 @@
 # Build plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.18 · Updated 2026-12-22 · Based on PRD v3.5, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
+> Status: Approved · Version 0.21 · Updated 2026-12-27 · Based on PRD v3.9, tech design v0.10, data model v0.2, API spec v0.2 (contract 1.0.0), UI flows v0.5, test plan v0.3
 
 ## 1. Approach
 - **Slicing:** priority modules first.
@@ -860,6 +860,9 @@
 | T-8.5 | Top load compliance pages and tutorials | frontend | T-8.4, T-1.8, T-1.10, T-5.2, T-7.4, T-7.9 | US-46, AC-06.1, AC-12.1 | #293 |
 | T-8.6 | Driver license renewals API | backend | T-2.1, T-1.9, T-5.1 | US-47, AC-25.1, AC-25.4, BR-41 | #298 |
 | T-8.7 | License history on the driver record | frontend | T-8.6, T-2.2, T-7.3 | US-47, AC-25.4 | #299 |
+| T-8.8 | Enhanced job order printout | backend | T-3.7 | AC-23.1 to AC-23.6 | #332 |
+| T-8.9 | Odometer corrections no longer need a new photo | backend, frontend | T-4.3, T-4.4, T-4.5 | US-30, AC-30.1, BR-28 | #338 |
+| T-8.10 | Refuse trips over 10,000 km | backend, frontend | T-4.3, T-4.4, T-4.5, T-6.12, T-8.9 | US-28, US-30, AC-28.3, AC-28.4, AC-30.1, AC-42.1, BR-42 | #359 |
 
 #### T-8.1: Editable job order numbers
 - **What:**
@@ -940,6 +943,47 @@
   - [ ] The driver Playwright journey still passes, extended with adding a renewal.
 - **Refs:** US-47, AC-25.4, AC-47.5, US-45.
 
+#### T-8.8: Enhanced job order printout
+- **What:**
+  - Rework `renderJobOrderPdf` (pdfmake) into an A4 form with titled sections and a status stamp. No schema change, and `GET /job-orders/{id}/pdf` keeps its path, access rules, and response type. The Print button is unchanged.
+  - First-page header: the company logo, company name and address, "Job order", the JO number, and a QR code (pdfmake's built-in `qr`) for `APP_ORIGIN` + `/job-orders/{id}`. Later pages repeat the name, title, and number. The logo and text are fixed in the backend (PRD open question for the actual values); the pdfmake local-file policy is widened only to the bundled logo.
+  - Footer on every page: "Page X of Y", the print date and time in Asia/Manila, and the printing user's name.
+  - Multiple pages instead of truncation: drop the 21-row limit, the text cut-offs, and the overflow note. The materials table repeats its header row, shows a subtotal where it breaks, and follows the job order form's fields: line number (`lineNo`), part code from the linked spare part (a dash when none), material, remarks in their own column, quantity, unit, unit price, and amount.
+  - Cost summary with the total in words (pesos and centavos, from the Decimal, never a float), vehicle details, and the return note, hold reason, and cancel reason when present.
+  - Signature block: Requested by, Approved by, Completed by, Noted by, and Received by, each with a date line. Recorded users show their name and role. Received by shows the job order's driver.
+  - Receipts after the form (ADR-0014): add `pdf-lib` (needs the dev's OK in the task plan). Read each receipt through the file storage service in upload order; normalize JPG and PNG with `sharp` (EXIF orientation, downsizing) and scale them to fit a page; copy every page of PDF receipts. Stamp receipt pages with the header, "Receipt N of M" with file name, uploader, and upload date, and the shared page footer. An unreadable receipt prints a placeholder page.
+- **Acceptance criteria:**
+  - [ ] Unit tests for the amount in words, including centavos, zero, and amounts in the millions.
+  - [ ] API tests: the PDF is valid A4 with the header, QR, footer, new sections, and the five signature labels; a job order with 60 materials and long text runs to more pages with every line present and full totals; JPG, PNG, and PDF receipts append in upload order with a correct total page count; an encrypted PDF receipt yields a placeholder page; a cancelled job order shows its cancel reason.
+  - [ ] TC-PDF-01 and TC-23.1 still pass, updated for the new rules.
+  - [ ] Manual print check of a short and a long job order with receipts on A4, with screenshots in the PR.
+- **Refs:** US-23, AC-23.1 to AC-23.6, ADR-0004, ADR-0014, `getJobOrderPdf`, T-3.7.
+
+#### T-8.9: Odometer corrections no longer need a new photo
+- **What:**
+  - `PATCH /checklists/{id}` accepts a changed odometer in or out without a new photo and keeps the existing one. A new photo id, when sent, replaces it after the existing file checks. `PHOTO_REQUIRED_FOR_READING` is dropped. No schema change.
+  - The checklist and trip edit forms stop requiring a new photo for a changed reading; the hints, the edit dialog note, and the tutorial text say so.
+  - New checklists, end trip, and offline filing are unchanged and still need their photo.
+- **Acceptance criteria:**
+  - [ ] API tests: changing odometer in or out without a photo saves, keeps the existing photo, and is audited; a changed reading with a new photo replaces it; the other odometer rules (out not below in, earlier trips) still apply.
+  - [ ] Component test: the edit form saves a changed reading without a new photo.
+  - [ ] TC-30.1 passes, updated for the new rule.
+- **Refs:** US-30, AC-30.1, BR-28, `updateChecklist`, T-4.3.
+
+#### T-8.10: Refuse trips over 10,000 km
+- **What:**
+  - Completing a checklist, and correcting a reading on a Completed one, return 422 `TRIP_DISTANCE_TOO_HIGH` on `odometerOut` when the distance is over 10,000 km. `confirmWarnings` doesn't get past it. No schema change.
+  - Over 1,000 km, up to 10,000 km, keeps the `TRIP_DISTANCE_HIGH` confirmation.
+  - End trip and Edit checklist show the error on the odometer out, telling the user to check both readings, because a wrong odometer in can cause it too. End trip checks it on the phone before queuing a trip offline.
+  - Editing other fields of an existing trip over the limit still saves, because only changed readings are checked.
+  - Start after #356 is merged; both change the same forms.
+- **Acceptance criteria:**
+  - [ ] API tests: exactly 10,000.0 km asks for confirmation and saves once confirmed; 10,000.1 km is refused with and without `confirmWarnings`, both on completing a trip and on correcting either reading.
+  - [ ] API test: a saved trip over the limit can be corrected to a valid reading, and its other fields can be edited.
+  - [ ] Component tests: End trip and Edit checklist show the error with no confirm option and keep what was typed; an offline end trip over the limit isn't queued.
+  - [ ] TC-28.3, TC-30.1, and TC-42.1 are updated, and a new test case covers AC-28.4.
+- **Refs:** US-28, US-30, AC-28.3, AC-28.4, AC-30.1, AC-42.1, BR-29, BR-42, `completeChecklist`, `updateChecklist`.
+
 ## 4. Definition of done (every task)
 - Code follows the team standards. Typecheck, lint, tests, and build pass.
 - New logic has tests, including the test plan cases listed in its Refs. Affected Playwright specs pass.
@@ -1002,3 +1046,6 @@ The backend chain from T-0.2 to T-3.6 is the longest path. With more than one de
 | 0.16 | 2026-12-17 | Add T-8.3 so the checklist vehicle picker includes vehicles under repair or maintenance, under PRD v3.3. Approved by the dev on 2026-12-17. |
 | 0.17 | 2026-12-22 | Add T-8.4 and T-8.5 for top load compliance under PRD v3.4. Approved by the dev on 2026-12-22. |
 | 0.18 | 2026-12-22 | Add T-8.6 and T-8.7 for driver license renewals under PRD v3.5. Approved by the dev on 2026-12-22. |
+| 0.19 | 2026-12-23 | Add T-8.8 for the enhanced job order printout under PRD v3.6. Approved by the dev on 2026-12-23. |
+| 0.20 | 2026-12-27 | Add T-8.9 (#338) so odometer corrections no longer need a new photo, under PRD v3.8. Approved by the dev on 2026-12-23. |
+| 0.21 | 2026-12-27 | Add T-8.10 to refuse trips over 10,000 km, under PRD v3.9. Approved by the dev on 2026-12-27. |

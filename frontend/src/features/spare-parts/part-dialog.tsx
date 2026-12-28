@@ -4,6 +4,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import { describedBy, FormField } from '@/components/forms/form-field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -40,6 +44,7 @@ import {
   sources,
   units,
 } from './api';
+import { hasTypedChanges } from '@/lib/unsaved-changes';
 import type { SparePart } from './api';
 
 const SAVE_STEP = {
@@ -88,6 +93,26 @@ const EDIT_TUTORIAL: TutorialRegistration = {
   ],
 };
 
+/** Browsers may turn a textarea's line breaks into CRLF, or saved ones into LF. */
+function cleanText(value: unknown): string {
+  return String(value ?? '')
+    .replace(/\r\n?/g, '\n')
+    .trim();
+}
+
+function savedValues(part: SparePart): Record<string, unknown> {
+  return {
+    name: cleanText(part.name),
+    unit: part.unit,
+    source: part.source,
+    condition: part.condition,
+    minimumStock: part.minimumStock,
+    defaultVendorId: part.defaultVendor?.id ?? null,
+    remarks: cleanText(part.remarks) || null,
+    isActive: part.isActive,
+  };
+}
+
 export function PartDialog({
   part,
   csrfToken,
@@ -107,6 +132,16 @@ export function PartDialog({
   const [vendor, setVendor] = useState(part?.defaultVendor?.id ?? '');
   const tutorial = part ? EDIT_TUTORIAL : CREATE_TUTORIAL;
   const [active, setActive] = useState(part?.isActive ?? true);
+  // The part as opened: a refetch behind the dialog must not make untouched fields look edited.
+  const [opened] = useState(() => part && savedValues(part));
+  const [isTyped, setIsTyped] = useState(false);
+  const isChanged =
+    isTyped ||
+    unit !== (opened?.unit ?? '') ||
+    source !== (opened?.source ?? '') ||
+    condition !== (opened?.condition ?? '') ||
+    vendor !== (opened?.defaultVendorId ?? '') ||
+    active !== (opened?.isActive ?? true);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState('');
@@ -137,10 +172,10 @@ export function PartDialog({
     event.preventDefault();
     if (pending) return;
     const form = new FormData(event.currentTarget);
-    const name = String(form.get('name') ?? '').trim();
+    const name = cleanText(form.get('name'));
     const minimumStock =
       String(form.get('minimumStock') ?? '').trim() || '0.00';
-    const remarks = String(form.get('remarks') ?? '').trim();
+    const remarks = cleanText(form.get('remarks'));
     const issues: Record<string, string> = {};
     if (!name) issues.name = 'Enter the part name.';
     if (!unit) issues.unit = 'Choose a unit.';
@@ -152,21 +187,32 @@ export function PartDialog({
     setErrors(issues);
     setFailure('');
     if (Object.keys(issues).length) return;
+    const values = {
+      name,
+      unit,
+      source,
+      condition,
+      minimumStock,
+      defaultVendorId: vendor || null,
+      remarks: remarks || null,
+    };
+    const json = opened
+      ? Object.fromEntries(
+          Object.entries({ ...values, isActive: active }).filter(
+            ([key, value]) => value !== opened[key],
+          ),
+        )
+      : values;
+    if (opened && !Object.keys(json).length) {
+      close();
+      return;
+    }
     setPending(true);
     try {
       await getBrowserApi().request(part ? partPath(part.id) : partsPath, {
         method: part ? 'PATCH' : 'POST',
         csrfToken,
-        json: {
-          name,
-          unit,
-          source,
-          condition,
-          minimumStock,
-          defaultVendorId: vendor || null,
-          remarks: remarks || null,
-          ...(part ? { isActive: active } : {}),
-        },
+        json,
       });
       void cache.invalidateQueries({ queryKey: partsKey });
       toast.success(part ? 'Changes saved' : 'Spare part added');
@@ -248,6 +294,7 @@ export function PartDialog({
           noValidate
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => void save(event)}
+          onChange={(event) => setIsTyped(hasTypedChanges(event.currentTarget))}
         >
           <DialogBody>
             {failure && (
@@ -332,13 +379,12 @@ export function PartDialog({
             )}
           </DialogBody>
           <DialogFooter>
-            <Button variant="outline" disabled={pending} onClick={close}>
-              Cancel
-            </Button>
+            <CancelButton disabled={pending} onClick={close} />
             <Button type="submit" isPending={pending} data-tour="part-save">
               {part ? 'Save changes' : 'Add spare part'}
             </Button>
           </DialogFooter>
+          <UnsavedChanges when={isChanged} isSaving={pending} />
         </form>
       </DialogContent>
     </Dialog>

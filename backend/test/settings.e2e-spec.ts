@@ -126,6 +126,37 @@ it('saves the reminder window and send time and audits the change', async () => 
   });
 });
 
+it('accepts 18:00, the last send time (TC-13.5)', async () => {
+  const session = await sessionFor('ADMIN');
+  const response = await http()
+    .patch(settings)
+    .set(session)
+    .send({ reminderSendTime: '18:00' })
+    .expect(200);
+  expect(dataOf(response.body)).toMatchObject({ reminderSendTime: '18:00' });
+});
+
+it('treats a later time saved earlier as 18:00 (TC-13.5)', async () => {
+  await prisma.systemSettings.create({ data: { reminderSendTime: '20:00' } });
+  const session = await sessionFor('ADMIN');
+  const fetched = await http().get(settings).set(session).expect(200);
+  expect(dataOf(fetched.body)).toMatchObject({ reminderSendTime: '18:00' });
+  const patched = await http()
+    .patch(settings)
+    .set(session)
+    .send({ reminderWindowDays: 60 })
+    .expect(200);
+  expect(dataOf(patched.body)).toMatchObject({
+    reminderWindowDays: 60,
+    reminderSendTime: '18:00',
+  });
+  const event = await prisma.auditLog.findFirstOrThrow({
+    where: { action: 'settings.updated' },
+    orderBy: { createdAt: 'desc' },
+  });
+  expect(event.changes).toEqual({ reminderWindowDays: { from: 30, to: 60 } });
+});
+
 it.each([
   { reminderWindowDays: 0 },
   { reminderWindowDays: 181 },
@@ -134,6 +165,8 @@ it.each([
   { reminderSendTime: '07:15' },
   { reminderSendTime: '24:00' },
   { reminderSendTime: '7:00' },
+  { reminderSendTime: '18:30' },
+  { reminderSendTime: '23:30' },
   { lastReminderRun: null },
 ])('rejects invalid settings %j', async (body) => {
   const session = await sessionFor('ADMIN');
