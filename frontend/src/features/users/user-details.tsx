@@ -83,6 +83,7 @@ export function UserDetails({
       {error?.status === 404 && <EmptyState title="User not found" />}
       {user.isError && error?.status !== 404 && (
         <ErrorState
+          isWholePage
           retry={() => void user.refetch()}
           requestId={error?.requestId}
         />

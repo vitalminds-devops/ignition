@@ -102,6 +102,7 @@ function WithJobOrder({
   if (query.isLoadingError)
     return (
       <ErrorState
+        isWholePage
         retry={() => void query.refetch()}
         requestId={
           query.error instanceof ApiError ? query.error.requestId : undefined

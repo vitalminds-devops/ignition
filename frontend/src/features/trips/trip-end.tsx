@@ -154,7 +154,7 @@ function EndServerTrip({
     return trip.error instanceof ApiError && trip.error.status === 404 ? (
       <EndTripMessage title="Trip not found" />
     ) : (
-      <ErrorState retry={() => void trip.refetch()} />
+      <ErrorState isWholePage retry={() => void trip.refetch()} />
     );
   const isOpen =
     trip.data.status === 'OPEN' && trip.data.allowedActions.includes('update');

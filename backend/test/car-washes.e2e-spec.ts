@@ -656,6 +656,9 @@ it('replays the result of an old request that commits during the takeover (TC-42
     },
   });
   const retry = await prisma.$transaction(async (tx) => {
+    const [connection] = await tx.$queryRaw<
+      { pid: number }[]
+    >`SELECT pg_backend_pid() AS pid`;
     await tx.idempotencyKey.update({
       where: { id },
       data: { statusCode: 201, responseBody: { id: 'first-result' } },
@@ -665,8 +668,7 @@ it('replays the result of an old request that commits during the takeover (TC-42
       async () => {
         const blocked = await prisma.$queryRaw<unknown[]>`
         SELECT 1 FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'
-          AND query LIKE '%idempotency_keys%'`;
+        WHERE ${connection.pid}::integer = ANY (pg_blocking_pids(pid))`;
         expect(blocked).not.toEqual([]);
       },
       { timeout: 5_000 },

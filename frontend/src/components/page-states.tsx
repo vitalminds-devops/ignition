@@ -59,16 +59,20 @@ export function TitledState({
 export function ErrorState({
   retry,
   requestId,
+  isWholePage = false,
 }: {
   retry?: () => void;
   requestId?: string;
+  /** Set when the page shows no other main heading. */
+  isWholePage?: boolean;
 }) {
+  const Heading = isWholePage ? 'h1' : 'h2';
   return (
     <section className="mx-auto max-w-lg space-y-3 p-6">
       <Alert variant="destructive">
         <CircleAlert aria-hidden />
         <AlertTitle>
-          <h1>Something went wrong</h1>
+          <Heading>Something went wrong</Heading>
         </AlertTitle>
         {requestId && (
           <AlertDescription>Request ID {requestId}</AlertDescription>

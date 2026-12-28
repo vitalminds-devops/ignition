@@ -85,7 +85,7 @@ export function PartDetail({
     );
   }
   if (query.isLoadingError)
-    return <ErrorState retry={() => void query.refetch()} />;
+    return <ErrorState isWholePage retry={() => void query.refetch()} />;
   const part = query.data;
   return (
     <section className="min-w-0 space-y-6">

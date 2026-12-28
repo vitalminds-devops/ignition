@@ -96,6 +96,7 @@ export function FuelDetails({
       {error?.status === 404 && <EmptyState title="Fuel entry not found" />}
       {entry.isError && error?.status !== 404 && (
         <ErrorState
+          isWholePage
           retry={() => void entry.refetch()}
           requestId={error?.requestId}
         />

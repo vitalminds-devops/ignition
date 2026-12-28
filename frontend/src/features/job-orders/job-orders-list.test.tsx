@@ -20,13 +20,17 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function show(canApprove: boolean, params = ''): void {
+function show(
+  canApprove: boolean,
+  params = '',
+  list = vi.fn().mockResolvedValue({
+    data: [],
+    meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
+  }),
+): void {
   navigation.params = params;
   vi.mocked(getBrowserApi).mockReturnValue({
-    list: vi.fn().mockResolvedValue({
-      data: [],
-      meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
-    }),
+    list,
     request: vi.fn(),
     upload: vi.fn(),
   });
@@ -61,4 +65,15 @@ it('shows the list without tabs to someone who cannot approve (TC-UI-11)', async
   expect(await screen.findByText('No job orders yet.')).toBeTruthy();
   expect(screen.queryByRole('tab')).toBeNull();
   expect(screen.queryByRole('tabpanel')).toBeNull();
+});
+
+it('keeps one main heading when the list fails to load (TC-UI-11)', async () => {
+  show(false, '', vi.fn().mockRejectedValue(new Error('offline')));
+  expect(
+    await screen.findByRole('heading', {
+      level: 2,
+      name: 'Something went wrong',
+    }),
+  ).toBeTruthy();
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
 });

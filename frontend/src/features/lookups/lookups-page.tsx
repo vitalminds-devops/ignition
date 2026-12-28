@@ -427,6 +427,7 @@ function LookupList({
   if (values.isLoadingError)
     return (
       <ErrorState
+        isWholePage
         retry={() => void values.refetch()}
         requestId={
           values.error instanceof ApiError ? values.error.requestId : undefined
