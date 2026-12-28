@@ -44,8 +44,8 @@ The `1.0.0` release baseline is recorded in the [`v1.0.0` tag](https://github.co
 | Tech design | [tech-design.md](tech-design.md) | Approved | 0.15 | 2026-12-28 |
 | Data model | [data-model.md](data-model.md) | Approved | 0.5 | 2026-12-28 |
 | API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.6 | 2026-12-28 |
-| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.8 | 2026-12-28 |
-| Test plan | [test-plan.md](test-plan.md) | Approved | 0.7 | 2026-12-28 |
+| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.9 | 2026-12-28 |
+| Test plan | [test-plan.md](test-plan.md) | Approved | 0.8 | 2026-12-28 |
 | Build plan | [build-plan.md](build-plan.md) | Approved | 0.21 | 2026-12-27 |
 
 Statuses progress from Not started to Draft to Approved. Standalone edits to an Approved document return it to Draft for review. Release entries retain the status of the document because the task PRs approved the changes.

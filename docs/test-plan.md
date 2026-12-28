@@ -1,6 +1,6 @@
 # Test plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.7 · Updated 2026-12-28 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
+> Status: Approved · Version 0.8 · Updated 2026-12-28 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
 
 ## 1. Strategy
 | Level | Tool | Scope | When it runs |
@@ -819,3 +819,4 @@ Review `Ignition CI` on PRs to `development`, `staging`, and `main` before mergi
 | 0.7 | 2026-12-28 | Extend TC-UI-12 for failed background refreshes (#414). |
 | 0.7 | 2026-12-28 | Extend TC-UI-12 for the question around a save (#415). |
 | 0.7 | 2026-12-28 | Update AC-39.4, TC-39.4, and TC-UI-11 (#418). |
+| 0.8 | 2026-12-28 | Add TC-UI-13 (#423). |
