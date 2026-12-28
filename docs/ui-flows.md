@@ -122,7 +122,7 @@ app/
 ### `/change-password` and `/profile`
 - Roles: any signed-in user
 - Data: `GET /auth/me` · Actions: `POST /auth/password`; profile also `PATCH /auth/profile`
-- States: change-password, when forced, shows "Set a new password to continue" and has no navigation. WRONG_CURRENT_PASSWORD shows on its field.
+- States: change-password, when forced, shows "Set a new password to continue" and has no navigation. WRONG_CURRENT_PASSWORD shows on its field and moves focus there. Profile sends only the changed fields, so it never undoes someone else's change to another field.
 - Profile layout: page header (title and one-line description), then three cards: Person (first, middle, and last name in one row, job title at half width, Save profile); Sign-in (`DetailCard` rows for username, role, department, and a Change password button that opens `/change-password`); Appearance (Light, Dark, System; the selected one is outlined).
 - Components: Card, DetailCard, Form, Input (password with show/hide), Button
 - Stories: US-02, AC-02.3
@@ -907,7 +907,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Every input has a visible label, and errors are tied to their field with `aria-describedby` and announced.
   - Focus is visible and dialogs trap focus. The inspection ToggleGroups work by keyboard and screen reader ("Brakes: Good, selected").
   - Contrast meets WCAG 2.1 AA.
-  - New trip and End trip keep their main heading while loading and when there is nothing to fill in. A table that scrolls sideways can be scrolled by keyboard.
+  - New trip, End trip, a trip's page, and Edit trip keep their main heading while loading and when there is nothing to show or fill in. A table that scrolls sideways can be scrolled by keyboard.
   - Playwright with axe runs on sign-in, checklist, car wash, fuel entry, and job order flows.
   - Review the office layouts at 1280 px and narrower widths. Review the driver layouts at 320 px and on the planned Android and iPhone viewports, including upload failure, save retry, and the sticky action bar with the keyboard open.
 - **Formatting (NFR-12):** dates like "24 Nov 2026" (Asia/Manila), money as "₱1,234.50", liters to 3 decimals, odometer as "48,231.5 km".

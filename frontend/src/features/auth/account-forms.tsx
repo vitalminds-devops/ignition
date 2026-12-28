@@ -14,6 +14,7 @@ import type {
   UseFormSetError,
 } from 'react-hook-form';
 import { toast } from 'sonner';
+import type { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import {
@@ -36,6 +37,8 @@ import { allowLeaving } from '@/lib/unsaved-changes';
 import { loginSchema, passwordSchema, profileSchema } from './schemas';
 import { loginPath, signedInDestination } from './session';
 import type { Session } from './session';
+
+type ProfileValues = z.infer<typeof profileSchema>;
 
 const PASSWORD_TUTORIAL = [
   {
@@ -325,7 +328,8 @@ export function PasswordForm({
       noValidate
       onSubmit={form.handleSubmit((input) => change.mutate(input))}
     >
-      <fieldset disabled={change.isPending} className={authFieldset}>
+      {/* Not disabled while saving: a disabled field can't take focus when its error arrives. */}
+      <fieldset className={authFieldset}>
         <FormError message={errors.root?.message} />
         <div data-tour="password-current">
           <Field
@@ -391,21 +395,19 @@ export function ProfileForm({ session }: { session: Session }) {
       jobTitle: user.jobTitle ?? '',
     },
   });
+  const { errors, isDirty, dirtyFields } = form.formState;
   const save = useMutation({
-    mutationFn: (values: {
-      firstName: string;
-      middleName: string;
-      lastName: string;
-      jobTitle: string;
-    }) =>
+    mutationFn: (values: ProfileValues) =>
       getBrowserApi().request('/auth/profile', {
         method: 'PATCH',
         csrfToken,
-        json: {
-          ...values,
-          middleName: values.middleName || null,
-          jobTitle: values.jobTitle || null,
-        },
+        json: Object.fromEntries(
+          Object.entries({
+            ...values,
+            middleName: values.middleName || null,
+            jobTitle: values.jobTitle || null,
+          }).filter(([key]) => dirtyFields[key as keyof ProfileValues]),
+        ),
       }),
     onSuccess: (_, values) => {
       form.reset(values);
@@ -420,11 +422,12 @@ export function ProfileForm({ session }: { session: Session }) {
         'jobTitle',
       ]),
   });
-  const { errors } = form.formState;
   return (
     <form
       noValidate
-      onSubmit={form.handleSubmit((input) => save.mutate(input))}
+      onSubmit={form.handleSubmit((input) => {
+        if (isDirty) save.mutate(input);
+      })}
     >
       <fieldset disabled={save.isPending} className="min-w-0 space-y-6">
         <FormError message={errors.root?.message} />
@@ -472,7 +475,7 @@ export function ProfileForm({ session }: { session: Session }) {
           {save.isPending ? 'Saving profile…' : 'Save profile'}
         </Button>
       </fieldset>
-      <UnsavedChanges when={form.formState.isDirty} />
+      <UnsavedChanges when={isDirty} />
     </form>
   );
 }

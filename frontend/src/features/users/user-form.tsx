@@ -205,7 +205,8 @@ export function UserForm({
           <AlertDescription>{errorMessage}</AlertDescription>
         </Alert>
       )}
-      <fieldset disabled={isSubmitting} className="grid min-w-0 gap-8">
+      {/* Not disabled while saving: a disabled field can't take focus when its error arrives. */}
+      <fieldset className="grid min-w-0 gap-8">
         <legend className="sr-only">Account details</legend>
         <AccessSection form={form} user={user} preset={driver} />
         <PersonSection form={form} user={user} />
