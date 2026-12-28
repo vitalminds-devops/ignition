@@ -147,7 +147,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 | read/create/update Checklist, CarWash | ✓ | read | ✓ | read | own (see below) |
 | read Dashboard | ✓ | ✓ | ✓ | ✓ | – |
 | read History (change history of vehicles, drivers, job orders, spare parts) | ✓ | ✓ | ✓ | ✓ | – |
-| export Report | all | all | JO, parts, stock ledger, checklists, car wash (AC-39.4) | all | – |
+| export Report | all | all | JO list, JO with materials, parts, stock ledger, checklists, car wash (AC-39.4) | all | – |
 | read license images and full license numbers | ✓ | ✓ | – | – | – |
 
 - **Ownership rules (conditions, not `if`s):**
