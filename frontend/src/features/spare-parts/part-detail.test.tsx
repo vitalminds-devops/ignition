@@ -64,3 +64,26 @@ it.each([
   expect(value('Remarks')?.textContent).toBe(shown);
   expect(value('Remarks')).toHaveClass('whitespace-pre-wrap');
 });
+
+it('makes the error the main heading when the part fails to load (TC-UI-11)', async () => {
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: vi.fn(),
+    request: vi.fn().mockRejectedValue(new Error('offline')),
+    upload: vi.fn(),
+  });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <PartDetail id="p1" csrfToken="csrf" canEdit={false} canRecord={false} />
+    </QueryClientProvider>,
+  );
+  expect(
+    await screen.findByRole('heading', {
+      level: 1,
+      name: 'Something went wrong',
+    }),
+  ).toBeInTheDocument();
+});

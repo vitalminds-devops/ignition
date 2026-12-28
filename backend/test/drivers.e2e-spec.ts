@@ -332,6 +332,9 @@ it('names the license number when another save takes it first (TC-25.2)', async 
   for (const { number, send } of requests) {
     const refused = await prisma.$transaction(
       async (tx) => {
+        const [connection] = await tx.$queryRaw<
+          { pid: number }[]
+        >`SELECT pg_backend_pid() AS pid`;
         await createDriver(tx as typeof prisma, { licenseNumber: number });
         const pending = Promise.resolve(send());
         // The save passed its own check and now waits for this one to commit.
@@ -339,8 +342,7 @@ it('names the license number when another save takes it first (TC-25.2)', async 
           async () => {
             const blocked = await prisma.$queryRaw<unknown[]>`
             SELECT 1 FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock'
-              AND query LIKE '%drivers%'`;
+            WHERE ${connection.pid}::integer = ANY (pg_blocking_pids(pid))`;
             expect(blocked).not.toEqual([]);
           },
           { timeout: 5_000 },

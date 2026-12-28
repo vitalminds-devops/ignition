@@ -83,6 +83,7 @@ export function DriverDetails({
       {error?.status === 404 && <EmptyState title="Driver not found" />}
       {driver.isError && error?.status !== 404 && (
         <ErrorState
+          isWholePage
           retry={() => void driver.refetch()}
           requestId={error?.requestId}
         />

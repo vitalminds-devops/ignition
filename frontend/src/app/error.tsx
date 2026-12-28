@@ -5,7 +5,7 @@ import { ErrorState } from '@/components/page-states';
 export default function PageError({ reset }: { reset: () => void }) {
   return (
     <main id="main-content" className="p-6">
-      <ErrorState retry={reset} />
+      <ErrorState isWholePage retry={reset} />
     </main>
   );
 }

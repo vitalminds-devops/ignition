@@ -80,7 +80,7 @@ export function DriverHome({ now = new Date() }: { now?: Date }): JSX.Element {
       </div>
     );
   if (context.isError)
-    return <ErrorState retry={() => void context.refetch()} />;
+    return <ErrorState isWholePage retry={() => void context.refetch()} />;
   return (
     <div className="space-y-8">
       {/* Registered once loaded, recent trips included: steps whose targets are missing at start are dropped. */}

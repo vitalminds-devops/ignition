@@ -73,6 +73,7 @@ function VehicleLoader({
       {error?.status === 404 && <EmptyState title="Vehicle not found" />}
       {vehicle.isError && error?.status !== 404 && (
         <ErrorState
+          isWholePage
           retry={() => void vehicle.refetch()}
           requestId={error?.requestId}
         />
