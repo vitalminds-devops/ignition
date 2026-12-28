@@ -394,6 +394,7 @@ app/
   Below that, the 5 recent trips.
 - Outbox (US-43, AC-43.4): when the signed-in driver has entries on the phone, a card above the trip button shows "{n} waiting to send" and "{n} need attention"; each opens `/m/outbox`. Hidden when both are zero.
 - Offline (AC-42.6): the assigned vehicle and open trip come from the copy saved on the last online visit.
+- The registration and insurance rows show skeletons while the vehicle loads and "—" when it can't, so the trip button never moves.
 - Empty: no assigned vehicle → "No vehicle assigned. You can still start a trip with an available vehicle."
 - Install (iOS Safari, not added to the home screen): a dismissible card above the vehicle card, "Install Ignition: tap Share, then Add to Home Screen." Hidden in the installed app and on other browsers; Chrome on Android offers its own install prompt.
 - Components: Card, Button (lg, full width), Badge
