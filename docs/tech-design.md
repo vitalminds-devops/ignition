@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Draft · Version 0.15 · Updated 2026-12-28 · Owner: nodexmon · Based on PRD v3.1
+> Status: Approved · Version 0.15 · Updated 2026-12-28 · Owner: nodexmon · Based on PRD v3.1
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).

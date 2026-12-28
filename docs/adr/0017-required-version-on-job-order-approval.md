@@ -1,6 +1,6 @@
 # 0017. Require the seen version when approving a job order
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 
 ## Context
