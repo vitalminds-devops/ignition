@@ -41,7 +41,7 @@ The `1.0.0` release baseline is recorded in the [`v1.0.0` tag](https://github.co
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
 | PRD | [prd.md](prd.md) | Approved | 3.10 | 2026-12-28 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.14 | 2026-12-28 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.15 | 2026-12-28 |
 | Data model | [data-model.md](data-model.md) | Approved | 0.5 | 2026-12-28 |
 | API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.6 | 2026-12-28 |
 | UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.8 | 2026-12-28 |
@@ -81,6 +81,7 @@ Statuses progress from Not started to Draft to Approved. Standalone edits to an 
 | [0014](adr/0014-pdf-lib-receipt-pages.md) | pdf-lib for receipt pages in the job order printout | Accepted; page assembly superseded by 0015 |
 | [0015](adr/0015-pdfmake-receipt-frames.md) | pdfmake lays out receipt pages; pdf-lib only embeds PDF receipts | Accepted |
 | [0016](adr/0016-r2-backups-of-minio-uploads.md) | Back up MinIO uploads and keep the off-site copies in Cloudflare R2 | Accepted |
+| [0017](adr/0017-required-version-on-job-order-approval.md) | Require the seen version when approving a job order | Accepted |
 
 ## Change requests
 Client requests made after planning, one row each, logged by `/change-request`. Decisions: Already covered, Accepted, Later, Declined, Ask the client.
