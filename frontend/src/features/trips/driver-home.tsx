@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { ComplianceState } from '@/features/compliance/api';
 import { ComplianceStateBadge } from '@/features/compliance/compliance-badge';
 import { endTripHref, findOpenTrip } from '@/features/outbox/open-trip';
 import type { OpenTrip } from '@/features/outbox/open-trip';
@@ -197,6 +198,10 @@ function AssignedVehicle({ vehicle }: { vehicle: VehicleChoice | null }) {
       </Card>
     );
   const compliance = details.data?.compliance;
+  const paper = (state?: ComplianceState) => {
+    if (state) return <ComplianceStateBadge state={state} />;
+    return details.isLoading ? <Skeleton className="h-5 w-32" /> : '—';
+  };
   return (
     <Card data-tour="home-vehicle">
       <CardContent className="space-y-3">
@@ -205,18 +210,13 @@ function AssignedVehicle({ vehicle }: { vehicle: VehicleChoice | null }) {
         <p>
           {vehicle.brand} {vehicle.model}
         </p>
-        {compliance && (
-          <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
-            <dt className="text-muted-foreground">Registration</dt>
-            <dd>
-              <ComplianceStateBadge state={compliance.registration} />
-            </dd>
-            <dt className="text-muted-foreground">Insurance</dt>
-            <dd>
-              <ComplianceStateBadge state={compliance.insurance} />
-            </dd>
-          </dl>
-        )}
+        {/* Rows as tall as a badge, on one line at 320 px, so the trip button below never moves under a tap (#423). */}
+        <dl className="grid auto-rows-[minmax(--spacing(6.5),auto)] grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 max-[359px]:text-sm">
+          <dt className="text-muted-foreground">Registration</dt>
+          <dd className="flex">{paper(compliance?.registration)}</dd>
+          <dt className="text-muted-foreground">Insurance</dt>
+          <dd className="flex">{paper(compliance?.insurance)}</dd>
+        </dl>
       </CardContent>
     </Card>
   );
