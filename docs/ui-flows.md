@@ -1,6 +1,6 @@
 # UI pages and flows: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.8 · Updated 2026-12-28 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
+> Status: Approved · Version 0.9 · Updated 2026-12-28 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
@@ -1165,3 +1165,4 @@ None.
 | 0.8 | 2026-12-28 | Keep loaded data and any open form when a background refresh fails (§6, #414). |
 | 0.8 | 2026-12-28 | Describe when the unsaved changes question appears around a save and on Change password (§6, #415). |
 | 0.8 | 2026-12-28 | Keep one main heading after a failed load (§6, #418). |
+| 0.9 | 2026-12-28 | Keep the registration and insurance rows on the driver Home while the vehicle loads and when it fails, so the trip button never moves (#423). |
