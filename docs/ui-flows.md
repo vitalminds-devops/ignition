@@ -1,6 +1,6 @@
 # UI pages and flows: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.8 · Updated 2026-12-28 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
+> Status: Approved · Version 0.9 · Updated 2026-12-28 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
@@ -394,6 +394,7 @@ app/
   Below that, the 5 recent trips.
 - Outbox (US-43, AC-43.4): when the signed-in driver has entries on the phone, a card above the trip button shows "{n} waiting to send" and "{n} need attention"; each opens `/m/outbox`. Hidden when both are zero.
 - Offline (AC-42.6): the assigned vehicle and open trip come from the copy saved on the last online visit.
+- The registration and insurance rows show skeletons while the vehicle loads and "—" when it can't, so the trip button never moves.
 - Empty: no assigned vehicle → "No vehicle assigned. You can still start a trip with an available vehicle."
 - Install (iOS Safari, not added to the home screen): a dismissible card above the vehicle card, "Install Ignition: tap Share, then Add to Home Screen." Hidden in the installed app and on other browsers; Chrome on Android offers its own install prompt.
 - Components: Card, Button (lg, full width), Badge
@@ -1164,3 +1165,4 @@ None.
 | 0.8 | 2026-12-28 | Keep loaded data and any open form when a background refresh fails (§6, #414). |
 | 0.8 | 2026-12-28 | Describe when the unsaved changes question appears around a save and on Change password (§6, #415). |
 | 0.8 | 2026-12-28 | Keep one main heading after a failed load (§6, #418). |
+| 0.9 | 2026-12-28 | Keep the registration and insurance rows on the driver Home while the vehicle loads and when it fails, so the trip button never moves (#423). |

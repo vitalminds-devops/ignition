@@ -1,6 +1,6 @@
 # Test plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.7 · Updated 2026-12-28 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
+> Status: Approved · Version 0.8 · Updated 2026-12-28 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
 
 ## 1. Strategy
 | Level | Tool | Scope | When it runs |
@@ -570,6 +570,7 @@ Shared controls (T-7.1) are tested with sample page, form, confirmation, and imm
 | TC-UI-10 | US-33, US-36 | FE unit | Edit Dialogs for spare parts, vendors, and mechanics send only the changed fields, with an emptied field as null, even when the part was updated while its Dialog was open; saving with no changes closes the Dialog without a request. Profile also sends only the changed fields, and nothing without a change |
 | TC-UI-11 | NFR-10 | FE unit, E2E | The hidden fuel chart takes no keyboard focus; the job order tabs control the panel with the list; the scrolling materials table takes keyboard focus and has a name; New trip, End trip, a trip's page, and Edit trip keep their main heading while loading and when there is nothing to show or fill in; a taken username and a wrong current password take focus; New car wash has a main heading; a page has one main heading after a failed load |
 | TC-UI-12 | NFR-11 | FE unit, E2E | With unsaved changes in an office or driver form, closing its Dialog or Sheet (Escape, Close, Cancel), a link, Back, plate search, and sign-out ask "Discard your changes?", and a reload shows the browser's own warning; Keep editing keeps the values. Nothing asks when nothing was changed, after a save, or after the entry went to the Outbox, and discarding completes the action. A failed background refresh keeps an open form and its values. Leaving the page while a save is running asks, and a rename on Lookups survives a change to another value |
+| TC-UI-13 | US-28, NFR-11 | FE unit | The driver Home keeps the registration and insurance rows while the vehicle loads and when it fails, so the trip button stays in place |
 | TC-ANON-01 | NFR-08, BR-41 | API | Anonymizing an inactive driver with a current, a voided, and an edited entry deletes every entry's front and back images and the replaced ones; the entries stay with `front` and `back` null, and `GET /files/{id}` returns 404 for each deleted image |
 | TC-LOG-01 | NFR-03 | API | Logs from a sign-in and a driver create contain no password, cookie, name, contact number, or license number (pino redact) |
 
@@ -818,3 +819,4 @@ Review `Ignition CI` on PRs to `development`, `staging`, and `main` before mergi
 | 0.7 | 2026-12-28 | Extend TC-UI-12 for failed background refreshes (#414). |
 | 0.7 | 2026-12-28 | Extend TC-UI-12 for the question around a save (#415). |
 | 0.7 | 2026-12-28 | Update AC-39.4, TC-39.4, and TC-UI-11 (#418). |
+| 0.8 | 2026-12-28 | Add TC-UI-13 (#423). |
