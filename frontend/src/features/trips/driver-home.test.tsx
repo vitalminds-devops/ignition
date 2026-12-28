@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DriverUserProvider } from '@/features/outbox/driver-user';
 import { saveOfflineCopy } from '@/features/outbox/offline-copy';
@@ -50,13 +50,15 @@ function show(
   context: NewTripContext,
   trips: TripSummary[] = [trip],
   entries: QueuedEntry[] = [],
+  vehicleReply?: () => Promise<unknown>,
 ) {
   vi.mocked(outboxStore.list).mockResolvedValue(entries);
   vi.mocked(saveOfflineCopy).mockResolvedValue();
   const request = vi.fn().mockImplementation((path: string) =>
     path === '/checklists/new-context'
       ? Promise.resolve(context)
-      : Promise.resolve({
+      : (vehicleReply?.() ??
+        Promise.resolve({
           ...vehicle,
           compliance: {
             overall: 'EXPIRED',
@@ -71,7 +73,7 @@ function show(
               daysLeft: 211,
             },
           },
-        }),
+        })),
   );
   const list = vi.fn().mockResolvedValue({
     data: trips,
@@ -108,6 +110,22 @@ it('offers Start trip with the assigned vehicle and its papers', async () => {
   expect(await screen.findByText('Expired 24 Nov 2026')).toBeTruthy();
   expect(screen.getByText('Valid to 30 Jun 2027')).toBeTruthy();
   expect(screen.getByRole('link', { name: /Calapan Port/ })).toBeTruthy();
+});
+
+// The rows keep their place so the trip button below never moves under a tap (#423).
+it.each([
+  ['while its papers load', () => new Promise<never>(() => {}), 0],
+  [
+    'when its papers fail to load',
+    () => Promise.reject(new Error('offline')),
+    2,
+  ],
+])('keeps the paper rows %s', async (_, vehicleReply, dashes) => {
+  show(noOpenTrip, [], [], vehicleReply);
+  await screen.findByRole('link', { name: 'Start trip' });
+  expect(screen.getByText('Registration')).toBeTruthy();
+  expect(screen.getByText('Insurance')).toBeTruthy();
+  await waitFor(() => expect(screen.queryAllByText('—')).toHaveLength(dashes));
 });
 
 it('offers End trip for an open trip and flags it Overdue after 24 hours', async () => {
