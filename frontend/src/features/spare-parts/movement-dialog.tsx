@@ -600,7 +600,7 @@ export function MovementForm({
           Save movement
         </Button>
       </DialogFooter>
-      <UnsavedChanges when={isChanged && !pending} />
+      <UnsavedChanges when={isChanged} isSaving={pending} />
     </form>
   );
 }

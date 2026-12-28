@@ -188,7 +188,7 @@ export function LicenseForm({
         license ? driverLicenseUrl(license.id) : driverLicensesUrl(driverId),
         { method: license ? 'PATCH' : 'POST', csrfToken, json },
       );
-      await refreshDriverLicenses(queryClient, driverId);
+      void refreshDriverLicenses(queryClient, driverId);
       toast.success(license ? 'License saved' : 'Renewed license added');
       onDone();
     } catch (error) {

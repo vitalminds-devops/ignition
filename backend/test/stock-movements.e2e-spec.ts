@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Prisma } from '#src/generated/prisma/client.js';
 import { createLookupValue } from './factories/lookup-value.factory.js';
 import { createUser } from './factories/user.factory.js';
@@ -479,4 +479,50 @@ it('rolls back all job-order material issues when any part is short', async () =
     where: { id: first.id },
   });
   expect(snapshot.currentStock.toFixed(2)).toBe('2.00');
+});
+
+it('takes the vehicle before the part when recording a return, like a job order completion (#415)', async () => {
+  const [part, vehicle, session] = await Promise.all([
+    partFixture(),
+    createCompanyVehicle(prisma),
+    sessionFor(),
+  ]);
+  const move = (body: object) =>
+    http()
+      .post(movements)
+      .set(session)
+      .send({
+        sparePartId: part.id,
+        quantity: '1.00',
+        movementDate,
+        ...body,
+      });
+  await move({ type: 'RECEIVED', unitPrice: '10.00' }).expect(201);
+  await move({ type: 'ISSUED', vehicleId: vehicle.id }).expect(201);
+
+  const { pending } = await prisma.$transaction(async (tx) => {
+    const [connection] = await tx.$queryRaw<{ pid: number }[]>`
+      SELECT pg_backend_pid() AS pid
+    `;
+    await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${vehicle.id}::uuid FOR UPDATE`;
+    const pending = move({ type: 'RETURNED', vehicleId: vehicle.id }).then(
+      (response) => response,
+    );
+    await vi.waitFor(
+      async () => {
+        const [result] = await prisma.$queryRaw<{ waiting: boolean }[]>`
+          SELECT EXISTS (
+            SELECT FROM pg_stat_activity AS activity
+            WHERE ${connection.pid}::integer = ANY (pg_blocking_pids(activity.pid))
+          ) AS waiting
+        `;
+        expect(result.waiting).toBe(true);
+      },
+      { timeout: 2_000 },
+    );
+    // Fails if the waiting return already holds the part.
+    await tx.$queryRaw`SELECT id FROM spare_parts WHERE id = ${part.id}::uuid FOR UPDATE NOWAIT`;
+    return { pending };
+  });
+  expect((await pending).status).toBe(201);
 });

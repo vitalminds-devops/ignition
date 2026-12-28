@@ -371,7 +371,7 @@ function PeriodFormFields({
           json: period ? fields : { type, ...fields },
         },
       );
-      await Promise.all([
+      void Promise.all([
         queryClient.invalidateQueries({
           queryKey: complianceKeys.periods(vehicleId),
         }),

@@ -19,14 +19,21 @@ import { addGuard, askBeforeLeaving, LeaveScope } from '@/lib/unsaved-changes';
  * Put it in a form, inside its Dialog if it has one. While `when` is true, closing
  * the Dialog, following a link, Back, and reload ask before the changes are discarded.
  */
-export function UnsavedChanges({ when }: { when: boolean }): JSX.Element {
+export function UnsavedChanges({
+  when,
+  isSaving = false,
+}: {
+  when: boolean;
+  /** For a Dialog that won't close while it saves: leaving the page still asks, closing doesn't. */
+  isSaving?: boolean;
+}): JSX.Element {
   const scope = useContext(LeaveScope);
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const opener = useRef<Element | null>(null);
   useEffect(() => {
     if (!when) return;
     const removeGuard = addGuard({
-      scope,
+      scope: isSaving ? '' : scope,
       ask: (next) => {
         opener.current = document.activeElement;
         setLeave(() => next);
@@ -37,7 +44,7 @@ export function UnsavedChanges({ when }: { when: boolean }): JSX.Element {
       // A save closed the question, so later edits must not reopen it.
       setLeave(null);
     };
-  }, [when, scope]);
+  }, [when, scope, isSaving]);
   return (
     <AlertDialog
       open={!!leave}

@@ -322,7 +322,7 @@ export function PasswordForm({
       ]);
     },
   });
-  const { errors } = form.formState;
+  const { errors, dirtyFields } = form.formState;
   return (
     <form
       noValidate
@@ -372,7 +372,10 @@ export function PasswordForm({
           {change.isPending ? 'Saving password…' : 'Save password'}
         </Button>
       </fieldset>
-      <UnsavedChanges when={form.formState.isDirty} />
+      {/* Not the current password: a browser can fill it in by itself. */}
+      <UnsavedChanges
+        when={!!(dirtyFields.newPassword || dirtyFields.confirmPassword)}
+      />
     </form>
   );
 }

@@ -36,6 +36,15 @@ function Plate() {
   );
 }
 
+function VehiclesLink(props: { onClick: React.MouseEventHandler }) {
+  return (
+    // eslint-disable-next-line @next/next/no-html-link-for-pages -- a plain link is enough here
+    <a href="/vehicles" {...props}>
+      Vehicles
+    </a>
+  );
+}
+
 function PlateDialog() {
   const [open, setOpen] = useState(true);
   return (
@@ -96,10 +105,7 @@ it('asks before a link leaves a page form, then follows it (TC-UI-12)', async ()
   const followed = vi.fn((event: React.MouseEvent) => event.preventDefault());
   render(
     <>
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a plain link is enough here */}
-      <a href="/vehicles" onClick={followed}>
-        Vehicles
-      </a>
+      <VehiclesLink onClick={followed} />
       <Plate />
     </>,
   );
@@ -215,5 +221,29 @@ it('leaves without a second warning after Discard, and guards the next form agai
   expect(canReload()).toBe(true);
   unmount();
   render(<UnsavedChanges when />);
+  expect(canReload()).toBe(false);
+});
+
+it('ignores Escape while a dialog saves, but asks before a link leaves (TC-UI-12)', async () => {
+  const followed = vi.fn((event: React.MouseEvent) => event.preventDefault());
+  // As in the save dialogs, which stay open until the save ends.
+  const onOpenChange = vi.fn();
+  render(
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogTitle>New spare part</DialogTitle>
+        <DialogDescription>Add a part.</DialogDescription>
+        <VehiclesLink onClick={followed} />
+        <UnsavedChanges when isSaving />
+      </DialogContent>
+    </Dialog>,
+  );
+  await userEvent.keyboard('{Escape}');
+  expect(question()).toBeNull();
+  expect(onOpenChange).toHaveBeenCalledOnce();
+
+  await userEvent.click(screen.getByRole('link', { name: 'Vehicles' }));
+  expect(question()).toBeInTheDocument();
+  expect(followed).not.toHaveBeenCalled();
   expect(canReload()).toBe(false);
 });

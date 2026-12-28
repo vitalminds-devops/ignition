@@ -180,7 +180,7 @@ function LicenseRow({
       csrfToken,
       json: { reason },
     });
-    await refreshDriverLicenses(queryClient, license.driverId);
+    void refreshDriverLicenses(queryClient, license.driverId);
     toast.success('License voided');
   }
 

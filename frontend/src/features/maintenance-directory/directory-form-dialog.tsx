@@ -289,7 +289,7 @@ export function DirectoryFormDialog({
               {record ? 'Save changes' : 'Add ' + singular}
             </Button>
           </DialogFooter>
-          <UnsavedChanges when={isDirty && !isSubmitting} />
+          <UnsavedChanges when={isDirty} isSaving={isSubmitting} />
         </form>
       </DialogContent>
     </Dialog>

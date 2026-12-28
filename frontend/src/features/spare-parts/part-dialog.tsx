@@ -384,7 +384,7 @@ export function PartDialog({
               {part ? 'Save changes' : 'Add spare part'}
             </Button>
           </DialogFooter>
-          <UnsavedChanges when={isChanged && !pending} />
+          <UnsavedChanges when={isChanged} isSaving={pending} />
         </form>
       </DialogContent>
     </Dialog>

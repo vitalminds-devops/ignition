@@ -211,7 +211,7 @@ function AssignForm({
       json,
       csrfToken,
     });
-    await queryClient.invalidateQueries({ queryKey: assignmentKeys.all });
+    void queryClient.invalidateQueries({ queryKey: assignmentKeys.all });
     void queryClient.invalidateQueries({ queryKey: ['drivers'] });
     void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
     toast.success(

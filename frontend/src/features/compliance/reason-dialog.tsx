@@ -133,7 +133,7 @@ export function ReasonDialog({
             {confirmLabel}
           </Button>
         </DialogFooter>
-        <UnsavedChanges when={reason !== '' && !isPending} />
+        <UnsavedChanges when={reason !== ''} isSaving={isPending} />
       </DialogContent>
     </Dialog>
   );

@@ -361,7 +361,7 @@ export function AddInvoiceDialog({
               Add invoice
             </Button>
           </DialogFooter>
-          <UnsavedChanges when={invoice !== '' && !isPending} />
+          <UnsavedChanges when={invoice !== ''} isSaving={isPending} />
         </form>
       </DialogContent>
     </Dialog>

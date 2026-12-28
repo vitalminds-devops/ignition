@@ -278,3 +278,15 @@ it('asks before a filled renewal is discarded (TC-UI-12)', async () => {
   );
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+it('closes as soon as a void is saved, before the list refreshes (TC-UI-12)', async () => {
+  show([currentLicense]);
+  const current = await entry('10 Jan 2034');
+  list.mockReturnValue(new Promise(() => undefined));
+  request.mockResolvedValue(currentLicense);
+  await userEvent.click(current.getByRole('button', { name: 'Void' }));
+  await userEvent.type(screen.getByLabelText('Reason'), 'Wrong year');
+  await userEvent.click(screen.getByRole('button', { name: /^Void/ }));
+  await vi.waitFor(() => expect(request).toHaveBeenCalled());
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});

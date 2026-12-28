@@ -101,8 +101,10 @@ it('leaves after a password change without a warning (TC-UI-12)', async () => {
     screen.getByLabelText('Current password'),
     'old-test-value',
   );
-  expect(canReload()).toBe(false);
+  // A browser can fill this one in, so on its own it isn't a change (#415).
+  expect(canReload()).toBe(true);
   await userEvent.type(screen.getByLabelText('New password'), 'new-test-value');
+  expect(canReload()).toBe(false);
   await userEvent.type(
     screen.getByLabelText('Confirm new password'),
     'new-test-value',

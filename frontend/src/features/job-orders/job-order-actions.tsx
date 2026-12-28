@@ -326,6 +326,7 @@ export function useTransition(
     json: Record<string, string> = action === 'approve'
       ? { expectedUpdatedAt: seenVersion.current ?? order.updatedAt }
       : {},
+    onSaved?: () => void,
   ): Promise<'done' | 'changed'> {
     try {
       await getBrowserApi().request<JobOrder>(
@@ -343,6 +344,7 @@ export function useTransition(
       }
       throw error;
     }
+    onSaved?.();
     toast.success(`${order.number} ${SUCCESS[action]}`);
     await refresh();
     return 'done';
@@ -712,6 +714,7 @@ export function TransitionDialog({
     lines: string[];
   } | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   const fieldId = 'transition-' + spec.field.name;
 
   async function confirm(): Promise<void> {
@@ -732,7 +735,9 @@ export function TransitionDialog({
     setProblem(null);
     setIsPending(true);
     try {
-      const result = await run(action, { [spec.field.name]: trimmed });
+      const result = await run(action, { [spec.field.name]: trimmed }, () =>
+        setIsSaved(true),
+      );
       if (action === 'complete' && result === 'done')
         sessionStorage.removeItem(completionDraftKey);
       onClose();
@@ -863,7 +868,10 @@ export function TransitionDialog({
             {spec.confirmLabel}
           </Button>
         </DialogFooter>
-        <UnsavedChanges when={value !== opened && !isPending} />
+        <UnsavedChanges
+          when={value !== opened && !isSaved}
+          isSaving={isPending}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -75,7 +75,7 @@ export function ChangeNumberDialog({
       { method: 'POST', json, csrfToken },
     );
     toast.success(`${saved.number} saved.`);
-    await queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
+    void queryClient.invalidateQueries({ queryKey: jobOrderKeys.all });
     onClose();
   }
 
@@ -142,7 +142,10 @@ export function ChangeNumberDialog({
             Change JO number
           </Button>
         </DialogFooter>
-        <UnsavedChanges when={value !== order.number.slice(-4) && !isPending} />
+        <UnsavedChanges
+          when={value !== order.number.slice(-4)}
+          isSaving={isPending}
+        />
       </DialogContent>
       <ConfirmWarningsDialog
         warnings={warnings.confirmation?.warnings ?? null}
