@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { argon2id, hash } from 'argon2';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { AppModule } from '#src/app.module.js';
@@ -10,15 +9,12 @@ import { configureApp } from '#src/configure-app.js';
 import type { UserRole } from '#src/generated/prisma/client.js';
 import { createPrismaClient } from '#src/prisma/prisma-client.js';
 import { SparePartsService } from '#src/spare-parts/spare-parts.service.js';
-import { createUser } from './factories/user.factory.js';
-import { dataOf } from './response-body.js';
+import { createSession } from './factories/session.factory.js';
 import { getTestDatabaseUrl } from './setup-database.js';
 
 export const prisma = createPrismaClient(getTestDatabaseUrl());
 const origin = 'http://localhost:3000';
-const password = 'example-maintenance-test-password';
 let app: NestExpressApplication | undefined;
-let passwordHash: string;
 let clockNow: Date | undefined;
 
 beforeAll(async () => {
@@ -31,7 +27,6 @@ beforeAll(async () => {
   app = module.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
-  passwordHash = await hash(password, { type: argon2id });
 });
 
 afterEach(() => {
@@ -57,28 +52,16 @@ export function sparePartsService(): SparePartsService {
   return app.get(SparePartsService);
 }
 
+/** Issues the session directly, so a spec's tests don't share the sign-in limit. */
 export async function sessionFor(
   role: UserRole = 'MAINTENANCE_OFFICER',
   canApproveJobOrders = false,
 ) {
-  const user = await createUser(prisma, {
-    role,
-    passwordHash,
-    canApproveJobOrders,
-  });
-  const response = await http()
-    .post('/api/v1/auth/login')
-    .set('Origin', origin)
-    .send({ username: user.username, password })
-    .expect(200);
-  const cookies: unknown = response.headers['set-cookie'];
-  if (!Array.isArray(cookies) || typeof cookies[0] !== 'string') {
-    throw new Error('Sign-in response did not include a session cookie.');
-  }
-  const { csrfToken } = dataOf(response.body) as { csrfToken: string };
+  if (!app) throw new Error('The test application has not started.');
+  const session = await createSession(app, role, canApproveJobOrders);
   return {
-    Cookie: cookies[0].split(';')[0],
-    'X-CSRF-Token': csrfToken,
+    Cookie: session.Cookie,
+    'X-CSRF-Token': session['X-CSRF-Token'],
     Origin: origin,
   };
 }

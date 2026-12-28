@@ -11,6 +11,10 @@ import {
   ConfirmWarningsDialog,
   useWarningConfirmation,
 } from '@/components/forms/confirm-warnings-dialog';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { DecimalInput } from '@/components/forms/decimal-input';
 import { CameraField } from '@/components/forms/file-upload-field';
 import { showFormError } from '@/components/forms/form-errors';
@@ -42,22 +46,14 @@ import { checklistUrl, tripKeys, tripUrl } from './api';
 import type { VehicleRef } from './api';
 import { endTripSchema } from './schemas';
 import type { EndTripValues } from './schemas';
+import { distanceTenths, TripDistance } from './trip-distance';
 
 const FIELDS = ['odometerOut', 'odometerOutPhotoId'] as const;
 
 /** AC-28.3, same as the API's `tripDistanceWarning`. */
 const HIGH_TRIP_KM = 1_000;
-
-function distanceTenths(odometerIn: string, odometerOut: string): number {
-  return Math.round(Number(odometerOut) * 10 - Number(odometerIn) * 10);
-}
-
-/** BR-29, shown as the driver types; the API saves the exact decimal. */
-function liveDistance(odometerIn: string, odometerOut: string): string | null {
-  if (!/^\d+(\.\d)?$/.test(odometerOut)) return null;
-  const tenths = distanceTenths(odometerIn, odometerOut);
-  return tenths >= 0 ? formatOdometer(tenths / 10) : null;
-}
+/** BR-42, same as the API's `isTripTooLong`. */
+const MAX_TRIP_KM = 10_000;
 
 /** The > 1,000 km confirmation, raised on the phone for a queued end trip (AC-42.1). */
 function highDistanceWarning(
@@ -116,6 +112,7 @@ export function EndTripForm({
   const editBlock = blocked ?? (editing && outboxEditorBlock(editing));
   const [failure, setFailure] = useState('');
   const [signInNeeded, setSignInNeeded] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   const [photo, setPhoto] = useState<PickedPhoto | undefined>(
     editing?.photos[0] && {
       file: editing.photos[0].file,
@@ -130,7 +127,6 @@ export function EndTripForm({
     },
   });
   const odometerOut = useWatch({ control: form.control, name: 'odometerOut' });
-  const distance = liveDistance(trip.odometerIn, odometerOut);
   const canQueue = !!queue && !!userId && !!photo;
 
   async function queueEnd(
@@ -158,22 +154,20 @@ export function EndTripForm({
       editing,
       capturedAt,
     );
+    setIsSaved(true);
     toast.success(QUEUED_MESSAGE);
     router.push(editing ? '/m/outbox' : '/m');
   }
 
   async function endOnline(id: string, json: EndTripBody): Promise<void> {
-    const token = signInNeeded
-      ? (await getBrowserApi().request<{ csrfToken: string }>('/auth/me'))
-          .csrfToken
-      : csrfToken;
     await getBrowserApi().request(checklistUrl(id) + '/complete', {
       method: 'POST',
-      csrfToken: token,
+      csrfToken,
       json,
       headers: { 'Idempotency-Key': idempotencyKey },
     });
     void queryClient.invalidateQueries({ queryKey: tripKeys.all });
+    setIsSaved(true);
     toast.success('Trip ended');
     if (onDone) onDone();
     else router.push(tripUrl(id));
@@ -210,7 +204,14 @@ export function EndTripForm({
   async function submit(values: EndTripValues): Promise<void> {
     if (editBlock) return;
     setFailure('');
-    if (distanceTenths(trip.odometerIn, values.odometerOut) < 0) {
+    const tenths = distanceTenths(trip.odometerIn, values.odometerOut);
+    if (tenths > MAX_TRIP_KM * 10) {
+      form.setError('odometerOut', {
+        message: 'This trip is over 10,000 km. Check both odometer readings.',
+      });
+      return;
+    }
+    if (tenths < 0) {
       form.setError('odometerOut', {
         message: `Enter at least the odometer in, ${formatOdometer(trip.odometerIn)}.`,
       });
@@ -224,8 +225,12 @@ export function EndTripForm({
   }
 
   function showSaveError(error: unknown): void {
-    if (needsSignIn(error)) setSignInNeeded(true);
-    else if (
+    if (needsSignIn(error)) {
+      setSignInNeeded(true);
+      // Signing in again as someone else must say so, or the prompt looks already done.
+      if (error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')
+        toast.error(error.message);
+    } else if (
       error instanceof OutboxDraftError ||
       (error instanceof ApiError && error.code === 'TRIP_START_IN_FUTURE')
     ) {
@@ -233,6 +238,7 @@ export function EndTripForm({
     } else showFormError(error, FIELDS, form.setError);
   }
 
+  const { isSubmitting, isDirty } = form.formState;
   const odometerInLine = (
     <p className="text-muted-foreground">
       Odometer in:{' '}
@@ -266,10 +272,7 @@ export function EndTripForm({
           />
         )}
       />
-      <div className="rounded-xl border p-4" aria-live="polite">
-        <p className="text-sm text-muted-foreground">Trip distance</p>
-        <p className="font-mono text-2xl font-semibold">{distance ?? '—'}</p>
-      </div>
+      <TripDistance odometerIn={trip.odometerIn} odometerOut={odometerOut} />
       <Controller
         name="odometerOutPhotoId"
         control={form.control}
@@ -300,9 +303,9 @@ export function EndTripForm({
           showSaveError(error);
         }}
       />
+      <UnsavedChanges when={isDirty && !isSaved} />
     </>
   );
-  const isSubmitting = form.formState.isSubmitting;
 
   if (onDone)
     return (
@@ -316,14 +319,7 @@ export function EndTripForm({
           {fields}
         </DialogBody>
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isSubmitting}
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
+          <CancelButton disabled={isSubmitting} onClick={() => onCancel?.()} />
           <Button
             type="submit"
             isPending={isSubmitting}

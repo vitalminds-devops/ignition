@@ -44,7 +44,7 @@ const FUEL_ENTRY_TUTORIAL = [
   {
     target: 'fuel-entry-details',
     title: 'Review the purchase',
-    body: 'See what was bought, how it was paid, and which department it is charged to.',
+    body: 'See what the fuel was for, how it was paid, and which department it is charged to.',
   },
 ];
 
@@ -96,6 +96,7 @@ export function FuelDetails({
       {error?.status === 404 && <EmptyState title="Fuel entry not found" />}
       {entry.isError && error?.status !== 404 && (
         <ErrorState
+          isWholePage
           retry={() => void entry.refetch()}
           requestId={error?.requestId}
         />
@@ -165,10 +166,7 @@ function FuelView({
         )}
       </header>
       <DetailCard data-tour="fuel-entry-details">
-        <DetailSection title="Purchase">
-          <DetailRow label="Purchase date">
-            {formatManilaDate(entry.purchaseDate)}
-          </DetailRow>
+        <DetailSection title="Purchase" layout="grid" columns={3}>
           <DetailRow label="Charged to">
             {entry.vehicle ? (
               <Link
@@ -188,21 +186,12 @@ function FuelView({
           )}
           <DetailRow label="Driver">{entry.driver?.name}</DetailRow>
         </DetailSection>
-        <DetailSection title="Payment">
+        <DetailSection title="Payment" layout="grid" columns={3}>
           <DetailRow label="PO number">
             <span className={mono}>{entry.poNumber}</span>
           </DetailRow>
           <DetailRow label="PO amount">
             <span className={mono}>{formatMoney(entry.poAmount)}</span>
-          </DetailRow>
-          <DetailRow label="Actual amount">
-            <span className={mono}>{formatMoney(entry.actualAmount)}</span>
-          </DetailRow>
-          <DetailRow label="Liters">
-            <span className={mono}>{formatLiters(entry.liters)}</span>
-          </DetailRow>
-          <DetailRow label="Price per liter">
-            <span className={mono}>{formatMoney(entry.pricePerLiter)}</span>
           </DetailRow>
           <DetailRow label="Sales invoice">
             {entry.salesInvoice ? (
@@ -213,10 +202,12 @@ function FuelView({
           </DetailRow>
           <DetailRow label="Fuel station">{entry.fuelStation.name}</DetailRow>
         </DetailSection>
-        <DetailSection title="Charge to">
+        <DetailSection title="Charge to" layout="grid" columns={3}>
           <DetailRow label="Department">{entry.department.name}</DetailRow>
           <DetailRow label="Site area">{entry.siteArea.name}</DetailRow>
-          <DetailRow label="Note">{entry.note}</DetailRow>
+          <DetailRow label="Note" isWide>
+            {entry.note}
+          </DetailRow>
         </DetailSection>
       </DetailCard>
     </>

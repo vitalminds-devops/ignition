@@ -13,14 +13,13 @@ import type { AppAbility } from '#src/authz/casl-prisma.js';
 import { REQUEST_ABILITY } from '#src/authz/policies.guard.js';
 import { ApiException } from '#src/common/api-error.js';
 import { CLOCK } from '#src/common/clock.js';
-import { invalidField } from '#src/common/field-error.js';
+import { assertDayAtMost, invalidField } from '#src/common/field-error.js';
 import type { Clock } from '#src/common/clock.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { manilaDate } from '#src/compliance/compliance-status.js';
 import { fromDay, toDay } from '#src/compliance/compliance-view.js';
 import { FilesService } from '#src/files/files.service.js';
-import { PrismaClient } from '#src/generated/prisma/client.js';
-import type { Prisma } from '#src/generated/prisma/client.js';
+import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { assertLookupReferences } from '#src/lookups/lookup-references.js';
 import type { ReminderItem } from '#src/reminders/reminder-digest.js';
 import { SettingsService } from '#src/settings/settings.service.js';
@@ -29,7 +28,12 @@ import {
   driverListWhere,
   dueLicenseWhere,
 } from './driver-list.js';
-import { daysUntil, licenseStatus, toLicenseKey } from './driver-rules.js';
+import {
+  daysUntil,
+  latestBirthdate,
+  licenseStatus,
+  toLicenseKey,
+} from './driver-rules.js';
 import { checkedKey, LICENSE_KEY_LIMIT } from '#src/common/normalized-key.js';
 import { DriverDeactivationRegistry } from './driver-deactivation.registry.js';
 import { attachLicenseImages, releaseLicenseImages } from './license-images.js';
@@ -120,6 +124,7 @@ export class DriversService {
   async create(input: CreateDriverInput): Promise<AuditedResult<DriverView>> {
     const tx = this.audit.getTransaction();
     this.assertBirthdate(input.birthdate);
+    this.assertIssueDate(input.licenseIssuedOn, input.birthdate);
     const licenseKey = checkedKey(
       toLicenseKey(input.licenseNumber),
       'licenseNumber',
@@ -135,27 +140,29 @@ export class DriversService {
       uploaderId: this.userId(),
     });
     const licenseExpiresOn = fromDay(input.licenseExpiresOn);
-    const record = await tx.driver.create({
-      data: {
-        ...fields,
-        birthdate: fromDay(input.birthdate),
-        licenseIssuedOn: input.licenseIssuedOn
-          ? fromDay(input.licenseIssuedOn)
-          : null,
-        licenseExpiresOn,
-        licenseKey,
-        // AC-25.1: the form's expiry and images are the first license entry.
-        licenses: {
-          create: {
-            expiresOn: licenseExpiresOn,
-            frontFileId: licenseFrontFileId,
-            backFileId: licenseBackFileId,
-            createdById: this.userId(),
+    const record = await saveLicense(() =>
+      tx.driver.create({
+        data: {
+          ...fields,
+          birthdate: fromDay(input.birthdate),
+          licenseIssuedOn: input.licenseIssuedOn
+            ? fromDay(input.licenseIssuedOn)
+            : null,
+          licenseExpiresOn,
+          licenseKey,
+          // AC-25.1: the form's expiry and images are the first license entry.
+          licenses: {
+            create: {
+              expiresOn: licenseExpiresOn,
+              frontFileId: licenseFrontFileId,
+              backFileId: licenseBackFileId,
+              createdById: this.userId(),
+            },
           },
         },
-      },
-      select: driverSelect,
-    });
+        select: driverSelect,
+      }),
+    );
     return this.audited(tx, record);
   }
 
@@ -165,13 +172,19 @@ export class DriversService {
   ): Promise<AuditedResult<DriverView>> {
     const tx = this.audit.getTransaction();
     const before = await this.loadForChange(tx, driverId);
-    if (
-      input.birthdate !== undefined &&
-      input.birthdate !== toDay(before.birthdate)
-    ) {
-      this.assertBirthdate(input.birthdate);
-    }
+    const birthdate = input.birthdate ?? toDay(before.birthdate);
+    const storedIssue = before.licenseIssuedOn && toDay(before.licenseIssuedOn);
+    const issuedOn =
+      input.licenseIssuedOn === undefined ? storedIssue : input.licenseIssuedOn;
+    const isBirthdateChanged = birthdate !== toDay(before.birthdate);
+    if (isBirthdateChanged) this.assertBirthdate(birthdate);
     assertLicenseDates(before, input);
+    if (issuedOn !== storedIssue) this.assertIssueDate(issuedOn, birthdate);
+    else if (isBirthdateChanged && issuedOn && issuedOn <= birthdate)
+      throw invalidField(
+        'birthdate',
+        'The birthdate must be before the license issue date.',
+      );
     const licenseKey =
       input.licenseNumber === undefined ||
       input.licenseNumber === before.licenseNumber
@@ -183,11 +196,13 @@ export class DriversService {
           );
     if (licenseKey) await assertLicenseFree(tx, licenseKey, driverId);
     await this.assertPartner(tx, input.partnerId, before.partner?.id);
-    const after = await tx.driver.update({
-      where: { id: driverId },
-      data: { ...withDates(input), licenseKey },
-      select: driverSelect,
-    });
+    const after = await saveLicense(() =>
+      tx.driver.update({
+        where: { id: driverId },
+        data: { ...withDates(input), licenseKey },
+        select: driverSelect,
+      }),
+    );
     return this.audited(tx, after, before);
   }
 
@@ -206,9 +221,25 @@ export class DriversService {
   }
 
   private assertBirthdate(birthdate: string): void {
-    if (birthdate >= manilaDate(this.clock())) {
-      throw invalidField('birthdate', 'The birthdate must be before today.');
-    }
+    if (birthdate > latestBirthdate(manilaDate(this.clock())))
+      throw invalidField(
+        'birthdate',
+        'The driver must be at least 18 years old.',
+      );
+  }
+
+  /** BR-44: a license is issued after birth and not in the future. */
+  private assertIssueDate(
+    issuedOn: string | null | undefined,
+    birthdate: string,
+  ): void {
+    if (!issuedOn) return;
+    assertDayAtMost(issuedOn, manilaDate(this.clock()), 'licenseIssuedOn');
+    if (issuedOn <= birthdate)
+      throw invalidField(
+        'licenseIssuedOn',
+        'The issue date must be after the birthdate.',
+      );
   }
 
   async activate(driverId: string): Promise<AuditedResult<DriverView>> {
@@ -406,7 +437,7 @@ function assertLicenseDates(
   });
 }
 
-/** AC-25.2; a concurrent save that races this check hits the unique index (409 too). */
+/** AC-25.2; `saveLicense` covers a concurrent save that races this check. */
 async function assertLicenseFree(
   tx: Tx,
   licenseKey: string,
@@ -416,10 +447,29 @@ async function assertLicenseFree(
     where: { licenseKey, id: exceptId ? { not: exceptId } : undefined },
     select: { id: true },
   });
-  if (!taken) return;
+  if (taken) throw licenseTaken();
+}
+
+function licenseTaken(): ApiException {
   const message = 'This license number is already used by another driver.';
-  throw new ApiException(409, 'CONFLICT', {
+  return new ApiException(409, 'CONFLICT', {
     message,
     details: [{ field: 'licenseNumber', message }],
   });
+}
+
+async function saveLicense(
+  write: () => Promise<DriverRecord>,
+): Promise<DriverRecord> {
+  try {
+    return await write();
+  } catch (error) {
+    // A concurrent save took the license number between the check and the write.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    )
+      throw licenseTaken();
+    throw error;
+  }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  latestBirthdate,
   licenseStatus,
   maskLicenseNumber,
   toE164Mobile,
@@ -18,6 +19,17 @@ describe('licenseStatus', () => {
 
   it('is expired the day after the expiry date', () => {
     expect(licenseStatus('2026-11-29', '2026-11-30', 30)).toBe('EXPIRED');
+  });
+});
+
+describe('latestBirthdate (TC-BR-44)', () => {
+  it('is the same day 18 years earlier', () => {
+    expect(latestBirthdate('2026-11-30')).toBe('2008-11-30');
+  });
+
+  it('puts someone born on 1 March after 29 February in a leap year', () => {
+    expect('2010-02-28' <= latestBirthdate('2028-02-29')).toBe(true);
+    expect('2010-03-01' <= latestBirthdate('2028-02-29')).toBe(false);
   });
 });
 

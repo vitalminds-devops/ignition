@@ -374,7 +374,11 @@ it('refuses a photo of another category or one already used (TC-27.2)', async ()
   ).expect(422);
   expect(errorOf(wrong.body).code).toBe('FILE_CATEGORY_MISMATCH');
   const body = await checklistBody(session, first);
-  await file(session, body).expect(201);
+  const saved = await file(session, body).expect(201);
+  await complete(session, (dataOf(saved.body) as ChecklistBody).id, {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+  }).expect(200);
   const reused = await file(
     session,
     await checklistBody(session, second, {
@@ -400,6 +404,10 @@ it.each(['removed by orphan cleanup', 'attached to a saved trip'] as const)(
     } else {
       const saved = await file(session, original).expect(201);
       savedId = (dataOf(saved.body) as ChecklistBody).id;
+      await complete(session, savedId, {
+        odometerOut: '1250.0',
+        odometerOutPhotoId: await uploadPhoto(session),
+      }).expect(200);
     }
     const key = randomUUID();
     const replay = {
@@ -610,6 +618,61 @@ it('lets only one of two simultaneous creates open a checklist (TC-BR-27)', asyn
   expect(errorOf(refused?.body).code).toBe('CHECKLIST_OPEN_EXISTS');
 });
 
+it('limits a driver to one open trip, including trips the motorpool files (TC-27.5)', async () => {
+  const [first, second] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma),
+  ]);
+  const { session, driver } = await driverLogin();
+  const officer = await sessionFor('MAINTENANCE_OFFICER');
+  const created = await file(
+    officer,
+    await checklistBody(officer, first, { driverId: driver.id }),
+  ).expect(201);
+  const { id } = dataOf(created.body) as ChecklistBody;
+
+  const byDriver = await file(
+    session,
+    await checklistBody(session, second),
+  ).expect(422);
+  const byOfficer = await file(
+    officer,
+    await checklistBody(officer, second, { driverId: driver.id }),
+  ).expect(422);
+  for (const refused of [byDriver, byOfficer])
+    expect(errorOf(refused.body)).toMatchObject({
+      code: 'CHECKLIST_OPEN_EXISTS',
+      message: `This driver already has an open trip on ${first.plateNumber}. End it first.`,
+      details: [{ field: 'openChecklistId', message: id }],
+    });
+
+  await complete(officer, id, {
+    odometerOut: '1250.0',
+    odometerOutPhotoId: await uploadPhoto(officer),
+  }).expect(200);
+  await file(session, await checklistBody(session, second)).expect(201);
+});
+
+it('lets only one of two simultaneous creates for a driver open a trip (TC-BR-45)', async () => {
+  const [first, second, driver, officer] = await Promise.all([
+    createCompanyVehicle(prisma),
+    createCompanyVehicle(prisma),
+    createDriver(prisma),
+    sessionFor('MAINTENANCE_OFFICER'),
+  ]);
+  const bodies = await Promise.all(
+    [first, second].map((vehicle) =>
+      checklistBody(officer, vehicle, { driverId: driver.id }),
+    ),
+  );
+  const responses = await Promise.all(
+    bodies.map((body) => file(officer, body)),
+  );
+  expect(responses.map(({ status }) => status).sort()).toEqual([201, 422]);
+  const refused = responses.find(({ status }) => status === 422);
+  expect(errorOf(refused?.body).code).toBe('CHECKLIST_OPEN_EXISTS');
+});
+
 it('replays a repeated Idempotency-Key and saves one checklist (TC-IDEM-01)', async () => {
   const vehicle = await createCompanyVehicle(prisma);
   const { session } = await driverLogin(vehicle);
@@ -732,6 +795,58 @@ it('asks to confirm a trip over 1,000 km and accepts only that code (TC-28.3, TC
   expect(dataOf(confirmed.body)).toMatchObject({ distance: '1000.1' });
 });
 
+it('refuses to end a trip over 10,000 km, even confirmed (TC-28.4)', async () => {
+  const { session, checklist } = await openTrip();
+  const odometerOutPhotoId = await uploadPhoto(session);
+  const confirmWarnings = ['TRIP_DISTANCE_HIGH'];
+  const tooLong = { odometerOut: '11200.6', odometerOutPhotoId };
+  for (const body of [tooLong, { ...tooLong, confirmWarnings }]) {
+    const refused = await complete(session, checklist.id, body).expect(422);
+    expect(errorOf(refused.body)).toMatchObject({
+      code: 'TRIP_DISTANCE_TOO_HIGH',
+      details: [{ field: 'odometerOut' }],
+    });
+  }
+  const longest = { odometerOut: '11200.5', odometerOutPhotoId };
+  const asked = await complete(session, checklist.id, longest).expect(422);
+  expect(errorOf(asked.body).code).toBe('CONFIRMATION_REQUIRED');
+  const ended = await complete(session, checklist.id, {
+    ...longest,
+    confirmWarnings,
+  }).expect(200);
+  expect(dataOf(ended.body)).toMatchObject({ distance: '10000.0' });
+});
+
+it('refuses a correction over 10,000 km, and lets a saved one be fixed (TC-28.4, TC-30.1)', async () => {
+  const { session, checklist } = await openTrip();
+  await complete(session, checklist.id, {
+    odometerOut: '11200.0',
+    odometerOutPhotoId: await uploadPhoto(session),
+    confirmWarnings: ['TRIP_DISTANCE_HIGH'],
+  }).expect(200);
+  const officer = await sessionFor('MAINTENANCE_OFFICER');
+  for (const reading of [
+    { odometerOut: '11200.6' },
+    { odometerIn: '1199.9' },
+  ]) {
+    const refused = await edit(officer, checklist.id, {
+      ...reading,
+      confirmWarnings: ['TRIP_DISTANCE_HIGH'],
+    }).expect(422);
+    expect(errorOf(refused.body).code).toBe('TRIP_DISTANCE_TOO_HIGH');
+  }
+  // A trip saved before the limit existed.
+  await prisma.checklist.update({
+    where: { id: checklist.id },
+    data: { odometerOut: '270000000.0', distance: '269998799.5' },
+  });
+  await edit(officer, checklist.id, { remarks: 'Checked' }).expect(200);
+  const fixed = await edit(officer, checklist.id, {
+    odometerOut: '1250.0',
+  }).expect(200);
+  expect(dataOf(fixed.body)).toMatchObject({ distance: '49.5' });
+});
+
 it('lets a Driver edit only their own Open checklist (TC-30.3)', async () => {
   const { session, checklist } = await openTrip();
   const other = await openTrip();
@@ -755,7 +870,7 @@ it('lets a Driver edit only their own Open checklist (TC-30.3)', async () => {
   await edit(session, checklist.id, { remarks: 'Too late' }).expect(403);
 });
 
-it('lets an officer correct a checklist; a changed reading needs a new photo (TC-30.1)', async () => {
+it('lets an officer correct a checklist; a changed reading keeps its photo unless replaced (TC-30.1)', async () => {
   const { session, checklist } = await openTrip();
   const outPhoto = await uploadPhoto(session);
   await complete(session, checklist.id, {
@@ -764,15 +879,12 @@ it('lets an officer correct a checklist; a changed reading needs a new photo (TC
   }).expect(200);
   const officer = await sessionFor('MAINTENANCE_OFFICER');
   const noPhoto = await edit(officer, checklist.id, {
-    odometerOut: '1260.0',
-  }).expect(422);
-  expect(errorOf(noPhoto.body).code).toBe('PHOTO_REQUIRED_FOR_READING');
-  const samePhoto = await edit(officer, checklist.id, {
-    odometerOut: '1260.0',
-    odometerOutPhotoId: outPhoto,
-  }).expect(422);
-  expect(errorOf(samePhoto.body).code).toBe('PHOTO_REQUIRED_FOR_READING');
-
+    odometerOut: '1255.0',
+  }).expect(200);
+  expect(dataOf(noPhoto.body)).toMatchObject({
+    odometerOut: '1255.0',
+    odometerOutPhoto: { id: outPhoto },
+  });
   const newPhoto = await uploadPhoto(officer);
   const corrected = await edit(officer, checklist.id, {
     odometerOut: '1260.0',
@@ -789,13 +901,15 @@ it('lets an officer correct a checklist; a changed reading needs a new photo (TC
     inspection: { oil: 'BAD' },
     tools: [{ lineNo: 1, name: 'Flashlight' }],
   });
-  const entry = await prisma.auditLog.findFirst({
+  const entries = await prisma.auditLog.findMany({
     where: { entityId: checklist.id, action: 'checklist.updated' },
+    orderBy: { createdAt: 'asc' },
     select: { changes: true },
   });
-  expect(entry?.changes).toMatchObject({
-    odometerOut: { from: '1250.0', to: '1260.0' },
-  });
+  expect(entries.map((entry) => entry.changes)).toMatchObject([
+    { odometerOut: { from: '1250.0', to: '1255.0' } },
+    { odometerOut: { from: '1255.0', to: '1260.0' } },
+  ]);
   const below = await edit(officer, checklist.id, {
     odometerOut: '1100.0',
     odometerOutPhotoId: await uploadPhoto(officer),
@@ -829,10 +943,39 @@ it('refuses an odometer in correction below an earlier trip (TC-30.1)', async ()
     odometerInPhotoId: await uploadPhoto(session),
   }).expect(422);
   expect(errorOf(refused.body).code).toBe('ODOMETER_BELOW_PREVIOUS');
-  await edit(session, checklist.id, {
+  const refusedWithoutPhoto = await edit(session, checklist.id, {
+    odometerIn: '1099.0',
+  }).expect(422);
+  expect(errorOf(refusedWithoutPhoto.body).code).toBe(
+    'ODOMETER_BELOW_PREVIOUS',
+  );
+  const { odometerInPhoto } = checklist as ChecklistBody & {
+    odometerInPhoto: { id: string };
+  };
+  const kept = await edit(session, checklist.id, {
     odometerIn: '1150.0',
-    odometerInPhotoId: await uploadPhoto(session),
   }).expect(200);
+  expect(dataOf(kept.body)).toMatchObject({
+    odometerIn: '1150.0',
+    odometerInPhoto: { id: odometerInPhoto.id },
+  });
+  await expect(
+    prisma.auditLog.findFirst({
+      where: { entityId: checklist.id, action: 'checklist.updated' },
+      select: { changes: true },
+    }),
+  ).resolves.toMatchObject({
+    changes: { odometerIn: { from: '1200.5', to: '1150.0' } },
+  });
+  const newPhoto = await uploadPhoto(session);
+  const replaced = await edit(session, checklist.id, {
+    odometerIn: '1160.0',
+    odometerInPhotoId: newPhoto,
+  }).expect(200);
+  expect(dataOf(replaced.body)).toMatchObject({
+    odometerIn: '1160.0',
+    odometerInPhoto: { id: newPhoto },
+  });
 });
 
 async function historicalTrips() {
@@ -896,6 +1039,29 @@ it('rejects a moved trip that invalidates a later reading while allowing exact s
     odometerInPhotoId: moved.odometerInPhotoId,
     odometerOutPhotoId: moved.odometerOutPhotoId,
   });
+});
+
+it('refuses a correction above a later trip’s reading, and lets a wrong one be lowered (TC-30.4)', async () => {
+  const { session, add } = await historicalTrips();
+  const [earlier, later] = await Promise.all([add(10, 1000), add(15, 1200)]);
+  const refused = await edit(session, earlier.id, {
+    odometerOut: '1200.1',
+  }).expect(422);
+  expect(errorOf(refused.body)).toMatchObject({
+    code: 'ODOMETER_ABOVE_NEXT',
+    message: expect.stringContaining('1,200.0 km') as string,
+    details: [{ field: 'odometerOut' }],
+  });
+  await edit(session, earlier.id, { odometerOut: '1200' }).expect(200);
+  // The latest trip has nothing after it.
+  await edit(session, later.id, { odometerOut: '1300' }).expect(200);
+
+  await prisma.checklist.update({
+    where: { id: earlier.id },
+    data: { odometerOut: 1901, distance: 901 },
+  });
+  await edit(session, earlier.id, { remarks: 'Unrelated edit.' }).expect(200);
+  await edit(session, earlier.id, { odometerOut: '1300' }).expect(200);
 });
 
 it('serializes start-only edits whose combined order would reverse the readings', async () => {
@@ -1030,6 +1196,14 @@ it('validates a manual start and lets a driver end a fast-clock offline start wh
   const input = await checklistBody(session, vehicle, { startedAt });
   const future = await file(session, input).expect(400);
   expect(errorOf(future.body).details).toMatchObject([{ field: 'startedAt' }]);
+  // TC-BR-43: midnight on 1 January 2000 in Manila is the earliest start.
+  const tooEarly = await file(session, {
+    ...input,
+    startedAt: '1999-12-31T15:59:59.000Z',
+  }).expect(400);
+  expect(errorOf(tooEarly.body).details).toMatchObject([
+    { field: 'startedAt' },
+  ]);
   const created = await file(session, {
     ...input,
     capturedAt: startedAt,
@@ -1049,7 +1223,7 @@ it('validates a manual start and lets a driver end a fast-clock offline start wh
   });
 });
 
-it('stores both historical Manila occurrences and rejects an unsupported UTC year', async () => {
+it('keeps both historical Manila occurrences but refuses them, and unsupported UTC years, as a new start', async () => {
   const { session, add } = await historicalTrips();
   const trip = await add(9, 1200);
   for (const startedAt of [
@@ -1073,8 +1247,14 @@ it('stores both historical Manila occurrences and rejects an unsupported UTC yea
     '1977-09-21T14:00:00.000Z',
     '1977-09-21T15:00:00.000Z',
   ]) {
-    const saved = await edit(session, trip.id, { startedAt }).expect(200);
-    expect(dataOf(saved.body)).toMatchObject({ startedAt });
+    const refused = await edit(session, trip.id, { startedAt }).expect(400);
+    expect(errorOf(refused.body).details).toMatchObject([
+      { field: 'startedAt' },
+    ]);
+    await prisma.checklist.update({
+      where: { id: trip.id },
+      data: { startedAt },
+    });
     const reopened = await http()
       .get(`${checklists}/${trip.id}`)
       .set(session)

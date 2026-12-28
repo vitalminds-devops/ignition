@@ -14,13 +14,16 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { Audit } from '#src/audit/audit.decorator.js';
 import { Can } from '#src/authz/policies.guard.js';
+import { Idempotent } from '#src/idempotency/idempotency.interceptor.js';
 import { idSchema, paginationQuerySchema } from '#src/common/schemas.js';
 import { RawResponse } from '#src/common/route-metadata.js';
 import { JobOrderLifecycleService } from './job-order-lifecycle.service.js';
 import type { TransitionInput } from './job-order-lifecycle.service.js';
 import { JobOrderReceiptsService } from './job-order-receipts.service.js';
 import { renderJobOrderPdf } from './job-order-pdf.js';
+import { JobOrderPrintService } from './job-order-print.js';
 import {
+  approveOrderSchema,
   attachReceiptsSchema,
   changeNumberSchema,
   returnOrderSchema,
@@ -50,6 +53,7 @@ export class JobOrdersController {
     private readonly orders: JobOrdersService,
     private readonly lifecycle: JobOrderLifecycleService,
     private readonly receipts: JobOrderReceiptsService,
+    private readonly print: JobOrderPrintService,
   ) {}
 
   @Get()
@@ -61,6 +65,8 @@ export class JobOrdersController {
   @Post()
   @Can('create', 'JobOrder')
   @Audit('job_order.created')
+  // Below @Audit, so it wraps the audited transaction and replays its result.
+  @Idempotent()
   create(@Body({ schema: orderCreateSchema }) input: OrderCreate) {
     return this.orders.create(input);
   }
@@ -115,8 +121,11 @@ export class JobOrdersController {
   @HttpCode(200)
   @Can('approve', 'JobOrder')
   @Audit('job_order.approve')
-  approveOrder(@Param(...id) orderId: string) {
-    return this.lifecycle.change(orderId, 'approve');
+  approveOrder(
+    @Param(...id) orderId: string,
+    @Body({ schema: approveOrderSchema }) input: TransitionInput,
+  ) {
+    return this.lifecycle.change(orderId, 'approve', input);
   }
 
   @Post(':jobOrderId/start')
@@ -220,10 +229,10 @@ export class JobOrdersController {
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   async pdf(@Param(...id) orderId: string) {
-    const order = await this.orders.get(orderId);
-    return new StreamableFile(await renderJobOrderPdf(order), {
+    const data = await this.print.load(orderId);
+    return new StreamableFile(await renderJobOrderPdf(data), {
       type: 'application/pdf',
-      disposition: `inline; filename="${order.number}.pdf"`,
+      disposition: `inline; filename="${data.number}.pdf"`,
     });
   }
 }

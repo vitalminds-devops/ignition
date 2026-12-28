@@ -826,6 +826,24 @@ it('lists compliance most urgent first, with filters, leaving out Disposed vehic
     .query({ q: brand, compliance: 'EXPIRING_SOON' })
     .expect(200);
   expect(dataOf(byVehicle.body)).toMatchObject([{ id: expiring.id }]);
+  await prisma.vehicle.update({
+    where: { id: expiring.id },
+    data: {
+      manualStatus: 'DISPOSED',
+      manualStatusReason: 'Test sale',
+      manualStatusSetAt: new Date(),
+    },
+  });
+  const listed = (query: object) =>
+    http()
+      .get(api + '/vehicles')
+      .set(viewer)
+      .query({ q: brand, compliance: 'EXPIRING_SOON', ...query })
+      .expect(200);
+  expect(dataOf((await listed({})).body)).toEqual([]);
+  expect(dataOf((await listed({ status: 'DISPOSED' })).body)).toMatchObject([
+    { id: expiring.id },
+  ]);
 });
 
 it('saves a new vehicle with its first periods, or nothing (TC-04.4)', async () => {

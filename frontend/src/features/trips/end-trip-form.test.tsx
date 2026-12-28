@@ -3,12 +3,15 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DriverUserProvider } from '@/features/outbox/driver-user';
 import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { queueEntry, shouldQueue } from '@/features/outbox/queue-entry';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { canReload } from '@/test/can-reload';
 import { setupRadixDom } from '@/test/radix';
+import { signedInAsSomeoneElse } from '@/test/signed-in-again';
 import { EndTripForm } from './end-trip-form';
 
 setupRadixDom();
@@ -18,6 +21,7 @@ vi.mock('@/lib/api-client', async (load) => ({
   ...(await load<typeof import('@/lib/api-client')>()),
   getBrowserApi: vi.fn(),
 }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),
 }));
@@ -86,6 +90,7 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 it('shows the distance as the reading is typed', async () => {
@@ -212,17 +217,21 @@ it('keeps a new early offline end draft and queues it when the local clock reach
   const startedAt = '2026-12-20T01:04:00.000Z';
   vi.setSystemTime(new Date('2026-12-20T01:00:00.000Z'));
   const request = showOffline({ id: null, odometerIn: '48231.5', startedAt });
+  expect(canReload()).toBe(true);
   await enter('48302');
   const save = screen.getByRole('button', { name: 'End trip' });
   await userEvent.click(save);
   expect(
     await screen.findByText(/when the recorded trip starts/),
   ).toBeVisible();
+  expect(canReload()).toBe(false);
   expect(screen.getByLabelText(/^Odometer out/)).toHaveValue('48302');
   expect(queueEntry).not.toHaveBeenCalled();
 
   vi.setSystemTime(new Date(startedAt));
   await userEvent.click(save);
+  // Queued, so leaving loses nothing (TC-UI-12).
+  await vi.waitFor(() => expect(canReload()).toBe(true));
   expect(queueEntry).toHaveBeenCalledWith(
     'user-driver',
     expect.objectContaining({
@@ -375,6 +384,31 @@ it('confirms a trip over 1,000 km on the phone before queueing it', async () => 
   );
 });
 
+it('refuses a trip over 10,000 km on the phone, with nothing to confirm (TC-28.4)', async () => {
+  showOffline({ id: 'trip-1', odometerIn: '48231.5' });
+  await enter('58231.6');
+
+  await userEvent.click(screen.getByRole('button', { name: 'End trip' }));
+
+  expect(
+    await screen.findByText(
+      'This trip is over 10,000 km. Check both odometer readings.',
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.getByLabelText('Odometer out (km)')).toHaveValue('58231.6');
+  expect(queueEntry).not.toHaveBeenCalled();
+});
+
+it('still asks to confirm a trip of exactly 10,000 km', async () => {
+  showOffline({ id: 'trip-1', odometerIn: '48231.5' });
+  await enter('58231.5');
+
+  await userEvent.click(screen.getByRole('button', { name: 'End trip' }));
+
+  expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+});
+
 it('refuses an odometer out below the odometer in on the phone', async () => {
   showOffline({ id: 'trip-1', odometerIn: '48231.5' });
   await enter('48000');
@@ -385,4 +419,22 @@ it('refuses an odometer out below the odometer in on the phone', async () => {
     await screen.findByText('Enter at least the odometer in, 48,231.5 km.'),
   ).toBeTruthy();
   expect(queueEntry).not.toHaveBeenCalled();
+});
+
+it('sends nothing for someone else who signed in after "Sign in to save" (TC-CSRF-02)', async () => {
+  const { tokens, client } = signedInAsSomeoneElse();
+  show((path, options) => client.request(path, options as object));
+  await enter('48302');
+  const end = screen.getByRole('button', { name: 'End trip' });
+  await userEvent.click(end);
+  await screen.findByRole('link', { name: 'Sign in' });
+  await userEvent.click(end);
+  await vi.waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('Someone else is signed in now'),
+    ),
+  );
+  expect(tokens).toEqual(['csrf', 'csrf']);
+  expect(push).not.toHaveBeenCalled();
+  expect(screen.getByLabelText(/^Odometer out/)).toHaveValue('48302');
 });

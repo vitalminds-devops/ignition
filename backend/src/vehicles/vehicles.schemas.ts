@@ -30,6 +30,8 @@ const commonFields = {
   model: nameSchema(60),
   hasTopLoad: z.boolean().optional(),
 };
+export const TOP_LOAD_COMPANY_ONLY =
+  'Top load applies only to Company vehicles.';
 const companyFields = {
   companyId: idSchema,
   categoryId: idSchema,
@@ -57,6 +59,7 @@ export const createVehicleSchema = z.discriminatedUnion('ownership', [
   z.strictObject({
     ownership: z.literal('PERSONAL'),
     ...commonFields,
+    hasTopLoad: z.literal(false, TOP_LOAD_COMPANY_ONLY).optional(),
     ...ownerFields,
   }),
 ]);

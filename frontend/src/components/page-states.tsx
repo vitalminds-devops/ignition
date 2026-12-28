@@ -40,19 +40,39 @@ export function EmptyState({
   );
 }
 
+/** Keeps a page's main heading while it shows a loading, empty, or blocked state. */
+export function TitledState({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-6">
+      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+      {children}
+    </div>
+  );
+}
+
 export function ErrorState({
   retry,
   requestId,
+  isWholePage = false,
 }: {
   retry?: () => void;
   requestId?: string;
+  /** Set when the page shows no other main heading. */
+  isWholePage?: boolean;
 }) {
+  const Heading = isWholePage ? 'h1' : 'h2';
   return (
     <section className="mx-auto max-w-lg space-y-3 p-6">
       <Alert variant="destructive">
         <CircleAlert aria-hidden />
         <AlertTitle>
-          <h1>Something went wrong</h1>
+          <Heading>Something went wrong</Heading>
         </AlertTitle>
         {requestId && (
           <AlertDescription>Request ID {requestId}</AlertDescription>

@@ -32,6 +32,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table';
@@ -63,6 +64,7 @@ import { Tutorial, useTutorial } from '@/features/tutorials/tutorial-provider';
 import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import { askBeforeLeaving } from '@/lib/unsaved-changes';
 import {
   listAllLookups,
   lookupKeys,
@@ -71,7 +73,12 @@ import {
   toLookupType,
 } from './api';
 import type { LookupType, LookupValue } from './api';
-import { AddLookupForm, RenameLookupForm, useSaveLookup } from './lookup-forms';
+import {
+  AddLookupForm,
+  RENAME_SCOPE,
+  RenameLookupForm,
+  useSaveLookup,
+} from './lookup-forms';
 
 const SCREEN_READER_INSTRUCTIONS = {
   draggable:
@@ -158,7 +165,9 @@ export function LookupsPage({ csrfToken }: { csrfToken: string }) {
       <Tabs
         value={type}
         onValueChange={(value) =>
-          router.replace(lookupsPath + '?type=' + value, { scroll: false })
+          askBeforeLeaving(() =>
+            router.replace(lookupsPath + '?type=' + value, { scroll: false }),
+          )
         }
       >
         <div className="flex items-center gap-4 shadow-[inset_0_-1px_0_var(--color-border)]">
@@ -192,6 +201,13 @@ export function LookupsPage({ csrfToken }: { csrfToken: string }) {
       </Tabs>
     </section>
   );
+}
+
+/** Read by the switches, so a save doesn't change the columns. */
+const SavingContext = createContext(false);
+
+function StatusSwitch(props: ComponentProps<typeof Switch>) {
+  return <Switch {...props} disabled={useContext(SavingContext)} />;
 }
 
 function LookupList({
@@ -289,7 +305,10 @@ function LookupList({
             <RenameLookupForm
               value={value}
               onSave={save}
-              onDone={() => setEditingId(undefined)}
+              // A saved rename finishes later, when another may be open.
+              onDone={() =>
+                setEditingId((id) => (id === value.id ? undefined : id))
+              }
             />
           ) : (
             <span
@@ -305,11 +324,10 @@ function LookupList({
         id: 'active',
         header: 'Active',
         cell: ({ row: { original: value } }) => (
-          <Switch
+          <StatusSwitch
             data-tour="lookup-status"
             aria-label={value.name + ' active'}
             checked={value.isActive}
-            disabled={isSaving}
             onClick={(event) => {
               const isActive = !value.isActive;
               pendingToggle.current = () =>
@@ -332,14 +350,16 @@ function LookupList({
             size="icon-sm"
             aria-label={'Rename ' + value.name}
             disabled={editingId === value.id}
-            onClick={() => setEditingId(value.id)}
+            onClick={() =>
+              askBeforeLeaving(() => setEditingId(value.id), RENAME_SCOPE)
+            }
           >
             <Pencil aria-hidden />
           </Button>
         ),
       },
     ],
-    [editingId, isSaving, run, save],
+    [editingId, run, save],
   );
 
   async function drop({ active, over }: DragEndEvent): Promise<void> {
@@ -404,9 +424,10 @@ function LookupList({
 
   if (values.error instanceof ApiError && values.error.status === 403)
     return <ForbiddenState />;
-  if (values.isError)
+  if (values.isLoadingError)
     return (
       <ErrorState
+        isWholePage
         retry={() => void values.refetch()}
         requestId={
           values.error instanceof ApiError ? values.error.requestId : undefined
@@ -447,14 +468,16 @@ function LookupList({
             strategy={verticalListSortingStrategy}
             disabled={isSaving}
           >
-            <DataTable
-              caption={label}
-              columns={columns}
-              rows={rows}
-              rowId={(value) => value.id}
-              isLoading={values.isPending}
-              rowAs={SortableRow}
-            />
+            <SavingContext value={isSaving}>
+              <DataTable
+                caption={label}
+                columns={columns}
+                rows={rows}
+                rowId={(value) => value.id}
+                isLoading={values.isPending}
+                rowAs={SortableRow}
+              />
+            </SavingContext>
           </SortableContext>
         </DndContext>
       )}

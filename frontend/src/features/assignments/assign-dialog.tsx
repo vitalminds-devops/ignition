@@ -7,6 +7,10 @@ import type { ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import {
   ConfirmWarningsDialog,
@@ -207,7 +211,7 @@ function AssignForm({
       json,
       csrfToken,
     });
-    await queryClient.invalidateQueries({ queryKey: assignmentKeys.all });
+    void queryClient.invalidateQueries({ queryKey: assignmentKeys.all });
     void queryClient.invalidateQueries({ queryKey: ['drivers'] });
     void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
     toast.success(
@@ -392,14 +396,7 @@ function AssignForm({
         </FormField>
       </DialogBody>
       <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isSubmitting}
-          onClick={onDone}
-        >
-          Cancel
-        </Button>
+        <CancelButton disabled={isSubmitting} onClick={onDone} />
         <Button
           type="submit"
           data-tour="assign-save"
@@ -415,6 +412,7 @@ function AssignForm({
         onCancel={confirmation.cancel}
         onError={showError}
       />
+      <UnsavedChanges when={form.formState.isDirty} />
     </form>
   );
 }

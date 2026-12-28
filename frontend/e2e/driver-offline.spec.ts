@@ -58,6 +58,42 @@ async function waitForTripPages(page: Page) {
     .toBe(true);
 }
 
+/** Home saves the form data apart from the pages; offline before that, Origin has no options (#346). */
+async function waitForTripData(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<string[]>((resolve, reject) => {
+            const open = indexedDB.open('ignition-context');
+            // Not created by the app yet: undo, or the app would find it without its store.
+            open.onupgradeneeded = () => open.transaction?.abort();
+            open.onerror = () =>
+              open.error?.name === 'AbortError'
+                ? resolve([])
+                : reject(open.error);
+            open.onsuccess = () => {
+              const keys = open.result
+                .transaction('copies')
+                .objectStore('copies')
+                .getAllKeys();
+              keys.onsuccess = () => {
+                open.result.close();
+                resolve(keys.result.map((key) => String(key).split(':')[1]));
+              };
+            };
+          }),
+      ),
+    )
+    .toEqual(
+      expect.arrayContaining([
+        'new-trip-context',
+        'site-areas',
+        'wash-vehicles',
+      ]),
+    );
+}
+
 async function choose(page: Page, label: RegExp) {
   await page.getByRole('button', { name: label }).click();
   await page.getByRole('option').first().click();
@@ -108,6 +144,7 @@ test('retries a future Start Trip with its original capture, key, and upload', a
   const driver = await seedDriver(baseURL, 'J11');
   await signInAsDriver(page, driver);
   await waitForTripPages(page);
+  await waitForTripData(page);
   await context.setOffline(true);
   await page.getByRole('link', { name: 'Start trip' }).click();
   await choose(page, /^Origin/);
@@ -535,6 +572,8 @@ test('replays a corrected queued wash and retains the drafts with removed and at
         }
       };
       await context.route(route, captureRefusal);
+      // An open driver page could send the entry itself, just before it unloads (#412).
+      await page.goto('/offline.html');
       await page.evaluate(
         ({ fileId, userId, driver, day, capture, bytes }) =>
           new Promise<void>((resolve, reject) => {
@@ -603,7 +642,7 @@ test('replays a corrected queued wash and retains the drafts with removed and at
         (entry) => entry.photos[0]?.fileId === fileId,
       );
       expect(original).toBeTruthy();
-      await page.reload();
+      await page.goto('/m/outbox');
       const card = page.getByRole('listitem').filter({
         has: page.locator(`a[href="/m/wash/new?entry=${original?.localId}"]`),
       });
@@ -625,7 +664,6 @@ test('replays a corrected queued wash and retains the drafts with removed and at
         page.getByRole('img', { name: 'Photo kept on this phone' }),
       ).toBeVisible();
       await expect(location).toHaveValue('Local wash draft');
-      await page.goto('/m/outbox');
     });
   }
   expect(uploads).toHaveLength(1);
@@ -1029,50 +1067,16 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
   test.slow();
   const driver = await seedDriver(baseURL, 'J11');
   await signInAsDriver(page, driver);
+  const browserWarnings: string[] = [];
+  page.on('dialog', (dialog) => {
+    browserWarnings.push(dialog.type());
+    void dialog.accept();
+  });
 
   await test.step('Online, the app keeps the offline pages and trip context', async () => {
     await expect(page.getByText(driver.plateNumber).first()).toBeVisible();
-    await expect
-      .poll(
-        () =>
-          page.evaluate(async (paths) => {
-            const keys = await caches.keys();
-            const name = keys.find((key) => key.startsWith('ignition-pages-'));
-            if (!name) return false;
-            const cache = await caches.open(name);
-            const hits = await Promise.all(
-              paths.map((path) => cache.match(path)),
-            );
-            return hits.every(Boolean);
-          }, OFFLINE_PAGES),
-        { timeout: OFFLINE_CACHE_TIMEOUT_MS },
-      )
-      .toBe(true);
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            new Promise<string[]>((resolve, reject) => {
-              const open = indexedDB.open('ignition-context');
-              open.onerror = () => reject(open.error);
-              open.onsuccess = () => {
-                const keys = open.result
-                  .transaction('copies')
-                  .objectStore('copies')
-                  .getAllKeys();
-                keys.onsuccess = () =>
-                  resolve(keys.result.map((key) => String(key).split(':')[1]));
-              };
-            }),
-        ),
-      )
-      .toEqual(
-        expect.arrayContaining([
-          'new-trip-context',
-          'site-areas',
-          'wash-vehicles',
-        ]),
-      );
+    await waitForTripPages(page);
+    await waitForTripData(page);
   });
 
   await test.step('Offline, start a trip by tapping through the app', async () => {
@@ -1080,6 +1084,13 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
     await page.getByRole('link', { name: 'Start trip' }).click();
     await expect(page).toHaveURL(/\/m\/trips\/new$/);
     await expect(page.getByText(driver.plateNumber)).toBeVisible();
+    await choose(page, /^Origin/);
+    // Leaving asks once, then goes Home without the browser's own warning (TC-UI-12).
+    await page.getByRole('link', { name: 'Cancel trip' }).click();
+    await page.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(page).toHaveURL(/\/m$/);
+    await page.getByRole('link', { name: 'Start trip' }).click();
+    await expect(page).toHaveURL(/\/m\/trips\/new$/);
     await choose(page, /^Origin/);
     await choose(page, /^Destination/);
     await next(page);
@@ -1104,6 +1115,8 @@ test('J11 a Driver files a trip offline, sends it, and fixes a refused entry', a
     await expect(
       page.getByRole('link', { name: '2 waiting to send' }),
     ).toBeVisible();
+    // Queued entries leave the form without a warning (TC-UI-12).
+    expect(browserWarnings).toEqual([]);
   });
 
   await test.step('Back online, both are sent as one Completed trip', async () => {
@@ -1185,6 +1198,7 @@ for (const committed of [false, true]) {
     await page.goto('/m/outbox');
     await page.goto('/m');
     await waitForTripPages(page);
+    await waitForTripData(page);
     await context.setOffline(true);
     await page.getByRole('link', { name: 'Start trip' }).click();
     await choose(page, /^Origin/);

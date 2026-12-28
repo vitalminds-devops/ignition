@@ -1,6 +1,6 @@
 # Technical design: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.11 · Updated 2026-12-23 · Owner: nodexmon · Based on PRD v3.1
+> Status: Approved · Version 0.14 · Updated 2026-12-28 · Owner: nodexmon · Based on PRD v3.1
 
 ## 1. Summary
 Ignition is a NestJS REST API and a Next.js web app. Both run in Docker Compose on one cloud VPS behind Caddy, which terminates TLS. PostgreSQL holds the application records. Uploaded files use private storage and the API checks permissions before serving them. Users sign in with a username and password. A random session token in an HttpOnly cookie points to a session row in PostgreSQL, and the user is reloaded on every request, so deactivation and role changes apply at once (AC-01.4). Permissions are CASL rules defined in code per role, plus the per-user approval permission. Everything runs in process: no Redis and no queue. That covers the daily reminder job (in-process scheduler with a run log), email (nodemailer behind a swappable sender interface), Excel exports (exceljs, streamed), and the job order PDF (pdfmake). The scale is under 100 vehicles and 50 users, and the design leaves headroom to the PRD's 300 vehicles and 100 users (NFR-13).
@@ -37,6 +37,7 @@ flowchart LR
 |---|---|---|---|
 | Excel reports (F13, US-39) | `exceljs` streaming writer | Approved list | – |
 | Printable job order, A4 (US-23) | `pdfmake` | Approved list | – |
+| Receipt pages appended to the job order printout (AC-23.6) | `pdf-lib` (MIT, pure JavaScript) | New pick, approved by the dev 2026-12-23 | [ADR-0014](adr/0014-pdf-lib-receipt-pages.md), [ADR-0015](adr/0015-pdfmake-receipt-frames.md) |
 | Expiry reminder email (F4) | `nodemailer` over SMTP, MJML templates (`mjml`) | Approved list | [ADR-0005](adr/0005-email-swappable-sender.md) |
 | Password hashing (F1) | `argon2` (argon2id) | Approved list | – |
 | Session tokens (F1) | Built-in `crypto` (random bytes, SHA-256) | Platform | [ADR-0002](adr/0002-auth-server-sessions.md) |
@@ -73,7 +74,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 | `vendors` | Vendors with generated codes | F11 | audit |
 | `mechanics` | Mechanics | F11 | audit |
 | `files` | Store, read, and thumbnail uploads; type and size checks; the private volume | F3, F6, F7, F8, F9 | – |
-| `vehicles` (in `src/vehicles/`) | Company and personal vehicles, plate uniqueness, manual status, derived status (BR-07), vehicle profile summary. Assignments and job orders report a vehicle's current driver and open job orders through `VehicleActivityRegistry`, so vehicles never imports them. | F2 | lookups, audit |
+| `vehicles` (in `src/vehicles/`) | Company and personal vehicles, plate uniqueness, manual status, derived status (BR-07), vehicle profile summary. Assignments, job orders, and checklists report a vehicle's current driver, open job orders, and open trip through `VehicleActivityRegistry`, so vehicles never imports them. | F2 | lookups, audit |
 | `compliance` (in `src/compliance/`) | Registration and insurance periods, overlap and void rules, compliance status (BR-08). Feeds vehicle responses, the vehicle `compliance` filter, and `initialPeriods` through `VehicleComplianceRegistry`, so vehicles never imports it. | F3 | vehicles, files, settings, audit |
 | `drivers` | Driver records, license entries (renewals, edits, voids, BR-41), deactivation | F7 | lookups, files, assignments, audit |
 | `assignments` | Assign, transfer, release, history, one current per driver and per vehicle | F7 | drivers, vehicles, audit |
@@ -99,16 +100,17 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **Stock (BR-31):**
   - Each part keeps a `currentStock` column alongside the ledger. Every movement locks the part row (`SELECT … FOR UPDATE` via `$queryRaw`), checks availability, inserts the ledger entry with `stockAfter`, and updates `currentStock` in one transaction.
   - A `CHECK (current_stock >= 0)` constraint is the last guard (AC-34.6).
-  - Job order completion issues all linked lines in the same transaction as the status change (BR-22).
+  - Job order completion issues all linked lines in the same transaction as the status change (BR-22). It subtracts what was already issued to the job order by hand. A return names only the vehicle, so it's matched to that vehicle's latest issues of the part first.
 - **Job order lifecycle (F6):**
   - One transition table in `job-orders` defines the allowed (from, action) → to pairs, who may do each, and which fields reset approval (AC-21.5).
   - Every transition is a conditional update (`where: { id, status: expectedFrom }`). Zero rows updated means someone else acted first, which returns 409 `JOB_ORDER_STATE_CHANGED` (AC-20.3).
+  - Approve sends the `updatedAt` the approver saw as `expectedUpdatedAt`, checked in the same conditional update, so an edited job order is never approved unseen (AC-20.6).
 - **Assignments (BR-24):**
   - Partial unique indexes on `(driver_id) WHERE ended_at IS NULL` and `(vehicle_id) WHERE ended_at IS NULL` guarantee one current assignment per driver and per vehicle.
   - The form sends the version it saw. A mismatch returns 409 `ASSIGNMENT_CHANGED` (AC-26.4).
-- **Idempotency keys:** routes marked `@Idempotent()` (fuel, checklist, car wash, and stock movement creates, plus end trip) go through one interceptor. It claims `(user, key)` in `idempotency_keys` before the handler runs, stores the status and body after a success, and replays them for 8 days, longer than the 7-day offline capture window (BR-39), so a late retry of an offline entry never creates a duplicate (changed by CR 2026-12-08). A repeat while the first is running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a failure releases the key. The nightly cleanup job purges expired keys.
+- **Idempotency keys:** routes marked `@Idempotent()` (fuel, job order, checklist, car wash, and stock movement creates, plus end trip) go through one interceptor. It claims `(user, key)` in `idempotency_keys` before the handler runs, stores the status and body in the same transaction as the record, and replays them for 8 days, longer than the 7-day offline capture window (BR-39), so a late retry of an offline entry never creates a duplicate (changed by CR 2026-12-08). A repeat while the first is running gets 409 `IDEMPOTENCY_IN_PROGRESS`; a failure releases the key. A repeat of a saved request with different data gets 422 `IDEMPOTENCY_KEY_REUSED`, compared by a hash of the body without the fields a retry may change. A claim still unfinished after 2 minutes was cut off, so a repeat takes it over with a new claim. If the first request is somehow still running, it can no longer commit, so there's never a duplicate (AC-42.7). The nightly cleanup job purges expired keys.
 - **Fuel odometer order (AC-14.3):** a vehicle's entries are ordered by purchase date, then by when they were entered. A reading must be at least the previous entry's and, when back-dated, at most the next entry's. More than 2,000 km over the previous one asks for confirmation (ODOMETER_JUMP).
-- **Open checklist (BR-27):** a partial unique index on `(vehicle_id) WHERE status = 'OPEN'`.
+- **Open checklist (BR-27):** a partial unique index on `(vehicle_id) WHERE status = 'OPEN'`. One per driver (BR-45) is checked under a lock on the driver row, with no index, so older records with two open trips stay valid.
 - **Period overlap (AC-09.3):** a PostgreSQL exclusion constraint on `(vehicle_id, type, daterange(start, end, '[)'))` for non-voided periods (a renewal may start on the previous end date), plus a service check that returns a friendly message.
 
 ## 5. Authentication and authorization
@@ -122,6 +124,7 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 - **CSRF:**
   - Each session has a random CSRF token, returned by `GET /auth/me`.
   - The frontend sends it as `X-CSRF-Token` on POST, PATCH, PUT, and DELETE, and the API compares it in constant time.
+  - After a new sign-in in another tab, an open page still holds the old token. When the API answers `CSRF_TOKEN_INVALID`, the shared API client gets the new token from `GET /auth/me` and sends the request once more, only if the signed-in user is the person the page was loaded for. A form opened by a link in the old tab already has the new session's token, so the client checks who it belongs to before the first request. The token is checked before the request runs, so the retry can't create a second record.
   - SameSite=Lax is a second layer.
   - Sign-in also checks the `Origin` header against `APP_ORIGIN`.
 - **Passwords (BR-02, BR-03):**
@@ -144,13 +147,13 @@ One Nest module per capability under `backend/src/modules/`. A module owns its t
 | read/create/update Checklist, CarWash | ✓ | read | ✓ | read | own (see below) |
 | read Dashboard | ✓ | ✓ | ✓ | ✓ | – |
 | read History (change history of vehicles, drivers, job orders, spare parts) | ✓ | ✓ | ✓ | ✓ | – |
-| export Report | all | all | JO, parts, checklists, car wash (AC-39.4) | all | – |
+| export Report | all | all | JO list, JO with materials, parts, stock ledger, checklists, car wash (AC-39.4) | all | – |
 | read license images and full license numbers | ✓ | ✓ | – | – | – |
 
 - **Ownership rules (conditions, not `if`s):**
   - Driver: `read Checklist { driverId: user.driverId }`, `create Checklist { driverId: user.driverId }`, `update Checklist { driverId: user.driverId, status: 'OPEN' }` (AC-30.3); the same for `CarWash` without the status condition; `read Vehicle { id: currentAssignmentVehicleId }`.
   - `user.driverId` comes from the user row on the server.
-  - Self-approval (BR-20) is `cannot('approve', 'JobOrder', { submittedById: user.id }).because('Another approver must approve this job order')`.
+  - Self-approval (BR-20) is `cannot('approve', 'JobOrder', { submittedById: user.id }).because('Another approver must approve this job order')`. A second rule does the same for `{ approvalEditorIds: { has: user.id } }`: everyone who changed the scope or cost while the job order was For approval (AC-20.7). A return adds the submitter to the list, so a resubmission by someone else doesn't unblock them. Approval clears the list.
 - **Field rules:** `licenseNumber`, `birthdate`, `contactNumber`, and the license image ids on `Driver` are readable only by Admin and Fleet Officer. Other roles get them masked (last 4 characters) or omitted, as the API spec marks.
 - **License entries (US-47)** have no CASL subject of their own; the `Driver` rules cover them. Listing needs read on Driver's `licenseFront` and `licenseBack` fields, and adding, editing, or voiding needs update Driver, so only Admin and Fleet Officer get through and other roles get 403.
 - **Tenancy:** single tenant.
@@ -179,8 +182,8 @@ sequenceDiagram
   API-->>W: 200 (For approval)
   A->>W: Approve
   W->>API: POST /job-orders/{id}/approve
-  API->>API: CASL: approve JobOrder (not own submission)
-  API->>D: BEGIN; UPDATE status=APPROVED WHERE id AND status=FOR_APPROVAL
+  API->>API: CASL: approve JobOrder (not own submission or change)
+  API->>D: BEGIN; UPDATE status=APPROVED WHERE id AND status=FOR_APPROVAL AND updatedAt=expected
   alt 0 rows updated
     API-->>W: 409 JOB_ORDER_STATE_CHANGED
   else updated
@@ -261,7 +264,7 @@ sequenceDiagram
   end
 ```
 - The outbox is first in, first out. An end trip queued after an offline start refers to the start's `localId` and is sent after it, with the server id it got.
-- An entry stays on the phone until the server confirms it. Rule failures (BR-37) go to Needs attention and are never retried automatically. A 400, 403, or 404 does too, so one bad entry never blocks the queue. A 401, or a 403 `CSRF_TOKEN_INVALID` or `PASSWORD_CHANGE_REQUIRED` (the session, not the entry), pauses sending until sign-in; network errors, timeouts, 5xx, and 409 `IDEMPOTENCY_IN_PROGRESS` stop it until the next trigger.
+- An entry stays on the phone until the server confirms it. Rule failures (BR-37) go to Needs attention and are never retried automatically. A 400, 403, or 404 does too, so one bad entry never blocks the queue. A 401, or a 403 `CSRF_TOKEN_INVALID` or `PASSWORD_CHANGE_REQUIRED` (the session, not the entry), pauses sending until sign-in; network errors, timeouts, 429, and 502 to 504 stop it until the next trigger. Any other 5xx, or a 409 `IDEMPOTENCY_IN_PROGRESS`, holds only that entry, plus later trip entries when it's a trip, because trips must arrive in order. After 5 such server errors, the entry goes to Needs attention, and Retry sends the same attempt with the same key. Later trips keep waiting until a trip stopped this way is saved or discarded (AC-42.7).
 - Each uploaded photo's id is saved on the entry before the record is sent, so a retry reuses it and sends the same body with the same `Idempotency-Key`.
 - The offline forms' context (new-context, site areas, car wash vehicle options, the open trip) is kept per user in a separate IndexedDB database, `ignition-context`, so the outbox database never needs a schema upgrade for it. Signing out deletes that user's copy. The service worker also pre-caches the offline form pages (`/m`, `/m/trips/new`, `/m/trips/end`, `/m/wash/new`, `/m/outbox`) and the `/_next/static` files they reference.
 - Edit and resend from Needs attention uses a new `Idempotency-Key` and uploads the photos again, because unused uploads are deleted after a day.
@@ -275,7 +278,7 @@ sequenceDiagram
   participant M as MailSender (SMTP)
   C->>R: runDailyDigest(today)
   R->>D: INSERT job_runs (reminder-digest, date) ON CONFLICT DO NOTHING
-  R->>D: Skip if today's run is SENT or NOTHING_TO_SEND
+  R->>D: Skip if today's run is SENT, NOTHING_TO_SEND, or RUNNING for under 15 min
   R->>D: Expiring and expired periods and licenses (each driver's current license, BR-41; window from settings)
   alt nothing due
     R->>D: Mark run NOTHING_TO_SEND
@@ -297,11 +300,11 @@ sequenceDiagram
 - Reuse the workflow's form or confirmation surface when available. For an immediate action, show first-use guidance before invoking the original handler. Continue calls the same handler through explicit user input and preserves the workflow's permission checks, confirmation prompts, and audit behavior. Closing or replaying guidance by itself leaves the workflow untouched.
 
 ## 8. Background jobs
-All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr/0006-in-process-jobs.md)), log start, end, and outcome, and record runs in `job_runs`.
+All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr/0006-in-process-jobs.md)), log start, end, and outcome, and record runs in `job_runs`. A run still marked `RUNNING` 15 minutes after it started was cut off by a restart, so the next trigger that day takes it over as a new attempt (AC-13.6). If the restart came after the email went out but before the run was recorded, a second digest is sent: a repeated reminder is better than a missed one. A digest run cut off at the last trigger of the day (18:00) isn't retried. A nightly job runs again the next night.
 
 | Job | Trigger or schedule | What it does | Idempotency |
 |---|---|---|---|
-| Reminder digest | The reminder send time from settings (default 07:00 Asia/Manila), then every 30 min until 18:00 if not yet sent | Builds and emails the expiry digest (F4) | One `job_runs` row per (job, date); skips once SENT or NOTHING_TO_SEND |
+| Reminder digest | The reminder send time from settings (default 07:00 Asia/Manila), then every 30 min until 18:00 if not yet sent | Builds and emails the expiry digest (F4) | One `job_runs` row per (job, date); skips once SENT or NOTHING_TO_SEND, or while a run under 15 minutes old is RUNNING |
 | Vehicle status check | 02:00 daily | Recalculates every vehicle's derived status. Changes add a system audit entry and log `vehicle.status_drift` | Pure recalculation |
 | Session cleanup | 03:00 daily | Deletes sessions expired more than 7 days ago | Delete by date |
 | Orphan upload cleanup | 03:30 daily | Deletes files on the volume older than 24 h that no record references (left by failed saves) | Delete by reference check |
@@ -314,7 +317,7 @@ All jobs run in the single API container with `@nestjs/schedule` ([ADR-0006](adr
 | NFR-03 Privacy | The API serves private uploads through `GET /files/{id}` after a CASL check on the owning record. Field rules hide license numbers, birthdates, and contact numbers from roles that don't need them. Pino redacts cookies, headers, and personal fields. Audit diffs and exports mask sensitive values. |
 | NFR-04 Security | Global auth guard plus `PoliciesGuard` (routes without a declared permission fail closed); CSRF token; sign-in rate limit; `helmet`; body size limit of 1 MB for JSON and 12 MB for multipart; HTTPS with HSTS at Caddy. |
 | NFR-05 Availability | Docker `restart: unless-stopped` with health checks; Uptime Kuma checks `/api/health/ready` and the web URL every minute with alerts to the team channel; deploys outside business hours. |
-| NFR-06 Backup and recovery | Host cron runs `deploy/backup.sh` nightly at 02:00 Manila: a `pg_dump` and a tar of the uploads volume, verified and checksummed, kept 7 days on the server and copied with rclone to an off-site remote (S3-compatible bucket or another host, behind an encrypting `crypt` remote) where they're kept 30 days (ADR-0009). Each successful run pings an Uptime Kuma push monitor, so a missed backup alerts the team. Restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
+| NFR-06 Backup and recovery | Host cron runs `deploy/backup.sh` nightly at 02:00 Manila: a `pg_dump` and a tar of the uploads (MinIO or the Docker volume), checked against each other for MinIO, checksummed, kept 7 days on the server and copied with rclone to a private Cloudflare R2 bucket behind an encrypting `crypt` remote, where they're kept 30 days (ADR-0009, ADR-0016). Each successful run pings an Uptime Kuma push monitor, so a missed backup alerts the team. Restore drill before go-live, documented in `docs/runbooks/backup-restore.md`. RPO 24 h, RTO 4 h. |
 | NFR-07 Audit | `audit_logs` table, append-only (no update or delete grants for the app's database role on it); written in the same transaction as the change by `AuditService.record(tx, …)` with a field-level before/after diff; masking of personal fields at write time. |
 | NFR-08 Retention | Records kept indefinitely within the 5-year minimum. An Admin report lists drivers inactive for more than 5 years; anonymizing a driver replaces personal fields and deletes the images of every license entry, voided and replaced ones included, audited. |
 | NFR-09 Compatibility | Next.js supported browsers; Playwright runs on Chromium, Firefox, and WebKit, with a mobile viewport (Pixel 7, iPhone 14) for driver flows. The driver pages install from Chrome on Android and from Safari on iOS (Add to Home Screen); offline flows are tested with Playwright `context.setOffline` (F15). |
@@ -368,6 +371,8 @@ Env vars (names only):
 | `BACKUP_REMOTE` | backup cron | rclone destination for off-site copies, e.g. `ignition-offsite:production` |
 | `BACKUP_DIR` | backup cron | Local backup folder (default `$HOME/ignition-backups`) |
 | `BACKUP_PGSERVICE` | backup cron | External database backup connection from the libpq service file |
+| `BACKUP_UPLOADS_SOURCE` | backup cron | rclone path of the MinIO bucket or prefix. Leave unset for the Docker uploads volume |
+| `BACKUP_UPLOADS_CA_CERT` | backup cron | Optional CA certificate for that MinIO connection |
 | `BACKUP_PING_URL` | backup cron | Optional Uptime Kuma push URL called after a successful backup |
 
 The PostgreSQL schema owner applies migrations. The API and seed use the environment's restricted runtime login, which can insert and read audit rows. External runtime grants are scoped to the environment's database. Local and CI API tests connect to an isolated PostgreSQL instance using `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`.
@@ -400,7 +405,7 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 
 ## 13. Risks and open questions
 - [x] Domain: subdomains of the company domain (`ignition.`, `staging.ignition.`, `dev.ignition.`); exact domain to fill in at deployment setup. (Answered 2026-11-24)
-- [ ] Off-site backup target: decided at deployment setup (an S3-compatible bucket or another company server). The mechanism is fixed: an rclone remote named by `BACKUP_REMOTE` (ADR-0009), so either target works without code changes. Requirement fixed now: a copy of the database and uploads leaves the server every night (NFR-06). (Dev)
+- [x] Off-site backup target: a private Cloudflare R2 bucket, encrypted by rclone before upload (ADR-0016). (Answered 2026-12-27)
 - [x] SMTP: Brevo free tier for staging and production, with SPF/DKIM on the company domain. (Answered 2026-11-24)
 - [x] `file-type` approved. `sharp`'s install script is approved when it's installed. (Answered 2026-11-24)
 - Risk: a single VPS is a single point of failure. Mitigated by nightly off-site backups, a 4-hour restore target, and an Uptime Kuma alert. Acceptable for an internal tool at this scale.
@@ -441,3 +446,18 @@ Caddy is the public entry point. It terminates TLS, routes `/api` to the backend
 | 0.9 | 2026-12-15 | Extend tutorial entry points to all authorized action workflows, including those with immediate effects. Approved by the dev on 2026-12-15. |
 | 0.10 | 2026-12-17 | Describe hand-entered job order numbers: the counter moves past them and duplicates return 409 (PRD v3.1, AC-17.4 to AC-17.6). Approved by the dev on 2026-12-17. |
 | 0.11 | 2026-12-23 | Describe driver license entries, the cached current license written by `recalculateCurrentLicense`, and their permissions and reminders (#298). |
+| 0.12 | 2026-12-23 | Print job order receipts after the form: pdfmake builds the form, `sharp` normalizes JPG and PNG receipts, and `pdf-lib` appends PDF receipt pages (PRD v3.6, AC-23.6). See ADR-0014, approved by the dev on 2026-12-23. |
+| 0.13 | 2026-12-23 | pdfmake lays out every printout page and pdf-lib only embeds PDF receipt pages (ADR-0015); the printout bundles Roboto Mono (SIL OFL 1.1) for the JO number and part codes (#332). |
+| 0.14 | 2026-12-28 | Back up MinIO uploads and keep the off-site copies in Cloudflare R2 (ADR-0016): update NFR-06 and the off-site target, and add `BACKUP_UPLOADS_SOURCE` and `BACKUP_UPLOADS_CA_CERT` (#59). |
+| 0.14 | 2026-12-28 | Check the job order version in the same update that approves it (AC-20.6, #364). |
+| 0.14 | 2026-12-28 | Add the second self-approval rule to the permissions (BR-20, AC-20.7, #365). |
+| 0.14 | 2026-12-28 | Describe when an interrupted job run is taken over (AC-13.6, #366). |
+| 0.14 | 2026-12-28 | Accept `Idempotency-Key` on job order creates (AC-17.7, #368). |
+| 0.14 | 2026-12-28 | Describe how the API client replaces an old CSRF token (#369). |
+| 0.14 | 2026-12-28 | Store the idempotent response with the record, take over abandoned keys after 2 minutes, and hold only the failing outbox entry (AC-42.7, #371). |
+| 0.14 | 2026-12-28 | Refuse a saved `Idempotency-Key` sent with different data (#380). |
+| 0.14 | 2026-12-28 | Describe how completion counts parts already issued by hand (BR-22, #382). |
+| 0.14 | 2026-12-28 | Let checklists report a vehicle's open trip through `VehicleActivityRegistry` (AC-07.6, #384). |
+| 0.14 | 2026-12-28 | Check one open checklist per driver under a lock on the driver row (BR-45, #385). |
+| 0.14 | 2026-12-28 | Add the stock ledger to the Maintenance Officer's exports (AC-39.4, #386). |
+| 0.14 | 2026-12-28 | Name both job order reports in the export permissions (AC-39.4, #418). |

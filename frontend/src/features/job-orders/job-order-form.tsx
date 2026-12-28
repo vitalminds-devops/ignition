@@ -4,10 +4,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import type { FieldPath, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import {
   ConfirmWarningsDialog,
@@ -21,16 +25,7 @@ import {
   FormField,
   FormSection,
 } from '@/components/forms/form-field';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { useIdempotencyKey } from '@/components/forms/use-idempotency-key';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -45,7 +40,8 @@ import { allOptions } from '@/lib/list-options';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
 import { vehicleKeys } from '@/features/vehicles/api';
 import { getBrowserApi } from '@/lib/api-client';
-import { manilaToday, parseCalendarDay } from '@/lib/formatters';
+import { EARLIEST_WORK_DAY, manilaToday, workDayError } from '@/lib/formatters';
+import { useManilaToday } from '@/lib/use-manila-today';
 import { jobOrderKeys, jobOrdersPath, jobOrderUrl, SERVICE_TYPES } from './api';
 import type { JobOrder } from './api';
 import { JoNumberInput } from './jo-number-input';
@@ -235,6 +231,7 @@ export function JobOrderForm({
   const router = useRouter();
   const queryClient = useQueryClient();
   const parts = useMaterialParts();
+  const idempotencyKey = useIdempotencyKey();
   const form = useForm<JobOrderFormValues>({
     resolver: zodResolver(jobOrderFormSchema),
     defaultValues: formDefaults(order, prefill),
@@ -242,8 +239,7 @@ export function JobOrderForm({
   const confirmation = useWarningConfirmation<Body>(save);
   const { isSubmitting, isDirty, dirtyFields } = form.formState;
   const backHref = order ? jobOrderUrl(order.id) : jobOrdersPath;
-  const [isLeaving, setIsLeaving] = useState(false);
-  useLeaveGuard(isDirty && !form.formState.isSubmitSuccessful);
+  const [isSaved, setIsSaved] = useState(false);
 
   async function save(json: Body & { confirmWarnings?: string[] }) {
     const saved = await getBrowserApi().request<JobOrder>(
@@ -256,6 +252,8 @@ export function JobOrderForm({
             ? { ...json, sourceChecklistId: prefill.sourceChecklistId }
             : json,
         csrfToken,
+        // A retry after a lost reply never creates a second job order.
+        headers: order ? undefined : { 'Idempotency-Key': idempotencyKey },
       },
     );
     queryClient.setQueryData(jobOrderKeys.detail(saved.id), saved);
@@ -263,10 +261,22 @@ export function JobOrderForm({
     // Status and maintenance totals on the vehicle follow its job orders.
     void queryClient.invalidateQueries({ queryKey: ['vehicles'] });
     toast.success(order ? 'Job order saved' : 'Job order created');
+    setIsSaved(true);
     router.push(jobOrderUrl(saved.id));
   }
 
   async function submit(values: JobOrderFormValues): Promise<void> {
+    const requestedError =
+      values.dateRequested !== order?.dateRequested &&
+      workDayError(values.dateRequested);
+    if (requestedError) {
+      form.setError(
+        'dateRequested',
+        { message: requestedError },
+        { shouldFocus: true },
+      );
+      return;
+    }
     const json = jobOrderPayload(values, order ? dirtyFields : undefined);
     if (order) {
       const startChanged =
@@ -277,22 +287,17 @@ export function JobOrderForm({
         (values.dateCompleted || null) !== order.dateCompleted;
       const start = startChanged ? values.dateStarted : order.dateStarted;
       const end = endChanged ? values.dateCompleted : order.dateCompleted;
-      const today = manilaToday();
       const changed = [
         { name: 'dateStarted', day: start, changed: startChanged },
         { name: 'dateCompleted', day: end, changed: endChanged },
       ] as const;
       const invalid = changed.find(
-        ({ day, changed }) =>
-          changed && day && (!parseCalendarDay(day) || day > today),
+        ({ day, changed }) => changed && day && workDayError(day),
       );
       if (invalid) {
         form.setError(
           invalid.name,
-          {
-            message:
-              'Choose today or an earlier date from year 0001 through 9999.',
-          },
+          { message: workDayError(invalid.day ?? '') },
           { shouldFocus: true },
         );
         return;
@@ -380,14 +385,10 @@ export function JobOrderForm({
         </CardContent>
       </Card>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
+        <CancelButton
           disabled={isSubmitting}
-          onClick={() => (isDirty ? setIsLeaving(true) : router.push(backHref))}
-        >
-          Cancel
-        </Button>
+          onClick={() => router.push(backHref)}
+        />
         <Button
           type="submit"
           isPending={isSubmitting}
@@ -396,22 +397,7 @@ export function JobOrderForm({
           {order ? 'Save changes' : 'Create job order'}
         </Button>
       </div>
-      <AlertDialog open={isLeaving} onOpenChange={setIsLeaving}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The changes to this job order haven&apos;t been saved.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction onClick={() => router.push(backHref)}>
-              Discard changes
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <UnsavedChanges when={isDirty && !isSaved} />
       <ConfirmWarningsDialog
         warnings={confirmation.confirmation?.warnings ?? null}
         onConfirm={confirmation.confirm}
@@ -423,16 +409,6 @@ export function JobOrderForm({
       />
     </form>
   );
-}
-
-/** Asks before closing or reloading the tab with unsaved changes. */
-function useLeaveGuard(isActive: boolean): void {
-  useEffect(() => {
-    if (!isActive) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [isActive]);
 }
 
 function usePeople() {
@@ -496,6 +472,7 @@ function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
     order?.mechanic,
   );
 
+  const today = useManilaToday();
   function pickVehicle(id: string): void {
     form.setValue('vehicleId', id, { shouldDirty: true, shouldValidate: true });
     const driver = vehicles.data?.find(
@@ -581,8 +558,11 @@ function RequestSection({ form, order }: { form: Form; order?: JobOrder }) {
           control={form.control}
           render={({ field, fieldState }) => (
             <DatePicker
+              ref={field.ref}
               label="Date requested"
               value={field.value}
+              min={EARLIEST_WORK_DAY}
+              max={today}
               onChange={(value) => field.onChange(value ?? '')}
               error={fieldState.error?.message}
             />
@@ -658,6 +638,7 @@ function WorkSection({ form, isEdit }: { form: Form; isEdit: boolean }) {
                       : 'Date completed (optional)'
                   }
                   value={field.value || null}
+                  min={EARLIEST_WORK_DAY}
                   onChange={(value) => field.onChange(value ?? '')}
                   error={fieldState.error?.message}
                 />

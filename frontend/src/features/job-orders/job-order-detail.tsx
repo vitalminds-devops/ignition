@@ -10,13 +10,6 @@ import { EmptyState, ErrorState, StatusPage } from '@/components/page-states';
 import { PlateChip } from '@/components/plate-chip';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-} from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -106,9 +99,10 @@ function WithJobOrder({
         This job order could not be found.
       </StatusPage>
     );
-  if (query.isError)
+  if (query.isLoadingError)
     return (
       <ErrorState
+        isWholePage
         retry={() => void query.refetch()}
         requestId={
           query.error instanceof ApiError ? query.error.requestId : undefined
@@ -203,7 +197,15 @@ function MaterialsTable({ order }: { order: JobOrder }) {
         Materials
       </h2>
       <div className="overflow-x-auto rounded-xl border bg-card shadow-surface [scrollbar-width:none]">
-        <Table>
+        <Table
+          containerProps={{
+            tabIndex: 0,
+            role: 'region',
+            'aria-label': 'Materials table',
+            className:
+              'focus-visible:outline-2 focus-visible:-outline-offset-2',
+          }}
+        >
           <TableHeader>
             <TableRow>
               <TableHead>Material</TableHead>
@@ -271,8 +273,8 @@ function MaterialsTable({ order }: { order: JobOrder }) {
   );
 }
 
-function Timeline({ orderId }: { orderId: string }) {
-  const events = useQuery({
+function useJobOrderEvents(orderId: string) {
+  return useQuery({
     queryKey: [...jobOrderKeys.detail(orderId), 'events'],
     queryFn: ({ signal }) =>
       getBrowserApi().request<JobOrderEvent[]>(
@@ -281,8 +283,12 @@ function Timeline({ orderId }: { orderId: string }) {
       ),
     retry: false,
   });
+}
+
+function Timeline({ orderId }: { orderId: string }) {
+  const events = useJobOrderEvents(orderId);
   return (
-    <section aria-labelledby="timeline-heading" className="space-y-3">
+    <section aria-labelledby="timeline-heading" className="min-w-0 space-y-3">
       <h2 id="timeline-heading" className="text-base font-semibold">
         Timeline
       </h2>
@@ -293,85 +299,122 @@ function Timeline({ orderId }: { orderId: string }) {
       ) : events.data.length === 0 ? (
         <EmptyState title="Nothing has happened since it was created." />
       ) : (
-        <ItemGroup className="divide-y rounded-lg border bg-card">
+        <ol>
           {events.data.map((event) => (
-            <Item
-              key={event.id}
-              role="listitem"
-              size="sm"
-              className="rounded-none"
-            >
-              <ItemContent>
-                <ItemTitle>
-                  {EVENT_LABELS[event.action] ?? event.action}
-                </ItemTitle>
-                <ItemDescription className="text-[13px]">
-                  {event.actor.name} · {formatManilaDate(event.createdAt)}
-                </ItemDescription>
-                {event.note && (
-                  <p className="text-sm whitespace-pre-wrap">{event.note}</p>
-                )}
-              </ItemContent>
-            </Item>
+            <li key={event.id} className="group relative pb-5 pl-6 last:pb-0">
+              <span
+                aria-hidden
+                className="absolute top-1.5 left-0.5 size-2 rounded-full bg-foreground"
+              />
+              <span
+                aria-hidden
+                className="absolute top-4 -bottom-1 left-[5.5px] w-px bg-input group-last:hidden"
+              />
+              <p className="font-medium">
+                {EVENT_LABELS[event.action] ?? event.action}
+              </p>
+              <p className="text-[13px] text-muted-foreground">
+                {event.actor.name} · {formatManilaDate(event.createdAt)}
+              </p>
+              {event.note && (
+                <p className="mt-1 break-words whitespace-pre-wrap">
+                  {event.note}
+                </p>
+              )}
+            </li>
           ))}
-        </ItemGroup>
+        </ol>
       )}
     </section>
   );
 }
 
+function RequestSection({ order }: { order: JobOrder }) {
+  return (
+    <DetailSection title="Request" layout="grid" columns={3}>
+      <DetailRow label="Complaint" isWide>
+        {order.complaint}
+      </DetailRow>
+      <DetailRow label="Date requested">
+        {formatManilaDate(order.dateRequested)}
+      </DetailRow>
+      <DetailRow label="Driver">{order.driver?.name}</DetailRow>
+      <DetailRow label="Mechanic">{order.mechanic?.name}</DetailRow>
+      <DetailRow label="Odometer">
+        {order.odometer && formatOdometer(order.odometer)}
+      </DetailRow>
+      {order.approvedBy && (
+        <DetailRow label="Approved by">
+          {order.approvedBy.name}
+          {order.approvedAt && ' · ' + formatManilaDate(order.approvedAt)}
+        </DetailRow>
+      )}
+      {order.sourceChecklistId && (
+        <DetailRow label="From trip checklist">
+          <Link
+            href={'/checklists/' + encodeURIComponent(order.sourceChecklistId)}
+            className="underline"
+          >
+            Open checklist
+          </Link>
+        </DetailRow>
+      )}
+    </DetailSection>
+  );
+}
+
+function WorkSection({ order }: { order: JobOrder }) {
+  const hasWork = Boolean(
+    order.diagnosis ||
+    order.workDescription ||
+    order.remarks ||
+    order.dateStarted ||
+    order.dateCompleted,
+  );
+  return (
+    <DetailSection
+      title="Work"
+      layout="grid"
+      columns={3}
+      empty={hasWork ? undefined : 'No work recorded yet.'}
+    >
+      <DetailRow label="Diagnosis" isWide>
+        {order.diagnosis}
+      </DetailRow>
+      <DetailRow label="Work description" isWide>
+        {order.workDescription}
+      </DetailRow>
+      <DetailRow label="Date started">
+        {order.dateStarted && formatManilaDate(order.dateStarted)}
+      </DetailRow>
+      <DetailRow label="Date completed">
+        {order.dateCompleted && formatManilaDate(order.dateCompleted)}
+      </DetailRow>
+      <DetailRow label="Remarks" isWide>
+        {order.remarks}
+      </DetailRow>
+    </DetailSection>
+  );
+}
+
 function Details({ order }: { order: JobOrder }) {
+  const events = useJobOrderEvents(order.id);
+  // Job orders imported from the legacy system have no Created event.
+  const isTimelineIncomplete =
+    events.isError ||
+    (events.isSuccess &&
+      !events.data.some(({ action }) => action === 'CREATE'));
   return (
     <DetailCard>
-      <DetailSection title="Request">
-        <DetailRow label="Vehicle">
-          {order.vehicle.plateNumber} · {order.vehicle.brand}{' '}
-          {order.vehicle.model}
-        </DetailRow>
-        <DetailRow label="Driver">{order.driver?.name}</DetailRow>
-        <DetailRow label="Mechanic">{order.mechanic?.name}</DetailRow>
-        <DetailRow label="Date requested">
-          {formatManilaDate(order.dateRequested)}
-        </DetailRow>
-        <DetailRow label="Odometer">
-          {order.odometer && formatOdometer(order.odometer)}
-        </DetailRow>
-        <DetailRow label="Complaint">
-          <span className="whitespace-pre-wrap">{order.complaint}</span>
-        </DetailRow>
-        {order.sourceChecklistId && (
-          <DetailRow label="From trip checklist">
-            <Link
-              href={
-                '/checklists/' + encodeURIComponent(order.sourceChecklistId)
-              }
-              className="font-medium underline"
-            >
-              Open checklist
-            </Link>
-          </DetailRow>
-        )}
-      </DetailSection>
-      <DetailSection title="Work">
-        <DetailRow label="Diagnosis">{order.diagnosis}</DetailRow>
-        <DetailRow label="Work description">{order.workDescription}</DetailRow>
-        <DetailRow label="Remarks">{order.remarks}</DetailRow>
-        <DetailRow label="Date started">
-          {order.dateStarted && formatManilaDate(order.dateStarted)}
-        </DetailRow>
-        <DetailRow label="Date completed">
-          {order.dateCompleted && formatManilaDate(order.dateCompleted)}
-        </DetailRow>
-      </DetailSection>
-      <DetailSection title="People">
-        <DetailRow label="Created by">{order.createdBy.name}</DetailRow>
-        <DetailRow label="Submitted by">{order.submittedBy?.name}</DetailRow>
-        <DetailRow label="Approved by">
-          {order.approvedBy &&
-            `${order.approvedBy.name}${order.approvedAt ? ' · ' + formatManilaDate(order.approvedAt) : ''}`}
-        </DetailRow>
-        <DetailRow label="Completed by">{order.completedBy?.name}</DetailRow>
-      </DetailSection>
+      <RequestSection order={order} />
+      <WorkSection order={order} />
+      {isTimelineIncomplete && (
+        <DetailSection title="People" layout="grid" columns={3}>
+          <DetailRow label="Created by">{order.createdBy.name}</DetailRow>
+          <DetailRow label="Submitted by">{order.submittedBy?.name}</DetailRow>
+          <DetailRow label="Completed by">{order.completedBy?.name}</DetailRow>
+        </DetailSection>
+      )}
     </DetailCard>
   );
 }
@@ -427,6 +470,9 @@ export function JobOrderDetail({
                 <Link href={`/vehicles/${order.vehicle.id}`}>
                   <PlateChip>{order.vehicle.plateNumber}</PlateChip>
                 </Link>
+                <span>
+                  {order.vehicle.brand} {order.vehicle.model}
+                </span>
                 <span>{SERVICE_TYPES[order.serviceType]}</span>
                 <span className="font-mono">
                   {formatMoney(order.totalCost)}
@@ -445,11 +491,15 @@ export function JobOrderDetail({
               <TabsTrigger value="details">Details</TabsTrigger>
               <TabsTrigger value="history">History</TabsTrigger>
             </TabsList>
-            <TabsContent value="details" className="grid gap-6">
-              <Details order={order} />
-              <MaterialsTable order={order} />
-              <JobOrderReceipts order={order} csrfToken={csrfToken} />
-              <Timeline orderId={order.id} />
+            <TabsContent value="details" className="@container">
+              <div className="grid gap-6 @4xl:grid-cols-[minmax(0,1fr)_17rem]">
+                <div className="grid min-w-0 content-start gap-6">
+                  <Details order={order} />
+                  <MaterialsTable order={order} />
+                  <JobOrderReceipts order={order} csrfToken={csrfToken} />
+                </div>
+                <Timeline orderId={order.id} />
+              </div>
             </TabsContent>
             <TabsContent value="history">
               <HistoryList

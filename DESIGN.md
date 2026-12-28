@@ -244,7 +244,7 @@ Every list follows shadcn's data-table, server-driven through the URL:
 ### Detail pages
 A record's own page (`/admin/users/{id}`, later vehicles, drivers, job orders) reads first and edits on purpose.
 - **Header**: breadcrumb (list › identifier in mono), then the record's mark (initials circle for people, the plate chip for vehicles), its name at 24 px, and one meta line (identifier in mono · type or role · status badge). Actions sit on the right: secondary actions (outline), the primary **Edit** that opens the Edit Dialog, and a ⋯ menu for destructive or rare actions (Deactivate, Void).
-- **Body**: one `DetailCard` from `frontend/src/components/detail-list.tsx` holding `DetailSection`s whose titles match the form's sections, each a list of `DetailRow`s: label on the left (13 rem column, `ink-secondary`), value on the right; stacked on phones. Empty values show "—". Statuses inside rows use `StatusBadge`; a rule that explains a value goes under it in 13 px secondary text.
+- **Body**: one `DetailCard` from `frontend/src/components/detail-list.tsx` holding `DetailSection`s of `DetailRow`s. Vehicle, job order, user, fuel, spare part, car wash, and trip checklist pages use the grid (`layout="grid" columns={3}`): label above value, three columns on wide cards, two on narrower ones, one on phones. Long text (complaint, diagnosis, notes, remarks) takes the full row with `isWide` and keeps its line breaks. Other pages keep rows: label on the left (13 rem column, `ink-secondary`), value on the right; stacked on phones. Empty values show "—"; a section with no values yet shows one sentence instead (`empty`). Don't repeat what the header already says. Statuses inside rows use `StatusBadge`; a rule that explains a value goes under it in 13 px secondary text.
 - **No inline editing** on detail pages. Saving in the Edit Dialog updates the page in place from the saved record.
 - **Loading** shows the same header and rows as skeletons; not found and errors use `EmptyState` and `ErrorState`.
 
@@ -303,3 +303,5 @@ Motion explains a change of state; nothing animates on page load or scroll.
 | 0.1 | 2026-12-11 | Document sample placeholders, file drop zones, upload validation hints, and progress (#133). |
 | 0.1 | 2026-12-11 | Document the shared shadcn containers, empty states, and form controls (#134). |
 | 0.1 | 2026-12-11 | Document drag ordering and A–Z sorting for lookups and the toast styles. |
+| 0.2 | 2026-12-28 | Describe the three-column grid, full-width text, and empty sections on detail pages (#352). |
+| 0.2 | 2026-12-28 | List the fuel, spare part, car wash, and trip checklist pages that use the grid (#354). |

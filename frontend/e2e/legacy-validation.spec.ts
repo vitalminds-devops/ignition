@@ -75,7 +75,8 @@ for (const resource of [
     };
 
     const { vehicleId, driverId } = driver;
-    const repairedDay = manilaDay(-1);
+    // BR-44: a driver is at least 18.
+    const repairedDay = resource === 'drivers' ? '1990-05-20' : manilaDay(-1);
     const legacyDay = manilaDay(1);
     const common = { vehicleId, driverId };
     let seed: Record<string, unknown> = {};

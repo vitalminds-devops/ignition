@@ -7,6 +7,10 @@ import type { ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { FieldErrors, FieldPath, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import { showFormError } from '@/components/forms/form-errors';
 import {
@@ -145,6 +149,8 @@ export function vehiclePayload(
   );
   skipped.add('firstPeriods');
   if (dirtyFields) skipped.add('ownership');
+  // BR-40: left on from before switching to Personal.
+  else if (values.ownership === 'PERSONAL') skipped.add('hasTopLoad');
   const initialPeriods =
     !dirtyFields && values.ownership === 'COMPANY'
       ? firstPeriodTypes(values.hasTopLoad)
@@ -275,7 +281,7 @@ export function VehicleForm({
   const ownership = useWatch({ control: form.control, name: 'ownership' });
   const hasTopLoad = useWatch({ control: form.control, name: 'hasTopLoad' });
   const periodTypes = firstPeriodTypes(hasTopLoad);
-  const { isSubmitting, dirtyFields } = form.formState;
+  const { isSubmitting, isDirty, dirtyFields } = form.formState;
   const { setFocus } = form;
   useEffect(() => {
     if (focusField) setFocus(focusField.field);
@@ -379,13 +385,12 @@ export function VehicleForm({
         </DialogBody>
       )}
       <DialogFooter>
-        <Button variant="outline" disabled={isSubmitting} onClick={onCancel}>
-          Cancel
-        </Button>
+        <CancelButton disabled={isSubmitting} onClick={onCancel} />
         <Button type="submit" isPending={isSubmitting} data-tour="vehicle-save">
           {vehicle ? 'Save changes' : 'Register vehicle'}
         </Button>
       </DialogFooter>
+      <UnsavedChanges when={isDirty} />
     </form>
   );
 }
@@ -434,24 +439,27 @@ function VehicleFields({ form, vehicle }: { form: Form; vehicle?: Vehicle }) {
           <TextField form={form} name="brand" label="Brand" />
           <TextField form={form} name="model" label="Model" />
         </div>
-        <Controller
-          name="hasTopLoad"
-          control={form.control}
-          render={({ field }) => (
-            <SwitchField
-              id="hasTopLoad"
-              label="Has top load"
-              description="The vehicle carries a top load rack."
-            >
-              <Switch
+        {/* BR-40: an older Personal vehicle that has it on can still turn it off. */}
+        {(ownership === 'COMPANY' || vehicle?.hasTopLoad) && (
+          <Controller
+            name="hasTopLoad"
+            control={form.control}
+            render={({ field }) => (
+              <SwitchField
                 id="hasTopLoad"
-                checked={field.value}
-                onCheckedChange={field.onChange}
-                aria-describedby="hasTopLoad-description"
-              />
-            </SwitchField>
-          )}
-        />
+                label="Has top load"
+                description="The vehicle carries a top load rack."
+              >
+                <Switch
+                  id="hasTopLoad"
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                  aria-describedby="hasTopLoad-description"
+                />
+              </SwitchField>
+            )}
+          />
+        )}
       </FormSection>
       {ownership === 'COMPANY' ? (
         <CompanySection form={form} vehicle={vehicle} />

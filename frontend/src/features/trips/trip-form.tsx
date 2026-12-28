@@ -10,8 +10,16 @@ import type { JSX } from 'react';
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import type { FieldPath, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
+import {
+  CancelButton,
+  UnsavedChanges,
+} from '@/components/forms/unsaved-changes';
 import { Combobox } from '@/components/forms/combobox';
 import { DecimalInput } from '@/components/forms/decimal-input';
+import {
+  ConfirmWarningsDialog,
+  useWarningConfirmation,
+} from '@/components/forms/confirm-warnings-dialog';
 import { CameraField } from '@/components/forms/file-upload-field';
 import { showFormError } from '@/components/forms/form-errors';
 import { FormField, FormSection } from '@/components/forms/form-field';
@@ -31,7 +39,7 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { EmptyState } from '@/components/page-states';
+import { EmptyState, TitledState } from '@/components/page-states';
 import { useDriverUserId } from '@/features/outbox/driver-user';
 import {
   OutboxDraftNotice,
@@ -52,6 +60,7 @@ import { isUncertainSave, needsSignIn } from '@/features/outbox/send-outbox';
 import { useOutboxDraft, useOutboxEntries } from '@/features/outbox/use-outbox';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import {
+  EARLIEST_WORK_DAY,
   formatManilaDateTime,
   formatOdometer,
   manilaDateTimeOccurrences,
@@ -75,12 +84,18 @@ import type {
 import { InspectionStep } from './inspection-field';
 import { useSiteAreas, useTripContext } from './offline-context';
 import { MAX_TOOLS, tripFormSchema, tripSteps } from './schemas';
+import { TripDistance } from './trip-distance';
 import type { TripFormValues } from './schemas';
 import { TripStartedAtField } from './trip-started-at-field';
 
 type Form = UseFormReturn<TripFormValues>;
 type Field = FieldPath<TripFormValues>;
-const FIELDS = tripSteps.flatMap(({ fields }) => fields);
+const FIELDS = [
+  ...tripSteps.flatMap(({ fields }) => fields),
+  // Office corrections only; not in a driver step.
+  'odometerOut',
+  'odometerOutPhotoId',
+] as const;
 const NEW_TOOL = {
   name: '',
   quantity: '1',
@@ -277,7 +292,7 @@ export const EDIT_TRIP_TUTORIAL = [
   {
     target: 'trip-step',
     title: 'Correct an answer',
-    body: 'The vehicle stays the same. A changed odometer reading needs a new photo.',
+    body: 'The vehicle stays the same. You can correct an odometer reading without a new photo.',
   },
   {
     target: 'trip-actions',
@@ -306,25 +321,38 @@ function NewTripForm({ csrfToken }: { csrfToken: string }): JSX.Element {
     'START_TRIP',
   );
   if (context.isPending || outbox.isPending)
-    return <Skeleton className="h-96 w-full rounded-xl" />;
-  if (context.isError)
     return (
-      <Alert variant="destructive">
-        <AlertDescription>
-          The trip form couldn&apos;t load. Check your connection and try again.
-        </AlertDescription>
-      </Alert>
+      <TitledState title="New trip">
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </TitledState>
+    );
+  if (context.isLoadingError)
+    return (
+      <TitledState title="New trip">
+        <Alert variant="destructive">
+          <AlertDescription>
+            The trip form couldn&apos;t load. Check your connection and try
+            again.
+          </AlertDescription>
+        </Alert>
+      </TitledState>
     );
   if (entryId && !editing)
-    return <EmptyState title="This entry is no longer in the Outbox" />;
+    return (
+      <TitledState title="New trip">
+        <EmptyState title="This entry is no longer in the Outbox" />
+      </TitledState>
+    );
   const open = findOpenTrip(context.data.openChecklist, outbox.entries);
   if (open && !editing)
     return (
-      <OpenTripAlert
-        href={open.source === 'outbox' ? '/m/outbox' : tripUrl(open.id)}
-        linkLabel={open.source === 'outbox' ? 'Open the Outbox' : undefined}
-        message={`Your trip on ${open.vehicle.plateNumber} is still open. End it before starting another.`}
-      />
+      <TitledState title="New trip">
+        <OpenTripAlert
+          href={open.source === 'outbox' ? '/m/outbox' : tripUrl(open.id)}
+          linkLabel={open.source === 'outbox' ? 'Open the Outbox' : undefined}
+          message={`Your trip on ${open.vehicle.plateNumber} is still open. End it before starting another.`}
+        />
+      </TitledState>
     );
   return (
     <TripSteps
@@ -388,6 +416,8 @@ function manualTripStartSchema(trip?: Trip) {
       );
     } else if (Date.parse(start) > Date.now()) {
       issue('Choose a trip start at or before the current time.');
+    } else if (values.startedAt < EARLIEST_WORK_DAY) {
+      issue('Choose a date on or after 1 January 2000.');
     } else if (
       trip?.completedAt &&
       Date.parse(start) > Date.parse(trip.completedAt)
@@ -423,8 +453,12 @@ function TripSteps({
   const heading = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
   const [failure, setFailure] = useState<'network' | string | null>(null);
-  const [openTripId, setOpenTripId] = useState<string | null>(null);
+  const [openTrip, setOpenTrip] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
   const [signInNeeded, setSignInNeeded] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   const [photo, setPhoto] = useState<PickedPhoto | undefined>(
     editing?.photos[0] && {
       file: editing.photos[0].file,
@@ -486,13 +520,17 @@ function TripSteps({
       editing,
       capturedAt,
     );
+    setIsSaved(true);
     toast.success(QUEUED_MESSAGE);
     router.push(editing ? '/m/outbox' : '/m');
   }
 
-  async function save(values: TripFormValues): Promise<void> {
+  async function save({
+    confirmWarnings,
+    ...values
+  }: TripFormValues & { confirmWarnings?: string[] }): Promise<void> {
     setFailure(null);
-    setOpenTripId(null);
+    setOpenTrip(null);
     const canQueue = !trip && !!userId && !!photo;
     if (blocked) return;
     if (canQueue && (editing || (await shouldQueue(userId, [photo])))) {
@@ -501,7 +539,7 @@ function TripSteps({
     }
     const attemptedAt = new Date().toISOString();
     try {
-      await saveOnline(values);
+      await saveOnline(values, confirmWarnings);
     } catch (error) {
       if (!canQueue || !isUncertainSave(error)) throw error;
       // Lost signal mid-save: the same Idempotency-Key and photo id go in the outbox.
@@ -509,47 +547,45 @@ function TripSteps({
     }
   }
 
-  async function saveOnline(values: TripFormValues): Promise<void> {
-    const token = signInNeeded
-      ? (await getBrowserApi().request<{ csrfToken: string }>('/auth/me'))
-          .csrfToken
-      : csrfToken;
+  async function saveOnline(
+    values: TripFormValues,
+    confirmWarnings?: string[],
+  ): Promise<void> {
     const saved = await getBrowserApi().request<Trip>(
       trip ? checklistUrl(trip.id) : '/checklists',
       trip
         ? {
             method: 'PATCH',
-            csrfToken: token,
-            json: changedBody(
-              values,
-              form.formState.dirtyFields,
-              trip.startedAt,
-            ),
+            csrfToken,
+            json: {
+              ...changedBody(
+                values,
+                form.formState.dirtyFields,
+                trip.startedAt,
+              ),
+              ...(confirmWarnings && { confirmWarnings }),
+            },
           }
         : {
             method: 'POST',
-            csrfToken: token,
+            csrfToken,
             json: toBody(values),
             headers: { 'Idempotency-Key': idempotencyKey },
           },
     );
     void queryClient.invalidateQueries({ queryKey: tripKeys.all });
+    setIsSaved(true);
     toast.success(trip ? 'Trip saved' : 'Trip started');
     if (onDone) onDone(saved);
     else router.push(trip ? tripUrl(saved.id) : '/m');
   }
 
+  // AC-28.3: a corrected reading can make the trip over 1,000 km.
+  const confirmation = useWarningConfirmation<TripFormValues>(save);
+
   async function submit(values: TripFormValues): Promise<void> {
-    const missingPhoto = trip && photoNeeded(values, trip);
-    if (missingPhoto) {
-      setStep(1);
-      form.setError(missingPhoto, {
-        message: 'Take a new photo for the changed reading.',
-      });
-      return;
-    }
     try {
-      await save(values);
+      await confirmation.submit(values);
     } catch (error) {
       handleSaveError(error);
     }
@@ -558,6 +594,9 @@ function TripSteps({
   function handleSaveError(error: unknown): void {
     if (needsSignIn(error)) {
       setSignInNeeded(true);
+      // Signing in again as someone else must say so, or the prompt looks already done.
+      if (error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')
+        toast.error(error.message);
       return;
     }
     if (error instanceof OutboxDraftError) {
@@ -573,7 +612,7 @@ function TripSteps({
       ({ field }) => field === 'openChecklistId',
     )?.message;
     if (error.code === 'CHECKLIST_OPEN_EXISTS' && openId) {
-      setOpenTripId(openId);
+      setOpenTrip({ id: openId, message: error.message });
       return;
     }
     if (
@@ -615,11 +654,8 @@ function TripSteps({
 
   const alerts = (
     <>
-      {openTripId && (
-        <OpenTripAlert
-          href={tripUrl(openTripId)}
-          message="This vehicle already has an open trip. End it first."
-        />
+      {openTrip && (
+        <OpenTripAlert href={tripUrl(openTrip.id)} message={openTrip.message} />
       )}
       {failure && (
         <Alert variant="destructive">
@@ -635,6 +671,16 @@ function TripSteps({
           )}
         </Alert>
       )}
+      <ConfirmWarningsDialog
+        warnings={confirmation.confirmation?.warnings ?? null}
+        onConfirm={confirmation.confirm}
+        onCancel={confirmation.cancel}
+        onError={(error) => {
+          confirmation.cancel();
+          handleSaveError(error);
+        }}
+      />
+      <UnsavedChanges when={form.formState.isDirty && !isSaved} />
     </>
   );
 
@@ -679,14 +725,10 @@ function TripSteps({
           ))}
         </DialogBody>
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
+          <CancelButton
             disabled={form.formState.isSubmitting}
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
+            onClick={() => onCancel?.()}
+          />
           <Button
             type="submit"
             isPending={form.formState.isSubmitting}
@@ -758,25 +800,6 @@ function TripSteps({
   );
 }
 
-/** BR-28: the photo field still showing the old photo for a changed reading, if any. */
-function photoNeeded(
-  values: TripFormValues,
-  trip: Trip,
-): 'odometerInPhotoId' | 'odometerOutPhotoId' | null {
-  if (
-    Number(values.odometerIn) !== Number(trip.odometerIn) &&
-    values.odometerInPhotoId === trip.odometerInPhoto.id
-  )
-    return 'odometerInPhotoId';
-  if (
-    trip.odometerOut &&
-    Number(values.odometerOut) !== Number(trip.odometerOut) &&
-    values.odometerOutPhotoId === trip.odometerOutPhoto?.id
-  )
-    return 'odometerOutPhotoId';
-  return null;
-}
-
 function OdometerOutFields({
   form,
   csrfToken,
@@ -784,6 +807,10 @@ function OdometerOutFields({
   form: Form;
   csrfToken: string;
 }) {
+  const [odometerIn, odometerOut] = useWatch({
+    control: form.control,
+    name: ['odometerIn', 'odometerOut'],
+  });
   return (
     <div className="space-y-5">
       <Controller
@@ -796,10 +823,11 @@ function OdometerOutFields({
             onChange={field.onChange}
             decimalPlaces={1}
             error={fieldState.error?.message}
-            hint="A changed reading needs a new photo."
+            hint="The photo stays unless you take a new one."
           />
         )}
       />
+      <TripDistance odometerIn={odometerIn} odometerOut={odometerOut} />
       <Controller
         name="odometerOutPhotoId"
         control={form.control}
@@ -973,6 +1001,8 @@ function useSiteOptions() {
   const sites = useSiteAreas();
   return {
     isPending: sites.isPending,
+    isMissing: sites.isLoadingError,
+    reload: () => void sites.refetch(),
     options: (sites.data ?? []).map(({ id, name }) => ({
       value: id,
       label: name,
@@ -1043,6 +1073,20 @@ function VehicleStep({
           )}
         />
       )}
+      {sites.isMissing && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          Origin and Destination couldn&apos;t load. Check your signal and try
+          again.
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            onClick={sites.reload}
+          >
+            Try again
+          </Button>
+        </div>
+      )}
       {(['originSiteId', 'destinationSiteId'] as const).map((name) => (
         <Controller
           key={name}
@@ -1055,7 +1099,7 @@ function VehicleStep({
               options={sites.options}
               value={field.value}
               onChange={field.onChange}
-              disabled={sites.isPending}
+              disabled={sites.isPending || sites.isMissing}
               error={fieldState.error?.message}
             />
           )}
@@ -1098,7 +1142,7 @@ function OdometerStep({
               lastOut
                 ? `Last odometer out: ${formatOdometer(lastOut)}`
                 : isEdit
-                  ? 'A changed reading needs a new photo.'
+                  ? 'The photo stays unless you take a new one.'
                   : undefined
             }
           />

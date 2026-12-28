@@ -158,7 +158,9 @@ function FuelByMonth({
           className="aspect-auto h-56 w-full"
           aria-hidden
         >
+          {/* Screen readers get the table below, so the hidden chart must not take keyboard focus. */}
           <LineChart
+            accessibilityLayer={false}
             data={data}
             margin={{ top: 8, right: 28, left: 0, bottom: 0 }}
           >

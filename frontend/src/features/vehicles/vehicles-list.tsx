@@ -373,7 +373,7 @@ export function VehiclesList({
             )}
             {clearButton}
           </div>
-          {vehicles.isError ? (
+          {vehicles.isLoadingError ? (
             <ErrorState
               retry={() => void vehicles.refetch()}
               requestId={

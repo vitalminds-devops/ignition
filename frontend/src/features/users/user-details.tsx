@@ -27,7 +27,7 @@ import { userKeys, usersPath, userUrl } from './api';
 import type { UserAccount } from './api';
 import { UserActions } from './user-actions';
 
-const SKELETON_ROWS = 5;
+const SKELETON_FIELDS = 6;
 
 const USER_TUTORIAL = [
   {
@@ -48,7 +48,7 @@ const USER_TUTORIAL = [
   {
     target: 'user-summary',
     title: 'Check the access',
-    body: 'See the role, approval access, and whether the password is still temporary.',
+    body: 'See the job order approval access and whether the password is still temporary.',
   },
 ];
 
@@ -83,6 +83,7 @@ export function UserDetails({
       {error?.status === 404 && <EmptyState title="User not found" />}
       {user.isError && error?.status !== 404 && (
         <ErrorState
+          isWholePage
           retry={() => void user.refetch()}
           requestId={error?.requestId}
         />
@@ -164,31 +165,29 @@ function UserHeader({
 }
 
 function UserSummary({ user }: { user: UserAccount }) {
+  const fullName = [user.firstName, user.middleName, user.lastName]
+    .filter(Boolean)
+    .join(' ');
   return (
     <DetailCard data-tour="user-summary">
-      <DetailSection title="Person">
-        <DetailRow label="First name">{user.firstName}</DetailRow>
-        <DetailRow label="Middle name">{user.middleName}</DetailRow>
-        <DetailRow label="Last name">{user.lastName}</DetailRow>
+      <DetailSection title="Person" layout="grid" columns={3}>
+        <DetailRow label="Full name">{fullName}</DetailRow>
         <DetailRow label="Job title">{user.jobTitle}</DetailRow>
         <DetailRow label="Department">{user.department?.name}</DetailRow>
       </DetailSection>
-      <DetailSection title="Sign-in">
-        <DetailRow label="Username">
-          <span className="font-mono text-[13px]">{user.username}</span>
-        </DetailRow>
+      <DetailSection title="Access" layout="grid" columns={3}>
         <DetailRow label="Password">
           {user.mustChangePassword ? (
-            <StatusBadge tone="warning">
+            <StatusBadge
+              tone="warning"
+              className="h-auto min-h-6.5 max-w-full shrink whitespace-normal [&>svg]:shrink-0"
+            >
               Temporary, must change at next sign-in
             </StatusBadge>
           ) : (
             'Set by the user'
           )}
         </DetailRow>
-      </DetailSection>
-      <DetailSection title="Access">
-        <DetailRow label="Role">{roleLabels[user.role]}</DetailRow>
         <DetailRow label="Job order approval">
           <ApprovalValue user={user} />
         </DetailRow>
@@ -209,7 +208,7 @@ function ApprovalValue({ user }: { user: UserAccount }) {
   return (
     <div className="grid justify-items-start gap-1.5">
       <StatusBadge tone="done">Can approve</StatusBadge>
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-[13px] font-normal text-muted-foreground">
         Approves or returns job orders submitted by others, never their own.
       </p>
     </div>
@@ -227,11 +226,11 @@ function DetailSkeleton() {
         </div>
       </div>
       <DetailCard>
-        <div className="grid gap-4 p-6">
-          {Array.from({ length: SKELETON_ROWS }, (_, index) => (
-            <div key={index} className="grid gap-6 sm:grid-cols-[13rem_1fr]">
+        <div className="grid gap-6 p-6 sm:grid-cols-3">
+          {Array.from({ length: SKELETON_FIELDS }, (_, index) => (
+            <div key={index} className="grid gap-2">
               <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-4 w-36" />
             </div>
           ))}
         </div>

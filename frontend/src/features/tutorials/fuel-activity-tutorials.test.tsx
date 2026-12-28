@@ -172,6 +172,7 @@ it('keeps a typed PO through the New entry tutorial and its replay, once per acc
   expect(screen.getByLabelText('PO number')).toHaveValue('PO-26-0042');
   expect(request).not.toHaveBeenCalled();
   await user.click(within(form).getByRole('button', { name: 'Cancel' }));
+  await user.click(screen.getByRole('button', { name: 'Discard changes' }));
   await user.click(screen.getByRole('button', { name: 'New entry' }));
   expect(
     await screen.findByRole('dialog', { name: 'New fuel entry' }),

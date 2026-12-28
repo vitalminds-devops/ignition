@@ -14,14 +14,22 @@ import { assertCapturedAt } from '#src/common/captured-at.js';
 import { CLOCK } from '#src/common/clock.js';
 import type { Clock } from '#src/common/clock.js';
 import { assertConfirmed } from '#src/common/confirmations.js';
-import type { Warning } from '#src/common/confirmations.js';
+import type { WarningCode } from '#src/common/confirmations.js';
+import {
+  EARLIEST_WORK_DAY,
+  TOO_EARLY_MESSAGE,
+} from '#src/common/field-error.js';
 import type { Paginated } from '#src/common/schemas.js';
 import { FilesService } from '#src/files/files.service.js';
 import { Prisma, PrismaClient } from '#src/generated/prisma/client.js';
 import { assertLookupReferences } from '#src/lookups/lookup-references.js';
 import { VehiclesService } from '#src/vehicles/vehicles.service.js';
 import type { VehicleRef } from '#src/vehicles/vehicles.service.js';
-import { tripDistance, tripDistanceWarning } from './checklist-rules.js';
+import {
+  isTripTooLong,
+  tripDistance,
+  tripDistanceWarning,
+} from './checklist-rules.js';
 import {
   checklistSelect,
   checklistSummarySelect,
@@ -66,6 +74,8 @@ function assertManualStart(start: Date, now: Date): void {
       'startedAt',
       'Choose a trip start at or before the current time.',
     );
+  if (start < manilaMidnight(EARLIEST_WORK_DAY))
+    throw invalid('startedAt', TOO_EARLY_MESSAGE);
 }
 
 export interface VehicleChoice extends VehicleRef {
@@ -195,7 +205,8 @@ export class ChecklistsService {
       'create',
       subject('Checklist', { driverId }),
     );
-    // The vehicle lock serializes creates, so the open check below can't race (BR-27).
+    // The driver lock above and this vehicle lock serialize creates, so the open
+    // check below can't race (BR-27, BR-45).
     await this.checkVehicle(tx, input.vehicleId, driverId);
     await assertLookupReferences(tx, [
       { field: 'originSiteId', type: 'SITE_AREA', id: input.originSiteId },
@@ -205,7 +216,7 @@ export class ChecklistsService {
         id: input.destinationSiteId,
       },
     ]);
-    await assertNoOpenChecklist(tx, input.vehicleId, this.ability());
+    await assertNoOpenChecklist(tx, input.vehicleId, driverId, this.ability());
     await assertOdometerIn(
       tx,
       input.vehicleId,
@@ -236,7 +247,7 @@ export class ChecklistsService {
     return this.audited(tx, record);
   }
 
-  /** US-28: records the odometer out and ends the trip (AC-28.1 to AC-28.3, BR-29). */
+  /** US-28: records the odometer out and ends the trip (AC-28.1 to AC-28.4, BR-29). */
   async complete(
     checklistId: string,
     input: CompleteChecklistInput,
@@ -262,7 +273,7 @@ export class ChecklistsService {
     const odometerOut = new Prisma.Decimal(input.odometerOut);
     assertOutNotBelowIn(before.odometerIn, odometerOut);
     const distance = tripDistance(before.odometerIn, odometerOut);
-    assertConfirmed(warningsFor(distance), input.confirmWarnings);
+    assertDistance(distance, input.confirmWarnings);
     await this.attachPhoto(tx, input.odometerOutPhotoId);
     const after = await tx.checklist.update({
       where: { id: checklistId },
@@ -278,7 +289,7 @@ export class ChecklistsService {
     return this.audited(tx, after, before);
   }
 
-  /** AC-30.1, AC-30.3: corrections; a changed reading needs a new photo (BR-28). */
+  /** AC-30.1, AC-30.3: corrections; a changed reading keeps its photo unless a new one is sent (BR-28). */
   async update(
     checklistId: string,
     input: UpdateChecklistInput,
@@ -303,7 +314,7 @@ export class ChecklistsService {
       }
     }
     const distance = await this.checkReadings(tx, before, input, startChanged);
-    if (distance) assertConfirmed(warningsFor(distance), confirmWarnings);
+    if (distance) assertDistance(distance, confirmWarnings);
     await assertLookupReferences(tx, [
       {
         field: 'originSiteId',
@@ -336,8 +347,9 @@ export class ChecklistsService {
   }
 
   /**
-   * The odometer rules for a correction: a changed reading comes with a new
-   * photo, odometer in stays at or above earlier trips, out at or above in.
+   * The odometer rules for a correction: odometer in stays at or above
+   * earlier trips, out at or above in, and a raised reading at or below later
+   * trips. A lowered one skips the later-trip rule, so an old mistake can be fixed.
    * Returns the new distance when a reading of a Completed checklist changed.
    */
   private async checkReadings(
@@ -352,13 +364,13 @@ export class ChecklistsService {
         input.odometerOutPhotoId !== undefined)
     )
       throw invalid('odometerOut', 'Record the odometer out with End trip.');
-    const isInChanged = await this.checkReading(tx, 'odometerIn', {
+    const isInChanged = await this.checkReading(tx, {
       current: before.odometerIn,
       next: input.odometerIn,
       currentPhotoId: before.odometerInPhoto.id,
       nextPhotoId: input.odometerInPhotoId,
     });
-    const isOutChanged = await this.checkReading(tx, 'odometerOut', {
+    const isOutChanged = await this.checkReading(tx, {
       current: before.odometerOut,
       next: input.odometerOut,
       currentPhotoId: before.odometerOutPhoto?.id,
@@ -401,15 +413,23 @@ export class ChecklistsService {
         );
       }
     }
-    if (!odometerOut || (!isInChanged && !isOutChanged)) return undefined;
-    assertOutNotBelowIn(odometerIn, odometerOut);
+    if (!isInChanged && !isOutChanged) return undefined;
+    if (odometerOut) assertOutNotBelowIn(odometerIn, odometerOut);
+    const highest = odometerOut ?? odometerIn;
+    if (highest.gt(before.odometerOut ?? before.odometerIn)) {
+      await assertNotAboveLater(tx, before.vehicle.id, highest, {
+        startedAfter: input.startedAt ?? before.startedAt,
+        exceptId: before.id,
+        field: odometerOut ? 'odometerOut' : 'odometerIn',
+      });
+    }
+    if (!odometerOut) return undefined;
     return tripDistance(odometerIn, odometerOut);
   }
 
-  /** Whether a reading changes; a changed reading needs a new, unused photo. */
+  /** Whether a reading changes; a new photo, when sent, replaces the current one. */
   private async checkReading(
     tx: Tx,
-    field: 'odometerIn' | 'odometerOut',
     reading: {
       current: Prisma.Decimal | null;
       next: string | undefined;
@@ -420,16 +440,10 @@ export class ChecklistsService {
     const isChanged =
       reading.next !== undefined &&
       !(reading.current?.equals(reading.next) ?? false);
-    const isNewPhoto =
+    if (
       reading.nextPhotoId !== undefined &&
-      reading.nextPhotoId !== reading.currentPhotoId;
-    if (isChanged && !isNewPhoto) {
-      throw new ApiException(422, 'PHOTO_REQUIRED_FOR_READING', {
-        message: 'A changed odometer reading needs a new photo.',
-        details: [{ field: field + 'PhotoId', message: 'Add a new photo.' }],
-      });
-    }
-    if (isNewPhoto && reading.nextPhotoId)
+      reading.nextPhotoId !== reading.currentPhotoId
+    )
       await this.attachPhoto(tx, reading.nextPhotoId);
     return isChanged;
   }
@@ -483,16 +497,23 @@ export class ChecklistsService {
     };
   }
 
-  /** Drivers file for themselves; office roles name the driver. */
+  /**
+   * Drivers file for themselves; office roles name the driver. Locks the driver
+   * before the vehicle, the order assignment changes use. NO KEY lets fuel and
+   * job order creates, which lock the vehicle first, still reference the driver.
+   */
   private async resolveDriver(
     tx: Tx,
     requested: string | undefined,
   ): Promise<string> {
     const { user } = this.session();
-    if (user.role === 'DRIVER' && user.driverId) return user.driverId;
-    if (!requested) throw invalid('driverId', 'Choose a driver.');
+    const own = user.role === 'DRIVER' ? user.driverId : null;
+    const driverId = own ?? requested;
+    if (!driverId) throw invalid('driverId', 'Choose a driver.');
+    await tx.$queryRaw`SELECT id FROM drivers WHERE id = ${driverId}::uuid FOR NO KEY UPDATE`;
+    if (own) return own;
     const driver = await tx.driver.findUnique({
-      where: { id: requested },
+      where: { id: driverId },
       select: { isActive: true },
     });
     if (!driver) throw invalid('driverId', 'Choose a driver from the list.');
@@ -502,7 +523,7 @@ export class ChecklistsService {
         details: [{ field: 'driverId', message: 'Choose an active driver.' }],
       });
     }
-    return requested;
+    return driverId;
   }
 
   /** AC-27.1, AC-27.1a: the assigned vehicle, or an eligible one without an assignment. */
@@ -629,16 +650,28 @@ async function lastReadings(
   );
 }
 
-/** AC-27.3: points to the open checklist only when the caller can read it. */
+/** AC-27.3, AC-27.5: points to the open checklist only when the caller can read it. */
 async function assertNoOpenChecklist(
   tx: Tx,
   vehicleId: string,
+  driverId: string,
   ability: AppAbility,
 ): Promise<void> {
-  const open = await tx.checklist.findFirst({
+  const select = {
+    id: true,
+    driverId: true,
+    vehicle: { select: { plateNumber: true } },
+  } as const;
+  const onVehicle = await tx.checklist.findFirst({
     where: { vehicleId, status: 'OPEN' },
-    select: { id: true, driverId: true },
+    select,
   });
+  const open =
+    onVehicle ??
+    (await tx.checklist.findFirst({
+      where: { driverId, status: 'OPEN' },
+      select,
+    }));
   if (!open) return;
   if (!ability.can('read', subject('Checklist', open)))
     throw new ApiException(422, 'CHECKLIST_OPEN_EXISTS', {
@@ -646,7 +679,9 @@ async function assertNoOpenChecklist(
         "Another driver's trip on this vehicle is still open. Ask the motorpool to complete it.",
     });
   throw new ApiException(422, 'CHECKLIST_OPEN_EXISTS', {
-    message: 'This vehicle already has an open checklist. Complete it first.',
+    message: onVehicle
+      ? 'This vehicle already has an open checklist. Complete it first.'
+      : `This driver already has an open trip on ${open.vehicle.plateNumber}. End it first.`,
     details: [{ field: 'openChecklistId', message: open.id }],
   });
 }
@@ -675,6 +710,41 @@ async function assertOdometerIn(
   });
 }
 
+/** AC-30.4: a corrected reading can't pass the start of a later trip, or the vehicle's next trip is refused. */
+async function assertNotAboveLater(
+  tx: Tx,
+  vehicleId: string,
+  reading: Prisma.Decimal,
+  later: {
+    startedAfter: Date;
+    exceptId: string;
+    field: 'odometerIn' | 'odometerOut';
+  },
+): Promise<void> {
+  const next = await tx.checklist.findFirst({
+    where: {
+      vehicleId,
+      id: { not: later.exceptId },
+      startedAt: { gt: later.startedAfter },
+      odometerIn: { lt: reading },
+    },
+    orderBy: { odometerIn: 'asc' },
+    select: { odometerIn: true, startedAt: true },
+  });
+  if (!next) return;
+  const km = kmFormat.format(next.odometerIn.toNumber());
+  const start = tripStartFormat.format(next.startedAt);
+  throw new ApiException(422, 'ODOMETER_ABOVE_NEXT', {
+    message: `A later trip, started ${start}, has an odometer in of ${km} km.`,
+    details: [
+      {
+        field: later.field,
+        message: `Enter at most ${km} km, or first correct the trip started ${start}.`,
+      },
+    ],
+  });
+}
+
 /** AC-28.2: the odometer out can't be below the odometer in. */
 function assertOutNotBelowIn(
   odometerIn: Prisma.Decimal,
@@ -689,7 +759,19 @@ function assertOutNotBelowIn(
   });
 }
 
-function warningsFor(distance: Prisma.Decimal): Warning[] {
+/** AC-28.3, AC-28.4: over 1,000 km is confirmed; over 10,000 km is refused. */
+function assertDistance(
+  distance: Prisma.Decimal,
+  confirmWarnings: readonly WarningCode[],
+): void {
+  if (isTripTooLong(distance)) {
+    const message =
+      'This trip is over 10,000 km. Check both odometer readings.';
+    throw new ApiException(422, 'TRIP_DISTANCE_TOO_HIGH', {
+      message,
+      details: [{ field: 'odometerOut', message }],
+    });
+  }
   const warning = tripDistanceWarning(distance);
-  return warning ? [warning] : [];
+  assertConfirmed(warning ? [warning] : [], confirmWarnings);
 }

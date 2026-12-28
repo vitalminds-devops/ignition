@@ -3,11 +3,11 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
 import { HistoryList } from '@/components/history-list';
 import { ErrorState, StatusPage } from '@/components/page-states';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTutorial } from '@/features/tutorials/tutorial-provider';
@@ -84,20 +84,9 @@ export function PartDetail({
       </StatusPage>
     );
   }
-  if (query.isError) return <ErrorState retry={() => void query.refetch()} />;
+  if (query.isLoadingError)
+    return <ErrorState isWholePage retry={() => void query.refetch()} />;
   const part = query.data;
-  const facts = [
-    ['Current stock', part.currentStock],
-    ['Minimum stock', part.minimumStock],
-    ['Unit', units[part.unit]],
-    ['Condition', conditions[part.condition]],
-    ['Source', sources[part.source]],
-    ['Default vendor', part.defaultVendor?.name ?? '—'],
-    [
-      'Last unit price',
-      part.lastUnitPrice ? formatMoney(part.lastUnitPrice) : '—',
-    ],
-  ];
   return (
     <section className="min-w-0 space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -138,23 +127,24 @@ export function PartDetail({
           )}
         </div>
       </header>
-      <Card data-tour="part-facts">
-        <CardContent className="space-y-4">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
-            {facts.map(([label, value]) => (
-              <div key={label} className="min-w-0 space-y-1">
-                <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="break-words font-medium">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {part.remarks && (
-            <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
-              {part.remarks}
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      <DetailCard data-tour="part-facts">
+        <DetailSection title="Part details" layout="grid" columns={3}>
+          <DetailRow label="Current stock">{part.currentStock}</DetailRow>
+          <DetailRow label="Minimum stock">{part.minimumStock}</DetailRow>
+          <DetailRow label="Unit">{units[part.unit]}</DetailRow>
+          <DetailRow label="Condition">{conditions[part.condition]}</DetailRow>
+          <DetailRow label="Source">{sources[part.source]}</DetailRow>
+          <DetailRow label="Default vendor">
+            {part.defaultVendor?.name}
+          </DetailRow>
+          <DetailRow label="Last unit price">
+            {part.lastUnitPrice && formatMoney(part.lastUnitPrice)}
+          </DetailRow>
+          <DetailRow label="Remarks" isWide>
+            {part.remarks}
+          </DetailRow>
+        </DetailSection>
+      </DetailCard>
       <Tabs defaultValue="ledger">
         <TabsList aria-label="Spare part sections" data-tour="part-sections">
           <TabsTrigger value="ledger">Stock ledger</TabsTrigger>

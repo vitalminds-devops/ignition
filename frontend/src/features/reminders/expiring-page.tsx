@@ -182,7 +182,7 @@ export function ExpiringPage() {
           ))}
         </TabsList>
         <TabsContent value={tab} className="space-y-6">
-          {reminders.isError ? (
+          {reminders.isLoadingError ? (
             <ErrorState
               retry={() => void reminders.refetch()}
               requestId={

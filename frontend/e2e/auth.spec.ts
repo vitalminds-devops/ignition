@@ -106,6 +106,30 @@ test.describe.serial('J1 seeded Admin', () => {
     await expect(toggle).toBeFocused();
   });
 
+  test('J1 office pages fit a tablet (TC-UI-09)', async ({ page }) => {
+    await openAsAdmin(page);
+    const statusCards = page.locator('main a[href^="/vehicles?status="]');
+    for (const width of [768, 820]) {
+      await page.setViewportSize({ width, height: 1180 });
+      await expect(statusCards).toHaveCount(7);
+      await expect(
+        page.getByRole('button', { name: 'Account menu' }),
+      ).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      const cutLabels = await statusCards
+        .locator('span')
+        .evaluateAll((spans) =>
+          spans
+            .filter((span) => span.scrollWidth > span.clientWidth)
+            .map((span) => span.textContent),
+        );
+      expect(cutLabels, 'status labels cut off at ' + width).toEqual([]);
+    }
+    await checkAccessibility(page);
+  });
+
   test('J1 Admin opens and edits an account on a narrow screen', async ({
     page,
   }) => {
@@ -130,9 +154,11 @@ test.describe.serial('J1 seeded Admin', () => {
     await row.getByRole('link').click();
     await expect(page).toHaveURL(/\/admin\/users\/[a-f0-9-]+$/);
     const access = page.getByRole('region', { name: 'Access' });
-    await expect(page.getByRole('region', { name: 'Sign-in' })).toContainText(
-      admin,
-    );
+    await expect(
+      page
+        .locator('header')
+        .filter({ has: page.getByRole('heading', { level: 1 }) }),
+    ).toContainText(admin);
     await checkAccessibility(page);
 
     await page.getByRole('button', { name: 'Edit user' }).click();

@@ -178,6 +178,7 @@ it('teaches Add period once and keeps the typed number through a replay', async 
   expect(screen.getByLabelText('Registration number')).toHaveValue('123456789');
   expect(request).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  await user.click(screen.getByRole('button', { name: 'Discard changes' }));
   await user.click(
     registration.getByRole('button', { name: 'Add registration period' }),
   );

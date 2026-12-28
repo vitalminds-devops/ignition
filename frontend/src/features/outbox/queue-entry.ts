@@ -47,7 +47,7 @@ export function toOutboxPhoto(
 /**
  * Queues a new entry, or puts an edited Needs attention entry back in its place
  * as Waiting. End Trip and wash corrections keep their original attempt and
- * available upload. Start Trip corrections and key conflicts get a fresh attempt.
+ * available upload. Start Trip corrections get a fresh attempt.
  */
 export async function queueEntry(
   userId: string,
@@ -60,9 +60,7 @@ export async function queueEntry(
       throw new OutboxDraftError(OUTBOX_EDIT_CONFLICT);
     const block = outboxEditorBlock(replacing);
     if (block) throw new OutboxDraftError(block);
-    const refreshAttempt =
-      replacing.kind === 'START_TRIP' ||
-      replacing.error?.code === 'IDEMPOTENCY_KEY_REUSED';
+    const refreshAttempt = replacing.kind === 'START_TRIP';
     const updated = await outboxStore.update(replacing, {
       payload: input.payload,
       summary: input.summary,
