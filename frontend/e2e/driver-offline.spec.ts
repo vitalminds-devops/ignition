@@ -572,6 +572,8 @@ test('replays a corrected queued wash and retains the drafts with removed and at
         }
       };
       await context.route(route, captureRefusal);
+      // An open driver page could send the entry itself, just before it unloads (#412).
+      await page.goto('/offline.html');
       await page.evaluate(
         ({ fileId, userId, driver, day, capture, bytes }) =>
           new Promise<void>((resolve, reject) => {
@@ -640,7 +642,7 @@ test('replays a corrected queued wash and retains the drafts with removed and at
         (entry) => entry.photos[0]?.fileId === fileId,
       );
       expect(original).toBeTruthy();
-      await page.reload();
+      await page.goto('/m/outbox');
       const card = page.getByRole('listitem').filter({
         has: page.locator(`a[href="/m/wash/new?entry=${original?.localId}"]`),
       });
@@ -662,7 +664,6 @@ test('replays a corrected queued wash and retains the drafts with removed and at
         page.getByRole('img', { name: 'Photo kept on this phone' }),
       ).toBeVisible();
       await expect(location).toHaveValue('Local wash draft');
-      await page.goto('/m/outbox');
     });
   }
   expect(uploads).toHaveLength(1);

@@ -463,6 +463,7 @@ it('maps a duplicate username response to the username field', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByText('Username already taken')).toBeTruthy();
   expect(username).toHaveProperty('ariaInvalid', 'true');
+  expect(username).toHaveFocus();
 });
 
 it('leaves refreshed account fields alone when saving an unrelated edit', async () => {

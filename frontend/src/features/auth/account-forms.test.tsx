@@ -5,7 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { clearCachedPages } from '@/features/pwa/service-worker';
-import { getBrowserApi } from '@/lib/api-client';
+import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { canReload } from '@/test/can-reload';
 import { LoginForm, PasswordForm, ProfileForm } from './account-forms';
 import type { Session } from './session';
@@ -110,4 +110,71 @@ it('leaves after a password change without a warning (TC-UI-12)', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Save password' }));
   await vi.waitFor(() => expect(assign).toHaveBeenCalled());
   expect(canReload()).toBe(true);
+});
+
+it('focuses the current password when the server refuses it (#412)', async () => {
+  vi.mocked(getBrowserApi).mockReturnValue({
+    // Slow enough for the form to show that it's saving.
+    request: vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      throw new ApiError(422, {
+        code: 'WRONG_CURRENT_PASSWORD',
+        message: 'Wrong current password',
+      });
+    }),
+    list: vi.fn(),
+    upload: vi.fn(),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PasswordForm session={session} />
+    </QueryClientProvider>,
+  );
+  const current = screen.getByLabelText('Current password');
+  await userEvent.type(current, 'old-test-value');
+  await userEvent.type(screen.getByLabelText('New password'), 'new-test-value');
+  await userEvent.type(
+    screen.getByLabelText('Confirm new password'),
+    'new-test-value',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Save password' }));
+  expect(
+    await screen.findByText('The current password is incorrect.'),
+  ).toBeVisible();
+  expect(current).toHaveFocus();
+});
+
+it('sends only the changed profile fields, and nothing without a change (TC-UI-10)', async () => {
+  const request = vi.fn().mockResolvedValue({});
+  vi.mocked(getBrowserApi).mockReturnValue({
+    request,
+    list: vi.fn(),
+    upload: vi.fn(),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProfileForm
+        session={
+          {
+            ...session,
+            user: { ...session.user, jobTitle: 'Dispatcher' },
+          } as Session
+        }
+      />
+    </QueryClientProvider>,
+  );
+  const save = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+  await save();
+  expect(request).not.toHaveBeenCalled();
+
+  await userEvent.clear(screen.getByLabelText(/^Job title/));
+  await save();
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenCalledExactlyOnceWith('/auth/profile', {
+      method: 'PATCH',
+      csrfToken: 'csrf',
+      json: { jobTitle: null },
+    }),
+  );
 });
