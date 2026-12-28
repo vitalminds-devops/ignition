@@ -40,12 +40,12 @@ The `1.0.0` release baseline is recorded in the [`v1.0.0` tag](https://github.co
 
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
-| PRD | [prd.md](prd.md) | Approved | 3.9 | 2026-12-27 |
-| Tech design | [tech-design.md](tech-design.md) | Approved | 0.13 | 2026-12-23 |
-| Data model | [data-model.md](data-model.md) | Approved | 0.4 | 2026-12-23 |
-| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.5 | 2026-12-23 |
-| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.7 | 2026-12-23 |
-| Test plan | [test-plan.md](test-plan.md) | Approved | 0.6 | 2026-12-23 |
+| PRD | [prd.md](prd.md) | Approved | 3.10 | 2026-12-28 |
+| Tech design | [tech-design.md](tech-design.md) | Approved | 0.14 | 2026-12-28 |
+| Data model | [data-model.md](data-model.md) | Approved | 0.5 | 2026-12-28 |
+| API spec | [api/api-spec.md](api/api-spec.md) · [api/openapi.yaml](api/openapi.yaml) | Approved | 0.6 | 2026-12-28 |
+| UI pages and flows | [ui-flows.md](ui-flows.md) | Approved | 0.8 | 2026-12-28 |
+| Test plan | [test-plan.md](test-plan.md) | Approved | 0.7 | 2026-12-28 |
 | Build plan | [build-plan.md](build-plan.md) | Approved | 0.21 | 2026-12-27 |
 
 Statuses progress from Not started to Draft to Approved. Standalone edits to an Approved document return it to Draft for review. Release entries retain the status of the document because the task PRs approved the changes.
@@ -55,11 +55,11 @@ Statuses progress from Not started to Draft to Approved. Standalone edits to an 
 | Document | Path | Status | Version | Updated |
 |---|---|---|---|---|
 | Deployment | [deploy.md](runbooks/deploy.md) | Draft | 0.3 | 2026-12-15 |
-| External PostgreSQL | [external-postgres.md](runbooks/external-postgres.md) | Draft | 0.2 | 2026-12-15 |
-| Backup and restore | [backup-restore.md](runbooks/backup-restore.md) | Draft | 0.3 | 2026-12-15 |
-| Incident response | [incidents.md](runbooks/incidents.md) | Draft | 0.2 | 2026-12-11 |
+| External PostgreSQL | [external-postgres.md](runbooks/external-postgres.md) | Draft | 0.3 | 2026-12-28 |
+| Backup and restore | [backup-restore.md](runbooks/backup-restore.md) | Draft | 0.4 | 2026-12-28 |
+| Incident response | [incidents.md](runbooks/incidents.md) | Draft | 0.3 | 2026-12-28 |
 | Legacy migration handoff | [legacy-migration-handoff.md](runbooks/legacy-migration-handoff.md) | Draft | 0.3 | 2026-12-23 |
-| Design system | [DESIGN.md](../DESIGN.md) | Approved | 0.1 | 2026-12-11 |
+| Design system | [DESIGN.md](../DESIGN.md) | Approved | 0.2 | 2026-12-28 |
 | Backend setup | [README.md](../backend/README.md) | Reference | 0.1 | 2026-12-11 |
 
 ## Decisions (ADRs)
@@ -80,6 +80,7 @@ Statuses progress from Not started to Draft to Approved. Standalone edits to an 
 | [0013](adr/0013-browser-tour-preferences.md) | Browser-local tutorial preferences | Accepted |
 | [0014](adr/0014-pdf-lib-receipt-pages.md) | pdf-lib for receipt pages in the job order printout | Accepted; page assembly superseded by 0015 |
 | [0015](adr/0015-pdfmake-receipt-frames.md) | pdfmake lays out receipt pages; pdf-lib only embeds PDF receipts | Accepted |
+| [0016](adr/0016-r2-backups-of-minio-uploads.md) | Back up MinIO uploads and keep the off-site copies in Cloudflare R2 | Accepted |
 
 ## Change requests
 Client requests made after planning, one row each, logged by `/change-request`. Decisions: Already covered, Accepted, Later, Declined, Ask the client.

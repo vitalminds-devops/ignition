@@ -1,6 +1,6 @@
 # UI pages and flows: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.7 · Updated 2026-12-23 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
+> Status: Approved · Version 0.8 · Updated 2026-12-28 · Based on PRD v1.1, API spec v0.2 (contract 1.0.0)
 
 Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pack) unless marked *app* (shared app components in `src/components/`).
 
@@ -1141,3 +1141,26 @@ None.
 | 0.7 | 2026-12-23 | Add top load to the Compliance page, vehicle profile, `/m/vehicle`, `/expiring`, dashboard renewals, forms, and tutorials (#293). |
 | 0.7 | 2026-12-23 | Add the License history on `/drivers/{id}` with Add renewed license, Edit, and Void (§4.7a), and drop the expiry and images from Edit driver (#299). |
 | 0.7 | 2026-12-23 | Label License history entries "Valid until" with Current, Expiring soon, and Expired states (#321). |
+| 0.8 | 2026-12-28 | Drop the new-photo requirement from the checklist Edit dialog and the driver's trip edit (#338). |
+| 0.8 | 2026-12-28 | Describe the New trip alert when the site areas need signal, its Try again button, and loading when signal returns (#347). |
+| 0.8 | 2026-12-28 | Update the vehicle, job order, and user detail pages for the redesign (#352). |
+| 0.8 | 2026-12-28 | Describe the compact fuel, checklist, car wash, and spare part detail pages (#354). |
+| 0.8 | 2026-12-28 | Ask for confirmation on Edit checklist when a correction makes the trip over 1,000 km, and show the distance as readings are typed (#356). |
+| 0.8 | 2026-12-28 | Refuse a trip over 10,000 km on End trip and Edit checklist (#359). |
+| 0.8 | 2026-12-28 | Offer reminder send times up to 18:00 in Settings (#363). |
+| 0.8 | 2026-12-28 | Send the job order version first shown when approving (#364). |
+| 0.8 | 2026-12-28 | Send an `Idempotency-Key` with a new job order (#368). |
+| 0.8 | 2026-12-28 | Describe what an open form does after signing in again in another tab (#369). |
+| 0.8 | 2026-12-28 | Ask before unsaved changes are discarded (§6, #370). |
+| 0.8 | 2026-12-28 | Update the Outbox Send now message and Retry (#371). |
+| 0.8 | 2026-12-28 | Send only the changed fields when editing parts, vendors, and mechanics (#373). |
+| 0.8 | 2026-12-28 | Describe the office layout from 768 px (§6, #376). |
+| 0.8 | 2026-12-28 | Keep the main heading on New trip and End trip, and let scrolling tables scroll by keyboard (§6, #378). |
+| 0.8 | 2026-12-28 | Show Has top load for Company vehicles only, and lock the unit of a part with stock movements (#380). |
+| 0.8 | 2026-12-28 | Add the unusual fuel price and amount confirmations to the fuel form and flow (#381). |
+| 0.8 | 2026-12-28 | Update the driver, job order, and car wash date fields for BR-43 and BR-44 (#383). |
+| 0.8 | 2026-12-28 | Add the driver's open trip to the trip errors, and the refused correction to the office checklist page (#385). |
+| 0.8 | 2026-12-28 | Move focus to a wrong current password, send only the changed Profile fields, and extend the main heading rule to a trip's page and Edit trip (#412). |
+| 0.8 | 2026-12-28 | Keep loaded data and any open form when a background refresh fails (§6, #414). |
+| 0.8 | 2026-12-28 | Describe when the unsaved changes question appears around a save and on Change password (§6, #415). |
+| 0.8 | 2026-12-28 | Keep one main heading after a failed load (§6, #418). |

@@ -303,3 +303,5 @@ Motion explains a change of state; nothing animates on page load or scroll.
 | 0.1 | 2026-12-11 | Document sample placeholders, file drop zones, upload validation hints, and progress (#133). |
 | 0.1 | 2026-12-11 | Document the shared shadcn containers, empty states, and form controls (#134). |
 | 0.1 | 2026-12-11 | Document drag ordering and A–Z sorting for lookups and the toast styles. |
+| 0.2 | 2026-12-28 | Describe the three-column grid, full-width text, and empty sections on detail pages (#352). |
+| 0.2 | 2026-12-28 | List the fuel, spare part, car wash, and trip checklist pages that use the grid (#354). |

@@ -1,6 +1,6 @@
 # Handle Ignition incidents
 
-> Status: Draft · Version 0.2 · Updated 2026-12-11 · Owner: DevOps
+> Status: Draft · Version 0.3 · Updated 2026-12-28 · Owner: DevOps
 
 What to do when Ignition is down, slow, losing data, or exposed. The deploy operator on duty runs the server commands from the deployment checkout. Commands assume the environment's `.env` and `IMAGE_TAG` are in place, as in [deploy](deploy.md).
 
@@ -106,3 +106,4 @@ See also [deploy](deploy.md) and [backup and restore](backup-restore.md).
 | Version | Date | Change |
 |---|---|---|
 | 0.2 | 2026-12-11 | Document nightly off-site backups, restore drills, and incident response. See ADR-0009 (#59). |
+| 0.3 | 2026-12-28 | Add the MinIO causes and the missing-file check to the missed backup steps (#59). |

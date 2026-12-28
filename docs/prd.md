@@ -1,6 +1,6 @@
 # PRD: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 3.9 · Updated 2026-12-27 · Owner: nodexmon
+> Status: Approved · Version 3.10 · Updated 2026-12-28 · Owner: nodexmon
 
 ## 1. Overview
 Ignition replaces the company's legacy fleet system in Oriental Mindoro. The fleet office uses it to keep every vehicle's registration and insurance current and to record fuel purchases, and the motorpool to run repairs and maintenance through approved job orders. Drivers use it on their phones to file trip checklists and car washes. The vehicle is the core record: each vehicle's profile brings together its compliance, driver, fuel, job orders, trips, washes, and parts. The status shown on the profile follows from those records instead of being set by hand. The legacy system ([inputs/2026-11-24-legacy-system-reference.md](inputs/2026-11-24-legacy-system-reference.md)) is the behavioral reference. Its known quirks are fixed, not copied. Nothing is migrated from it.
@@ -640,3 +640,20 @@ Edge cases and errors
 | 3.7 | 2026-12-23 | Set the printout designation to the job title, else the role (AC-23.5), drop the receipt list on the form because the receipts print after it (AC-23.6), and pin the signatures to the bottom of their page (#332); answer the open question on the printout's company details: MyFi Network Inc., its Calapan City address, and the MyFi logo (#335). |
 | 3.8 | 2026-12-27 | Let an odometer correction on a checklist keep its photo instead of requiring a new one (#338): change AC-30.1 and BR-28. Starting and ending a trip still need their photo. The dev approved the [change request](README.md#change-requests) on 2026-12-23. |
 | 3.9 | 2026-12-27 | Refuse a trip over 10,000 km when it ends or its readings are corrected: change AC-28.3, AC-30.1, and AC-42.1, and add AC-28.4 and BR-42. Trips over 1,000 km, up to 10,000 km, still ask for confirmation. The dev approved the [change request](README.md#change-requests) on 2026-12-27. |
+| 3.10 | 2026-12-28 | Limit the daily reminder time to 18:00: add AC-13.5 (#363). |
+| 3.10 | 2026-12-28 | Approve only the job order version the approver saw: add AC-20.6 (#364). |
+| 3.10 | 2026-12-28 | Block approving a job order whose scope or cost you changed: extend BR-20 and add AC-20.7. Decided by the dev on 2026-12-28 (#365). |
+| 3.10 | 2026-12-28 | Take over a daily reminder run that a restart interrupted: add AC-13.6 (#366). |
+| 3.10 | 2026-12-28 | Keep trip readings in order when an earlier trip is corrected: add AC-30.4 (#367). |
+| 3.10 | 2026-12-28 | Keep one job order when a create is retried: add AC-17.7 (#368). |
+| 3.10 | 2026-12-28 | Retry interrupted offline saves without duplicates: add AC-42.7 (#371). |
+| 3.10 | 2026-12-28 | Clarify BR-22 for a linked part that was deactivated (#372). |
+| 3.10 | 2026-12-28 | Leave Disposed vehicles out of the dashboard's compliance counts: clarify AC-38.2 (#374). |
+| 3.10 | 2026-12-28 | Refuse missing or inconsistent data: add AC-33.3 and clarify AC-15.1, AC-34.2, BR-17, and BR-40 (#380). |
+| 3.10 | 2026-12-28 | Confirm unusual fuel prices and amounts: add AC-14.7 and AC-14.8. Decided by the dev on 2026-12-28 (#381). |
+| 3.10 | 2026-12-28 | Issue only the parts a job order still needs: change BR-22. Decided by the dev on 2026-12-28 (#382). |
+| 3.10 | 2026-12-28 | Limit work, driver, and license dates: add BR-43 and BR-44 and update the manual dates note. Decided by the dev on 2026-12-28 (#383). |
+| 3.10 | 2026-12-28 | Refuse to dispose a vehicle on an open trip: add AC-07.6 and update the F2 edge case. Decided by the dev on 2026-12-28 (#384). |
+| 3.10 | 2026-12-28 | Limit a driver to one open trip: add AC-27.5 and BR-45 and clarify AC-30.4. Decided by the dev on 2026-12-28 (#385). |
+| 3.10 | 2026-12-28 | Include the stock ledger in the Maintenance Officer's exports: correct AC-39.4 (#386). |
+| 3.10 | 2026-12-28 | Name both job order reports in AC-39.4 (#418). |

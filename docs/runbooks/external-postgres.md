@@ -1,6 +1,6 @@
 # External PostgreSQL deployment
 
-> Status: Draft · Version 0.2 · Updated 2026-12-15 · Owner: DevOps
+> Status: Draft · Version 0.3 · Updated 2026-12-28 · Owner: DevOps
 
 ## Infrastructure and readiness
 
@@ -222,3 +222,4 @@ All 26 backend API test files passed, with 381 tests passing and one Mailpit int
 | Version | Date | Change |
 |---|---|---|
 | 0.2 | 2026-12-15 | Record the external PostgreSQL preflight, least-privilege remediation, attachment reconciliation, backup, verification, and rollback procedures (#211). |
+| 0.3 | 2026-12-28 | Back up MinIO uploads with `BACKUP_UPLOADS_SOURCE`, following the backup and restore runbook (#59). |

@@ -1,6 +1,6 @@
 # Data model: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.4 · Updated 2026-12-23 · Based on PRD v1.1, tech design v0.6
+> Status: Approved · Version 0.5 · Updated 2026-12-28 · Based on PRD v1.1, tech design v0.6
 
 ## 1. Overview
 The **vehicle** is the center. Company vehicles have **compliance periods** (registration and insurance), **assignments** to **drivers**, **job orders** with **materials**, **receipts** and **events**, trip **checklists** with **tools**, **car washes**, **fuel entries**, and parts issued through **stock movements**. Personal vehicles have only fuel entries (BR-07a). **Users** sign in through **sessions**. A Driver user links to one driver record. Admin-managed lists (departments, site areas, containers, vehicle companies, partners, vehicle categories, fuel stations) share one **lookup values** table. Every upload is a row in **files**. Every change is written to the append-only **audit logs**. **Document counters** and **job runs** support numbering and the scheduled jobs.
@@ -1547,3 +1547,6 @@ model JobRun {
 | 0.3 | 2026-12-17 | Add `CompliancePeriod.crDocumentFileId` for the registration CR; `documentFileId` is the OR or the policy (#255). |
 | 0.4 | 2026-12-23 | Add `TOP_LOAD` to `ComplianceType` and cover top load periods with one document (#292). |
 | 0.4 | 2026-12-23 | Add `DriverLicense` (`driver_licenses`), drop the driver license image fields, and document `licenseExpiresOn` as the cached current license (#298). |
+| 0.5 | 2026-12-28 | Add `JobOrder.approvalEditorIds` (`job_orders.approval_editor_ids`) for the second self-approval rule (BR-20, #365). |
+| 0.5 | 2026-12-28 | Add `IdempotencyKey.requestHash` (`idempotency_keys.request_hash`) to refuse a saved key sent with different data (#380). |
+| 0.5 | 2026-12-28 | Note that one open checklist per driver (BR-45) is checked in the service, not by an index (#385). |

@@ -1,6 +1,6 @@
 # API specification: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.5 · Updated 2026-12-23 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
+> Status: Approved · Version 0.6 · Updated 2026-12-28 · Contract: [openapi.yaml](openapi.yaml) · Based on PRD v1.1, tech design v0.6, data model v0.2
 
 ## 1. Conventions
 - Base URL `/api/v1`. JSON with camelCase fields, UUID ids, ISO 8601 UTC timestamps, date-only values as `YYYY-MM-DD` (Asia/Manila calendar dates), money as `{ "amount": "1250.00", "currency": "PHP" }`. Other decimals (liters, odometer, stock quantities) are decimal strings, e.g. `"38.250"`.
@@ -5489,3 +5489,18 @@ None.
 | 0.4 | 2026-12-23 | Add top load compliance: `TOP_LOAD`, `NOT_APPLICABLE`, `topLoad` on compliance views and reminders, and `TOP_LOAD_NOT_APPLICABLE` (#292). |
 | 0.4 | 2026-12-23 | Add the driver license endpoints and schemas, `LICENSE_NOT_LATER`, `LICENSE_VOIDED`, `LAST_LICENSE`, and `LICENSE_BEFORE_ISSUE`; `updateDriver` drops the license expiry and images (#298). |
 | 0.5 | 2026-12-23 | Describe `GET /job-orders/{jobOrderId}/pdf` as a multi-page printout with the receipts appended; no contract change (#332). |
+| 0.6 | 2026-12-28 | `updateChecklist` keeps the photo of a corrected reading; `PHOTO_REQUIRED_FOR_READING` is marked removed (#338). |
+| 0.6 | 2026-12-28 | Add `TRIP_DISTANCE_TOO_HIGH` when a trip is completed or corrected to over 10,000 km (#359). |
+| 0.6 | 2026-12-28 | Limit `reminderSendTime` to 00:00 through 18:00 (#363). |
+| 0.6 | 2026-12-28 | Require `expectedUpdatedAt` on `POST /job-orders/{jobOrderId}/approve` and add `updatedAt` to job order list items (#364). |
+| 0.6 | 2026-12-28 | The 403 on approve also covers a job order whose scope or cost the caller changed (#365). |
+| 0.6 | 2026-12-28 | `updateChecklist` can return `ODOMETER_ABOVE_NEXT` (#367). |
+| 0.6 | 2026-12-28 | `createJobOrder` accepts `Idempotency-Key` (#368). |
+| 0.6 | 2026-12-28 | Describe when `IDEMPOTENCY_IN_PROGRESS` ends (#371). |
+| 0.6 | 2026-12-28 | `GET /vehicles` with `compliance` leaves out Disposed vehicles (#374). |
+| 0.6 | 2026-12-28 | Refuse a saved `Idempotency-Key` sent with different data, and add `PART_UNIT_LOCKED` (#380). |
+| 0.6 | 2026-12-28 | Add the `FUEL_PRICE_UNUSUAL` and `FUEL_ABOVE_PO` confirmations (#381). |
+| 0.6 | 2026-12-28 | `POST /job-orders/{jobOrderId}/complete` issues only the parts not already issued by hand (#382). |
+| 0.6 | 2026-12-28 | Update the manual dates note for BR-43 and BR-44 (#383). |
+| 0.6 | 2026-12-28 | `VEHICLE_HAS_OPEN_WORK` also covers an open trip (#384). |
+| 0.6 | 2026-12-28 | `CHECKLIST_OPEN_EXISTS` also covers the driver's open checklist (#385). |

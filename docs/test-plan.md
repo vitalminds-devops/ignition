@@ -1,6 +1,6 @@
 # Test plan: Ignition (Vehicle Management System)
 
-> Status: Approved · Version 0.6 · Updated 2026-12-23 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
+> Status: Approved · Version 0.7 · Updated 2026-12-28 · Based on PRD v1.1, API spec v0.3 (contract 1.1.0), UI flows v0.5
 
 ## 1. Strategy
 | Level | Tool | Scope | When it runs |
@@ -784,3 +784,37 @@ Review `Ignition CI` on PRs to `development`, `staging`, and `main` before mergi
 | 0.5 | 2026-12-23 | Add TC-47.1 to TC-47.5, TC-BR-41, TC-DB-03, TC-ANON-01, and license endpoint access-control and approver cases (#298). |
 | 0.5 | 2026-12-23 | Add FE unit coverage to TC-47.3 and TC-47.5 and a renewal step to J9 (#299). |
 | 0.6 | 2026-12-23 | Update AC-23.1, TC-23.1, and TC-PDF-01, and add AC-23.2 to AC-23.6 traceability, TC-23.2 to TC-23.6, TC-PDF-02, and TC-PDF-03 for the multi-page printout with receipts (#332). |
+| 0.7 | 2026-12-28 | Update AC-30.1 and TC-30.1 for corrections without a new photo (#338). |
+| 0.7 | 2026-12-28 | Describe the standard Playwright devices as separate CI jobs; no test cases changed (#342). |
+| 0.7 | 2026-12-28 | Extend TC-42.6 to loading when signal returns (#347). |
+| 0.7 | 2026-12-28 | Update TC-UI-04 and add TC-UI-05 and TC-UI-06 (#352). |
+| 0.7 | 2026-12-28 | Add TC-UI-07 (#354). |
+| 0.7 | 2026-12-28 | Update TC-30.1 for the confirmation over 1,000 km (#356). |
+| 0.7 | 2026-12-28 | Add TC-28.4 and update TC-28.3, TC-30.1, and TC-42.1 (#359). |
+| 0.7 | 2026-12-28 | Add TC-13.5 (#363). |
+| 0.7 | 2026-12-28 | Add TC-20.6 (#364). |
+| 0.7 | 2026-12-28 | Add TC-20.7 (#365). |
+| 0.7 | 2026-12-28 | Add TC-13.6 and TC-JOB-03 (#366). |
+| 0.7 | 2026-12-28 | Add TC-30.4 (#367). |
+| 0.7 | 2026-12-28 | Add TC-17.7b and extend TC-IDEM-01 (#368). |
+| 0.7 | 2026-12-28 | Add TC-CSRF-02 (#369). |
+| 0.7 | 2026-12-28 | Add TC-UI-12 (#370). |
+| 0.7 | 2026-12-28 | Add TC-42.7 and TC-42.7b (#371). |
+| 0.7 | 2026-12-28 | Update TC-BR-22 for a deactivated part (#372). |
+| 0.7 | 2026-12-28 | Add TC-UI-10 (#373). |
+| 0.7 | 2026-12-28 | Update TC-38.2 (#374). |
+| 0.7 | 2026-12-28 | Add TC-UI-09 (#376). |
+| 0.7 | 2026-12-28 | Add TC-UI-08 (#377). |
+| 0.7 | 2026-12-28 | Add TC-UI-11, and list axe on the job orders list and the vehicle page under NFR-10 (#378). |
+| 0.7 | 2026-12-28 | Update TC-25.2 for saves at the same moment (#379). |
+| 0.7 | 2026-12-28 | Add TC-33.3 and TC-IDEM-02, and extend TC-15.1, TC-34.2, and TC-BR-17 (#380). |
+| 0.7 | 2026-12-28 | Add TC-14.7 and TC-14.8 (#381). |
+| 0.7 | 2026-12-28 | Extend TC-BR-22 for parts already issued by hand (#382). |
+| 0.7 | 2026-12-28 | Add TC-BR-43 and TC-BR-44 (#383). |
+| 0.7 | 2026-12-28 | Add TC-07.6 (#384). |
+| 0.7 | 2026-12-28 | Add TC-27.5 and TC-BR-45 (#385). |
+| 0.7 | 2026-12-28 | Update AC-39.4 and TC-39.4 for the stock ledger (#386). |
+| 0.7 | 2026-12-28 | Extend TC-UI-10 and TC-UI-11 (#412). |
+| 0.7 | 2026-12-28 | Extend TC-UI-12 for failed background refreshes (#414). |
+| 0.7 | 2026-12-28 | Extend TC-UI-12 for the question around a save (#415). |
+| 0.7 | 2026-12-28 | Update AC-39.4, TC-39.4, and TC-UI-11 (#418). |
