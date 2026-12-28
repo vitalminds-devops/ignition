@@ -293,7 +293,7 @@ function UsersTable({
   emptyTitle: string;
   emptyAction: ReactNode;
 }) {
-  if (users.isError)
+  if (users.isLoadingError)
     return (
       <ErrorState
         retry={() => void users.refetch()}

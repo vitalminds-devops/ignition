@@ -306,7 +306,7 @@ export function PartsList({
           </Button>
         )}
       </div>
-      {data.isError ? (
+      {data.isLoadingError ? (
         <ErrorState retry={() => void data.refetch()} />
       ) : (
         <DataTable

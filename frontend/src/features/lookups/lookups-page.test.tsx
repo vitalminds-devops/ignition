@@ -5,6 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { failRefresh } from '@/test/failed-refresh';
 import { Toaster } from '@/components/ui/sonner';
 import { toast } from 'sonner';
 import { setupRadixDom } from '@/test/radix';
@@ -428,4 +429,17 @@ it('shows the empty, error, and forbidden states', async () => {
   );
   show();
   expect(await screen.findByText('Access denied')).toBeInTheDocument();
+});
+
+it('keeps a changed rename when a background refresh fails (TC-UI-12)', async () => {
+  list.mockResolvedValue(page([first]));
+  show();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Rename Calapan' }),
+  );
+  const field = screen.getByRole('textbox', { name: 'Name for Calapan' });
+  await userEvent.type(field, ' City');
+  await failRefresh(list);
+  expect(field).toBeInTheDocument();
+  expect(field).toHaveValue('Calapan City');
 });

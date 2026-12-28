@@ -200,7 +200,7 @@ export function AssignmentsList({
         </div>
         {clearButton}
       </div>
-      {assignments.isError ? (
+      {assignments.isLoadingError ? (
         <ErrorState
           retry={() => void assignments.refetch()}
           requestId={error?.requestId}

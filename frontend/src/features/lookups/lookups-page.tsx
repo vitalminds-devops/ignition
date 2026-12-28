@@ -414,7 +414,7 @@ function LookupList({
 
   if (values.error instanceof ApiError && values.error.status === 403)
     return <ForbiddenState />;
-  if (values.isError)
+  if (values.isLoadingError)
     return (
       <ErrorState
         retry={() => void values.refetch()}

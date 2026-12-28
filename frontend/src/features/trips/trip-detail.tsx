@@ -43,7 +43,7 @@ function TripLoader({
         <Skeleton className="h-96 w-full rounded-xl" />
       </TitledState>
     );
-  if (trip.isError)
+  if (trip.isLoadingError)
     return (
       <TitledState title={title}>
         {trip.error instanceof ApiError && trip.error.status === 404 ? (

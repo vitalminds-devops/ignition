@@ -326,7 +326,7 @@ function NewTripForm({ csrfToken }: { csrfToken: string }): JSX.Element {
         <Skeleton className="h-96 w-full rounded-xl" />
       </TitledState>
     );
-  if (context.isError)
+  if (context.isLoadingError)
     return (
       <TitledState title="New trip">
         <Alert variant="destructive">

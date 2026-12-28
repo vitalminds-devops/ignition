@@ -47,7 +47,7 @@ export function AssignmentHistory({
       }),
     [csrfToken, canAssign, canDeactivateDriver, canRelease, isDriver],
   );
-  if (assignments.isError)
+  if (assignments.isLoadingError)
     return (
       <ErrorState
         retry={() => void assignments.refetch()}
