@@ -240,7 +240,7 @@ function PeriodRow({
         json: { reason },
       },
     );
-    await Promise.all([
+    void Promise.all([
       queryClient.invalidateQueries({
         queryKey: complianceKeys.periods(vehicleId),
       }),

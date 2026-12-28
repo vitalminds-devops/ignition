@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { canReload } from '@/test/can-reload';
 import { setupRadixDom } from '@/test/radix';
 import type { JobOrder } from './api';
 import { JobOrderActions, JobOrderRowActions } from './job-order-actions';
@@ -487,4 +488,21 @@ it('asks before a typed reason is discarded (TC-UI-12)', async () => {
     screen.getByRole('button', { name: 'Discard changes' }),
   );
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('asks about a typed reason until it is saved, not while the page refreshes (TC-UI-12)', async () => {
+  let save: (value: unknown) => void = () => undefined;
+  request.mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
+  show(order('FOR_APPROVAL', ['return']));
+  vi.mocked(client.invalidateQueries).mockReturnValue(
+    new Promise(() => undefined),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Return' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  await userEvent.type(dialog.getByRole('textbox'), 'Add the parts');
+  await userEvent.click(dialog.getByRole('button', { name: /^Return/ }));
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+  expect(canReload()).toBe(false);
+  save({});
+  await vi.waitFor(() => expect(canReload()).toBe(true));
 });

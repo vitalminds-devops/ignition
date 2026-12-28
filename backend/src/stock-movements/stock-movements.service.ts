@@ -208,9 +208,11 @@ export class StockMovementsService {
         });
       }
     }
-    if (input.type === 'ISSUED') {
-      // Disposing waits for this issue, and this issue waits for a disposal.
+    if ('vehicleId' in input)
+      // Before the part, as job order completion does, so they can't deadlock. Also makes
+      // disposing wait for an issue, and an issue wait for a disposal.
       await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${input.vehicleId}::uuid FOR SHARE`;
+    if (input.type === 'ISSUED') {
       const vehicle = await tx.vehicle.findUnique({
         where: { id: input.vehicleId },
         select: { manualStatus: true },

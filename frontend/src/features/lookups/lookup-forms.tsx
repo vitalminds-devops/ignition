@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import {
@@ -31,12 +31,14 @@ export function useSaveLookup(csrfToken: string) {
     async (
       id: string,
       json: Partial<Pick<LookupValue, 'name' | 'sortOrder' | 'isActive'>>,
+      onSaved?: () => void,
     ): Promise<LookupValue> => {
       const saved = await getBrowserApi().request<LookupValue>(lookupUrl(id), {
         method: 'PATCH',
         json,
         csrfToken,
       });
+      onSaved?.();
       await queryClient.invalidateQueries({ queryKey: lookupKeys.all });
       return saved;
     },
@@ -161,12 +163,13 @@ export function RenameLookupForm({
     resolver: zodResolver(lookupNameSchema),
     defaultValues: { name: value.name },
   });
+  const [isSaved, setIsSaved] = useState(false);
   useTutorial(RENAME_TUTORIAL);
 
   async function submit({ name }: LookupNameValues): Promise<void> {
     if (name === value.name) return onDone();
     try {
-      await onSave(value.id, { name });
+      await onSave(value.id, { name }, () => setIsSaved(true));
       toast.success('Renamed to ' + name);
       onDone();
     } catch (error) {
@@ -202,7 +205,7 @@ export function RenameLookupForm({
         <CancelButton size="sm" onClick={onDone} />
       </form>
       {/* Outside the form, so Escape in the question doesn't reach onKeyDown. */}
-      <UnsavedChanges when={form.formState.isDirty} />
+      <UnsavedChanges when={form.formState.isDirty && !isSaved} />
     </LeaveScope>
   );
 }
