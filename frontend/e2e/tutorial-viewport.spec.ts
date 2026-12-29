@@ -193,7 +193,7 @@ test.describe('Touch tutorials', () => {
     page,
     baseURL,
   }) => {
-    await officeSession(page, baseURL, FLEET_SESSION);
+    await officeSession(page, baseURL, MAINTENANCE_SESSION);
     await page.goto('/vehicles');
     await expectTip(page, 'Switch between company and personal', 'Next');
     await page.keyboard.press('Escape');
