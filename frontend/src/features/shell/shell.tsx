@@ -9,7 +9,7 @@ import { AppLogoMark } from '@/components/app-logo';
 import { AccountMenu } from './account-menu';
 import { PlateSearch } from './plate-search';
 import { ReminderBell } from './reminder-bell';
-import { SidebarAccountMenu } from './sidebar-account-menu';
+import { isSettingsShortcut, SidebarAccountMenu } from './sidebar-account-menu';
 import { AccountSettingsDialog } from '@/features/account-settings/account-settings-dialog';
 import type { SettingsSection } from '@/features/account-settings/settings-search';
 import { Button } from '@/components/ui/button';
@@ -119,8 +119,8 @@ function SkipLink() {
   );
 }
 
-const OPEN_DIALOG =
-  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]';
+const OPEN_LAYER =
+  '[data-state="open"]:is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"])';
 
 function OfficeShell({
   session,
@@ -135,6 +135,8 @@ function OfficeShell({
   const { isMobile, open, openMobile, setOpenMobile } = useSidebar();
   const trigger = useRef<HTMLButtonElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
+  /** What had focus when the shortcut opened settings. */
+  const shortcutOrigin = useRef<Element | null>(null);
   // `/profile` sends office roles here, so old bookmarks still work.
   const isInAddress = useSearchParams().get('settings') === 'account';
   const [isOpenedHere, setIsSettingsOpen] = useState(false);
@@ -148,6 +150,7 @@ function OfficeShell({
   }
 
   function openSettings(next: SettingsSection): void {
+    shortcutOrigin.current = null;
     setOpenMobile(false);
     setSection(next);
     setIsSettingsOpen(true);
@@ -155,14 +158,10 @@ function OfficeShell({
 
   useEffect(() => {
     function openOnShortcut(event: KeyboardEvent): void {
-      if (
-        event.code !== 'Comma' ||
-        !event.shiftKey ||
-        !(event.ctrlKey || event.metaKey)
-      )
-        return;
+      if (event.defaultPrevented || !isSettingsShortcut(event)) return;
       event.preventDefault();
-      if (document.querySelector(OPEN_DIALOG)) return;
+      if (document.querySelector(OPEN_LAYER)) return;
+      shortcutOrigin.current = document.activeElement;
       setSection('account');
       setIsSettingsOpen(true);
     }
@@ -223,7 +222,14 @@ function OfficeShell({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          (isMobile ? trigger : accountButton).current?.focus();
+          const origin = shortcutOrigin.current;
+          if (
+            origin instanceof HTMLElement &&
+            origin.isConnected &&
+            origin !== document.body
+          )
+            origin.focus();
+          else (isMobile ? trigger : accountButton).current?.focus();
         }}
       />
       <SidebarInset className="min-w-0 border-border md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:shadow-none">

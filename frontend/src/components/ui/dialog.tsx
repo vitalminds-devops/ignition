@@ -68,7 +68,8 @@ const DIALOG_SIZES = {
   sm: 'sm:max-w-md',
   md: 'sm:max-w-lg',
   lg: 'sm:max-w-2xl',
-  xl: 'sm:max-w-5xl',
+  // Wider than a tablet, so it keeps the side margins itself.
+  xl: 'sm:max-w-[min(64rem,calc(100%-2rem))]',
 } as const;
 
 /**

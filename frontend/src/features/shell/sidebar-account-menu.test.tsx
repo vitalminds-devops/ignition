@@ -196,3 +196,34 @@ it('opens settings from the address, and cleans the address on close', async () 
 
   expect(replaceState).toHaveBeenCalledWith(null, '', '/dashboard');
 });
+
+it('closes the account menu when its shortcut opens settings', async () => {
+  const user = show();
+  await user.click(accountButton());
+  await user.keyboard('{Control>}{Shift>}[Comma]{/Shift}{/Control}');
+
+  expect(
+    await screen.findByRole('dialog', { name: 'Account settings' }),
+  ).toBeVisible();
+  expect(screen.queryByRole('menu', { hidden: true })).toBeNull();
+});
+
+it('does not open settings over another open menu', async () => {
+  const user = show(
+    'FLEET_OFFICER',
+    <div role="menu" data-state="open" aria-label="Row actions" />,
+  );
+  await user.keyboard('{Control>}{Shift>}[Comma]{/Shift}{/Control}');
+
+  expect(screen.queryByRole('dialog', { name: 'Account settings' })).toBeNull();
+});
+
+it('returns focus to the field the shortcut was pressed in', async () => {
+  const user = show('FLEET_OFFICER', <input aria-label="Note" />);
+  await user.click(screen.getByLabelText('Note'));
+  await user.keyboard('{Control>}{Shift>}[Comma]{/Shift}{/Control}');
+  await screen.findByRole('dialog', { name: 'Account settings' });
+  await user.keyboard('{Escape}');
+
+  await waitFor(() => expect(screen.getByLabelText('Note')).toHaveFocus());
+});

@@ -75,6 +75,16 @@ export function AccountSettingsDialog({
         size="xl"
         aria-describedby={undefined}
         onCloseAutoFocus={onCloseAutoFocus}
+        onEscapeKeyDown={(event) => {
+          // The first Escape only clears the search.
+          const { target } = event;
+          if (
+            target instanceof HTMLInputElement &&
+            target.type === 'search' &&
+            target.value
+          )
+            event.preventDefault();
+        }}
         className="h-[min(47.5rem,calc(100svh-2rem))] max-sm:h-svh max-sm:max-h-none max-sm:max-w-none max-sm:rounded-none max-sm:border-0"
       >
         <DialogHeader className="border-b px-5 py-4.5">
@@ -120,10 +130,10 @@ function SettingsWindow({
           const next = SECTIONS.find((item) => item.value === value);
           if (next) showSection(next.value);
         }}
-        orientation="vertical"
-        className="min-h-0 flex-1 gap-0 sm:flex-row"
+        orientation={isMobile ? 'horizontal' : 'vertical'}
+        className="min-h-0 flex-1 gap-0 md:flex-row"
       >
-        <div className="shrink-0 space-y-3 border-b bg-sidebar p-3 sm:w-56 sm:border-r sm:border-b-0">
+        <div className="shrink-0 space-y-3 border-b bg-sidebar p-3 md:w-56 md:border-r md:border-b-0">
           <InputGroup>
             <InputGroupAddon>
               <Search aria-hidden />
@@ -132,6 +142,9 @@ function SettingsWindow({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setQuery('');
+              }}
               placeholder="Search"
               aria-label="Search settings"
               maxLength={50}
@@ -140,7 +153,7 @@ function SettingsWindow({
           </InputGroup>
           <TabsList
             aria-label="Account settings sections"
-            className="gap-1 shadow-none sm:flex-col sm:items-stretch"
+            className="gap-1 shadow-none md:flex-col md:items-stretch"
           >
             {SECTIONS.map(({ value, Icon }) => (
               <TabsTrigger
@@ -148,7 +161,7 @@ function SettingsWindow({
                 value={value}
                 // Opens the section again from search results, too.
                 onClick={() => setQuery('')}
-                className="h-11 gap-2.5 rounded-lg border border-transparent px-2.5 hover:bg-fill-hover focus-visible:ring-inset data-[state=active]:border-border data-[state=active]:bg-card sm:h-9 sm:justify-start"
+                className="h-11 gap-2.5 rounded-lg border border-transparent px-2.5 hover:bg-fill-hover focus-visible:ring-inset data-[state=active]:border-border data-[state=active]:bg-card md:h-9 md:justify-start"
               >
                 <Icon aria-hidden className="size-4" />
                 {sectionLabels[value]}

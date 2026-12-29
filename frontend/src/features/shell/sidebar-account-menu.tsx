@@ -10,7 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { JSX, RefObject } from 'react';
 import {
   DropdownMenu,
@@ -38,6 +38,15 @@ import { useSignOut } from './use-sign-out';
 
 const item = 'min-h-11 gap-3 md:min-h-9';
 
+/** Ctrl/⌘+Shift+, by key position, because Shift changes the character. */
+export function isSettingsShortcut(
+  event: Pick<KeyboardEvent, 'code' | 'shiftKey' | 'ctrlKey' | 'metaKey'>,
+): boolean {
+  return (
+    event.code === 'Comma' && event.shiftKey && (event.ctrlKey || event.metaKey)
+  );
+}
+
 /** The office account menu, at the bottom of the sidebar. Drivers have `AccountMenu` in their header. */
 export function SidebarAccountMenu({
   session,
@@ -51,6 +60,7 @@ export function SidebarAccountMenu({
   const { user } = session;
   const { theme, setTheme } = useTheme(user.id);
   const signOut = useSignOut(session, menuButton);
+  const [isOpen, setIsOpen] = useState(false);
   const chosenSection = useRef<SettingsSection | null>(null);
   const role = roleLabels[user.role];
 
@@ -63,7 +73,7 @@ export function SidebarAccountMenu({
       {signOut.dialog}
       <SidebarMenu>
         <SidebarMenuItem>
-          <DropdownMenu>
+          <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
             <DropdownMenuTrigger asChild>
               <SidebarMenuButton
                 ref={menuButton}
@@ -92,6 +102,13 @@ export function SidebarAccountMenu({
               side="top"
               align="start"
               className="w-72 max-w-[calc(100vw-1rem)] p-1.5"
+              onKeyDown={(event) => {
+                if (!isSettingsShortcut(event)) return;
+                // Handled here, so the shell's own shortcut leaves it alone.
+                event.preventDefault();
+                choose('account');
+                setIsOpen(false);
+              }}
               onCloseAutoFocus={(event) => {
                 signOut.onCloseAutoFocus(event);
                 // The window opens once the menu is gone, so the two don't compete for focus.

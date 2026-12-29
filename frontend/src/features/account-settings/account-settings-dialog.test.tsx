@@ -287,3 +287,26 @@ it('resets the tours', async () => {
   expect(hasSeenTutorial(session.user.id, 'page:vehicles')).toBe(false);
   expect(toast.success).toHaveBeenCalledWith('Tours will show again.');
 });
+
+it('clears the search with Escape before closing', async () => {
+  const user = show();
+  const search = screen.getByRole('searchbox');
+  await user.type(search, 'theme{Escape}');
+
+  expect(search).toHaveValue('');
+  expect(settingsWindow()).toBeVisible();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+it('moves between sections with left and right on phones', async () => {
+  isPhone = true;
+  const user = show();
+  await user.click(screen.getByRole('tab', { name: 'Account' }));
+  await user.keyboard('{ArrowRight}');
+
+  expect(screen.getByRole('tab', { name: 'Your access' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});

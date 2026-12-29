@@ -130,14 +130,14 @@ app/
 
 ### Account settings (window over any office page)
 - Roles: office roles. Drivers use `/profile`.
-- Opened from the account menu (Account settings, Your access, or Shortcuts and tours) or with Ctrl/⌘+Shift+, when no other dialog is open. `?settings=account` also opens it, and closing it removes that from the address. Going to another page closes it.
+- Opened from the account menu (Account settings, Your access, or Shortcuts and tours) or with Ctrl/⌘+Shift+, when no other dialog or menu is open. `?settings=account` also opens it, and closing it removes that from the address. Going to another page closes it.
 - Data: the session (`GET /auth/me`) · Actions: `PATCH /auth/profile`; Change password opens `/change-password`
-- Layout: Dialog size `xl`, full screen on phones. Search and the sections on the left (a row above the rows on phones), setting rows on the right.
+- Layout: Dialog size `xl`, full screen on phones. Search and the sections on the left (a row above the rows below 768 px), setting rows on the right.
   - Account: Profile (initials, first, middle, and last name, job title), Work (username with Copy, role, department, job order approval), Password.
   - Your access: every sidebar area with View only, View and edit, View and approve, View, edit, and approve, View and export, or No access. The Admin group shows only to Admins.
   - Appearance: Light, Dark, System, and Collapse the sidebar (not on phones).
   - Shortcuts and tours: the keyboard shortcuts, Reset tours, and Clear recent plate searches (both for this browser).
-- States: while the profile has unsaved changes, a bar with Discard and Save profile shows in every section. A failed save opens Account and focuses the field; an error without a field shows in that bar. Search with no match shows "No settings match your search." Focus returns to the account menu, or to the navigation button on phones.
+- States: while the profile has unsaved changes, a bar with Discard and Save profile shows in every section. A failed save opens Account and focuses the field; an error without a field shows in that bar. Search with no match shows "No settings match your search." Escape in the search clears it first. Focus returns to the account menu, to the navigation button on phones, or to the field the shortcut was pressed in.
 - Stories: US-02, AC-02.4
 
 ### `/dashboard`: Fleet readiness
