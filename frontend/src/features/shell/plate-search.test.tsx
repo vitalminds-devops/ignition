@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
 import { setupRadixDom } from '@/test/radix';
-import { PlateSearch } from './plate-search';
+import { clearRecentVehicles, PlateSearch } from './plate-search';
 
 setupRadixDom();
 
@@ -129,6 +129,20 @@ it('opens with Ctrl+K', async () => {
   await user.keyboard('{Control>}k{/Control}');
 
   expect(await screen.findByRole('dialog')).toBeInTheDocument();
+});
+
+it('shows no recent vehicles after they are cleared', async () => {
+  show(found([{ id: VEHICLE_ID, plateNumber: 'NBC 1234' }]));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Search by plate' }));
+  await user.type(screen.getByRole('combobox'), 'nbc');
+  await user.click(await screen.findByRole('option', { name: /NBC 1234/ }));
+
+  clearRecentVehicles(USER_ID);
+  await user.keyboard('{Control>}k{/Control}');
+
+  expect(screen.getByRole('combobox')).toBeInTheDocument();
+  expect(screen.queryByRole('option')).toBeNull();
 });
 
 it('ignores a keydown without a key, as browser autofill sends', () => {

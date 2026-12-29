@@ -11,8 +11,12 @@ export function getTutorialContext(): TutorialContext {
   return isStandalone ? 'app' : 'browser';
 }
 
+function keyPrefix(userId: string): string {
+  return `ignition.tutorial.v1.${getTutorialContext()}.${userId}.`;
+}
+
 function tutorialKey(userId: string, id: TutorialId): string {
-  return `ignition.tutorial.v1.${getTutorialContext()}.${userId}.${id}`;
+  return keyPrefix(userId) + id;
 }
 
 export function hasSeenTutorial(userId: string, id: TutorialId): boolean {
@@ -32,5 +36,19 @@ export function markTutorialSeen(userId: string, id: TutorialId): void {
     window.localStorage.setItem(key, '1');
   } catch {
     // Storage can be disabled by browser settings; the visit still remembers it.
+  }
+}
+
+/** Shows every tutorial again to this account, in this browser or installed app. */
+export function resetTutorials(userId: string): void {
+  const prefix = keyPrefix(userId);
+  for (const key of seenThisVisit)
+    if (key.startsWith(prefix)) seenThisVisit.delete(key);
+  try {
+    Object.keys(window.localStorage)
+      .filter((key) => key.startsWith(prefix))
+      .forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // Storage can be disabled by browser settings; nothing was saved there.
   }
 }

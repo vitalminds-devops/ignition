@@ -276,9 +276,11 @@ function DriverShell({
 export function AuthenticatedShell({
   children,
   session,
+  defaultSidebarOpen = true,
 }: {
   children: ReactNode;
   session: Session;
+  defaultSidebarOpen?: boolean;
 }) {
   const ability = useMemo(() => createAbility(session.rules), [session.rules]);
   const pathname = usePathname();
@@ -296,7 +298,7 @@ export function AuthenticatedShell({
             {children}
           </DriverShell>
         ) : (
-          <SidebarProvider>
+          <SidebarProvider defaultOpen={defaultSidebarOpen}>
             <OfficeShell session={session} pathname={pathname}>
               {children}
             </OfficeShell>

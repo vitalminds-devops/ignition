@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import {
   AccountTheme,
@@ -12,11 +13,18 @@ export default async function ProtectedLayout({
   children: ReactNode;
 }) {
   const session = await requireSession();
+  // The sidebar writes this cookie each time it opens or collapses.
+  const sidebarState = (await cookies()).get('sidebar_state')?.value;
   return (
     <>
       <AccountThemeScript userId={session.user.id} />
       <AccountTheme userId={session.user.id} />
-      <AuthenticatedShell session={session}>{children}</AuthenticatedShell>
+      <AuthenticatedShell
+        session={session}
+        defaultSidebarOpen={sidebarState !== 'false'}
+      >
+        {children}
+      </AuthenticatedShell>
     </>
   );
 }
