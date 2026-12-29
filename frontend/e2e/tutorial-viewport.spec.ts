@@ -189,13 +189,13 @@ test.describe('Touch tutorials', () => {
     expect(downloads).toHaveLength(0);
   });
 
-  test('Profile starts on first visit and can be replayed after Escape', async ({
+  test('Vehicles starts on first visit and can be replayed after Escape', async ({
     page,
     baseURL,
   }) => {
     await officeSession(page, baseURL, FLEET_SESSION);
-    await page.goto('/profile');
-    await expectTip(page, 'Update your name', 'Next');
+    await page.goto('/vehicles');
+    await expectTip(page, 'Switch between company and personal', 'Next');
     await page.keyboard.press('Escape');
     await expect(page.locator('#main-content')).toBeFocused();
 
@@ -204,7 +204,7 @@ test.describe('Touch tutorials', () => {
     await expect(replay).toBeVisible();
     await expect(tour(page)).toBeHidden();
     await replay.tap();
-    await expectTip(page, 'Update your name', 'Next');
+    await expectTip(page, 'Switch between company and personal', 'Next');
     await dismiss(page);
     await expect(replay).toBeFocused();
   });
