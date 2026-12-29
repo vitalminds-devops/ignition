@@ -170,5 +170,44 @@ it('shows the Audit log as View only to an Admin', ...); // manage User, read Au
 - [ ] **Step 4: Full checks:** typecheck, lint, unit tests, `pnpm run build`. Take desktop and phone screenshots, light and dark, for the PR.
 - [ ] **Step 5: Run `sync-docs` in check mode, then commit** `test(frontend): cover account settings in the browser`
 
+## Addition: Drivers (Tasks 7 to 9)
+
+The dev asked for the same menu and window for Drivers on 2026-12-29, after Tasks 1 to 6. Where these tasks differ from the constraints above (the Driver shell and `/profile` "behave as today"), these win. No backend change, package, or migration.
+
+**Review focus for these tasks**
+- Offline Home must not open settings because the phone cached `/m?settings=account` as `/m` (Task 9).
+- A Driver filling in a trip opens settings, changes the theme or saves the profile, and closes: the trip form keeps what was typed (Task 9).
+- Saving the profile without signal keeps the draft and says so (Task 8).
+- Open Outbox with an unsaved profile asks first (Task 8).
+- At 320 px the menu and the section row fit without scrolling the page sideways (Task 9).
+
+### Task 7: Share the menu and the open state
+
+**Files:** Create `features/shell/account-menu-content.tsx`, `features/account-settings/use-account-settings.ts` · Modify `features/shell/sidebar-account-menu.tsx`, `features/shell/shell.tsx`
+
+- [ ] **Step 1:** Run `src/features/shell` and `src/features/account-settings` tests; expect PASS. They pin the office behavior.
+- [ ] **Step 2:** Move everything inside the office `DropdownMenuContent` to a shared component that takes the session, `side`, and `align`. Move `OfficeShell`'s open state, section, `?settings=account`, and close-on-navigation to `useAccountSettings(pathname)`. The shortcut stays in `OfficeShell`.
+- [ ] **Step 3:** Rerun; expect PASS with no test edited. Commit `refactor(frontend): share the account menu and settings state`
+
+### Task 8: Contents by role
+
+**Files:** Modify `features/account-settings/` (`access.ts`, `settings-search.ts`, all four sections, the dialog), `features/shell/account-menu-content.tsx` · Tests beside them
+
+- [ ] **Step 1: Write failing tests** for a Driver session: access lists only Your trips, Your car washes, and Assigned vehicle, with No access when none is assigned; no Job order approval, sidebar, shortcut, or recent-search row, and search doesn't find them; Help has Reset tours and Open Outbox; the menu shows the Outbox count only above zero; a save that fails without signal keeps the draft; Open Outbox with a draft asks first. The office tests stay unedited.
+- [ ] **Step 2:** Run; expect FAIL.
+- [ ] **Step 3: Implement.** The dialog uses `useIsMobile` instead of `useSidebar`, which throws outside the office shell. The sidebar row becomes its own component, rendered for office roles only. Each entry in the settings list says which roles it is for, so rows and search can't disagree.
+- [ ] **Step 4:** Rerun; expect PASS. Commit `feat(frontend): fit account settings to drivers`
+
+### Task 9: Open it from the Driver header
+
+**Files:** Modify `features/shell/account-menu.tsx`, `features/shell/shell.tsx`, `app/(authenticated)/profile/page.tsx`, `app/(authenticated)/m/layout.tsx`, `app/change-password/page.tsx`, `frontend/public/sw.js`, `features/auth/account-forms.tsx`, `features/auth/account-theme.tsx`, `frontend/e2e/account-settings.spec.ts`, docs
+
+- [ ] **Step 1: Write failing tests:** the Driver menu opens each section and returns focus to its button; going to another page closes the window; `sw.test.ts` doesn't store `/m?settings=account` as `/m`.
+- [ ] **Step 2:** Run; expect FAIL.
+- [ ] **Step 3: Implement.** `DriverUserProvider` moves from the `/m` layout to `DriverShell`, so the menu can count Outbox entries. `/profile` redirects to `homeFor(role) + '?settings=account'`. The password page says "Back to account settings" for everyone.
+- [ ] **Step 4: Remove what nothing uses any more:** `ProfileForm`, `AppearanceSettings`, and the `page:profile` tour. Before removing a test of theirs, point to the window test that covers the same behavior, or move it there.
+- [ ] **Step 5: Browser tests** as a Driver at 390 and 320 px: menu and every section, light and dark, axe, no sideways scroll, `/profile`, a trip form that keeps its text, and offline Home.
+- [ ] **Step 6:** Typecheck, lint, unit tests, build, the browser specs, new phone screenshots. Run `sync-docs` in check mode. Commit `feat(frontend): open account settings from the driver header`
+
 ## Docs impact
-PRD: add AC-02.4 · UI flows: navigation table, `/profile`, account menu tutorial, tablet header note · DESIGN.md: Dialog size `xl`, settings rows · Test plan: add TC-UI-14.
+PRD: add AC-02.4 · UI flows: navigation table, `/profile`, account menu tutorial, tablet header note · DESIGN.md: Dialog size `xl`, settings rows · Test plan: add TC-UI-14. Drivers: AC-02.4 covers every signed-in user; UI flows update the driver account menu row, `/profile`, Account settings roles, and remove the `page:profile` tour; TC-02.4 and TC-UI-14 add Drivers.

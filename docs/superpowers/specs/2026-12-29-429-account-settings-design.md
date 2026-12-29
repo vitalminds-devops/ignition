@@ -3,7 +3,7 @@
 > Approved by the dev on 2026-12-29 from the clickable prototype: https://claude.ai/artifact/D374vdX6Vh7ESaoc2wc2QQ.
 
 ## Intent
-Office users get one place for everything about their own account, laid out like Claude's web app: an account button at the bottom of the sidebar and a settings window over the page they are on.
+Everyone gets one place for everything about their own account, laid out like Claude's web app: an account button and a settings window over the page they are on. Office users open it from the bottom of the sidebar, Drivers from their phone header.
 
 ## Two steps, one issue each
 1. **Account menu and settings window.** Frontend only. Plan: `plans/2026-12-29-429-account-settings.md`.
@@ -28,9 +28,22 @@ Office users get one place for everything about their own account, laid out like
 - A bar with Discard and Save profile shows in every section while the profile has unsaved changes.
 - Search filters setting names; choosing one opens its section and moves focus to it. No match: "No settings match your search."
 
+## Drivers (added by the dev on 2026-12-29)
+Same menu and window as the office, with a Driver's own items. The menu and window are shared components; the role picks the contents.
+
+- **Button:** stays at the top right of the header, showing initials. The four bottom tabs don't change. The menu opens downward.
+- **Menu:** the same username, name block, Account settings, Your access, and Theme; then Outbox, with the number of entries on the phone when there are any; Help; Change password; Sign out, which still warns about unsent entries. No keyboard shortcut.
+- **Account:** the same, without Job order approval.
+- **Your access:** one group, "Your work": Your trips, Your car washes, and Assigned vehicle (View only, or No access while none is assigned).
+- **Appearance:** theme only.
+- **Help:** Reset tours, and Open Outbox. No keyboard shortcuts or recent plate searches. The section is named "Help" for Drivers.
+- **`/profile`** opens the window on the Driver home, `/m?settings=account`. The old Profile page and its tour are removed.
+- **Without signal:** the window, theme, and Outbox link work. Saving the profile shows an error and keeps the draft. Change password needs signal.
+
+Placements not chosen: a fifth bottom tab (narrower tabs, and hidden on forms); a real sidebar (Trips and Wash behind an extra tap).
+
 ## Not included
-- Drivers keep their header menu and `/profile`: their pages have no sidebar.
-- `/profile` stays for every role. It is a valid return path, and tours and tests use it.
+- `/profile` has no page of its own. The address still works as a return path and opens the window for every role.
 - Profile photos, two-step verification, language, plans.
 - The name is "Account settings" because Admins already have a "Settings" page.
 
