@@ -8,6 +8,8 @@ import type { JSX, ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { QueryProvider } from '@/components/query-provider';
 import type { Role, Session } from '@/features/auth/session';
+import { outboxStore } from '@/features/outbox/outbox-store';
+import type { QueuedEntry } from '@/features/outbox/outbox-store';
 import { setupRadixDom } from '@/test/radix';
 import { AuthenticatedShell } from './shell';
 
@@ -26,6 +28,7 @@ const rules: RawRuleOf<MongoAbility>[] = [
 beforeEach(() => {
   route.pathname = '/vehicles';
   route.search = '';
+  vi.spyOn(outboxStore, 'list').mockResolvedValue([]);
   vi.stubGlobal(
     'matchMedia',
     vi.fn(() => ({
@@ -93,18 +96,6 @@ it('has one account menu, at the bottom of the sidebar', async () => {
   expect(screen.getByRole('menu')).toHaveTextContent(
     'Juan Dela CruzFleet Officer · Fleet office',
   );
-});
-
-it('keeps the header menu for Drivers', async () => {
-  const user = show('DRIVER');
-  await user.click(accountButton());
-
-  expect(
-    screen.getByRole('menuitem', { name: 'Profile settings' }),
-  ).toHaveAttribute('href', '/profile');
-  expect(
-    screen.queryByRole('menuitem', { name: /Account settings/ }),
-  ).toBeNull();
 });
 
 it('switches the theme without closing the menu', async () => {
@@ -226,4 +217,68 @@ it('returns focus to the field the shortcut was pressed in', async () => {
   await user.keyboard('{Escape}');
 
   await waitFor(() => expect(screen.getByLabelText('Note')).toHaveFocus());
+});
+
+it.each([
+  ['Account settings', 'Profile'],
+  ['Your access', 'Your work'],
+  ['Help', 'Tours'],
+])('opens %s for a Driver, from the header', async (item, heading) => {
+  route.pathname = '/m';
+  const user = show('DRIVER');
+  await user.click(accountButton());
+  await user.click(screen.getByRole('menuitem', { name: item }));
+
+  expect(await screen.findByRole('heading', { name: heading })).toBeVisible();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(accountButton()).toHaveFocus());
+});
+
+it('shows a Driver how many of their own entries wait in the Outbox', async () => {
+  route.pathname = '/m';
+  const entry = (userId: string): QueuedEntry =>
+    ({ userId, status: 'WAITING' }) as unknown as QueuedEntry;
+  vi.mocked(outboxStore.list).mockResolvedValue([
+    entry('user-1'),
+    entry('user-1'),
+    entry('someone-else'),
+  ]);
+  const user = show('DRIVER');
+  await user.click(accountButton());
+
+  expect(
+    await screen.findByRole('menuitem', {
+      name: 'Outbox 2 entries on this phone',
+    }),
+  ).toHaveAttribute('href', '/m/outbox');
+});
+
+it('shows no Outbox count when nothing waits', async () => {
+  route.pathname = '/m';
+  const user = show('DRIVER');
+  await user.click(accountButton());
+  await waitFor(() => expect(outboxStore.list).toHaveBeenCalled());
+
+  expect(screen.getByRole('menuitem', { name: 'Outbox' })).toBeVisible();
+});
+
+it('has no keyboard shortcut for Drivers', async () => {
+  route.pathname = '/m';
+  const user = show('DRIVER');
+  await user.click(accountButton());
+  expect(screen.getByRole('menu')).not.toHaveTextContent('Ctrl');
+  await user.keyboard('{Control>}{Shift>}[Comma]{/Shift}{/Control}');
+
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('closes a Driver’s settings when the page changes', async () => {
+  route.pathname = '/m';
+  const user = show('DRIVER');
+  await user.click(accountButton());
+  await user.click(screen.getByRole('menuitem', { name: 'Account settings' }));
+  await screen.findByRole('dialog', { name: 'Account settings' });
+  user.goTo('/m/trips');
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });

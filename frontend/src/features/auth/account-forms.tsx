@@ -23,11 +23,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from '@/components/ui/input-group';
-import {
-  describedBy,
-  FormField,
-  FormSection,
-} from '@/components/forms/form-field';
+import { describedBy, FormField } from '@/components/forms/form-field';
 import { UnsavedChanges } from '@/components/forms/unsaved-changes';
 import { Button } from '@/components/ui/button';
 import { clearCachedPages } from '@/features/pwa/service-worker';
@@ -55,24 +51,6 @@ const PASSWORD_TUTORIAL = [
     target: 'password-save',
     title: 'Save the new password',
     body: 'Ignition then continues where you were going.',
-  },
-];
-
-const PROFILE_TUTORIAL = [
-  {
-    target: 'profile-person',
-    title: 'Update your name',
-    body: 'Change your name or job title, then choose Save profile.',
-  },
-  {
-    target: 'profile-password',
-    title: 'Change your password',
-    body: 'Open Change password to replace the one you sign in with.',
-  },
-  {
-    target: 'profile-appearance',
-    title: 'Choose a theme',
-    body: 'Light, Dark, or System applies to your account in this browser.',
   },
 ];
 
@@ -123,7 +101,6 @@ function Field({
   error,
   password,
   maxLength,
-  optional,
   hint,
   placeholder,
   authStyle,
@@ -134,7 +111,6 @@ function Field({
   error?: string;
   password?: boolean;
   maxLength?: number;
-  optional?: boolean;
   hint?: string;
   placeholder?: string;
   authStyle?: boolean;
@@ -165,7 +141,6 @@ function Field({
     <FormField
       id={id}
       label={label}
-      optional={optional}
       hint={hint}
       error={error}
       className={authStyle ? 'gap-2 [&>label]:text-sm' : undefined}
@@ -427,71 +402,4 @@ export function useProfileForm(
     },
   });
   return { form, save };
-}
-
-/** The Person form on Profile; it also registers the Profile page tutorial. */
-export function ProfileForm({ session }: { session: Session }) {
-  useTutorial({
-    id: 'page:profile',
-    label: 'This page',
-    steps: PROFILE_TUTORIAL,
-  });
-  const { form, save } = useProfileForm(session);
-  const { errors, isDirty } = form.formState;
-  return (
-    <form
-      noValidate
-      onSubmit={form.handleSubmit((input) => {
-        if (isDirty) save.mutate(input);
-      })}
-    >
-      <fieldset disabled={save.isPending} className="min-w-0 space-y-6">
-        <FormError message={errors.root?.message} />
-        <FormSection title="Person">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field
-              label="First name"
-              placeholder="Juan"
-              registration={form.register('firstName')}
-              autoComplete="given-name"
-              maxLength={100}
-              error={errors.firstName?.message}
-            />
-            <Field
-              label="Middle name"
-              placeholder="Santos"
-              optional
-              registration={form.register('middleName')}
-              autoComplete="additional-name"
-              maxLength={100}
-              error={errors.middleName?.message}
-            />
-            <Field
-              label="Last name"
-              placeholder="Dela Cruz"
-              registration={form.register('lastName')}
-              autoComplete="family-name"
-              maxLength={100}
-              error={errors.lastName?.message}
-            />
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Job title"
-              placeholder="Fleet Officer"
-              optional
-              registration={form.register('jobTitle')}
-              autoComplete="organization-title"
-              maxLength={100}
-              error={errors.jobTitle?.message}
-            />
-          </div>
-        </FormSection>
-        <Button type="submit" isPending={save.isPending}>
-          {save.isPending ? 'Saving profile…' : 'Save profile'}
-        </Button>
-      </fieldset>
-      <UnsavedChanges when={isDirty} />
-    </form>
-  );
 }

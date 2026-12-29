@@ -42,9 +42,7 @@ export default async function ChangePasswordPage({
                 className="inline-flex min-h-11 items-center rounded-md underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 href="/profile"
               >
-                {session.user.role === 'DRIVER'
-                  ? 'Back to profile'
-                  : 'Back to account settings'}
+                Back to account settings
               </Link>
             )}
           </div>

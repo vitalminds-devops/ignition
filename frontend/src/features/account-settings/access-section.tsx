@@ -7,14 +7,18 @@ import { accessGroups } from './access';
 import { SettingGroup, SettingRow, SettingValue } from './setting-row';
 import { accessRowId } from './settings-search';
 
-export function AccessSection(): JSX.Element {
+export function AccessSection({
+  isDriver,
+}: {
+  isDriver: boolean;
+}): JSX.Element {
   const ability = useAbility<ReturnType<typeof createAbility>>();
   return (
     <>
       <p className="text-muted-foreground">
         What your role lets you do. Ask an Admin to change it.
       </p>
-      {accessGroups(ability).map(({ label: group, items }) => (
+      {accessGroups(ability, isDriver).map(({ label: group, items }) => (
         <SettingGroup key={group} title={group}>
           {items.map(({ label, icon: Icon, access }) => (
             <SettingRow

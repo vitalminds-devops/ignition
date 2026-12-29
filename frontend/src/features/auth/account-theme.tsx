@@ -2,7 +2,6 @@
 
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { useLayoutEffect, useSyncExternalStore } from 'react';
-import { FormSection } from '@/components/forms/form-field';
 
 const systemTheme = '(prefers-color-scheme: dark)';
 const themeEvent = 'ignition:appearance';
@@ -125,34 +124,4 @@ export function useTheme(userId: string): {
   }
 
   return { theme, setTheme };
-}
-
-export function AppearanceSettings({ userId }: { userId: string }) {
-  const { theme, setTheme } = useTheme(userId);
-
-  return (
-    <FormSection
-      title="Appearance"
-      description="Choose a theme for your account in this browser."
-    >
-      <div className="grid grid-cols-3 gap-2">
-        {themeOptions.map(({ value, label, Icon }) => (
-          <label key={value} className="relative">
-            <input
-              className="peer sr-only"
-              type="radio"
-              name="account-theme"
-              value={value}
-              checked={theme === value}
-              onChange={() => setTheme(value)}
-            />
-            <span className="flex min-h-11 flex-wrap items-center justify-center gap-1.5 rounded-[10px] border border-input px-2 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground peer-checked:border-foreground peer-checked:text-foreground peer-checked:ring-1 peer-checked:ring-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring motion-reduce:transition-none">
-              <Icon aria-hidden className="size-4" />
-              {label}
-            </span>
-          </label>
-        ))}
-      </div>
-    </FormSection>
-  );
 }

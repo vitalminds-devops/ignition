@@ -1,76 +1,203 @@
 'use client';
 
-import { ChevronsUpDown } from 'lucide-react';
+import {
+  CircleQuestionMark,
+  Inbox,
+  KeyRound,
+  LogOut,
+  Palette,
+  Settings,
+  ShieldCheck,
+} from 'lucide-react';
 import Link from 'next/link';
-import { useRef } from 'react';
-import type { JSX } from 'react';
-import { UserAvatar } from '@/components/user-avatar';
-import { Button } from '@/components/ui/button';
+import { useRef, useState } from 'react';
+import type { JSX, ReactNode, RefObject } from 'react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { UserAvatar } from '@/components/user-avatar';
+import {
+  driverSectionLabels,
+  sectionLabels,
+} from '@/features/account-settings/settings-search';
+import type { SettingsSection } from '@/features/account-settings/settings-search';
+import { themeOptions, useTheme } from '@/features/auth/account-theme';
 import { roleLabels } from '@/features/auth/session';
 import type { Session } from '@/features/auth/session';
+import { useOutboxEntries } from '@/features/outbox/use-outbox';
 import { useSignOut } from './use-sign-out';
 
-export function AccountMenu({ session }: { session: Session }): JSX.Element {
+const item = 'min-h-11 gap-3 md:min-h-9';
+
+/** Ctrl/⌘+Shift+, by key position, because Shift changes the character. */
+export function isSettingsShortcut(
+  event: Pick<KeyboardEvent, 'code' | 'shiftKey' | 'ctrlKey' | 'metaKey'>,
+): boolean {
+  return (
+    event.code === 'Comma' && event.shiftKey && (event.ctrlKey || event.metaKey)
+  );
+}
+
+function OutboxItem(): JSX.Element {
+  const { entries } = useOutboxEntries();
+  return (
+    <DropdownMenuItem asChild className={item}>
+      <Link href="/m/outbox">
+        <Inbox aria-hidden />
+        Outbox{' '}
+        {entries.length > 0 && (
+          <span className="ml-auto tabular-nums text-muted-foreground">
+            {entries.length}{' '}
+            <span className="sr-only">
+              {entries.length === 1 ? 'entry' : 'entries'} on this phone
+            </span>
+          </span>
+        )}
+      </Link>
+    </DropdownMenuItem>
+  );
+}
+
+/** The account menu, for every role. `children` is its button, which must take `menuButton` as its ref. */
+export function AccountMenu({
+  session,
+  menuButton,
+  side,
+  align,
+  onOpenSettings,
+  children,
+}: {
+  session: Session;
+  menuButton: RefObject<HTMLButtonElement | null>;
+  side: 'top' | 'bottom';
+  align: 'start' | 'end';
+  onOpenSettings: (section: SettingsSection) => void;
+  children: ReactNode;
+}): JSX.Element {
   const { user } = session;
-  const fullName = user.firstName + ' ' + user.lastName;
-  const menuButton = useRef<HTMLButtonElement>(null);
+  const { theme, setTheme } = useTheme(user.id);
   const signOut = useSignOut(session, menuButton);
+  const [isOpen, setIsOpen] = useState(false);
+  const chosenSection = useRef<SettingsSection | null>(null);
+  const role = roleLabels[user.role];
+  const isDriver = user.role === 'DRIVER';
+
+  function choose(section: SettingsSection): void {
+    chosenSection.current = section;
+  }
 
   return (
     <>
       {signOut.dialog}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            ref={menuButton}
-            variant="ghost"
-            className="h-11 gap-2 px-2"
-            data-tour="account-menu"
-          >
+      <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+        <DropdownMenuContent
+          side={side}
+          align={align}
+          className="w-72 max-w-[calc(100vw-1rem)] p-1.5"
+          onKeyDown={(event) => {
+            if (isDriver || !isSettingsShortcut(event)) return;
+            // Handled here, so the shell's own shortcut leaves it alone.
+            event.preventDefault();
+            choose('account');
+            setIsOpen(false);
+          }}
+          onCloseAutoFocus={(event) => {
+            signOut.onCloseAutoFocus(event);
+            // The window opens once the menu is gone, so the two don't compete for focus.
+            if (!chosenSection.current) return;
+            event.preventDefault();
+            onOpenSettings(chosenSection.current);
+            chosenSection.current = null;
+          }}
+        >
+          <DropdownMenuLabel className="truncate font-mono text-[13px] font-normal text-muted-foreground">
+            {user.username}
+          </DropdownMenuLabel>
+          <div className="flex items-center gap-3 rounded-lg bg-fill p-2.5">
             <UserAvatar
               firstName={user.firstName}
               lastName={user.lastName}
-              size="sm"
-              className="size-7 text-xs"
+              className="*:bg-card"
             />
-            <span className="hidden max-w-40 truncate lg:inline">
-              {fullName}
-            </span>
-            <span className="sr-only">Account menu</span>
-            <ChevronsUpDown
+            <div className="min-w-0">
+              <p className="truncate font-medium">
+                {user.firstName + ' ' + user.lastName}
+              </p>
+              <p className="truncate text-[13px] text-muted-foreground">
+                {user.department ? role + ' · ' + user.department.name : role}
+              </p>
+            </div>
+          </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem className={item} onSelect={() => choose('account')}>
+            <Settings aria-hidden />
+            Account settings
+            {!isDriver && (
+              <DropdownMenuShortcut className="max-md:hidden">
+                Ctrl+Shift+,
+              </DropdownMenuShortcut>
+            )}
+          </DropdownMenuItem>
+          <DropdownMenuItem className={item} onSelect={() => choose('access')}>
+            <ShieldCheck aria-hidden />
+            Your access
+          </DropdownMenuItem>
+          <div className="flex min-h-11 items-center gap-3 pl-2 text-sm md:min-h-9">
+            <Palette
               aria-hidden
-              className="hidden size-3.5 text-muted-foreground sm:block"
+              className="size-4 shrink-0 text-muted-foreground"
             />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className="min-w-48"
-          onCloseAutoFocus={signOut.onCloseAutoFocus}
-        >
-          <DropdownMenuLabel className="text-xs text-muted-foreground">
-            {roleLabels[user.role]}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem asChild>
-            <Link href="/profile">Profile settings</Link>
+            <span aria-hidden>Theme</span>
+            <DropdownMenuRadioGroup
+              aria-label="Theme"
+              value={theme}
+              className="ml-auto flex gap-0.5 rounded-lg bg-fill p-0.5"
+            >
+              {themeOptions.map(({ value, label, Icon }) => (
+                <DropdownMenuRadioItem
+                  key={value}
+                  value={value}
+                  aria-label={label + ' theme'}
+                  title={label}
+                  onSelect={(event) => {
+                    // Stays open, so the person sees the theme and can try another.
+                    event.preventDefault();
+                    setTheme(value);
+                  }}
+                  className="grid h-9 w-10 place-items-center rounded-md p-0 text-muted-foreground focus:bg-fill-hover data-[state=checked]:bg-card data-[state=checked]:text-foreground data-[state=checked]:shadow-surface md:h-7 md:w-8 [&>span:first-child]:hidden"
+                >
+                  <Icon aria-hidden />
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </div>
+          {isDriver && <OutboxItem />}
+          <DropdownMenuItem className={item} onSelect={() => choose('help')}>
+            <CircleQuestionMark aria-hidden />
+            {(isDriver ? driverSectionLabels : sectionLabels).help}
           </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href="/change-password">Change password</Link>
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuItem asChild className={item}>
+            <Link href="/change-password">
+              <KeyRound aria-hidden />
+              Change password
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem
+            className={item}
             disabled={signOut.isPending}
             onSelect={signOut.choose}
           >
+            <LogOut aria-hidden />
             Sign out
           </DropdownMenuItem>
         </DropdownMenuContent>

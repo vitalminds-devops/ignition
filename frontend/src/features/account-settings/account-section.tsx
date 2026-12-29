@@ -129,13 +129,15 @@ export function AccountSection({
         <SettingRow id="department" label="Department">
           <SettingValue>{user.department?.name ?? '—'}</SettingValue>
         </SettingRow>
-        <SettingRow id="approval" label="Job order approval">
-          <SettingValue>
-            {ability.can('approve', 'JobOrder')
-              ? 'Can approve'
-              : 'Can’t approve'}
-          </SettingValue>
-        </SettingRow>
+        {user.role !== 'DRIVER' && (
+          <SettingRow id="approval" label="Job order approval">
+            <SettingValue>
+              {ability.can('approve', 'JobOrder')
+                ? 'Can approve'
+                : 'Can’t approve'}
+            </SettingValue>
+          </SettingRow>
+        )}
       </SettingGroup>
       <SettingGroup title="Password">
         <SettingRow

@@ -10,11 +10,8 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
-import {
-  AccountTheme,
-  AccountThemeScript,
-  AppearanceSettings,
-} from './account-theme';
+import { ThemeSetting } from '@/features/account-settings/appearance-section';
+import { AccountTheme, AccountThemeScript } from './account-theme';
 
 const media = Object.assign(new EventTarget(), { matches: false });
 
@@ -42,7 +39,7 @@ function openSettings(userId: string) {
   return render(
     <>
       <AccountTheme userId={userId} />
-      <AppearanceSettings userId={userId} />
+      <ThemeSetting userId={userId} />
     </>,
   );
 }

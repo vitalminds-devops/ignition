@@ -27,7 +27,7 @@ Office roles get a **grouped left sidebar** based on shadcn `sidebar-07`. It col
 | Records | Reports | ✓ | ✓ | ✓ (4 types) | ✓ | |
 | Admin | Users · Lookups · Settings · Audit log | ✓ | | | | |
 | Account menu (sidebar) | Account settings · Your access · Theme · Shortcuts and tours · Change password · Sign out | ✓ | ✓ | ✓ | ✓ | |
-| Account menu (driver header) | Profile settings · Change password · Sign out | | | | | ✓ |
+| Account menu (driver header) | Account settings · Your access · Theme · Outbox, with the number of entries on the phone · Help · Change password · Sign out | | | | | ✓ |
 | Driver tabs | Home · Trips · Wash · My vehicle | | | | | ✓ |
 
 A Driver who signs out with entries in the Outbox first sees an AlertDialog: "{n} entries on this phone haven't been sent. They stay on this phone and are sent after you sign in again." Sign out keeps them (AC-43.2).
@@ -121,23 +121,23 @@ app/
 - Stories: US-01
 
 ### `/change-password` and `/profile`
-- Roles: `/change-password` for any signed-in user; `/profile` for Drivers. Office roles who open `/profile` go to `/dashboard?settings=account`, which opens Account settings.
-- Data: `GET /auth/me` · Actions: `POST /auth/password`; profile also `PATCH /auth/profile`
-- States: change-password, when forced, shows "Set a new password to continue" and has no navigation. WRONG_CURRENT_PASSWORD shows on its field and moves focus there. Profile sends only the changed fields, so it never undoes someone else's change to another field.
-- Profile layout: page header (title and one-line description), then three cards: Person (first, middle, and last name in one row, job title at half width, Save profile); Sign-in (`DetailCard` rows for username, role, department, and a Change password button that opens `/change-password`); Appearance (Light, Dark, System; the selected one is outlined).
-- Components: Card, DetailCard, Form, Input (password with show/hide), Button
+- Roles: `/change-password` for any signed-in user; `/profile` has no page of its own: it goes to `/dashboard?settings=account`, or `/m?settings=account` for Drivers, which opens Account settings.
+- Data: `GET /auth/me` · Actions: `POST /auth/password`
+- States: change-password, when forced, shows "Set a new password to continue" and has no navigation. WRONG_CURRENT_PASSWORD shows on its field and moves focus there.
+- Components: Card, Form, Input (password with show/hide), Button
 - Stories: US-02, AC-02.3
 
-### Account settings (window over any office page)
-- Roles: office roles. Drivers use `/profile`.
-- Opened from the account menu (Account settings, Your access, or Shortcuts and tours) or with Ctrl/⌘+Shift+, when no other dialog or menu is open. `?settings=account` also opens it, and closing it removes that from the address. Going to another page closes it.
+### Account settings (window over any page)
+- Roles: any signed-in user. The role picks the contents.
+- Opened from the account menu (Account settings, Your access, or Shortcuts and tours, which is Help for Drivers). Office roles can also press Ctrl/⌘+Shift+, when no other dialog or menu is open. `?settings=account` also opens it, and closing it removes that from the address. Going to another page closes it.
 - Data: the session (`GET /auth/me`) · Actions: `PATCH /auth/profile`; Change password opens `/change-password`
 - Layout: Dialog size `xl`, full screen on phones. Search and the sections on the left (a row above the rows below 768 px), setting rows on the right.
-  - Account: Profile (initials, first, middle, and last name, job title), Work (username with Copy, role, department, job order approval), Password.
-  - Your access: every sidebar area with View only, View and edit, View and approve, View, edit, and approve, View and export, or No access. The Admin group shows only to Admins.
-  - Appearance: Light, Dark, System, and Collapse the sidebar (not on phones).
-  - Shortcuts and tours: the keyboard shortcuts, Reset tours, and Clear recent plate searches (both for this browser).
-- States: while the profile has unsaved changes, a bar with Discard and Save profile shows in every section. A failed save opens Account and focuses the field; an error without a field shows in that bar. Search with no match shows "No settings match your search." Escape in the search clears it first. Focus returns to the account menu, to the navigation button on phones, or to the field the shortcut was pressed in.
+  - Account: Profile (initials, first, middle, and last name, job title), Work (username with Copy, role, department, and job order approval for office roles), Password. Saving sends only the changed fields, so it never undoes someone else's change to another field.
+  - Your access: every sidebar area with View only, View and edit, View and approve, View, edit, and approve, View and export, or No access. The Admin group shows only to Admins. Drivers see Your trips, Your car washes, and Assigned vehicle.
+  - Appearance: Light, Dark, System, and Collapse the sidebar (office roles, not on phones).
+  - Shortcuts and tours: the keyboard shortcuts, Reset tours, and Clear recent plate searches (both for this browser). For Drivers this is Help: Reset tours and Open Outbox.
+- Offline (Drivers): the window, the theme, and Open Outbox work. Saving the profile shows an error and keeps the draft. The service worker never stores Home with settings open.
+- States: while the profile has unsaved changes, a bar with Discard and Save profile shows in every section. A failed save opens Account and focuses the field; an error without a field shows in that bar. Search with no match shows "No settings match your search." Escape in the search clears it first. Focus returns to the account menu, to the navigation button on office phones, or to the field the shortcut was pressed in.
 - Stories: US-02, AC-02.4
 
 ### `/dashboard`: Fleet readiness
@@ -966,8 +966,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `page:lookups`: the list tabs, Sort A–Z (only when the list has values), and the add-value form.
     - `page:settings`: the reminder window and email time, Save, and the last reminder run.
     - `page:audit-log`: the filters, and the entries table whose View details expands the changed values.
-    - `page:profile` (Drivers): the Person form, Change password, and Appearance.
-    - `page:change-password`: the current password, the new password and its confirmation, and Save password. The page has no app header, so **Take a tour** is a text button under the form, beside Back to profile (Back to account settings for office roles), and shows during a required change too. Closing the tip leaves the form ready to fill.
+    - `page:change-password`: the current password, the new password and its confirmation, and Save password. The page has no app header, so **Take a tour** is a text button under the form, beside Back to account settings, and shows during a required change too. Closing the tip leaves the form ready to fill.
   - Driver record and navigation page tutorials (T-7.3). Each step appears only when its control is shown, and each tutorial starts once its page has loaded:
     - `page:home`: the Outbox counts (when entries wait), the assigned vehicle (or No vehicle assigned), Start trip or End trip (whichever Home shows), Recent trips, and the bottom navigation. Only this tutorial teaches the driver navigation.
     - `page:trips`: the trips (or No trips yet) and Load more.
@@ -1021,7 +1020,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - The lookup table keeps its rows mounted while a tutorial opens or closes, so a rename in progress keeps its text.
     - `action:lookup.status`: the Active switch on each value is an immediate action. The first toggle shows the tip on that switch, and only Continue changes it. Reordering by drag saves nothing until the drop, so `page:lookups` explains it.
     - `action:account.sign-out`: Sign out in the account menu, office and driver. The first use shows the tip on the account menu button after the menu closes, and Continue signs out the same way, including the unsent Outbox warning for Drivers. It is available on every page, so the **Take a tour** menu doesn't list it and page replays stay one tap.
-    - Settings, Profile, Change password, Appearance, and the audit log's View details are page forms or read-only, so their page tutorials cover them.
+    - Settings, Change password, and the audit log's View details are page forms or read-only, so their page tutorials cover them.
   - Driver action tutorials (T-7.14). Start, edit, and end a trip, New wash, and Outbox Edit open pages, so they use their page tutorials. The odometer photo is part of those steps; the camera input isn't guarded:
     - `action:outbox.send`: Send now is an immediate action. The first tap shows the tip, and only Continue sends.
     - `action:outbox.discard`: what discarding removes, including a queued end of the same trip, and Discard. **Take a tour** is in its header.

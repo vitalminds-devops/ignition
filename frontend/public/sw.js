@@ -39,6 +39,8 @@ const isStaticAsset = (url) => url.pathname.startsWith('/_next/static/');
 async function cacheDriverPage(url, response) {
   // Redirects (e.g. an expired session sent to /login) are never cached.
   if (!isDriverPage(url) || !response.ok || response.redirected) return false;
+  // Pages are stored without their query, so this one would open settings offline, too.
+  if (url.searchParams.has('settings')) return false;
   // Next answers a redirect inside a Suspense boundary with a 200 and this marker.
   const html = await response.clone().text();
   if (html.includes('__next-page-redirect')) return false;

@@ -24,17 +24,22 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '@/components/ui/input-group';
-import { useSidebar } from '@/components/ui/sidebar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useProfileForm } from '@/features/auth/account-forms';
 import type { Session } from '@/features/auth/session';
+import { useIsMobile } from '@/hooks/use-mobile';
 import type { createAbility } from '@/features/shell/navigation';
 import { AccessSection } from './access-section';
 import { AccountSection } from './account-section';
 import { AppearanceSection } from './appearance-section';
 import { HelpSection } from './help-section';
 import { settingId } from './setting-row';
-import { findSettings, listSettings, sectionLabels } from './settings-search';
+import {
+  driverSectionLabels,
+  findSettings,
+  listSettings,
+  sectionLabels,
+} from './settings-search';
 import type { Setting, SettingsSection } from './settings-search';
 
 const FORM_ID = 'setting-profile-form';
@@ -53,7 +58,7 @@ interface SettingsWindowProps {
   onSectionChange: (section: SettingsSection) => void;
 }
 
-/** A person's own settings, over the office page they are on (ui-flows, Account settings). */
+/** A person's own settings, over the page they are on (ui-flows, Account settings). */
 export function AccountSettingsDialog({
   isOpen,
   onClose,
@@ -103,7 +108,10 @@ function SettingsWindow({
   onSectionChange,
 }: SettingsWindowProps): JSX.Element {
   const ability = useAbility<ReturnType<typeof createAbility>>();
-  const { isMobile } = useSidebar();
+  // Not useSidebar: the Driver pages have no sidebar.
+  const isMobile = useIsMobile();
+  const isDriver = session.user.role === 'DRIVER';
+  const labels = isDriver ? driverSectionLabels : sectionLabels;
   const [query, setQuery] = useState('');
   // Synchronous, because a field or row can only take focus once it shows.
   const showSection = (next: SettingsSection): void =>
@@ -163,8 +171,9 @@ function SettingsWindow({
                 onClick={() => setQuery('')}
                 className="h-11 gap-2.5 rounded-lg border border-transparent px-2.5 hover:bg-fill-hover focus-visible:ring-inset data-[state=active]:border-border data-[state=active]:bg-card md:h-9 md:justify-start"
               >
-                <Icon aria-hidden className="size-4" />
-                {sectionLabels[value]}
+                {/* Hidden on phones, so a Driver's four sections fit side by side. */}
+                <Icon aria-hidden className="size-4 max-sm:hidden" />
+                {labels[value]}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -172,7 +181,12 @@ function SettingsWindow({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {isSearching && (
             <SearchResults
-              results={findSettings(query, listSettings(ability, isMobile))}
+              results={findSettings(
+                query,
+                listSettings(ability, isMobile, isDriver),
+                labels,
+              )}
+              labels={labels}
               onSelect={openSetting}
             />
           )}
@@ -198,13 +212,13 @@ function SettingsWindow({
               </form>
             </TabsContent>
             <TabsContent value="access" className={panel}>
-              <AccessSection />
+              <AccessSection isDriver={isDriver} />
             </TabsContent>
             <TabsContent value="appearance" className={panel}>
-              <AppearanceSection userId={session.user.id} />
+              <AppearanceSection userId={session.user.id} isDriver={isDriver} />
             </TabsContent>
             <TabsContent value="help" className={panel}>
-              <HelpSection userId={session.user.id} />
+              <HelpSection userId={session.user.id} isDriver={isDriver} />
             </TabsContent>
           </div>
           {isDirty && (
@@ -240,9 +254,11 @@ function SettingsWindow({
 
 function SearchResults({
   results,
+  labels,
   onSelect,
 }: {
   results: Setting[];
+  labels: typeof sectionLabels;
   onSelect: (setting: Setting) => void;
 }): JSX.Element {
   return (
@@ -265,7 +281,7 @@ function SearchResults({
             >
               <span className="font-medium">{setting.label}</span>
               <span className="text-right text-[13px] text-muted-foreground">
-                {sectionLabels[setting.section]}, {setting.group}
+                {labels[setting.section]}, {setting.group}
               </span>
             </button>
           </li>

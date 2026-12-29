@@ -25,6 +25,7 @@ import {
 } from '@/features/tutorials/tutorial-memory';
 import { TutorialProvider } from '@/features/tutorials/tutorial-provider';
 import { ApiError, getBrowserApi } from '@/lib/api-client';
+import { canReload } from '@/test/can-reload';
 import { setupRadixDom } from '@/test/radix';
 import { AccountSettingsDialog } from './account-settings-dialog';
 import type { SettingsSection } from './settings-search';
@@ -308,5 +309,31 @@ it('moves between sections with left and right on phones', async () => {
   expect(screen.getByRole('tab', { name: 'Your access' })).toHaveAttribute(
     'aria-selected',
     'true',
+  );
+});
+
+it('warns before a reload loses profile changes, not after a save (TC-UI-12)', async () => {
+  const user = show();
+  await user.type(firstName(), ' Miguel');
+  expect(canReload()).toBe(false);
+  await user.click(screen.getByRole('button', { name: 'Save profile' }));
+
+  await waitFor(() => expect(canReload()).toBe(true));
+  expect(firstName()).toHaveValue('Juan Miguel');
+});
+
+it('sends a cleared optional field as null, and nothing without a change (TC-UI-10)', async () => {
+  const user = show();
+  await user.type(firstName(), '{Enter}');
+  expect(request).not.toHaveBeenCalled();
+  await user.clear(screen.getByRole('textbox', { name: /^Job title/ }));
+  await user.click(screen.getByRole('button', { name: 'Save profile' }));
+
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledExactlyOnceWith('/auth/profile', {
+      method: 'PATCH',
+      csrfToken: 'csrf',
+      json: { jobTitle: null },
+    }),
   );
 });

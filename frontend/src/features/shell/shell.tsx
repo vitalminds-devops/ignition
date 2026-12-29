@@ -2,16 +2,17 @@
 
 import { AbilityProvider, useAbility } from '@casl/react';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { AppLogoMark } from '@/components/app-logo';
-import { AccountMenu } from './account-menu';
+import { AccountMenu, isSettingsShortcut } from './account-menu';
 import { PlateSearch } from './plate-search';
 import { ReminderBell } from './reminder-bell';
-import { isSettingsShortcut, SidebarAccountMenu } from './sidebar-account-menu';
+import { SidebarAccountMenu } from './sidebar-account-menu';
 import { AccountSettingsDialog } from '@/features/account-settings/account-settings-dialog';
 import type { SettingsSection } from '@/features/account-settings/settings-search';
+import { useAccountSettings } from '@/features/account-settings/use-account-settings';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import {
@@ -31,6 +32,8 @@ import {
   SidebarTrigger,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { UserAvatar } from '@/components/user-avatar';
+import { DriverUserProvider } from '@/features/outbox/driver-user';
 import { TakeATourButton } from '@/features/tutorials/take-a-tour';
 import { TutorialProvider } from '@/features/tutorials/tutorial-provider';
 import type { Session } from '@/features/auth/session';
@@ -137,36 +140,25 @@ function OfficeShell({
   const accountButton = useRef<HTMLButtonElement>(null);
   /** What had focus when the shortcut opened settings. */
   const shortcutOrigin = useRef<Element | null>(null);
-  // `/profile` sends office roles here, so old bookmarks still work.
-  const isInAddress = useSearchParams().get('settings') === 'account';
-  const [isOpenedHere, setIsSettingsOpen] = useState(false);
-  const isSettingsOpen = isOpenedHere || isInAddress;
-  const [section, setSection] = useState<SettingsSection>('account');
-  const [lastPathname, setLastPathname] = useState(pathname);
-  if (pathname !== lastPathname) {
-    setLastPathname(pathname);
-    // The shell outlives the page, so a discarded draft would too.
-    setIsSettingsOpen(false);
-  }
+  const settings = useAccountSettings(pathname);
 
-  function openSettings(next: SettingsSection): void {
+  function openSettings(section: SettingsSection): void {
     shortcutOrigin.current = null;
     setOpenMobile(false);
-    setSection(next);
-    setIsSettingsOpen(true);
+    settings.open(section);
   }
 
+  const openOnShortcut = useEffectEvent((event: KeyboardEvent): void => {
+    if (event.defaultPrevented || !isSettingsShortcut(event)) return;
+    event.preventDefault();
+    if (document.querySelector(OPEN_LAYER)) return;
+    shortcutOrigin.current = document.activeElement;
+    settings.open('account');
+  });
   useEffect(() => {
-    function openOnShortcut(event: KeyboardEvent): void {
-      if (event.defaultPrevented || !isSettingsShortcut(event)) return;
-      event.preventDefault();
-      if (document.querySelector(OPEN_LAYER)) return;
-      shortcutOrigin.current = document.activeElement;
-      setSection('account');
-      setIsSettingsOpen(true);
-    }
-    document.addEventListener('keydown', openOnShortcut);
-    return () => document.removeEventListener('keydown', openOnShortcut);
+    const listener = (event: KeyboardEvent) => openOnShortcut(event);
+    document.addEventListener('keydown', listener);
+    return () => document.removeEventListener('keydown', listener);
   }, []);
   return (
     <>
@@ -213,13 +205,10 @@ function OfficeShell({
       {/* Outside the sidebar, which unmounts its phone Sheet when it closes. */}
       <AccountSettingsDialog
         session={session}
-        isOpen={isSettingsOpen}
-        section={section}
-        onSectionChange={setSection}
-        onClose={() => {
-          setIsSettingsOpen(false);
-          if (isInAddress) window.history.replaceState(null, '', pathname);
-        }}
+        isOpen={settings.isOpen}
+        section={settings.section}
+        onSectionChange={settings.setSection}
+        onClose={settings.close}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           const origin = shortcutOrigin.current;
@@ -249,7 +238,7 @@ function OfficeShell({
           {ability.can('read', 'Vehicle') && (
             <PlateSearch
               userId={session.user.id}
-              isShortcutOff={isSettingsOpen}
+              isShortcutOff={settings.isOpen}
             />
           )}
           <div className="ml-auto flex items-center gap-1">
@@ -280,6 +269,8 @@ function DriverShell({
   pathname: string;
   children: ReactNode;
 }) {
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const settings = useAccountSettings(pathname);
   // Forms keep the bottom of the screen for their sticky action bar (ui-flows §6).
   const isForm = /\/(new|edit|end)$/.test(pathname);
   return (
@@ -293,7 +284,28 @@ function DriverShell({
           </Button>
           <div className="flex items-center gap-1">
             <TakeATourButton />
-            <AccountMenu session={session} />
+            <AccountMenu
+              session={session}
+              menuButton={accountButton}
+              side="bottom"
+              align="end"
+              onOpenSettings={settings.open}
+            >
+              <Button
+                ref={accountButton}
+                variant="ghost"
+                className="size-11 p-0"
+                data-tour="account-menu"
+              >
+                <UserAvatar
+                  firstName={session.user.firstName}
+                  lastName={session.user.lastName}
+                  size="sm"
+                  className="size-7 text-xs"
+                />
+                <span className="sr-only">Account menu</span>
+              </Button>
+            </AccountMenu>
           </div>
         </div>
       </header>
@@ -338,6 +350,17 @@ function DriverShell({
           </div>
         </div>
       </nav>
+      <AccountSettingsDialog
+        session={session}
+        isOpen={settings.isOpen}
+        section={settings.section}
+        onSectionChange={settings.setSection}
+        onClose={settings.close}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          accountButton.current?.focus();
+        }}
+      />
     </div>
   );
 }
@@ -363,9 +386,11 @@ export function AuthenticatedShell({
       <SkipLink />
       <TutorialProvider userId={session.user.id}>
         {session.user.role === 'DRIVER' ? (
-          <DriverShell session={session} pathname={pathname}>
-            {children}
-          </DriverShell>
+          <DriverUserProvider userId={session.user.id}>
+            <DriverShell session={session} pathname={pathname}>
+              {children}
+            </DriverShell>
+          </DriverUserProvider>
         ) : (
           <SidebarProvider defaultOpen={defaultSidebarOpen}>
             <OfficeShell session={session} pathname={pathname}>

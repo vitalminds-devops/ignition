@@ -1,3 +1,4 @@
+import { Droplets, Route, Truck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { officeNavigation } from '@/features/shell/navigation';
 import type { createAbility } from '@/features/shell/navigation';
@@ -17,22 +18,37 @@ interface AccessGroup {
 
 type Ability = ReturnType<typeof createAbility>;
 
-/** What the signed-in person can do in each area of the sidebar. */
-export function accessGroups(ability: Ability): AccessGroup[] {
-  return officeNavigation
-    .filter(
-      ({ label }) =>
-        label !== 'Overview' &&
-        (label !== 'Admin' || ability.can('manage', 'User')),
-    )
-    .map(({ label, items }) => ({
-      label,
-      items: items.map((item) => ({
-        label: item.label,
-        icon: item.icon,
-        access: accessTo(ability, item.subject),
-      })),
-    }));
+const driverAreas = [
+  {
+    label: 'Your work',
+    items: [
+      { label: 'Your trips', icon: Route, subject: 'Checklist' },
+      { label: 'Your car washes', icon: Droplets, subject: 'CarWash' },
+      { label: 'Assigned vehicle', icon: Truck, subject: 'Vehicle' },
+    ],
+  },
+];
+
+/** What the signed-in person can do: in each area of the sidebar, or in a Driver's own work. */
+export function accessGroups(
+  ability: Ability,
+  isDriver = false,
+): AccessGroup[] {
+  const areas = isDriver
+    ? driverAreas
+    : officeNavigation.filter(
+        ({ label }) =>
+          label !== 'Overview' &&
+          (label !== 'Admin' || ability.can('manage', 'User')),
+      );
+  return areas.map(({ label, items }) => ({
+    label,
+    items: items.map((item) => ({
+      label: item.label,
+      icon: item.icon,
+      access: accessTo(ability, item.subject),
+    })),
+  }));
 }
 
 function accessTo(ability: Ability, subject: string): AccessLabel {

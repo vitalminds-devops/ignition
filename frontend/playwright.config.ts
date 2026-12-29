@@ -29,6 +29,7 @@ const phoneJourneys = [
   '**/driver-trip.spec.ts',
   '**/driver-car-wash.spec.ts',
   '**/driver-install.spec.ts',
+  '**/driver-settings.spec.ts',
   '**/driver-offline.spec.ts',
 ];
 const phoneIgnore = testAuth

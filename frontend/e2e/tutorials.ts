@@ -52,7 +52,6 @@ export const PAGE_TUTORIALS = [
   'page:lookups',
   'page:settings',
   'page:audit-log',
-  'page:profile',
   'page:change-password',
   'page:home',
   'page:trips',

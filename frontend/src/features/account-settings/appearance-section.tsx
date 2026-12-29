@@ -49,68 +49,82 @@ function ThemePreview({
   );
 }
 
-export function AppearanceSection({ userId }: { userId: string }): JSX.Element {
+export function ThemeSetting({ userId }: { userId: string }): JSX.Element {
   const { theme, setTheme } = useTheme(userId);
+  return (
+    <section>
+      <h3 className="text-base font-semibold">Theme</h3>
+      <p className="text-[13px] text-muted-foreground">
+        Applies to your account in this browser.
+      </p>
+      <div
+        id={settingId('theme')}
+        tabIndex={-1}
+        role="radiogroup"
+        aria-label="Theme"
+        className="mt-4 grid grid-cols-3 gap-2 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:gap-4"
+      >
+        {themeOptions.map(({ value, label }) => (
+          <label
+            key={value}
+            className="relative flex flex-col items-center gap-2 font-medium"
+          >
+            <input
+              className="peer sr-only"
+              type="radio"
+              name="setting-theme"
+              value={value}
+              checked={theme === value}
+              onChange={() => setTheme(value)}
+            />
+            <span className="relative block h-24 w-full overflow-hidden rounded-xl border border-input peer-checked:border-foreground peer-checked:ring-1 peer-checked:ring-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring sm:h-32">
+              <ThemePreview isDark={value === 'dark'} />
+              {value === 'system' && (
+                <ThemePreview isDark className="[clip-path:inset(0_0_0_50%)]" />
+              )}
+            </span>
+            {label}
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SidebarSetting(): JSX.Element | null {
   const { isMobile, open, setOpen } = useSidebar();
   const switchId = settingId('sidebar') + '-switch';
+  if (isMobile) return null;
+  return (
+    <SettingGroup title="Sidebar">
+      <SettingRow
+        id="sidebar"
+        label="Collapse the sidebar"
+        description="Show only icons, so tables get more room."
+        htmlFor={switchId}
+      >
+        <Switch
+          id={switchId}
+          checked={!open}
+          onCheckedChange={(isCollapsed) => setOpen(!isCollapsed)}
+          aria-describedby={settingId('sidebar') + '-hint'}
+        />
+      </SettingRow>
+    </SettingGroup>
+  );
+}
+
+export function AppearanceSection({
+  userId,
+  isDriver,
+}: {
+  userId: string;
+  isDriver: boolean;
+}): JSX.Element {
   return (
     <>
-      <section>
-        <h3 className="text-base font-semibold">Theme</h3>
-        <p className="text-[13px] text-muted-foreground">
-          Applies to your account in this browser.
-        </p>
-        <div
-          id={settingId('theme')}
-          tabIndex={-1}
-          role="radiogroup"
-          aria-label="Theme"
-          className="mt-4 grid grid-cols-3 gap-2 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:gap-4"
-        >
-          {themeOptions.map(({ value, label }) => (
-            <label
-              key={value}
-              className="relative flex flex-col items-center gap-2 font-medium"
-            >
-              <input
-                className="peer sr-only"
-                type="radio"
-                name="setting-theme"
-                value={value}
-                checked={theme === value}
-                onChange={() => setTheme(value)}
-              />
-              <span className="relative block h-24 w-full overflow-hidden rounded-xl border border-input peer-checked:border-foreground peer-checked:ring-1 peer-checked:ring-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring sm:h-32">
-                <ThemePreview isDark={value === 'dark'} />
-                {value === 'system' && (
-                  <ThemePreview
-                    isDark
-                    className="[clip-path:inset(0_0_0_50%)]"
-                  />
-                )}
-              </span>
-              {label}
-            </label>
-          ))}
-        </div>
-      </section>
-      {!isMobile && (
-        <SettingGroup title="Sidebar">
-          <SettingRow
-            id="sidebar"
-            label="Collapse the sidebar"
-            description="Show only icons, so tables get more room."
-            htmlFor={switchId}
-          >
-            <Switch
-              id={switchId}
-              checked={!open}
-              onCheckedChange={(isCollapsed) => setOpen(!isCollapsed)}
-              aria-describedby={settingId('sidebar') + '-hint'}
-            />
-          </SettingRow>
-        </SettingGroup>
-      )}
+      <ThemeSetting userId={userId} />
+      {!isDriver && <SidebarSetting />}
     </>
   );
 }

@@ -35,7 +35,10 @@ vi.mock('@/lib/api-client', async (load) => ({
   getBrowserApi: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/m' }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/m',
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.stubGlobal(
   'matchMedia',
   vi.fn(() => ({
