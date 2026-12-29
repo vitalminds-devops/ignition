@@ -7,7 +7,7 @@ Endpoints below are relative to `/api/v1`. Components are shadcn/ui (Next.js pac
 Use [shadcn/ui components](https://ui.shadcn.com/docs/components) in the Maia style (§6) for all interactive controls in feature code. Shared app controls compose those components. Use Radix Select for fixed choices, Combobox for searchable choices, and Switch for on/off settings.
 
 ## 1. Navigation
-Office roles get a **grouped left sidebar** based on shadcn `sidebar-07`. It collapses to an icon rail with tooltips on desktop and opens as a Sheet on phones. The header holds global plate search, the reminder bell, and the user menu. The approval count appears beside its navigation link. Drivers get a **phone layout with a bottom tab bar** and no sidebar. Items a role can't use are hidden, using the CASL rules from `GET /auth/me`.
+Office roles get a **grouped left sidebar** based on shadcn `sidebar-07`. It collapses to an icon rail with tooltips on desktop and opens as a Sheet on phones. The header holds global plate search and the reminder bell. The account menu is at the bottom of the sidebar. The collapsed or expanded state survives a reload. The approval count appears beside its navigation link. Drivers get a **phone layout with a bottom tab bar** and no sidebar. Items a role can't use are hidden, using the CASL rules from `GET /auth/me`.
 
 | Group | Item | Admin | Fleet Officer | Maintenance Officer | Viewer | Driver |
 |---|---|:-:|:-:|:-:|:-:|:-:|
@@ -26,7 +26,8 @@ Office roles get a **grouped left sidebar** based on shadcn `sidebar-07`. It col
 | Records | Car washes | ✓ | ✓ | ✓ | ✓ | |
 | Records | Reports | ✓ | ✓ | ✓ (4 types) | ✓ | |
 | Admin | Users · Lookups · Settings · Audit log | ✓ | | | | |
-| User menu | Profile · Change password · Sign out | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Account menu (sidebar) | Account settings · Your access · Theme · Shortcuts and tours · Change password · Sign out | ✓ | ✓ | ✓ | ✓ | |
+| Account menu (driver header) | Profile settings · Change password · Sign out | | | | | ✓ |
 | Driver tabs | Home · Trips · Wash · My vehicle | | | | | ✓ |
 
 A Driver who signs out with entries in the Outbox first sees an AlertDialog: "{n} entries on this phone haven't been sent. They stay on this phone and are sent after you sign in again." Sign out keeps them (AC-43.2).
@@ -126,6 +127,18 @@ app/
 - Profile layout: page header (title and one-line description), then three cards: Person (first, middle, and last name in one row, job title at half width, Save profile); Sign-in (`DetailCard` rows for username, role, department, and a Change password button that opens `/change-password`); Appearance (Light, Dark, System; the selected one is outlined).
 - Components: Card, DetailCard, Form, Input (password with show/hide), Button
 - Stories: US-02, AC-02.3
+
+### Account settings (window over any office page)
+- Roles: office roles. Drivers use `/profile`, which stays available to every role.
+- Opened from the account menu (Account settings, Your access, or Shortcuts and tours) or with Ctrl/⌘+Shift+, when no other dialog is open. It has no URL of its own.
+- Data: the session (`GET /auth/me`) · Actions: `PATCH /auth/profile`; Change password opens `/change-password`
+- Layout: Dialog size `xl`, full screen on phones. Search and the sections on the left (a row above the rows on phones), setting rows on the right.
+  - Account: Profile (initials, first, middle, and last name, job title), Work (username with Copy, role, department, job order approval), Password.
+  - Your access: every sidebar area with View only, View and edit, View and approve, View, edit, and approve, View and export, or No access. The Admin group shows only to Admins.
+  - Appearance: Light, Dark, System, and Collapse the sidebar (not on phones).
+  - Shortcuts and tours: the keyboard shortcuts, Reset tours, and Clear recent plate searches (both for this browser).
+- States: while the profile has unsaved changes, a bar with Discard and Save profile shows in every section. A failed save opens Account and focuses the field. Search with no match shows "No settings match your search." Focus returns to the account menu, or to the navigation button on phones.
+- Stories: US-02, AC-02.4
 
 ### `/dashboard`: Fleet readiness
 - Roles: office roles
@@ -894,7 +907,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
   - Reduced motion keeps color and opacity changes and drops movement, scale, blur, and pulsing.
 - **Copy.** Use the office's terms (LTO registration, OR/CR, job order, assignment, site area). Buttons name the action and its object ("Add registration period"). No greetings, slogans, exclamation marks, or emoji on working screens.
 - **Office pages:**
-  - Design for 1280 px and wider, with a Sheet for office navigation on phones. At tablet widths (768 to 1023 px) the page never scrolls sideways: the header shows only the initials on the account menu, the plate search shrinks, and the fleet status chart sits above its cards. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
+  - Design for 1280 px and wider, with a Sheet for office navigation on phones. At tablet widths (768 to 1023 px) the page never scrolls sideways: the plate search shrinks, and the fleet status chart sits above its cards. Wide tables scroll horizontally with the first column pinned. Use 40 px rows.
   - Make the plate the strongest identifier on vehicle records and keep it visible in the profile header across tabs.
   - A form with unsaved changes, on office and driver pages, asks before they are lost (NFR-11): an AlertDialog "Discard your changes?" with Keep editing and Discard changes. It opens on Escape, Close, Cancel, or an outside click in a Dialog or Sheet, and on a link, Back, plate search, or sign-out from a page form. Reloading or closing the tab shows the browser's own warning. Nothing asks when nothing was changed, once the save went through (even while lists still refresh), or after the entry went to the Outbox. While a save is running, leaving the page still asks. On Change password only the new password counts, because a browser can fill in the current one. Two things aren't counted as changes: an optional note in a confirmation box, and the status chosen in the manual status Dialog (its reason is). When a background refresh fails, a page keeps the data it already loaded, with any open form or dialog; the full-page error shows only when nothing has loaded.
   - The global search in the header jumps to a vehicle by plate (AC-08.3). The header button, or Ctrl/⌘+K, opens a Command dialog that calls `GET /vehicles?q=&pageSize=10` as the user types (plate, brand, or model). Results show the plate chip, brand, and model; choosing one opens `/vehicles/{id}`. With an empty box it lists the last 5 vehicles the user opened from it (kept per user in this browser). Shown only with `read Vehicle`; phones get an icon button.
@@ -1007,7 +1020,7 @@ The full design system (tokens, components, do and don't rules) is in [`DESIGN.m
     - `action:lookup.rename`: the name and Save, when the rename form opens. `action:lookup.sort`: what sorting does, and Sort.
     - The lookup table keeps its rows mounted while a tutorial opens or closes, so a rename in progress keeps its text.
     - `action:lookup.status`: the Active switch on each value is an immediate action. The first toggle shows the tip on that switch, and only Continue changes it. Reordering by drag saves nothing until the drop, so `page:lookups` explains it.
-    - `action:account.sign-out`: Sign out in the account menu, office and driver. The first use shows the tip on the account menu button after the menu closes, and Continue signs out the same way, including the unsent Outbox warning for Drivers. It sits in the header on every page, so the **Take a tour** menu doesn't list it and page replays stay one tap.
+    - `action:account.sign-out`: Sign out in the account menu, office and driver. The first use shows the tip on the account menu button after the menu closes, and Continue signs out the same way, including the unsent Outbox warning for Drivers. It is available on every page, so the **Take a tour** menu doesn't list it and page replays stay one tap.
     - Settings, Profile, Change password, Appearance, and the audit log's View details are page forms or read-only, so their page tutorials cover them.
   - Driver action tutorials (T-7.14). Start, edit, and end a trip, New wash, and Outbox Edit open pages, so they use their page tutorials. The odometer photo is part of those steps; the camera input isn't guarded:
     - `action:outbox.send`: Send now is an immediate action. The first tap shows the tip, and only Continue sends.
