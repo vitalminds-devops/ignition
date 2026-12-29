@@ -1,32 +1,15 @@
 'use client';
 
 import { AbilityProvider, useAbility } from '@casl/react';
-import { useMutation } from '@tanstack/react-query';
-import { ChevronsUpDown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { toast } from 'sonner';
 import { AppLogoMark } from '@/components/app-logo';
+import { AccountMenu } from './account-menu';
 import { PlateSearch } from './plate-search';
 import { ReminderBell } from './reminder-bell';
-import { clearCachedPages } from '@/features/pwa/service-worker';
-import { clearOfflineCopies } from '@/features/outbox/offline-copy';
-import {
-  countUnsentEntries,
-  UnsentEntriesDialog,
-} from '@/features/outbox/unsent-entries-dialog';
-import { UserAvatar } from '@/components/user-avatar';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import {
   Sidebar,
@@ -45,14 +28,10 @@ import {
   SidebarTrigger,
   useSidebar,
 } from '@/components/ui/sidebar';
-import { roleLabels } from '@/features/auth/session';
 import { TakeATourButton } from '@/features/tutorials/take-a-tour';
-import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { TutorialProvider } from '@/features/tutorials/tutorial-provider';
-import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import type { Session } from '@/features/auth/session';
-import { ApiError, getBrowserApi, rememberTokenOwner } from '@/lib/api-client';
-import { allowLeaving, askBeforeLeaving } from '@/lib/unsaved-changes';
+import { rememberTokenOwner } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import {
   canOpen,
@@ -123,143 +102,6 @@ export function OfficeNavigation({
         );
       })}
     </nav>
-  );
-}
-
-async function leaveToLogin(userId: string): Promise<void> {
-  // The next person on this phone must not see this driver's cached pages or
-  // saved trip context. Outbox entries stay for this user's next sign-in (AC-43.2).
-  await Promise.all([
-    clearCachedPages().catch(() => undefined),
-    clearOfflineCopies(userId).catch(() => undefined),
-  ]);
-  allowLeaving();
-  window.location.replace(new URL('/login', window.location.origin));
-}
-
-function signOutSteps(isDriver: boolean): TutorialStep[] {
-  return [
-    {
-      target: 'account-menu',
-      title: 'Sign out of Ignition',
-      body: isDriver
-        ? 'Sign in again with your username and password. If entries still wait in the Outbox, you’re asked first.'
-        : 'Always sign out on a shared computer. Sign in again with your username and password.',
-    },
-  ];
-}
-
-function AccountMenu({ session }: { session: Session }) {
-  const { user, csrfToken } = session;
-  const fullName = user.firstName + ' ' + user.lastName;
-  const [unsentCount, setUnsentCount] = useState<number | null>(null);
-  const logout = useMutation({
-    mutationFn: () =>
-      getBrowserApi().request('/auth/logout', { method: 'POST', csrfToken }),
-    onSuccess: () => leaveToLogin(user.id),
-    onError: async (error) => {
-      if (error instanceof ApiError && error.status === 401) {
-        await leaveToLogin(user.id);
-        return;
-      }
-      toast.error('Unable to sign out.', {
-        description:
-          error instanceof ApiError && error.requestId
-            ? 'Request ID ' + error.requestId
-            : undefined,
-      });
-    },
-  });
-
-  async function signOut(): Promise<void> {
-    // This can still be canceled or fail, which keeps the form open.
-    allowLeaving(false);
-    const count =
-      user.role === 'DRIVER' ? await countUnsentEntries(user.id) : 0;
-    if (count) setUnsentCount(count);
-    else logout.mutate();
-  }
-  const guardedSignOut = useGuardedAction(
-    {
-      id: 'action:account.sign-out',
-      label: 'Sign out',
-      steps: signOutSteps(user.role === 'DRIVER'),
-      // It's in the header on every page; listing it would turn every page replay into a menu.
-      isListed: false,
-    },
-    () => askBeforeLeaving(() => void signOut()),
-  );
-  const menuButton = useRef<HTMLButtonElement>(null);
-  const isSignOutChosen = useRef(false);
-
-  return (
-    <>
-      <UnsentEntriesDialog
-        count={unsentCount}
-        onConfirm={() => {
-          setUnsentCount(null);
-          logout.mutate();
-        }}
-        onCancel={() => setUnsentCount(null)}
-      />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            ref={menuButton}
-            variant="ghost"
-            className="h-11 gap-2 px-2"
-            data-tour="account-menu"
-          >
-            <UserAvatar
-              firstName={user.firstName}
-              lastName={user.lastName}
-              size="sm"
-              className="size-7 text-xs"
-            />
-            <span className="hidden max-w-40 truncate lg:inline">
-              {fullName}
-            </span>
-            <span className="sr-only">Account menu</span>
-            <ChevronsUpDown
-              aria-hidden
-              className="hidden size-3.5 text-muted-foreground sm:block"
-            />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className="min-w-48"
-          onCloseAutoFocus={(event) => {
-            // Sign out is gone once the menu closes, so the tip points at the menu button.
-            if (!isSignOutChosen.current) return;
-            isSignOutChosen.current = false;
-            event.preventDefault();
-            menuButton.current?.focus();
-            guardedSignOut({ currentTarget: menuButton.current });
-          }}
-        >
-          <DropdownMenuLabel className="text-xs text-muted-foreground">
-            {roleLabels[user.role]}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem asChild>
-            <Link href="/profile">Profile settings</Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href="/change-password">Change password</Link>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={logout.isPending}
-            onSelect={() => {
-              isSignOutChosen.current = true;
-            }}
-          >
-            Sign out
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
   );
 }
 
