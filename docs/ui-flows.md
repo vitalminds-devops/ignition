@@ -32,6 +32,8 @@ Office roles get a **grouped left sidebar** based on shadcn `sidebar-07`. It col
 
 A Driver who signs out with entries in the Outbox first sees an AlertDialog: "{n} entries on this phone haven't been sent. They stay on this phone and are sent after you sign in again." Sign out keeps them (AC-43.2).
 
+Without signal, Sign out shows "Unable to sign out." and the person stays signed in. It isn't retried when signal returns.
+
 Fleet Officers have no job order access (tech design §5). Only those with the approval permission see Job orders, through "Awaiting my approval" and the job orders it links to.
 
 ## 2. Sitemap
