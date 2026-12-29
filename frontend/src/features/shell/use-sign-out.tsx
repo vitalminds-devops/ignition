@@ -55,6 +55,8 @@ export function useSignOut(
 ): SignOut {
   const [unsentCount, setUnsentCount] = useState<number | null>(null);
   const logout = useMutation({
+    // Fails right away without signal; paused, it would sign the person out later (#432).
+    networkMode: 'always',
     mutationFn: () =>
       getBrowserApi().request('/auth/logout', { method: 'POST', csrfToken }),
     onSuccess: () => leaveToLogin(user.id),

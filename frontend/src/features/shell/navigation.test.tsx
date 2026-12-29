@@ -5,6 +5,7 @@ import { createMongoAbility } from '@casl/ability';
 import type { MongoAbility, RawRuleOf } from '@casl/ability';
 import { packRules } from '@casl/ability/extra';
 import { AbilityProvider } from '@casl/react';
+import { onlineManager } from '@tanstack/react-query';
 import {
   cleanup,
   render,
@@ -53,7 +54,11 @@ vi.stubGlobal(
     return { observe: vi.fn(), unobserve: vi.fn(), disconnect: vi.fn() };
   }),
 );
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  onlineManager.setOnline(true);
+  vi.clearAllMocks();
+});
 
 const counts = { expiringItems: 2, awaitingMyApproval: 3 };
 
@@ -207,4 +212,39 @@ it('still warns before a reload when sign-out does not go through (TC-UI-12)', a
   await waitFor(() => expect(request).toHaveBeenCalledOnce());
   await waitFor(() => expect(toast.error).toHaveBeenCalled());
   expect(canReload()).toBe(false);
+});
+
+it('says so when there is no signal to sign out, and does not sign out later (#432)', async () => {
+  markTutorialSeen('driver', 'action:account.sign-out');
+  vi.mocked(countUnsentEntries).mockResolvedValue(0);
+  const request = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+  vi.mocked(getBrowserApi).mockReturnValue({
+    list: vi.fn(),
+    request,
+    upload: vi.fn(),
+  });
+  onlineManager.setOnline(false);
+  render(
+    <QueryProvider>
+      <AuthenticatedShell session={driverSession}>Home</AuthenticatedShell>
+    </QueryProvider>,
+  );
+  const openMenu = () =>
+    userEvent.click(screen.getByRole('button', { name: /Account menu/ }));
+  await openMenu();
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(
+      'Unable to sign out.',
+      expect.anything(),
+    ),
+  );
+  request.mockClear();
+  onlineManager.setOnline(true);
+  await openMenu();
+  expect(
+    screen.getByRole('menuitem', { name: 'Sign out' }),
+  ).not.toHaveAttribute('aria-disabled');
+  expect(request).not.toHaveBeenCalled();
 });
