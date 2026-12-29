@@ -232,7 +232,6 @@ test('TC-44.2 and TC-44.6 Admin gets the administration and account tutorials on
     ['/admin/lookups', 'Pick a list'],
     ['/admin/settings', 'Set the reminders'],
     ['/admin/audit-log', 'Narrow the entries'],
-    ['/profile', 'Update your name'],
     ['/change-password', 'Enter your current password'],
   ]);
   await page.context().close();

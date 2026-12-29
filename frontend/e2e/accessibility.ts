@@ -2,7 +2,8 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-export async function checkAccessibility(page: Page) {
+/** Scans the page, or only `scope` when given. */
+export async function checkAccessibility(page: Page, scope = 'html') {
   if (page.context().browser()?.browserType().name() === 'firefox') {
     // Firefox build 1572 can crash when axe and Playwright both read reflected
     // ARIA element references. Let axe resolve the app's ARIA attributes instead.
@@ -31,6 +32,7 @@ export async function checkAccessibility(page: Page) {
     );
   });
   const { violations } = await new AxeBuilder({ page })
+    .include(scope)
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
   expect(

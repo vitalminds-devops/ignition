@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hasSeenTutorial, markTutorialSeen } from './tutorial-memory';
+import {
+  hasSeenTutorial,
+  markTutorialSeen,
+  resetTutorials,
+} from './tutorial-memory';
 
 function stubStandalone(matches: boolean): void {
   vi.stubGlobal(
@@ -49,5 +53,39 @@ describe('tutorial memory', () => {
 
     expect(() => markTutorialSeen('u4', 'page:fuel')).not.toThrow();
     expect(hasSeenTutorial('u4', 'page:fuel')).toBe(true);
+  });
+
+  it('forgets only this account’s tutorials', () => {
+    stubStandalone(false);
+    markTutorialSeen('reset-1', 'page:vehicles');
+    markTutorialSeen('reset-1', 'action:account.sign-out');
+    markTutorialSeen('reset-2', 'page:vehicles');
+
+    resetTutorials('reset-1');
+
+    expect(hasSeenTutorial('reset-1', 'page:vehicles')).toBe(false);
+    expect(hasSeenTutorial('reset-1', 'action:account.sign-out')).toBe(false);
+    expect(hasSeenTutorial('reset-2', 'page:vehicles')).toBe(true);
+  });
+
+  it('forgets tutorials when browser storage is blocked', () => {
+    stubStandalone(false);
+    vi.stubGlobal('localStorage', {
+      get length(): number {
+        throw new Error('blocked');
+      },
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+      clear: () => undefined,
+    });
+    markTutorialSeen('reset-3', 'page:vehicles');
+
+    resetTutorials('reset-3');
+
+    expect(hasSeenTutorial('reset-3', 'page:vehicles')).toBe(false);
   });
 });

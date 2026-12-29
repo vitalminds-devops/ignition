@@ -75,6 +75,7 @@ Everyone signs in with a username and password. Access is decided on the server 
 - **AC-02.1** Given a signed-in user of any role, when they save changes to their name or job title, then the changes are saved.
 - **AC-02.2** Given a user changing their password, when the current password is wrong or the new one breaks the password rule (BR-02), then the change is refused with the reason.
 - **AC-02.3** Given a user whose password was reset by an Admin, when they next sign in, then they must set a new password before doing anything else.
+- **AC-02.4** Given a signed-in user on any page, when they open Account settings from the account menu, then they can edit their name and job title, see their role and what it lets them do, open Change password, and choose a theme without leaving the page. Drivers see their own trips, car washes, and assigned vehicle instead of the office areas, and a link to the Outbox. Closing it with unsaved changes asks first (NFR-11).
 
 **US-03** As an Admin, I want to create, edit, and deactivate users so that only current staff have access.
 - **AC-03.1** Given the new-user form, when the Admin saves a unique username, names, role, department, job title, an optional email address, and a temporary password, then the user is created as Active. An email address is unique and is where reminder digests go (AC-13.2).

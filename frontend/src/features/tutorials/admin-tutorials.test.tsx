@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AuditLog } from '@/features/audit/audit-log';
-import { PasswordForm, ProfileForm } from '@/features/auth/account-forms';
+import { PasswordForm } from '@/features/auth/account-forms';
 import type { Session } from '@/features/auth/session';
 import { LookupsPage } from '@/features/lookups/lookups-page';
 import type { SystemSettings } from '@/features/settings/api';
@@ -149,18 +149,6 @@ it('keeps the audit entries step while the log is loading', async () => {
   expect(
     await screen.findByRole('dialog', { name: 'Narrow the entries' }),
   ).toHaveTextContent('Step 1 of 2');
-});
-
-it('starts the Profile tutorial at Update your name', async () => {
-  // The page puts the Person anchor on the card around the form.
-  renderWithTutorials(
-    <div data-tour="profile-person">
-      <ProfileForm session={session(false)} />
-    </div>,
-  );
-  expect(
-    await screen.findByRole('dialog', { name: 'Update your name' }),
-  ).toBeInTheDocument();
 });
 
 it('lets a required password change dismiss its tutorial, fill the form, and replay it', async () => {

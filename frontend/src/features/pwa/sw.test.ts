@@ -42,7 +42,8 @@ function loadWorker(fetchFile: (path: string) => Promise<Response>) {
   runInNewContext(SCRIPT, {
     self,
     caches: { open },
-    fetch: (request: string) => fetchFile(keyOf(request)),
+    fetch: (request: string | { url: string }) =>
+      fetchFile(keyOf(typeof request === 'string' ? request : request.url)),
     URL,
     setTimeout,
   });
@@ -56,10 +57,22 @@ function loadWorker(fetchFile: (path: string) => Promise<Response>) {
     for (const listener of listeners.get('message') ?? []) listener(event);
     await Promise.all(pending);
   }
+  async function visit(path: string): Promise<void> {
+    const pending: Promise<unknown>[] = [];
+    const event = {
+      request: { url: ORIGIN + path, method: 'GET', mode: 'navigate' },
+      respondWith: (work: Promise<unknown>) => pending.push(work),
+      waitUntil: (work: Promise<unknown>) => pending.push(work),
+    };
+    for (const listener of listeners.get('fetch') ?? []) listener(event);
+    // Responding adds the caching work.
+    await pending[0];
+    await Promise.all(pending);
+  }
   const cachedPages = () => [
     ...(stores.get('ignition-pages-build-1')?.keys() ?? []),
   ];
-  return { postMessage, cachedPages };
+  return { postMessage, visit, cachedPages };
 }
 
 const page = () => Promise.resolve(new Response(PAGE));
@@ -92,5 +105,14 @@ describe('sw.js offline pages', () => {
     vi.useRealTimers();
 
     expect(worker.cachedPages()).toEqual([]);
+  });
+
+  it('keeps a visited page, but not with settings open over it (#429)', async () => {
+    const worker = loadWorker(page);
+
+    await worker.visit('/m?settings=account');
+    expect(worker.cachedPages()).toEqual([]);
+    await worker.visit('/m');
+    expect(worker.cachedPages()).toEqual(['/m']);
   });
 });

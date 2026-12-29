@@ -60,6 +60,11 @@ function saveRecent(userId: string, recent: RecentVehicle[]): void {
   }
 }
 
+/** Forgets the vehicles this account opened from the search in this browser. */
+export function clearRecentVehicles(userId: string): void {
+  saveRecent(userId, []);
+}
+
 function VehicleOption({
   vehicle,
   keyword,
@@ -85,13 +90,26 @@ function VehicleOption({
 }
 
 /** The header's "Search by plate": jumps to a vehicle profile (AC-08.3). */
-export function PlateSearch({ userId }: { userId: string }): JSX.Element {
+export function PlateSearch({
+  userId,
+  isShortcutOff = false,
+}: {
+  userId: string;
+  /** While Account settings is open, so windows never stack. */
+  isShortcutOff?: boolean;
+}): JSX.Element {
   const router = useRouter();
   const trigger = useRef<HTMLButtonElement>(null);
   const [recent, setRecent] = useState(() => readRecent(userId));
   const [isOpen, setIsOpen] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
   const [text, setText] = useState('');
   const [term, setTerm] = useState('');
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    // Account settings can clear the list while this is mounted.
+    if (isOpen) setRecent(readRecent(userId));
+  }
   const query = new URLSearchParams({
     q: term,
     pageSize: RESULT_LIMIT,
@@ -113,11 +131,11 @@ export function PlateSearch({ userId }: { userId: string }): JSX.Element {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k')
         return;
       event.preventDefault();
-      setIsOpen((wasOpen) => !wasOpen);
+      if (!isShortcutOff) setIsOpen((open) => !open);
     }
     document.addEventListener('keydown', toggleOnShortcut);
     return () => document.removeEventListener('keydown', toggleOnShortcut);
-  }, []);
+  }, [isShortcutOff]);
 
   function changeOpen(open: boolean): void {
     setIsOpen(open);

@@ -1,32 +1,19 @@
 'use client';
 
 import { AbilityProvider, useAbility } from '@casl/react';
-import { useMutation } from '@tanstack/react-query';
-import { ChevronsUpDown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { toast } from 'sonner';
 import { AppLogoMark } from '@/components/app-logo';
+import { AccountMenu, isSettingsShortcut } from './account-menu';
 import { PlateSearch } from './plate-search';
 import { ReminderBell } from './reminder-bell';
-import { clearCachedPages } from '@/features/pwa/service-worker';
-import { clearOfflineCopies } from '@/features/outbox/offline-copy';
-import {
-  countUnsentEntries,
-  UnsentEntriesDialog,
-} from '@/features/outbox/unsent-entries-dialog';
-import { UserAvatar } from '@/components/user-avatar';
+import { SidebarAccountMenu } from './sidebar-account-menu';
+import { AccountSettingsDialog } from '@/features/account-settings/account-settings-dialog';
+import type { SettingsSection } from '@/features/account-settings/settings-search';
+import { useAccountSettings } from '@/features/account-settings/use-account-settings';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import {
   Sidebar,
@@ -45,14 +32,12 @@ import {
   SidebarTrigger,
   useSidebar,
 } from '@/components/ui/sidebar';
-import { roleLabels } from '@/features/auth/session';
+import { UserAvatar } from '@/components/user-avatar';
+import { DriverUserProvider } from '@/features/outbox/driver-user';
 import { TakeATourButton } from '@/features/tutorials/take-a-tour';
-import type { TutorialStep } from '@/features/tutorials/tutorial-model';
 import { TutorialProvider } from '@/features/tutorials/tutorial-provider';
-import { useGuardedAction } from '@/features/tutorials/use-guarded-action';
 import type { Session } from '@/features/auth/session';
-import { ApiError, getBrowserApi, rememberTokenOwner } from '@/lib/api-client';
-import { allowLeaving, askBeforeLeaving } from '@/lib/unsaved-changes';
+import { rememberTokenOwner } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import {
   canOpen,
@@ -126,143 +111,6 @@ export function OfficeNavigation({
   );
 }
 
-async function leaveToLogin(userId: string): Promise<void> {
-  // The next person on this phone must not see this driver's cached pages or
-  // saved trip context. Outbox entries stay for this user's next sign-in (AC-43.2).
-  await Promise.all([
-    clearCachedPages().catch(() => undefined),
-    clearOfflineCopies(userId).catch(() => undefined),
-  ]);
-  allowLeaving();
-  window.location.replace(new URL('/login', window.location.origin));
-}
-
-function signOutSteps(isDriver: boolean): TutorialStep[] {
-  return [
-    {
-      target: 'account-menu',
-      title: 'Sign out of Ignition',
-      body: isDriver
-        ? 'Sign in again with your username and password. If entries still wait in the Outbox, you’re asked first.'
-        : 'Always sign out on a shared computer. Sign in again with your username and password.',
-    },
-  ];
-}
-
-function AccountMenu({ session }: { session: Session }) {
-  const { user, csrfToken } = session;
-  const fullName = user.firstName + ' ' + user.lastName;
-  const [unsentCount, setUnsentCount] = useState<number | null>(null);
-  const logout = useMutation({
-    mutationFn: () =>
-      getBrowserApi().request('/auth/logout', { method: 'POST', csrfToken }),
-    onSuccess: () => leaveToLogin(user.id),
-    onError: async (error) => {
-      if (error instanceof ApiError && error.status === 401) {
-        await leaveToLogin(user.id);
-        return;
-      }
-      toast.error('Unable to sign out.', {
-        description:
-          error instanceof ApiError && error.requestId
-            ? 'Request ID ' + error.requestId
-            : undefined,
-      });
-    },
-  });
-
-  async function signOut(): Promise<void> {
-    // This can still be canceled or fail, which keeps the form open.
-    allowLeaving(false);
-    const count =
-      user.role === 'DRIVER' ? await countUnsentEntries(user.id) : 0;
-    if (count) setUnsentCount(count);
-    else logout.mutate();
-  }
-  const guardedSignOut = useGuardedAction(
-    {
-      id: 'action:account.sign-out',
-      label: 'Sign out',
-      steps: signOutSteps(user.role === 'DRIVER'),
-      // It's in the header on every page; listing it would turn every page replay into a menu.
-      isListed: false,
-    },
-    () => askBeforeLeaving(() => void signOut()),
-  );
-  const menuButton = useRef<HTMLButtonElement>(null);
-  const isSignOutChosen = useRef(false);
-
-  return (
-    <>
-      <UnsentEntriesDialog
-        count={unsentCount}
-        onConfirm={() => {
-          setUnsentCount(null);
-          logout.mutate();
-        }}
-        onCancel={() => setUnsentCount(null)}
-      />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            ref={menuButton}
-            variant="ghost"
-            className="h-11 gap-2 px-2"
-            data-tour="account-menu"
-          >
-            <UserAvatar
-              firstName={user.firstName}
-              lastName={user.lastName}
-              size="sm"
-              className="size-7 text-xs"
-            />
-            <span className="hidden max-w-40 truncate lg:inline">
-              {fullName}
-            </span>
-            <span className="sr-only">Account menu</span>
-            <ChevronsUpDown
-              aria-hidden
-              className="hidden size-3.5 text-muted-foreground sm:block"
-            />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className="min-w-48"
-          onCloseAutoFocus={(event) => {
-            // Sign out is gone once the menu closes, so the tip points at the menu button.
-            if (!isSignOutChosen.current) return;
-            isSignOutChosen.current = false;
-            event.preventDefault();
-            menuButton.current?.focus();
-            guardedSignOut({ currentTarget: menuButton.current });
-          }}
-        >
-          <DropdownMenuLabel className="text-xs text-muted-foreground">
-            {roleLabels[user.role]}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem asChild>
-            <Link href="/profile">Profile settings</Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href="/change-password">Change password</Link>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={logout.isPending}
-            onSelect={() => {
-              isSignOutChosen.current = true;
-            }}
-          >
-            Sign out
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
-  );
-}
-
 function SkipLink() {
   return (
     <a
@@ -274,6 +122,9 @@ function SkipLink() {
   );
 }
 
+const OPEN_LAYER =
+  '[data-state="open"]:is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"])';
+
 function OfficeShell({
   session,
   pathname,
@@ -284,8 +135,31 @@ function OfficeShell({
   children: ReactNode;
 }) {
   const ability = useAbility<ReturnType<typeof createAbility>>();
-  const { isMobile, open, openMobile } = useSidebar();
+  const { isMobile, open, openMobile, setOpenMobile } = useSidebar();
   const trigger = useRef<HTMLButtonElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  /** What had focus when the shortcut opened settings. */
+  const shortcutOrigin = useRef<Element | null>(null);
+  const settings = useAccountSettings(pathname);
+
+  function openSettings(section: SettingsSection): void {
+    shortcutOrigin.current = null;
+    setOpenMobile(false);
+    settings.open(section);
+  }
+
+  const openOnShortcut = useEffectEvent((event: KeyboardEvent): void => {
+    if (event.defaultPrevented || !isSettingsShortcut(event)) return;
+    event.preventDefault();
+    if (document.querySelector(OPEN_LAYER)) return;
+    shortcutOrigin.current = document.activeElement;
+    settings.open('account');
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => openOnShortcut(event);
+    document.addEventListener('keydown', listener);
+    return () => document.removeEventListener('keydown', listener);
+  }, []);
   return (
     <>
       <Sidebar
@@ -321,8 +195,32 @@ function OfficeShell({
         <SidebarContent className="group-data-[collapsible=icon]:overflow-y-auto group-data-[collapsible=icon]:overflow-x-hidden">
           <OfficeNavigation counts={session.counts} pathname={pathname} />
         </SidebarContent>
+        <SidebarAccountMenu
+          session={session}
+          menuButton={accountButton}
+          onOpenSettings={openSettings}
+        />
         <SidebarRail />
       </Sidebar>
+      {/* Outside the sidebar, which unmounts its phone Sheet when it closes. */}
+      <AccountSettingsDialog
+        session={session}
+        isOpen={settings.isOpen}
+        section={settings.section}
+        onSectionChange={settings.setSection}
+        onClose={settings.close}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const origin = shortcutOrigin.current;
+          if (
+            origin instanceof HTMLElement &&
+            origin.isConnected &&
+            origin !== document.body
+          )
+            origin.focus();
+          else (isMobile ? trigger : accountButton).current?.focus();
+        }}
+      />
       <SidebarInset className="min-w-0 border-border md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:shadow-none">
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 sm:px-5 md:rounded-t-xl">
           <SidebarTrigger
@@ -338,14 +236,16 @@ function OfficeShell({
             className="mr-1 hidden data-[orientation=vertical]:h-5 sm:block"
           />
           {ability.can('read', 'Vehicle') && (
-            <PlateSearch userId={session.user.id} />
+            <PlateSearch
+              userId={session.user.id}
+              isShortcutOff={settings.isOpen}
+            />
           )}
           <div className="ml-auto flex items-center gap-1">
             <TakeATourButton />
             {ability.can('read', 'Reminder') && (
               <ReminderBell count={session.counts.expiringItems} />
             )}
-            <AccountMenu session={session} />
           </div>
         </header>
         <div
@@ -369,6 +269,8 @@ function DriverShell({
   pathname: string;
   children: ReactNode;
 }) {
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const settings = useAccountSettings(pathname);
   // Forms keep the bottom of the screen for their sticky action bar (ui-flows §6).
   const isForm = /\/(new|edit|end)$/.test(pathname);
   return (
@@ -382,7 +284,28 @@ function DriverShell({
           </Button>
           <div className="flex items-center gap-1">
             <TakeATourButton />
-            <AccountMenu session={session} />
+            <AccountMenu
+              session={session}
+              menuButton={accountButton}
+              side="bottom"
+              align="end"
+              onOpenSettings={settings.open}
+            >
+              <Button
+                ref={accountButton}
+                variant="ghost"
+                className="size-11 p-0"
+                data-tour="account-menu"
+              >
+                <UserAvatar
+                  firstName={session.user.firstName}
+                  lastName={session.user.lastName}
+                  size="sm"
+                  className="size-7 text-xs"
+                />
+                <span className="sr-only">Account menu</span>
+              </Button>
+            </AccountMenu>
           </div>
         </div>
       </header>
@@ -427,6 +350,17 @@ function DriverShell({
           </div>
         </div>
       </nav>
+      <AccountSettingsDialog
+        session={session}
+        isOpen={settings.isOpen}
+        section={settings.section}
+        onSectionChange={settings.setSection}
+        onClose={settings.close}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          accountButton.current?.focus();
+        }}
+      />
     </div>
   );
 }
@@ -434,9 +368,11 @@ function DriverShell({
 export function AuthenticatedShell({
   children,
   session,
+  defaultSidebarOpen = true,
 }: {
   children: ReactNode;
   session: Session;
+  defaultSidebarOpen?: boolean;
 }) {
   const ability = useMemo(() => createAbility(session.rules), [session.rules]);
   const pathname = usePathname();
@@ -450,11 +386,13 @@ export function AuthenticatedShell({
       <SkipLink />
       <TutorialProvider userId={session.user.id}>
         {session.user.role === 'DRIVER' ? (
-          <DriverShell session={session} pathname={pathname}>
-            {children}
-          </DriverShell>
+          <DriverUserProvider userId={session.user.id}>
+            <DriverShell session={session} pathname={pathname}>
+              {children}
+            </DriverShell>
+          </DriverUserProvider>
         ) : (
-          <SidebarProvider>
+          <SidebarProvider defaultOpen={defaultSidebarOpen}>
             <OfficeShell session={session} pathname={pathname}>
               {children}
             </OfficeShell>
