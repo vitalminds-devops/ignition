@@ -374,6 +374,8 @@ export function useProfileForm(
   });
   const { dirtyFields } = form.formState;
   const save = useMutation({
+    // Fails right away without signal; paused, a discarded draft could still save later.
+    networkMode: 'always',
     mutationFn: (values: ProfileValues) =>
       getBrowserApi().request('/auth/profile', {
         method: 'PATCH',

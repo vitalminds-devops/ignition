@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { packRules } from '@casl/ability/extra';
 import type { MongoAbility, RawRuleOf } from '@casl/ability';
 import { AbilityProvider } from '@casl/react';
+import { onlineManager } from '@tanstack/react-query';
 import {
   cleanup,
   render,
@@ -56,6 +57,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   localStorage.clear();
 });
 
@@ -190,6 +192,8 @@ it('keeps the draft when a save fails without signal', async () => {
     request: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
     upload: vi.fn(),
   });
+  // The browser knows it's offline, which pauses mutations by default.
+  onlineManager.setOnline(false);
   const user = show('account');
   await user.type(screen.getByLabelText('First name'), ' Miguel');
   await user.click(screen.getByRole('button', { name: 'Save profile' }));

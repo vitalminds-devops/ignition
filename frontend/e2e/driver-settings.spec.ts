@@ -99,6 +99,20 @@ test('Driver opens Account settings from the phone header (TC-UI-14)', async ({
 
   // The service worker needs a production build, and offline runs on Chromium.
   if (browserName !== 'chromium' || !process.env.PLAYWRIGHT_BASE_URL) return;
+  await test.step('a save that loses signal says so and keeps the draft', async () => {
+    const jobTitle = settings.getByLabel('Job title');
+    await openSettings();
+    await context.setOffline(true);
+    await jobTitle.fill('Unsent title');
+    await settings.getByRole('button', { name: 'Save profile' }).click();
+    await expect(settings.getByRole('alert')).toContainText(
+      'Unable to reach Ignition',
+    );
+    await expect(jobTitle).toHaveValue('Unsent title');
+    await context.setOffline(false);
+    await settings.getByRole('button', { name: 'Discard' }).click();
+    await close.click();
+  });
   await test.step('Home opens without settings when there is no signal', async () => {
     await expect
       .poll(() => page.evaluate(async () => !!(await caches.match('/m'))), {
