@@ -2,7 +2,7 @@
 
 import { AbilityProvider, useAbility } from '@casl/react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AppLogoMark } from '@/components/app-logo';
@@ -135,8 +135,17 @@ function OfficeShell({
   const { isMobile, open, openMobile, setOpenMobile } = useSidebar();
   const trigger = useRef<HTMLButtonElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  // `/profile` sends office roles here, so old bookmarks still work.
+  const isInAddress = useSearchParams().get('settings') === 'account';
+  const [isOpenedHere, setIsSettingsOpen] = useState(false);
+  const isSettingsOpen = isOpenedHere || isInAddress;
   const [section, setSection] = useState<SettingsSection>('account');
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (pathname !== lastPathname) {
+    setLastPathname(pathname);
+    // The shell outlives the page, so a discarded draft would too.
+    setIsSettingsOpen(false);
+  }
 
   function openSettings(next: SettingsSection): void {
     setOpenMobile(false);
@@ -208,7 +217,10 @@ function OfficeShell({
         isOpen={isSettingsOpen}
         section={section}
         onSectionChange={setSection}
-        onClose={() => setIsSettingsOpen(false)}
+        onClose={() => {
+          setIsSettingsOpen(false);
+          if (isInAddress) window.history.replaceState(null, '', pathname);
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           (isMobile ? trigger : accountButton).current?.focus();
@@ -229,7 +241,10 @@ function OfficeShell({
             className="mr-1 hidden data-[orientation=vertical]:h-5 sm:block"
           />
           {ability.can('read', 'Vehicle') && (
-            <PlateSearch userId={session.user.id} />
+            <PlateSearch
+              userId={session.user.id}
+              isShortcutOff={isSettingsOpen}
+            />
           )}
           <div className="ml-auto flex items-center gap-1">
             <TakeATourButton />

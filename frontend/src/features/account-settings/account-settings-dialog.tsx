@@ -102,7 +102,7 @@ function SettingsWindow({
       onSectionChange(next);
     });
   const { form, save } = useProfileForm(session, () => showSection('account'));
-  const { isDirty } = form.formState;
+  const { errors, isDirty } = form.formState;
   const isSearching = !!query.trim();
 
   function openSetting(setting: Setting): void {
@@ -148,7 +148,7 @@ function SettingsWindow({
                 value={value}
                 // Opens the section again from search results, too.
                 onClick={() => setQuery('')}
-                className="h-11 gap-2.5 rounded-lg border border-transparent px-2.5 hover:bg-fill-hover data-[state=active]:border-border data-[state=active]:bg-card sm:h-9 sm:justify-start"
+                className="h-11 gap-2.5 rounded-lg border border-transparent px-2.5 hover:bg-fill-hover focus-visible:ring-inset data-[state=active]:border-border data-[state=active]:bg-card sm:h-9 sm:justify-start"
               >
                 <Icon aria-hidden className="size-4" />
                 {sectionLabels[value]}
@@ -196,9 +196,16 @@ function SettingsWindow({
           </div>
           {isDirty && (
             <div className="flex shrink-0 items-center gap-2 border-t bg-muted px-4 py-3 sm:px-6">
-              <span role="status" className="mr-auto text-muted-foreground">
-                Unsaved changes
-              </span>
+              {/* Here and not above the fields, where it can be scrolled out of view. */}
+              {errors.root ? (
+                <span role="alert" className="mr-auto text-destructive">
+                  {errors.root.message}
+                </span>
+              ) : (
+                <span role="status" className="mr-auto text-muted-foreground">
+                  Unsaved changes
+                </span>
+              )}
               <Button
                 variant="outline"
                 disabled={save.isPending}

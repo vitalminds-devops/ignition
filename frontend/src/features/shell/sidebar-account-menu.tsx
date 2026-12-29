@@ -75,7 +75,7 @@ export function SidebarAccountMenu({
                   firstName={user.firstName}
                   lastName={user.lastName}
                   size="sm"
-                  className="size-7 text-xs group-data-[collapsible=icon]:mx-auto"
+                  className="size-7 text-xs *:bg-card group-data-[collapsible=icon]:mx-auto"
                 />
                 <span className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:hidden">
                   <span className="font-medium">{user.firstName}</span>
@@ -108,6 +108,7 @@ export function SidebarAccountMenu({
                 <UserAvatar
                   firstName={user.firstName}
                   lastName={user.lastName}
+                  className="*:bg-card"
                 />
                 <div className="min-w-0">
                   <p className="truncate font-medium">

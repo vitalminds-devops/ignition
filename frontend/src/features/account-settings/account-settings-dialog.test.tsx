@@ -17,8 +17,6 @@ import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { QueryProvider } from '@/components/query-provider';
 import { SidebarProvider } from '@/components/ui/sidebar';
-import { ProfileForm } from '@/features/auth/account-forms';
-import { AppearanceSettings } from '@/features/auth/account-theme';
 import type { Session } from '@/features/auth/session';
 import { createAbility } from '@/features/shell/navigation';
 import {
@@ -196,6 +194,21 @@ it('puts an API error on its field', async () => {
   expect(firstName()).toHaveValue('Juan Miguel');
 });
 
+it('shows a failed save next to the Save button', async () => {
+  request.mockRejectedValue(new Error('offline'));
+  const user = show();
+  await user.type(firstName(), ' Miguel');
+  await user.click(screen.getByRole('button', { name: 'Save profile' }));
+
+  const saveBar = screen.getByRole('button', {
+    name: 'Save profile',
+  }).parentElement;
+  await waitFor(() =>
+    expect(saveBar).toHaveTextContent(/Unable to reach Ignition/),
+  );
+  expect(screen.getAllByRole('alert')).toHaveLength(1);
+});
+
 it('asks before closing with changes, and Escape on the question keeps them', async () => {
   const user = show();
   await user.type(firstName(), ' Miguel');
@@ -273,26 +286,4 @@ it('resets the tours', async () => {
 
   expect(hasSeenTutorial(session.user.id, 'page:vehicles')).toBe(false);
   expect(toast.success).toHaveBeenCalledWith('Tours will show again.');
-});
-
-it('works over the Profile page', async () => {
-  markTutorialSeen(session.user.id, 'page:profile');
-  const user = show(
-    'account',
-    <>
-      <ProfileForm session={session} />
-      <AppearanceSettings userId={session.user.id} />
-    </>,
-  );
-  const ids = [...document.querySelectorAll('[id]')].map(({ id }) => id);
-  expect(new Set(ids).size).toBe(ids.length);
-
-  await openSection('Appearance');
-  await user.click(
-    within(settingsWindow()).getByRole('radio', { name: 'Dark' }),
-  );
-  const dark = screen.getAllByRole('radio', { name: 'Dark', hidden: true });
-  expect(dark).toHaveLength(2);
-  expect(dark[0]).toBeChecked();
-  expect(dark[1]).toBeChecked();
 });

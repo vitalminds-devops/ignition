@@ -50,7 +50,7 @@ export function SettingRow({
       id={settingId(id)}
       tabIndex={-1}
       className={cn(
-        'flex min-h-13 items-center justify-between gap-x-6 gap-y-2 rounded-sm py-2.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'flex min-h-13 items-center justify-between gap-x-6 gap-y-2 py-2.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
         isStacked && 'max-sm:flex-col max-sm:items-stretch',
       )}
     >

@@ -85,7 +85,7 @@ export function useSignOut(
       id: 'action:account.sign-out',
       label: 'Sign out',
       steps: signOutSteps(user.role === 'DRIVER'),
-      // It's in the header on every page; listing it would turn every page replay into a menu.
+      // It's on every page; listing it would turn every page replay into a menu.
       isListed: false,
     },
     () => askBeforeLeaving(() => void signOut()),

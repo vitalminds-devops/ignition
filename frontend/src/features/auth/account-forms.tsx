@@ -199,7 +199,7 @@ function Field({
   );
 }
 
-export function FormError({ message }: { message?: string }) {
+function FormError({ message }: { message?: string }) {
   return message ? (
     <Alert variant="destructive">
       <CircleAlert aria-hidden />

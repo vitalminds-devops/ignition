@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { DetailCard, DetailRow, DetailSection } from '@/components/detail-list';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -7,9 +8,11 @@ import { AppearanceSettings } from '@/features/auth/account-theme';
 import { requireSession } from '@/features/auth/server-session';
 import { roleLabels } from '@/features/auth/session';
 
+/** The Drivers' profile page; office roles have the Account settings window. */
 export default async function ProfilePage() {
   const session = await requireSession();
   const { user } = session;
+  if (user.role !== 'DRIVER') redirect('/dashboard?settings=account');
   return (
     <section className="grid max-w-2xl gap-6">
       <header className="space-y-1">

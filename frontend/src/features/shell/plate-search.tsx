@@ -90,7 +90,14 @@ function VehicleOption({
 }
 
 /** The header's "Search by plate": jumps to a vehicle profile (AC-08.3). */
-export function PlateSearch({ userId }: { userId: string }): JSX.Element {
+export function PlateSearch({
+  userId,
+  isShortcutOff = false,
+}: {
+  userId: string;
+  /** While Account settings is open, so windows never stack. */
+  isShortcutOff?: boolean;
+}): JSX.Element {
   const router = useRouter();
   const trigger = useRef<HTMLButtonElement>(null);
   const [recent, setRecent] = useState(() => readRecent(userId));
@@ -124,11 +131,11 @@ export function PlateSearch({ userId }: { userId: string }): JSX.Element {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k')
         return;
       event.preventDefault();
-      setIsOpen((open) => !open);
+      if (!isShortcutOff) setIsOpen((open) => !open);
     }
     document.addEventListener('keydown', toggleOnShortcut);
     return () => document.removeEventListener('keydown', toggleOnShortcut);
-  }, []);
+  }, [isShortcutOff]);
 
   function changeOpen(open: boolean): void {
     setIsOpen(open);

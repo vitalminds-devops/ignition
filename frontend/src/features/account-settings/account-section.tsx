@@ -9,7 +9,6 @@ import { describedBy, FieldError } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { UserAvatar } from '@/components/user-avatar';
-import { FormError } from '@/features/auth/account-forms';
 import type { useProfileForm } from '@/features/auth/account-forms';
 import { roleLabels } from '@/features/auth/session';
 import type { Session } from '@/features/auth/session';
@@ -61,7 +60,6 @@ export function AccountSection({
   const { errors } = form.formState;
   return (
     <>
-      <FormError message={errors.root?.message} />
       <SettingGroup title="Profile">
         <SettingRow
           id="picture"
