@@ -3,12 +3,15 @@
 import { AbilityProvider, useAbility } from '@casl/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AppLogoMark } from '@/components/app-logo';
 import { AccountMenu } from './account-menu';
 import { PlateSearch } from './plate-search';
 import { ReminderBell } from './reminder-bell';
+import { SidebarAccountMenu } from './sidebar-account-menu';
+import { AccountSettingsDialog } from '@/features/account-settings/account-settings-dialog';
+import type { SettingsSection } from '@/features/account-settings/settings-search';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import {
@@ -116,6 +119,9 @@ function SkipLink() {
   );
 }
 
+const OPEN_DIALOG =
+  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]';
+
 function OfficeShell({
   session,
   pathname,
@@ -126,8 +132,34 @@ function OfficeShell({
   children: ReactNode;
 }) {
   const ability = useAbility<ReturnType<typeof createAbility>>();
-  const { isMobile, open, openMobile } = useSidebar();
+  const { isMobile, open, openMobile, setOpenMobile } = useSidebar();
   const trigger = useRef<HTMLButtonElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [section, setSection] = useState<SettingsSection>('account');
+
+  function openSettings(next: SettingsSection): void {
+    setOpenMobile(false);
+    setSection(next);
+    setIsSettingsOpen(true);
+  }
+
+  useEffect(() => {
+    function openOnShortcut(event: KeyboardEvent): void {
+      if (
+        event.code !== 'Comma' ||
+        !event.shiftKey ||
+        !(event.ctrlKey || event.metaKey)
+      )
+        return;
+      event.preventDefault();
+      if (document.querySelector(OPEN_DIALOG)) return;
+      setSection('account');
+      setIsSettingsOpen(true);
+    }
+    document.addEventListener('keydown', openOnShortcut);
+    return () => document.removeEventListener('keydown', openOnShortcut);
+  }, []);
   return (
     <>
       <Sidebar
@@ -163,8 +195,25 @@ function OfficeShell({
         <SidebarContent className="group-data-[collapsible=icon]:overflow-y-auto group-data-[collapsible=icon]:overflow-x-hidden">
           <OfficeNavigation counts={session.counts} pathname={pathname} />
         </SidebarContent>
+        <SidebarAccountMenu
+          session={session}
+          menuButton={accountButton}
+          onOpenSettings={openSettings}
+        />
         <SidebarRail />
       </Sidebar>
+      {/* Outside the sidebar, which unmounts its phone Sheet when it closes. */}
+      <AccountSettingsDialog
+        session={session}
+        isOpen={isSettingsOpen}
+        section={section}
+        onSectionChange={setSection}
+        onClose={() => setIsSettingsOpen(false)}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          (isMobile ? trigger : accountButton).current?.focus();
+        }}
+      />
       <SidebarInset className="min-w-0 border-border md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:shadow-none">
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 sm:px-5 md:rounded-t-xl">
           <SidebarTrigger
@@ -187,7 +236,6 @@ function OfficeShell({
             {ability.can('read', 'Reminder') && (
               <ReminderBell count={session.counts.expiringItems} />
             )}
-            <AccountMenu session={session} />
           </div>
         </header>
         <div
