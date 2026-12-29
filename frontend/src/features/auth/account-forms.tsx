@@ -199,7 +199,7 @@ function Field({
   );
 }
 
-function FormError({ message }: { message?: string }) {
+export function FormError({ message }: { message?: string }) {
   return message ? (
     <Alert variant="destructive">
       <CircleAlert aria-hidden />
@@ -380,13 +380,12 @@ export function PasswordForm({
   );
 }
 
-/** The Person form on Profile; it also registers the Profile page tutorial. */
-export function ProfileForm({ session }: { session: Session }) {
-  useTutorial({
-    id: 'page:profile',
-    label: 'This page',
-    steps: PROFILE_TUTORIAL,
-  });
+/** A person's own name and job title; saving sends only the changed fields. */
+export function useProfileForm(
+  session: Session,
+  /** Runs before an API error shows, to bring a hidden form into view. */
+  beforeError?: () => void,
+) {
   const { user, csrfToken } = session;
   const router = useRouter();
   const form = useForm({
@@ -398,7 +397,7 @@ export function ProfileForm({ session }: { session: Session }) {
       jobTitle: user.jobTitle ?? '',
     },
   });
-  const { errors, isDirty, dirtyFields } = form.formState;
+  const { dirtyFields } = form.formState;
   const save = useMutation({
     mutationFn: (values: ProfileValues) =>
       getBrowserApi().request('/auth/profile', {
@@ -417,14 +416,28 @@ export function ProfileForm({ session }: { session: Session }) {
       toast.success('Profile saved.');
       router.refresh();
     },
-    onError: (error) =>
+    onError: (error) => {
+      beforeError?.();
       showError(error, form.setError, [
         'firstName',
         'middleName',
         'lastName',
         'jobTitle',
-      ]),
+      ]);
+    },
   });
+  return { form, save };
+}
+
+/** The Person form on Profile; it also registers the Profile page tutorial. */
+export function ProfileForm({ session }: { session: Session }) {
+  useTutorial({
+    id: 'page:profile',
+    label: 'This page',
+    steps: PROFILE_TUTORIAL,
+  });
+  const { form, save } = useProfileForm(session);
+  const { errors, isDirty } = form.formState;
   return (
     <form
       noValidate

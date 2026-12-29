@@ -63,11 +63,12 @@ function DialogOverlay({
 }
 
 // Dialog widths (DESIGN.md, Dialogs): sm for short notices, md for up to ~5
-// fields, lg for sectioned forms.
+// fields, lg for sectioned forms, xl for Account settings.
 const DIALOG_SIZES = {
   sm: 'sm:max-w-md',
   md: 'sm:max-w-lg',
   lg: 'sm:max-w-2xl',
+  xl: 'sm:max-w-5xl',
 } as const;
 
 /**
